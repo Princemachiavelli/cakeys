@@ -585,9 +585,9 @@ why = "says what LEDGER.toml's `[groups]` list, a description of that file"
 
 [[claim]]
 doc = "docs/CAPROBE.md"
-says = "On 2026-11-25, every hardware and cloud profile and the lock are stale"
+says = "On 2026-11-25, every hardware and cloud profile and the lock were stale"
 kind = "descriptive"
-why = "the ledger's state on one date, which `checks.ledger` prints"
+why = "the ledger's state on two dates, which `checks.ledger` printed"
 
 # The scratch slot's mark (review 2026-11-24 E-6, Phase 2 L4b). a_slot_run_writes_its_mark_last
 # checks that the mark certificate is the last write of a slot run, and that a run whose mark
