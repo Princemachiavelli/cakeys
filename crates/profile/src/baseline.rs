@@ -177,8 +177,7 @@ mod tests {
     use super::*;
 
     /// A misspelled key, at the top level or in a class, is refused instead of being read as an
-    /// empty list (review baseline.rs F1), as in every profile section. The committed baseline
-    /// loads.
+    /// empty list, as in every profile section. The committed baseline loads.
     #[test]
     fn a_misspelt_baseline_key_is_refused() {
         let committed = crate::embedded::BASELINE_FILES[0].1;

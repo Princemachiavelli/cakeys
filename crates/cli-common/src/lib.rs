@@ -74,13 +74,12 @@ fn embedded_count() -> usize {
     cakeys_profile::embedded::PROFILE_FILES.len()
 }
 
-/// Runs a command line's `dispatch`, with its notes written to stderr as they are made (review
-/// 2026-11-23 C-7), and maps the result to the documented exit code. The code is
-/// [`LOCK_WRITTEN`] (22) if the run wrote the lock, even if a later pair failed. Otherwise, it is
-/// the error's own code, or 0 if there was no error. A failure after a write exits with 22
-/// because a script that reviews the lock only on exit 22 would otherwise miss the written lock.
-/// The failed pair's row and a note on stderr still give the failure's code (review 2026-11-24
-/// L5).
+/// Runs a command line's `dispatch`, with its notes written to stderr as they are made, and maps
+/// the result to the documented exit code. The code is [`LOCK_WRITTEN`] (22) if the run wrote the
+/// lock, even if a later pair failed. Otherwise, it is the error's own code, or 0 if there was no
+/// error. A failure after a write exits with 22 because a script that reviews the lock only on exit
+/// 22 would otherwise miss the written lock. The failed pair's row and a note on stderr still give
+/// the failure's code.
 pub fn main(dispatch: impl FnOnce(&mut Notes) -> anyhow::Result<()>) -> ExitCode {
     let mut notes = Notes::streaming();
     match dispatch(&mut notes) {
@@ -102,8 +101,8 @@ pub fn main(dispatch: impl FnOnce(&mut Notes) -> anyhow::Result<()>) -> ExitCode
 }
 
 /// Returns `cmd` with the exit-code table ([`EXIT_CODES`]) after its help, which is the same in
-/// every tool (review 2026-11-23 C-10). The help is wrapped at the terminal's width, but at no more
-/// than 100 columns, so that a paragraph stays readable on a wide terminal.
+/// every tool. The help is wrapped at the terminal's width, but at no more than 100 columns, so
+/// that a paragraph stays readable on a wide terminal.
 #[must_use]
 pub fn with_exit_codes(cmd: clap::Command) -> clap::Command {
     let rows: Vec<String> = EXIT_CODES.iter().map(|(code, means)| format!("  {code:>2}  {means}")).collect();
@@ -278,12 +277,11 @@ impl<'a> Opener<'a> {
 
 /// Returns the lock at `path`, for a verb that `writes` the lock or only reads it. A missing lock
 /// is refused unless `new_lock` (`--new-lock`) says to start one, so a mistyped `--lock` never
-/// reads as an empty lock and never creates a second lock (review 2026-11-23 C-16). A verb that
-/// writes is refused at the start when the lock cannot be written (`instead` says what to do
-/// instead), before any token is accessed, so that a key is never created and then not
-/// recorded. The function holds the lock's advisory sidecar file (M3) for as long as the
-/// returned guard lives, across the load and the save, so that concurrent updaters wait in turn
-/// instead of losing each other's writes.
+/// reads as an empty lock and never creates a second lock. A verb that writes is refused at the
+/// start when the lock cannot be written (`instead` says what to do instead), before any token is
+/// accessed, so that a key is never created and then not recorded. The function holds the lock's
+/// advisory sidecar file for as long as the returned guard lives, across the load and the save, so
+/// that concurrent updaters wait in turn instead of losing each other's writes.
 ///
 /// # Errors
 ///
@@ -379,7 +377,7 @@ mod tests {
     }
 
     /// The help of every tool ends with the same exit-code table, with a row for each code that
-    /// says what the code means (review 2026-11-23 C-10).
+    /// says what the code means.
     #[test]
     fn the_help_carries_every_exit_code() {
         let help = with_exit_codes(clap::Command::new("t")).render_help().to_string();
@@ -388,11 +386,11 @@ mod tests {
         }
     }
 
-    /// This test checks that `main` returns exit 22 exactly when the run wrote the lock. A run
-    /// that wrote the lock and then failed must exit 22, not 0 and not the failure's code, and a
-    /// run that wrote nothing must exit 0 or with the failure's code. Before review 2026-11-24 L5,
-    /// a `lock`, `create`, `delete` or camigrate run of several pairs that failed after a write
-    /// exited with the failure's code although the lock had changed.
+    /// This test checks that `main` returns exit 22 exactly when the run wrote the lock. A run that
+    /// wrote the lock and then failed must exit 22, not 0 and not the failure's code, and a run
+    /// that wrote nothing must exit 0 or with the failure's code. Before this rule, a `lock`,
+    /// `create`, `delete` or camigrate run of several pairs that failed after a write exited with
+    /// the failure's code although the lock had changed.
     #[test]
     fn a_run_exits_22_exactly_when_it_wrote_the_lock() {
         let path = Path::new("keys.lock");
@@ -423,9 +421,8 @@ mod tests {
         }
     }
 
-    /// A missing lock is refused (17) unless `--new-lock` is given, which reads it as empty. A
-    /// run that writes then reports that it wrote the lock, and exits with 22 (review 2026-11-23
-    /// C-16).
+    /// A missing lock is refused (17) unless `--new-lock` is given, which reads it as empty. A run
+    /// that writes then reports that it wrote the lock, and exits with 22.
     #[test]
     fn a_missing_lock_is_refused_unless_a_new_one_is_asked_for() {
         let dir = tempfile::tempdir().unwrap();

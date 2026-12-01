@@ -12,7 +12,7 @@ use super::{
 /// template (with no public template), and it probes that key only with the mechanisms that its
 /// binding serves. The curves and sizes that no binding covers are tried without a binding
 /// ([`probe_unbound`]). A refusal of that template names no curve or size, so it answers for
-/// none of them (review 2026-11-24 E-5).
+/// none of them.
 ///
 /// [`BoundKey`]: super::BoundKey
 pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
@@ -118,9 +118,9 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
 /// module that generates here is not purely purpose-bound, and the bare template names no curve
 /// or size, so the probe cannot know which one the module made. The probe then writes no row for
 /// that key type, and the run says so in its undetermined list. A refusal of that template writes
-/// no row either, because it names no curve or size and so answers for none of them (review
-/// 2026-11-24 E-5). Each of those curves and sizes gets an `[untested]` entry with the reason
-/// `cakeys`, because cakeys' table of bindings limits what was tried.
+/// no row either, because it names no curve or size and so answers for none of them. Each of those
+/// curves and sizes gets an `[untested]` entry with the reason `cakeys`, because cakeys' table of
+/// bindings limits what was tried.
 pub(super) fn probe_unbound(made: &mut Made, profile: &mut Draft, ec: &mut GenerateRow, rsa: &mut GenerateRow) {
     let session = made.session;
     let bare = [Attribute::Label(b"cakeys-probe-unbound".to_vec())];

@@ -86,9 +86,9 @@ pub struct ProbeCfg {
     /// module creates objects only as the Security Officer, into fixed device slots that `CKA_ID`
     /// names (ykcs11). Such a token holds real keys next to the scratch slot, so `scratch` cannot
     /// mark the whole token. Each generation by the probe replaces the slot's key, and the key that
-    /// the last generation made stays there (PIV cannot erase a key). The probe refuses a slot
-    /// that holds anything other than its own certificate (`CN=cakeys-probe`, which each run
-    /// leaves there) or nothing (review 2026-11-23 D-1).
+    /// the last generation made stays there (PIV cannot erase a key). The probe refuses a slot that
+    /// holds anything other than its own certificate (`CN=cakeys-probe`, which each run leaves
+    /// there) or nothing.
     pub scratch_id: Option<String>,
 }
 
@@ -96,13 +96,13 @@ pub struct ProbeCfg {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TokenMigrateCfg {
-    /// The spec of this token's transport key (D3): an RSA private key, realised on this token,
-    /// that may unwrap and never leaves the token. A sealed move to this token wraps to this key,
-    /// and never to a key that camigrate selects by its capabilities (camigrate's
+    /// The spec of this token's transport key (docs/CAMIGRATE.md D3): an RSA private key, realised
+    /// on this token, that may unwrap and never leaves the token. A sealed move to this token wraps
+    /// to this key, and never to a key that camigrate selects by its capabilities (camigrate's
     /// `--transport-spec` overrides it for one run). Its realisation records the public key in the
     /// lock, so any host can export to it. The key never leaves the tokens on which its spec
-    /// realises it, as if it had `migrate.noExport`: camigrate refuses it (15) when a run names
-    /// it, and leaves it out when a run names no objects.
+    /// realises it, as if it had `migrate.noExport`: camigrate refuses it (15) when a run names it,
+    /// and leaves it out when a run names no objects.
     pub transport_with: Option<String>,
 }
 

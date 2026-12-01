@@ -1,10 +1,9 @@
-//! The probes beyond the keys that cakeys manages (`docs/archive/CAPROBE_PROFILE_COVERAGE.md`,
-//! Parts 3, 6, 7 and 8): the attributes that the verbs read, ECDH on Montgomery keys, the key
-//! types that cakeys does not manage (`CKK_DES2`, `CKK_HKDF`), post-quantum generation, signing
-//! and encapsulation, and what the module and the token claim about themselves. Every key here
-//! is a session object, and the probe destroys it itself. The Montgomery ECDH, post-quantum
-//! signature and ML-KEM rows rest only on the module (`by = "unverified"`), because both sides of
-//! each of those checks run on the token.
+//! The probes beyond the keys that cakeys manages: the attributes that the verbs read, ECDH on
+//! Montgomery keys, the key types that cakeys does not manage (`CKK_DES2`, `CKK_HKDF`),
+//! post-quantum generation, signing and encapsulation, and what the module and the token claim
+//! about themselves. Every key here is a session object, and the probe destroys it itself. The
+//! Montgomery ECDH, post-quantum signature and ML-KEM rows rest only on the module
+//! (`by = "unverified"`), because both sides of each of those checks run on the token.
 
 use super::{Checked, Draft, Made, ck_said, ckr};
 use cakeys_pkcs11::token::{self, Token};
@@ -89,9 +88,8 @@ pub(super) fn check_reported_ranges(profile: &mut Draft) {
 
 /// Generates a new 32-byte AES session key with the probe's own template (not the provider's),
 /// with `CKA_EXTRACTABLE` false and with `extra` added. Returns `None` when the generation fails.
-/// Review 2026-11-23 D-5: the template used to leave `CKA_EXTRACTABLE` to the module, so the
-/// `CKA_NEVER_EXTRACTABLE` row could not be no on a module that makes keys extractable by
-/// default.
+/// The template used to leave `CKA_EXTRACTABLE` to the module, so the `CKA_NEVER_EXTRACTABLE` row
+/// could not be no on a module that makes keys extractable by default.
 fn aes_key(s: &Session, extra: &[Attribute]) -> Option<ObjectHandle> {
     let mut template = vec![
         Attribute::Token(false),
@@ -197,7 +195,7 @@ pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
                 // If the module enforces the list, it must refuse CBC, which is outside the list.
                 // Only a key that encrypts with the mechanism that the list allows (ECB), on a
                 // module that has CBC, distinguishes a refusal because of the list from a refusal
-                // of the key or of the mechanism (review 2026-11-23 D-5).
+                // of the key or of the mechanism.
                 let inside = s.encrypt(&Mechanism::AesEcb, h, &[0; 16]).is_ok();
                 let outside = s.encrypt(&Mechanism::AesCbc([0; 16]), h, &[0; 16]).is_ok();
                 let via = match (inside, made.tok.lists(MechanismType::AES_CBC), outside) {
@@ -214,7 +212,7 @@ pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
                 };
                 // When the probe could tell whether the module enforces the list (either
                 // answer), the host checked the row. When it could not tell, the yes rests only on
-                // the module (review 2026-11-24 E-4).
+                // the module.
                 let checked =
                     via.and(Checked::same(&back, &Some(Attribute::AllowedMechanisms(vec![MechanismType::AES_ECB]))));
                 let checked = checked.unwrap_or_else(Checked::unverified);
@@ -333,8 +331,7 @@ pub(super) fn montgomery_ecdh(
     };
     if let (Some(a), Some(b)) = (point(public_a), point(public_b)) {
         match (secret(private_a, &b), secret(private_b, &a)) {
-            // Both sides ran on this one module, so the yes is unverified (review 2026-11-24
-            // E-3).
+            // Both sides ran on this one module, so the yes is unverified.
             (Ok(x), Ok(y)) if x == y => profile.yes(cap, Checked::unverified(), None),
             (Ok(_), Ok(_)) => profile.wrong(cap, "the two sides derive different secrets".into()),
             (Err(e), _) | (_, Err(e)) => profile.refused(&mut made.undetermined, cap, e.rv(), e.to_string()),
@@ -503,7 +500,7 @@ fn sign_rows(
         match s.sign(&mech, private, MSG) {
             Err(e) => profile.refused(&mut made.undetermined, cap, token::rv_of(&e), ckr(&e)),
             // The module signed and verified, because the host has no verifier, so the yes is
-            // unverified (review 2026-11-24 E-3).
+            // unverified.
             Ok(sig) => match s.verify(&mech, public, MSG, &sig) {
                 Ok(()) => profile.yes(cap, Checked::unverified(), None),
                 Err(e) => profile.refused(
@@ -557,8 +554,7 @@ fn kem_row(made: &mut Made, profile: &mut Draft, set: &str, public: ObjectHandle
             }
             Ok(decapsulated) => {
                 match (value(encapsulated), value(decapsulated)) {
-                    // Both sides ran on this one module, so the yes is unverified (review
-                    // 2026-11-24 E-3).
+                    // Both sides ran on this one module, so the yes is unverified.
                     (Some(ours), Some(theirs)) if ours == theirs => profile.yes(cap, Checked::unverified(), None),
                     (Some(_), Some(_)) => profile.wrong(cap, "the two sides derive different secrets".into()),
                     _ => made.undetermined.push(format!("no {cap} row: the shared secrets are unreadable")),

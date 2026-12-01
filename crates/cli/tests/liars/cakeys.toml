@@ -1,8 +1,7 @@
-# cakeys' liar matrix (docs/archive/REVIEW-2026-11-24/phase2-3-design.md §1.4–1.6): the lies a
-# module can tell (p11-fault plans, docs/FAULT_SHIM.md), each told to the verbs and the objects
-# of its blocks, every (lie, verb, object) a cell. tests/liars.rs runs it, one test per lie class
-# (tests/common/liars.rs says what a cell asserts); tests/liar_lint.rs holds it to its rules with
-# no token.
+# cakeys' liar matrix: the lies a module can tell (p11-fault plans, docs/FAULT_SHIM.md), each told
+# to the verbs and the objects of its blocks, every (lie, verb, object) a cell. tests/liars.rs runs
+# it, one test per lie class (tests/common/liars.rs says what a cell asserts); tests/liar_lint.rs
+# holds it to its rules with no token.
 #
 # A cell's `expect`:
 #   exit      the run's exit, or a list it is one of;
@@ -145,7 +144,7 @@ fn = "C_Login"
 rv = "CKR_OK"
 '''
 
-# B-13: a destroy the module did not do keeps the lock entry; the run finds the object again.
+# A destroy the module did not do keeps the lock entry; the run finds the object again.
 [[block]]
 lies = ["ok.destroy"]
 verbs = ["delete"]
@@ -159,7 +158,7 @@ verbs = ["delete --dry-run"]
 objects = ["ec-sign", "cert"]
 expect = { exit = 0, outcome = "would-delete", fired = false }
 
-# A login the session does not show (B list 3): the run is unavailable, never a verdict on the object.
+# A login the session does not show: the run is unavailable, never a verdict on the object.
 [[block]]
 lies = ["ok.login"]
 verbs = ["check", "lock", "lock --dry-run", "delete", "delete --dry-run"]
@@ -311,7 +310,7 @@ attribute = "CKA_VALUE"
 from_label = "{other}"
 '''
 
-# C-6: a second object under the locator is ambiguous, and nothing is destroyed.
+# A second object under the locator is ambiguous, and nothing is destroyed.
 [[block]]
 lies = ["other.find"]
 verbs = ["check", "delete"]
@@ -380,7 +379,7 @@ verbs = ["create", "create --dry-run"]
 objects = ["ec-sign", "aes"]
 expect = { exit = 14, rule = "pinned-lost" }
 
-# C-6: the key that answers is not the key shown, for each binding and commitment.
+# The key that answers is not the key shown, for each binding and commitment.
 [[block]]
 lies = ["other.key.sign"]
 verbs = ["check"]
@@ -474,7 +473,7 @@ verbs = ["check"]
 objects = ["rsa-decrypt"]
 expect = { exit = 13 }
 
-# C-6: another certificate's or data object's value.
+# Another certificate's or data object's value.
 [[block]]
 lies = ["other.value"]
 verbs = ["check"]
@@ -1223,8 +1222,7 @@ objects = ["new", "new-aes"]
 expect = { exit = 15 }
 
 # A partial run: `new` is created and recorded, and then the generation of new-aes fails. The run
-# exits 22 because it wrote the lock, and the row of new-aes shows 16 (before review 2026-11-24
-# L5, the run exited 16).
+# exits 22 because it wrote the lock, and the row of new-aes shows 16 (the run once exited 16).
 [[block]]
 lies = ["dev.generate.secret"]
 verbs = ["create --spec new --spec"]

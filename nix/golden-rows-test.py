@@ -70,7 +70,7 @@ class GoldenRows(unittest.TestCase):
         self.env.pop("GITHUB_STEP_SUMMARY", None)
         self.git("init", "-q")
         self.write("gen/a.rs", "fn a() {}\n")
-        # The regeneration verb's size, which checks.ledger holds to [regen] (review 2026-11-24 E-8).
+        # The regeneration verb's size, which checks.ledger holds to [regen].
         self.write("verb.rs", "pub const REGENERATE_RSA_MAX_BITS: u32 = 4096;\n")
         self.write(GOLDEN, BEFORE)
         self.write("profiles/LEDGER.toml", self.ledger())

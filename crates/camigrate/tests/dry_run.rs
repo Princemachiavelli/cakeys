@@ -7,9 +7,8 @@
 //!
 //! Each test has its own token sets (nextest runs one process and one token set for each test:
 //! nix/test-tokens.sh), so no test here clears what another test left. Plain `cargo test` with
-//! tokens is not supported (ISSUES.md). A test clears only what it made itself (review
-//! `dry_run.rs` F7 found that clearing labels that another test might have left suggested shared
-//! tokens).
+//! tokens is not supported (ISSUES.md). A test clears only what it made itself (clearing labels
+//! that another test might have left would suggest shared tokens).
 
 #[path = "../../cli/tests/common/mod.rs"]
 mod common;
@@ -29,10 +28,10 @@ use x509_cert::der::{Decode as _, Encode as _};
 const CREATE: &str = ", origin = \"create\"";
 const IMPORT: &str = ", origin = \"import\"";
 
-/// Checks that the dry-run twin compares every token that a move names (review xref.rs F1).
-/// `kryoptic-der` reads kryoptic's token through another configuration, and a move that names it
-/// compares that token once. Before the fix, the twin compared no token there, so a dry run that
-/// wrote to that target would have passed.
+/// Checks that the dry-run twin compares every token that a move names. `kryoptic-der` reads
+/// kryoptic's token through another configuration, and a move that names it compares that token
+/// once. Before the fix, the twin compared no token there, so a dry run that wrote to that target
+/// would have passed.
 #[test]
 fn the_dry_run_twin_compares_every_token_a_move_names() {
     let Some(e) = env("twin-tokens") else { return };
@@ -112,9 +111,9 @@ fn export_plans_follow_each_sides_capabilities() {
         let (c, v) = plan(soft, &["movable", "--to", "tpm2", "--allow-host-plaintext"]);
         assert_eq!((c, first(&v).2), (15, Some(false)), "{v}");
         assert!(v["plans"][0]["reasons"][0].as_str().unwrap().contains("move it with `camigrate migrate`"), "{v}");
-        // The plan's notes say why no sealed method carries the key (review plan.rs F2; this note
-        // comes first), and then what the target changes about the key. The test looks the notes
-        // up by content, not by position.
+        // The plan's notes say why no sealed method carries the key (this note comes first), and
+        // then what the target changes about the key. The test looks the notes up by content, not
+        // by position.
         let notes: Vec<&str> =
             v["plans"][0]["notes"].as_array().unwrap().iter().filter_map(serde_json::Value::as_str).collect();
         assert!(notes.iter().any(|n| n.starts_with("not sealed: ")), "{v}");
@@ -231,9 +230,8 @@ fn same_token(a: &Ref, b: &Ref) -> bool {
     a.module == b.module && a.token_label == b.token_label
 }
 
-/// Returns every (item, source, target) of a move matrix: each item on each source that `holds`
-/// it, to each target on another token. Before review `dry_run.rs` F3, each matrix had its own
-/// copy of this function.
+/// Returns every (item, source, target) of a move matrix: each item on each source that `holds` it,
+/// to each target on another token. Each matrix once had its own copy of this function.
 fn matrix<'a, T>(items: &'a [T], refs: &'a [Ref], holds: impl Fn(&Ref, &T) -> bool) -> Vec<(&'a T, &'a Ref, &'a Ref)> {
     items
         .iter()
@@ -487,8 +485,8 @@ fn objects_sharing_a_locator_move_in_any_order() {
         assert_eq!(code(&v), 0, "{spec}: {}", stderr(&v));
     };
     // A --spec that selects nothing (an unknown spec, or the pair of another object) is refused
-    // (17) by the dry run as by the run, and the run exits as its dry run did (D9; review
-    // 2026-11-23 C-2 found that the dry run reported ready). Nothing moves.
+    // (17) by the dry run as by the run, and the run exits as its dry run did (docs/CAMIGRATE.md
+    // D9; the dry run once reported ready). Nothing moves.
     for spec in ["nope", "k2-kry"] {
         let named = ["migrate", "k1", "--from", "softhsm", "--to", "kryoptic", "--spec", spec];
         for extra in [&["--dry-run"][..], &[]] {
@@ -560,15 +558,14 @@ fn private_data_objects_never_move() {
     assert!(stderr(&o).contains("pd: left out of the bundle"), "{}", stderr(&o));
 }
 
-/// Checks that a dry run reads each object on the source as its run does, once the verdict lets
-/// the plans proceed (review 2026-11-24 L4b-3 found that the dry runs planned from the lock
-/// alone). It also checks that a run that the verdict refuses prints a row for each object
-/// (L4b-1). A public data object with a second object under its label is refused with 12 by the
-/// dry run and by the run. When it is named together with a private data object, for which no
-/// move plans (15), the verdict refuses first: the dry run exits 15, as the run does, and not with
-/// the 12 of the search. The run's rows say that the private object failed with 15 and that the
-/// public object was ready and did not move. [`Env::km`] runs each dry run before its run and
-/// requires the run to exit as the dry run did.
+/// Checks that a dry run reads each object on the source as its run does, once the verdict lets the
+/// plans proceed (the dry runs once planned from the lock alone). It also checks that a run that
+/// the verdict refuses prints a row for each object. A public data object with a second object
+/// under its label is refused with 12 by the dry run and by the run. When it is named together with
+/// a private data object, for which no move plans (15), the verdict refuses first: the dry run
+/// exits 15, as the run does, and not with the 12 of the search. The run's rows say that the
+/// private object failed with 15 and that the public object was ready and did not move. [`Env::km`]
+/// runs each dry run before its run and requires the run to exit as the dry run did.
 #[test]
 fn the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go() {
     let Some(e) = env("source-search") else { return };
@@ -618,11 +615,11 @@ fn the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go() {
 }
 
 /// Checks that a run whose lock cannot be saved after an object moved (21: the object is on its
-/// token, and the lock does not record it) still prints its rows (review 2026-11-24 D-9 found that
-/// the run returned before printing any row). The unrecorded object's row has 21 and its rule, and
-/// the run moves nothing after that object, so the next object has no row. The save is made to
-/// fail by a limit on the size of a written file (`RLIMIT_FSIZE`, with its signal ignored), set to
-/// the lock's current size. The token's own files are smaller than that limit.
+/// token, and the lock does not record it) still prints its rows (the run once returned before
+/// printing any row). The unrecorded object's row has 21 and its rule, and the run moves nothing
+/// after that object, so the next object has no row. The save is made to fail by a limit on the
+/// size of a written file (`RLIMIT_FSIZE`, with its signal ignored), set to the lock's current
+/// size. The token's own files are smaller than that limit.
 #[test]
 #[expect(unsafe_code, reason = "pre_exec: the limit is set in the child, between fork and exec")]
 fn a_lock_that_cannot_be_saved_mid_run_keeps_the_rows() {
@@ -711,10 +708,10 @@ fn a_target_without_a_pin_is_refused_before_any_plan() {
     }
 }
 
-/// Checks that a key file's refusal is reported in its row, as a bundle entry's refusal is (review
-/// 2026-11-24 D-9 found that `import --in` of a key file returned every refusal before printing a
-/// row). In a dry run and in a real run, the run's exit code and the row's exit code are the
-/// refusal's code, and the row names the rule.
+/// Checks that a key file's refusal is reported in its row, as a bundle entry's refusal is (`import
+/// --in` of a key file once returned every refusal before printing a row). In a dry run and in a
+/// real run, the run's exit code and the row's exit code are the refusal's code, and the row names
+/// the rule.
 #[test]
 fn a_key_file_refusal_is_its_row() {
     let Some(e) = env("key-file-rows") else { return };
@@ -962,7 +959,7 @@ fn bundles_are_checked_against_the_lock() {
         assert!(stderr(&o).contains(why), "{}", stderr(&o));
     }
     // RFC 5649's integrity check refuses a flipped byte in the wrapped key, and the run reports it
-    // as precisely as the module's return value allows (review sealed.rs F2).
+    // as precisely as the module's return value allows.
     let (want, said) = tampered_unwrap(kry);
     let o = refused(text.replace(key_blob, &base64_flip(key_blob)), want, "a tampered blob");
     assert!(said.iter().all(|s| o.contains(s)), "a tampered blob: expected {said:?} in {o}");
@@ -1141,8 +1138,7 @@ fn named_transport_key_and_lock(e: &Env, soft: &Ref) {
     let with = |extra: &[&str]| code(&e.km(soft, &[&plan[..], extra].concat()));
     assert_eq!(with(&["--transport-spec", "tk-kryoptic"]), 0);
     assert_eq!(with(&["--transport-spec", "ek1-kry"]), 15);
-    // `migrate` names its transport key in the same way (review 2026-11-23 D-23 found that no test
-    // ran it).
+    // `migrate` names its transport key in the same way (no test ran it before).
     let mv = ["migrate", "ek1", "--from", "softhsm", "--to", "kryoptic", "--spec", "ek1-kry", "--dry-run"];
     let moved = |extra: &[&str]| code(&e.km(soft, &[&mv[..], extra].concat()));
     assert_eq!(moved(&["--transport-spec", "tk-kryoptic"]), 0);
@@ -1158,12 +1154,12 @@ fn named_transport_key_and_lock(e: &Env, soft: &Ref) {
     assert!(!absent.exists(), "a dry run created the lock");
 }
 
-/// Checks the import of a bundle file's EC key under `binding = "token-asserted"` (sealed.rs F1).
-/// The transport key is public, so anyone can seal a key of their own next to the lock's IDs and
-/// `publicKey`, and on a target that keeps no point with the unwrapped key, only a proof ties the
-/// two together. `import --in` refuses the key (14) before the target is touched, in a dry run or
-/// a real run, and records nothing. The same kind of key under `pop-sign` imports. `migrate`, whose
-/// bundle never leaves the process, still moves the asserted key.
+/// Checks the import of a bundle file's EC key under `binding = "token-asserted"`. The transport
+/// key is public, so anyone can seal a key of their own next to the lock's IDs and `publicKey`, and
+/// on a target that keeps no point with the unwrapped key, only a proof ties the two together.
+/// `import --in` refuses the key (14) before the target is touched, in a dry run or a real run, and
+/// records nothing. The same kind of key under `pop-sign` imports. `migrate`, whose bundle never
+/// leaves the process, still moves the asserted key.
 #[test]
 fn a_bundle_files_unproven_ec_key_is_refused() {
     let Some(e) = env("carried") else { return };
@@ -1214,9 +1210,8 @@ fn export_bundle(e: &Env, soft: &Ref, objects: &[&str]) -> std::path::PathBuf {
 /// Checks that each export writes one bundle (docs/CAMIGRATE.md D5) with every key and one shared
 /// KEK. Each key imports on its own: a key that fails leaves nothing, while the other keys are
 /// imported and recorded. Because the run wrote the lock, it exits 22, and the failed key's row
-/// shows the failure's code (review 2026-11-24 L5). Named objects export all or nothing: when one
-/// of them cannot move, no bundle is written. Without names, the objects that cannot move are left
-/// out with a warning.
+/// shows the failure's code. Named objects export all or nothing: when one of them cannot move, no
+/// bundle is written. Without names, the objects that cannot move are left out with a warning.
 #[test]
 fn bundles_carry_every_key_of_an_export() {
     let Some(e) = env("multi-bundles") else { return };
@@ -1299,14 +1294,14 @@ fn bundles_carry_every_key_of_an_export() {
     assert!(!out.exists(), "a failed export wrote a bundle");
 }
 
-/// Checks D8 and C-12: what a Nix build refuses, and what `ALLOW_NIX_STORE_KEYS` allows.
+/// Checks docs/CAMIGRATE.md D8: what a Nix build refuses, and what `ALLOW_NIX_STORE_KEYS` allows.
 fn refused_in_a_nix_build(e: &Env, soft: &Ref, pass: &str, bundle: &str) {
     // A key file is told apart from a bundle by its content, so the refused import names a real
     // key file.
     let key_file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/keyfiles/p256.pkcs8.pem");
-    // D8: an export, a key file's import and `transport --trust-on` are admin operations, and a
-    // move writes the lock. Each of them is refused inside a Nix build, before any token is
-    // opened, with the single exit code for a refusal there (21, review 2026-11-23 C-12).
+    // docs/CAMIGRATE.md D8: an export, a key file's import and `transport --trust-on` are admin
+    // operations, and a move writes the lock. Each of them is refused inside a Nix build, before
+    // any token is opened, with the single exit code for a refusal there (21).
     let admin: [(&[&str], &str); 4] = [
         (&["export", "ek1", "--from", "softhsm", "--to", "kryoptic", "--out", bundle], "export is an admin operation"),
         (
@@ -1451,10 +1446,10 @@ fn refusals_around_the_plans_and_the_offline_export() {
     transport_files_and_bundle_entries_are_checked(&e, soft, &transport);
 }
 
-/// Checks that a transport file is read once (camigrate lib.rs F3), so that the plan checks the
-/// same key against the lock as the key to which the export seals. The file is a FIFO whose first
-/// read returns the pinned transport key's file, and whose later reads return a copy that names
-/// another object. The bundle names the pinned key.
+/// Checks that a transport file is read once, so that the plan checks the same key against the lock
+/// as the key to which the export seals. The file is a FIFO whose first read returns the pinned
+/// transport key's file, and whose later reads return a copy that names another object. The bundle
+/// names the pinned key.
 fn the_transport_file_is_read_once(e: &Env, soft: &Ref, transport: &str) {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
@@ -1583,9 +1578,9 @@ fn transport_files_and_bundle_entries_are_checked(e: &Env, soft: &Ref, transport
 /// another key that the lock pins, with that key's real identity and public key (here the
 /// certificate's RSA subject key). The file must name the transport key of the token that `--to`
 /// names, which is the key that `transportWith` or `--transport-spec` names. Otherwise, whoever
-/// holds the other key's private half could unwrap the bundle (review 2026-11-23 C-1). The case of
-/// a dev token's genuine file in place of the prod token's file is tested by
-/// `transport_files_are_bound_to_the_target_named` (review 2026-11-24 D-1).
+/// holds the other key's private half could unwrap the bundle. The case of a dev token's genuine
+/// file in place of the prod token's file is tested by
+/// `transport_files_are_bound_to_the_target_named`.
 fn a_transport_file_of_another_pinned_key_is_refused(e: &Env, soft: &Ref, text: &str) {
     use base64::Engine as _;
     let lock: toml::Table = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
@@ -1631,8 +1626,7 @@ fn a_move_lands_only_on_an_import_pair() {
     assert_eq!(code(&e.cakeys(soft, &["create", "--spec", "k-soft", "--token", "softhsm"])), 22);
     let mv = ["migrate", "k", "--from", "softhsm", "--to", "kryoptic", "--allow-host-plaintext"];
     // Without a name, the plan is blocked (15). Naming the adopted pair is wrong input (17). Each
-    // run is checked for its own code (review dry_run.rs F5 found that either code was accepted for
-    // all four runs).
+    // run is checked for its own code (either code was once accepted for all four runs).
     let runs =
         [(&["--dry-run"][..], 15), (&[], 15), (&["--spec", "k-kry", "--dry-run"], 17), (&["--spec", "k-kry"], 17)];
     for (extra, want) in runs {
@@ -1698,8 +1692,7 @@ fn transport_keys_are_held_to_what_the_lock_records() {
 /// Sets up two targets with one transport key each (`kryoptic` and `kryoptic-der`,
 /// `transportWith`), a second transport key on `kryoptic` that its `transportWith` does not name
 /// (`tk-alt`), and `mv` on `SoftHSM`, which may move to `kryoptic`. The tests that use it check
-/// that the transport key is bound to the target that the operator names (review 2026-11-24 D-1,
-/// D-8, D-10).
+/// that the transport key is bound to the target that the operator names.
 fn two_targets(test: &str) -> Option<(Env, [Ref; 3])> {
     let e = env(test)?;
     let [soft, kry, der] = e.needs(test, ["softhsm", "kryoptic", "kryoptic-der"])?.map(Ref::clone);
@@ -1750,11 +1743,11 @@ fn read_toml(path: &str) -> toml::Table {
 }
 
 /// Checks that an export to a transport file names its target (`--to`), and that the file must be
-/// that token's file (docs/CAMIGRATE.md D3; review 2026-11-24 D-1). The genuine file of another
-/// target, with its own key, identity and public key (`kryoptic-der`'s file, swapped in for
-/// `kryoptic`'s), is refused with 17, in a dry run or a real run, and nothing is written. The
-/// bundle names its target, and so does the export's last line. A bundle made for another target
-/// is refused on the wrong target (14), in a dry run or a real run.
+/// that token's file (docs/CAMIGRATE.md D3). The genuine file of another target, with its own key,
+/// identity and public key (`kryoptic-der`'s file, swapped in for `kryoptic`'s), is refused with
+/// 17, in a dry run or a real run, and nothing is written. The bundle names its target, and so does
+/// the export's last line. A bundle made for another target is refused on the wrong target (14), in
+/// a dry run or a real run.
 #[test]
 fn transport_files_are_bound_to_the_target_named() {
     let Some((e, [soft, kry, der])) = two_targets("bound-file") else { return };
@@ -1788,12 +1781,12 @@ fn transport_files_are_bound_to_the_target_named() {
     }
 }
 
-/// Checks that an import requires a bundle's transport key to be the target's own transport key,
-/// as every export does (`transportWith`, or `--transport-spec`; docs/CAMIGRATE.md D3; review
-/// 2026-11-24 D-8). A bundle sealed to another key realised there (`tk-alt`, which is a transport
-/// key but not the named one) is refused with 14 before the token is touched, in a dry run or a
-/// real run. When the import names the key as the export named it, the bundle imports. A version-1
-/// bundle, which names no target, is read with a warning.
+/// Checks that an import requires a bundle's transport key to be the target's own transport key, as
+/// every export does (`transportWith`, or `--transport-spec`; docs/CAMIGRATE.md D3). A bundle
+/// sealed to another key realised there (`tk-alt`, which is a transport key but not the named one)
+/// is refused with 14 before the token is touched, in a dry run or a real run. When the import
+/// names the key as the export named it, the bundle imports. A version-1 bundle, which names no
+/// target, is read with a warning.
 #[test]
 fn bundles_are_bound_to_the_targets_transport_key() {
     let Some((e, [soft, kry, _])) = two_targets("bound-bundle") else { return };
@@ -1820,10 +1813,10 @@ fn bundles_are_bound_to_the_targets_transport_key() {
 }
 
 /// Checks that every path that takes a transport key from the lock applies the one rule to it
-/// (docs/CAMIGRATE.md D3; review 2026-11-24 D-10, D-7). `transport --trust-on` refuses a 1024-bit
-/// key that the lock records (17) and makes no trusted copy. A key that the lock does not record as
-/// non-extractable is not a transport key, because an unknown value does not pass: the plan blocks
-/// it (15), and `transport` refuses it (14).
+/// (docs/CAMIGRATE.md D3). `transport --trust-on` refuses a 1024-bit key that the lock records (17)
+/// and makes no trusted copy. A key that the lock does not record as non-extractable is not a
+/// transport key, because an unknown value does not pass: the plan blocks it (15), and `transport`
+/// refuses it (14).
 #[test]
 fn locked_transport_keys_are_held_to_one_rule() {
     let Some((e, [soft, kry, _])) = two_targets("bound-lock") else { return };
@@ -1854,9 +1847,9 @@ fn locked_transport_keys_are_held_to_one_rule() {
 }
 
 /// Checks that an export without names takes what can move, and ends as its dry run did when
-/// nothing can move (docs/CAMIGRATE.md D9; review 2026-11-24 D-6). A token that holds only its
-/// own transport key, which never leaves, has nothing to export, and both the export and its dry
-/// run say so (15). With a name, the key is refused as a key that never leaves (15).
+/// nothing can move (docs/CAMIGRATE.md D9). A token that holds only its own transport key, which
+/// never leaves, has nothing to export, and both the export and its dry run say so (15). With a
+/// name, the key is refused as a key that never leaves (15).
 #[test]
 fn an_export_of_nothing_that_can_go_ends_as_its_plan() {
     let Some((e, [_, kry, der])) = two_targets("nothing-goes") else { return };
@@ -1871,7 +1864,7 @@ fn an_export_of_nothing_that_can_go_ends_as_its_plan() {
 
 /// Checks that an export to a key file without names, from a token where nothing can move, ends as
 /// its plan does (17), and that nothing is written. A key file holds one key. The plan once said
-/// ready although it had no plan (a sibling of review 2026-11-24 D-6).
+/// ready although it had no plan.
 #[test]
 fn a_key_file_of_nothing_ends_as_its_plan() {
     let Some((e, [_, _, der])) = two_targets("no-key-file") else { return };
@@ -1886,10 +1879,10 @@ fn a_key_file_of_nothing_ends_as_its_plan() {
 }
 
 /// Checks that the plan checks where the module can place a key (`Provider::placement`) where a
-/// move lands, as the import checks it before its write (review 2026-11-24 D-2). Into a PIV token
-/// (a `SoftHSM` token bound to ykcs11, which places a key by `CKA_ID` alone, never under a label
-/// and never in the attestation slot f9, `CKA_ID = "19"`), `migrate --dry-run` refuses as the run
-/// does (17), and nothing reaches the token.
+/// move lands, as the import checks it before its write. Into a PIV token (a `SoftHSM` token bound
+/// to ykcs11, which places a key by `CKA_ID` alone, never under a label and never in the
+/// attestation slot f9, `CKA_ID = "19"`), `migrate --dry-run` refuses as the run does (17), and
+/// nothing reaches the token.
 #[test]
 fn placement_is_planned_where_a_move_lands() {
     let Some(e) = env("placement") else { return };
@@ -1933,9 +1926,9 @@ fn placement_is_planned_where_a_move_lands() {
 }
 
 /// Checks that the plan checks whether another key is under the target locator where a move lands,
-/// as the import checks it before its write (docs/CAMIGRATE.md D6, If-None-Match; review
-/// 2026-11-24 D-3). `migrate --dry-run` refuses (13) as the run does. The dry-run twin once
-/// accepted this refusal after a ready plan.
+/// as the import checks it before its write (docs/CAMIGRATE.md D6, If-None-Match). `migrate
+/// --dry-run` refuses (13) as the run does. The dry-run twin once accepted this refusal after a
+/// ready plan.
 #[test]
 fn an_occupied_locator_is_planned() {
     let Some((e, [soft, kry, _])) = two_targets("occupied") else { return };
@@ -1954,10 +1947,9 @@ fn an_occupied_locator_is_planned() {
 }
 
 /// Checks that an export plans against the target that `--to` names, whether it reaches the token
-/// or only its transport file (review 2026-11-24 D-4 found that a transport file's plan checked
-/// none of the landing rules). A landing pair that opts into an attestation that kryoptic's
-/// provider cannot make is refused by both plans and both exports (15), as by the import there and
-/// by a move, and nothing is written.
+/// or only its transport file (a transport file's plan once checked none of the landing rules). A
+/// landing pair that opts into an attestation that kryoptic's provider cannot make is refused by
+/// both plans and both exports (15), as by the import there and by a move, and nothing is written.
 #[test]
 fn exports_plan_against_their_target_either_way() {
     let Some((e, [soft, kry, _])) = two_targets("landing-either") else { return };
@@ -2130,7 +2122,7 @@ fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
     e.refs.push(Ref { name: "kryoptic2", token_label: "kmtest2", ..e.refs[0].clone() });
     let (kry, two) = (&e.refs[0], &e.refs[1]);
     // The twin compares the databases of this configuration, not the databases of the process's
-    // configuration (review 2026-11-24 L3).
+    // configuration.
     assert!(two.view().db.contains(&db) && kry.view().db.contains(&db), "{:?}", two.view().db);
     let attributes = "attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }\n";
     let body = transport_key(two)
@@ -2145,7 +2137,7 @@ fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
     let args = ["migrate", "k", "--from", "kryoptic", "--to", "kryoptic2"];
     let o = e.km(kry, &[&args[..], &["--dry-run", "--json"]].concat());
     let plan: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
-    // The dry run's exit code is its plan's exit code (review dry_run.rs F6).
+    // The dry run's exit code is its plan's exit code.
     assert_eq!((code(&o), plan["plans"][0]["ready"].as_bool()), (0, Some(true)), "{plan}");
     assert_eq!(plan["plans"][0]["method"].as_str(), Some("rsa-oaep-sha256+aes-kwp"), "{plan}");
     let o = e.km(kry, &args);
@@ -2237,8 +2229,7 @@ fn enforced_moves_wrap_only_under_the_trusted_transport_key() {
         let o = e.cakeys(r, &["create", "--spec", spec, "--token", r.name]);
         assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
     }
-    // The dry run's exit code is its plan's exit code: 0 when ready, and 15 when blocked (review
-    // dry_run.rs F6).
+    // The dry run's exit code is its plan's exit code: 0 when ready, and 15 when blocked.
     let plan = |o: &str, from: &Ref, to: &Ref| -> serde_json::Value {
         let out = e.km(from, &["migrate", o, "--from", from.name, "--to", to.name, "--dry-run", "--json"]);
         let p: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
@@ -2377,8 +2368,8 @@ fn public_half(r: &Ref, label: &str) -> (bool, bool) {
 /// Plants an RSA public key that the SO of `soft`'s token (SO PIN 5678) marks `CKA_TRUSTED`, next
 /// to the transport key's trusted copy.
 fn plant_trusted_key(soft: &Ref) {
-    // Use the shared context (review dry_run.rs F2). A separate context's own initialize and
-    // finalize calls unloaded the module while other holders still had sessions open.
+    // Use the shared context. A separate context's own initialize and finalize calls unloaded the
+    // module while other holders still had sessions open.
     let session = open_so_session(&soft.module, soft.token_label, "5678");
     let mut modulus = vec![0xc5; 256];
     modulus[255] = 0x01;
@@ -2450,8 +2441,8 @@ fn host_moves_do_what_the_plan_says() {
         let row =
             format!("{spec}: {method}, plan {}, move exit {}", if ready { "ready" } else { "blocked" }, code(&out));
         rows.push(row.clone());
-        // Every row runs, as the rows of the sealed matrix do (review dry_run.rs F1). A row that
-        // the planner wrongly blocks, or sends another way, fails here instead of being dropped.
+        // Every row runs, as the rows of the sealed matrix do. A row that the planner wrongly
+        // blocks, or sends another way, fails here instead of being dropped.
         if !ready {
             assert_eq!(code(&out), 15, "{row}: {}", stderr(&out));
             assert_eq!(std::fs::read(&lock_path).unwrap(), before, "{row}: a refused move changed the lock");
@@ -2538,12 +2529,12 @@ fn tpm2_ptool_imports_under_the_locator_id() {
     assert!(!String::from_utf8_lossy(&list.stdout).contains("pid-bad"), "an object was left on the TPM under pid-bad");
 }
 
-/// Checks the reopen after `tpm2_ptool import`, which opens the token again to see the key
-/// (camigrate host.rs F1). A reopen that fails leaves the key in the TPM without a record, and the
-/// run says so and says how to resolve it. `cakeys lock`, as the message says, then records the
-/// key. tpm2-pkcs11 runs behind p11-fault, which answers the reopen's `C_Login` itself, so nothing
-/// reaches the TPM. The reopen's login is the last login of a run, and the test counts the logins
-/// on a move of the same shape without a fault.
+/// Checks the reopen after `tpm2_ptool import`, which opens the token again to see the key. A
+/// reopen that fails leaves the key in the TPM without a record, and the run says so and says how
+/// to resolve it. `cakeys lock`, as the message says, then records the key. tpm2-pkcs11 runs behind
+/// p11-fault, which answers the reopen's `C_Login` itself, so nothing reaches the TPM. The reopen's
+/// login is the last login of a run, and the test counts the logins on a move of the same shape
+/// without a fault.
 #[test]
 fn a_failed_reopen_after_ptool_says_what_is_in_the_tpm() {
     let Some(e) = env("ptool-reopen") else { return };
@@ -2715,8 +2706,7 @@ fn host_moves_refuse_what_they_cannot_check() {
     let o = migrate("hg-dst", "p11kit");
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert!(stderr(&o).contains("would collide with"), "{}", stderr(&o));
-    // The message says how to record a key that an earlier run moved there but could not record
-    // (review 2026-11-23 C-21).
+    // The message says how to record a key that an earlier run moved there but could not record.
     assert!(stderr(&o).contains("`cakeys lock --spec hg-dst --token p11kit` records it"), "{}", stderr(&o));
 
     // The key's own public half, but without CKA_VERIFY, is refused before the import.

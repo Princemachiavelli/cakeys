@@ -59,7 +59,7 @@ mod tests {
     use super::*;
 
     /// p11-kit's advice names the mechanisms that its RPC drops, so a refused creation from a
-    /// value gets no advice (review 2026-11-23 B-9).
+    /// value gets no advice.
     #[test]
     fn p11_kits_hint_is_about_mechanisms() {
         assert!(P11Kit.hint(Topic::Mechanism).is_some());

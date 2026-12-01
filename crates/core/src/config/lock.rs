@@ -24,9 +24,8 @@ pub struct Lock {
     /// The realisations, keyed first by the spec name and then by the token name.
     #[serde(default)]
     pub realisations: BTreeMap<String, BTreeMap<String, LockRealisation>>,
-    /// What the realisations saw of their tokens, with each distinct observation stored once
-    /// (review A3) and keyed by [`Observation::digest`]. A realisation names the entry with which
-    /// it was recorded.
+    /// What the realisations saw of their tokens, with each distinct observation stored once and
+    /// keyed by [`Observation::digest`]. A realisation names the entry with which it was recorded.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub observations: BTreeMap<String, Observation>,
 }
@@ -117,9 +116,9 @@ impl Lock {
             if let Some((s, v)) = o.ids.iter().find(|(_, v)| !crate::id::is_sri(v)) {
                 return Err(format!("object '{name}': {s} = \"{v}\" is not a sha256 SRI digest"));
             }
-            // An attestation ID belongs to one device (§3.7). The same material attested on two
-            // TPMs has two attestation IDs, so each ID is stored on its realisation and never in
-            // the object's `ids`, which every token shares.
+            // An attestation ID belongs to one device (docs/DESIGN.md §3.7). The same material
+            // attested on two TPMs has two attestation IDs, so each ID is stored on its realisation
+            // and never in the object's `ids`, which every token shares.
             if let Some(s) = o.ids.keys().find(|s| Scheme::from_name(s).is_some_and(Scheme::is_attestation)) {
                 return Err(format!(
                     "object '{name}' records the attestation scheme {s}: an attestation ID is per device \
@@ -181,9 +180,10 @@ impl Lock {
                 {
                     return Err(format!("{what}: provenance origin method '{}' is unknown", o.method));
                 }
-                // Attestation evidence (§3.7) must have a known kind and SRI digests, and it must
-                // not be the only scheme. The realisation must also have matched a portable
-                // scheme, because only a portable scheme links the same material on another token.
+                // Attestation evidence (docs/DESIGN.md §3.7) must have a known kind and SRI
+                // digests, and it must not be the only scheme. The realisation must also have
+                // matched a portable scheme, because only a portable scheme links the same material
+                // on another token.
                 let Some(a) = &r.attestation else { continue };
                 if Scheme::from_attestation_kind(&a.kind).is_none() {
                     return Err(format!(
@@ -233,8 +233,8 @@ impl Lock {
         Ok(())
     }
 
-    /// Returns the observation that the realisations on `token` name (review A3). When they all
-    /// name the same observation, the lock treats it as the observation of that token.
+    /// Returns the observation that the realisations on `token` name. When they all name the same
+    /// observation, the lock treats it as the observation of that token.
     #[must_use]
     pub fn token_observation(&self, token: &str) -> TokenObservation<'_> {
         let mut named: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -403,9 +403,9 @@ pub struct LockRealisation {
     /// other class.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<Binding>,
-    /// The attestation that this realisation pinned (§3.7 of docs/DESIGN.md), when its spec opted
-    /// in: the attestation ID of this device and the *anchor* against which it was verified,
-    /// which is the Yubico root (PIV) or the Attestation Key (TPM). It is stored here and not in
+    /// The attestation that this realisation pinned (docs/DESIGN.md §3.7), when its spec opted in:
+    /// the attestation ID of this device and the *anchor* against which it was verified, which is
+    /// the Yubico root (PIV) or the Attestation Key (TPM). It is stored here and not in
     /// `objects.<name>.ids`, because the same material attested on two devices has two IDs. The
     /// portable `schemes` link the two realisations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -442,12 +442,12 @@ impl LockRealisation {
     }
 }
 
-/// Attestation evidence that can be verified offline, pinned for each realisation (§3.7 of
-/// docs/DESIGN.md). `kind` names the attestation (`yubico-piv` or `tpm-certify`, one for each
-/// scheme; see `Scheme::attestation_kind`). `root` is the SRI digest of the trust anchor to which
-/// the chain was verified: the SPKI of the pinned Yubico root for PIV (never the device's own
-/// slot f9, which can be overwritten), or the SPKI of the Attestation Key for TPM. `id` is the
-/// attestation commitment of this device.
+/// Attestation evidence that can be verified offline, pinned for each realisation (docs/DESIGN.md
+/// §3.7). `kind` names the attestation (`yubico-piv` or `tpm-certify`, one for each scheme; see
+/// `Scheme::attestation_kind`). `root` is the SRI digest of the trust anchor to which the chain was
+/// verified: the SPKI of the pinned Yubico root for PIV (never the device's own slot f9, which can
+/// be overwritten), or the SPKI of the Attestation Key for TPM. `id` is the attestation commitment
+/// of this device.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct AttestationRecord {
@@ -523,11 +523,10 @@ impl std::fmt::Display for Immutables {
     }
 }
 
-/// Returns the lock entries that `cfg` no longer names (finding D3). These are every
+/// Returns the lock entries that `cfg` no longer names. These are every
 /// `[realisations.<spec>.<token>]` whose spec or token was removed from keys.toml, every
-/// `[objects.<name>]` that keys.toml no longer defines, and every `[observations."<key>"]` that
-/// no remaining realisation names. `gc --dry-run` prints them as table names, and `gc` removes
-/// them.
+/// `[objects.<name>]` that keys.toml no longer defines, and every `[observations."<key>"]` that no
+/// remaining realisation names. `gc --dry-run` prints them as table names, and `gc` removes them.
 ///
 /// An object that keys.toml still defines keeps its `ids`, however few specs use it. A
 /// realisation of an object that keys.toml no longer defines (a renamed object, or a spec that
@@ -711,8 +710,8 @@ pub(super) mod tests {
         let lock = load_lock(path).unwrap();
         assert_eq!(lock.realisations["signing-soft"]["softhsm"].binding, Some(Binding::PopSign));
         // A recorded `CKA_ID` loads in lower case, as a `CKA_ID` in keys.toml does, so `0A` and
-        // `0a` are the same locator and never a change to review (review D1). A `CKA_ID` that is
-        // not hex cannot come from a lock that cakeys wrote, so the load refuses it.
+        // `0a` are the same locator and never a change to review. A `CKA_ID` that is not hex cannot
+        // come from a lock that cakeys wrote, so the load refuses it.
         let text = std::fs::read_to_string(path).unwrap();
         let with_id = |id: &str| {
             text.replace(
@@ -776,8 +775,8 @@ pub(super) mod tests {
         lock.observations.insert(sri.into(), Observation::default());
         lock.observations.insert("sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=".into(), Observation::default());
         lock.check(path).unwrap();
-        // The module hash of every observation is checked, not only the first one's (review
-        // config.rs F2). The test puts a valid hash first and a malformed hash after it.
+        // The module hash of every observation is checked, not only the first one's. The test puts
+        // a valid hash first and a malformed hash after it.
         let module = |hash: &str| ModuleInfo {
             path: "/m.so".into(),
             hash: Some(hash.into()),
@@ -843,7 +842,7 @@ pub(super) mod tests {
         let mut broken = attestable_lock();
         broken.objects.clear();
         // When a run saves, after a token write, a lock that would not load, the save fails with
-        // exit 21 and names the load rule that the lock breaks (review 2026-11-23 A-17).
+        // exit 21 and names the load rule that the lock breaks.
         let e = save_lock(&file, &broken).unwrap_err();
         assert!(e.exit_code() == 21 && e.to_string().contains("is not in the lock"), "{e}");
         assert!(!file.exists(), "an invalid lock was written");
@@ -928,10 +927,10 @@ pub(super) mod tests {
         lock
     }
 
-    /// An attestation ID belongs to one device and is never the only scheme (§3.7). It is stored
-    /// on the realisation that computed it, and never in the object's `ids`, which every token
-    /// shares and where the same material attested on a second TPM would need a second value.
-    /// That realisation must also hold a portable scheme.
+    /// An attestation ID belongs to one device and is never the only scheme (docs/DESIGN.md §3.7).
+    /// It is stored on the realisation that computed it, and never in the object's `ids`, which
+    /// every token shares and where the same material attested on a second TPM would need a second
+    /// value. That realisation must also hold a portable scheme.
     #[test]
     fn attestation_is_per_realisation_and_never_alone() {
         let path = Path::new("test.lock");

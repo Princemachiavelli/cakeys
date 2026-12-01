@@ -37,11 +37,11 @@ pub(crate) fn side(tok: &Token) -> Result<Side> {
     }
 }
 
-/// Returns a token's capabilities from the lock alone, for a token that this host cannot open.
-/// They come from the token's observation in the lock (review A3): its provider, its mechanisms,
-/// and the profiles that resolve from the module and the token that the observation recorded.
-/// Returns `None` when the observation records no provider, no module or no token, or a provider
-/// that this build does not link.
+/// Returns a token's capabilities from the lock alone, for a token that this host cannot open. They
+/// come from the token's observation in the lock: its provider, its mechanisms, and the profiles
+/// that resolve from the module and the token that the observation recorded. Returns `None` when
+/// the observation records no provider, no module or no token, or a provider that this build does
+/// not link.
 #[must_use]
 pub(crate) fn side_from_lock(
     token: &str,
@@ -320,19 +320,19 @@ pub(crate) fn target_refusal(
     Ok(None)
 }
 
-/// Returns the probed rows of `module` (`docs/archive/CAPROBE_MIGRATION.md`), grouped by way, each
-/// with the objects that it covers. A row of a key type that a layer subtracts answers no, because
-/// the binding cannot name that key type. A yes by a mechanism (`via`) that the stack no longer
-/// offers is left out. `usable` holds the mechanisms that remain; for example, p11-kit hides
-/// `SoftHSM`'s RFC 5649 key wraps. A row that names a key type, a class or a curve that this build
-/// does not know is also left out. A row that is left out is unknown, so the claims and the
+/// Returns the probed rows of `module` (docs/CAPROBE.md, "What the probe measures"), grouped by
+/// way, each with the objects that it covers. A row of a key type that a layer subtracts answers
+/// no, because the binding cannot name that key type. A yes by a mechanism (`via`) that the stack
+/// no longer offers is left out. `usable` holds the mechanisms that remain; for example, p11-kit
+/// hides `SoftHSM`'s RFC 5649 key wraps. A row that names a key type, a class or a curve that this
+/// build does not know is also left out. A row that is left out is unknown, so the claims and the
 /// mechanisms decide.
 fn probed_of(module: &Profile, stack: &Resolved, usable: &BTreeSet<String>) -> ProbedWays {
     let subtracted = stack.subtracted_key_types();
     let mut ways = ProbedWays::default();
-    // A capability that the probe could not decide answers as an unknown no (phase1-design
-    // §9.1). It is never left out, because the claims would then decide it. Such a capability is
-    // an `[untested]` entry keyed by the capability.
+    // A capability that the probe could not decide answers as an unknown no. It is never left out,
+    // because the claims would then decide it. Such a capability is an `[untested]` entry keyed by
+    // the capability.
     let undecided: Vec<(Capability, Option<&cakeys_profile::Row>)> = module
         .untested
         .iter()
@@ -490,8 +490,7 @@ pub(crate) fn materials<'a>(lock: &'a Lock, token: &str, objects: &[&str]) -> Re
 }
 
 /// Where `export` or `migrate` sends the material. It is the one destination of the run, of its
-/// plan and of its checks. Before review 2026-11-23 C-23, lib.rs had a second enum, which was
-/// converted to this one.
+/// plan and of its checks. lib.rs once had a second enum, which was converted to this one.
 pub(crate) enum Dest<'a> {
     /// A token in keys.toml, for `migrate`.
     Token(&'a str),
@@ -509,8 +508,7 @@ pub(crate) enum Dest<'a> {
 
 impl<'a> Dest<'a> {
     /// Builds the destination of `--to <to> --to-transport-file <path>`. It reads and parses the
-    /// file once for the run, and it refuses the file unless the file belongs to `to` (review
-    /// 2026-11-24 D-1).
+    /// file once for the run, and it refuses the file unless the file belongs to `to`.
     ///
     /// # Errors
     ///
@@ -524,9 +522,9 @@ impl<'a> Dest<'a> {
     }
 
     /// Returns the token that the operator named, against which the plan is made. This is the
-    /// target of a move, or the token that a bundle is made for, directly or through its
-    /// transport file. A key file has no such token. Before review 2026-11-24 D-4, a bundle for a
-    /// transport file was planned against no token.
+    /// target of a move, or the token that a bundle is made for, directly or through its transport
+    /// file. A key file has no such token. A bundle for a transport file was once planned against
+    /// no token.
     pub(crate) fn to(&self) -> Option<&'a str> {
         match self {
             Dest::Token(name) | Dest::Bundle(name) | Dest::Transport(_, name, _) => Some(name),
@@ -637,8 +635,8 @@ impl Moves {
     /// Returns the run's verdict over its plans. The dry run and the real run use the same verdict
     /// (docs/CAMIGRATE.md D9). The verdict passes when every plan is ready ([`Take::Every`]), when
     /// at least one plan is ready and the others are left out ([`Take::WhatCanGo`]), or when the
-    /// one plan is ready ([`Take::One`]). Before review 2026-11-24 D-6, the dry run said ready when
-    /// there was no plan, and the real run refused.
+    /// one plan is ready ([`Take::One`]). The dry run once said ready when there was no plan, and
+    /// the real run refused.
     ///
     /// # Errors
     ///
@@ -685,8 +683,7 @@ impl Moves {
 /// token as the caller opened it, once per run. `open` opens a target token with the access that
 /// the caller's run will use: read-only for a plan, and read-write for a `migrate` that writes
 /// there. A side that does not open is planned from what the lock recorded for it. The source and
-/// target tokens that opened are returned for the run to use. Before review lib.rs F5, the run
-/// opened the target again.
+/// target tokens that opened are returned for the run to use. The run once opened the target again.
 ///
 /// # Errors
 ///
@@ -810,12 +807,12 @@ mod tests {
         Profile::from_toml(&format!("profile = \"m/1\"\nmode = \"observed\"\n{migration}")).unwrap()
     }
 
-    /// Checks that a capability that the probe could not decide is unknown. Such a capability is
-    /// a legacy no whose evidence is a device failure, or an `[untested]` entry that the device or
-    /// cakeys left undecided. It is never read as the module's own no, and it is never skipped.
-    /// The plan refuses it (15) and names the re-probe that is needed (phase1-design §9.1; review
-    /// 2026-11-24 E-3, P3's note). Before the fix, the device's no was read as the module's no,
-    /// and the `[untested]` entry was skipped, so the claims planned the move as ready.
+    /// Checks that a capability that the probe could not decide is unknown. Such a capability is a
+    /// legacy no whose evidence is a device failure, or an `[untested]` entry that the device or
+    /// cakeys left undecided. It is never read as the module's own no, and it is never skipped. The
+    /// plan refuses it (15) and names the re-probe that is needed (docs/CAPROBE.md, "What the probe
+    /// measures"). Before the fix, the device's no was read as the module's no, and the
+    /// `[untested]` entry was skipped, so the claims planned the move as ready.
     #[test]
     fn an_undecided_row_refuses_naming_the_reprobe() {
         use cakeys_core::config::ObjectCfg;
@@ -840,9 +837,8 @@ mod tests {
     }
 
     /// Checks that a failed resolution is the token's own error (17), and that the error names the
-    /// token and the reason. It is never read as "no provider". Review tokens.rs F1 found that a
-    /// transport file whose resolution failed was reported as a provider that is not in this
-    /// build.
+    /// token and the reason. It is never read as "no provider". A transport file whose resolution
+    /// failed was once reported as a provider that is not in this build.
     #[test]
     fn a_failed_resolution_is_invalid_not_absent() {
         let e = resolved("far", Err("two families claim one manufacturer".into())).unwrap_err();
@@ -880,8 +876,8 @@ mod tests {
     }
 
     /// Checks that a row that the baseline does not know is refused (17), and that the error names
-    /// the profile. An OAEP hash that no probe tries (one from a newer cakeys, review D4) loads,
-    /// and it offers no wrap. A row with no hash does not load.
+    /// the profile. An OAEP hash that no probe tries (one from a newer cakeys) loads, and it offers
+    /// no wrap. A row with no hash does not load.
     #[test]
     fn rows_the_baseline_does_not_know_are_refused() {
         let head = "profile = \"m/1\"\nmode = \"observed\"\n[capabilities]\n";

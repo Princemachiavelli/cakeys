@@ -1,9 +1,9 @@
 //! These tests state what each software token's committed profile must say, whatever the probe
 //! writes. The probe writes these files, and the build compares a fresh probe run with them, so a
-//! change of the probe would change both sides of that comparison (review 2026-11-24 C-8). Each
-//! property comes from PKCS #11, from DESIGN.md (the spec of cakeys), or from what the module's
-//! own source and documentation say that it does, and never from the profile. Each property is
-//! seen to fail when its row is flipped in a copy of the profile.
+//! change of the probe would change both sides of that comparison. Each property comes from
+//! PKCS #11, from DESIGN.md (the spec of cakeys), or from what the module's own source and
+//! documentation say that it does, and never from the profile. Each property is seen to fail when
+//! its row is flipped in a copy of the profile.
 
 use cakeys_profile::{Capability, Profile, Row};
 
@@ -57,7 +57,7 @@ fn no_yes(p: &Profile, prefixes: &[&str]) -> Result<(), String> {
 
 /// Returns the mechanism that PKCS #11 names for the operation of a row, when the row's key
 /// determines it (v3.2: each key type's generation mechanism, OAEP, ECDH, and each commitment's
-/// mechanism from DESIGN.md §3.1).
+/// mechanism from docs/DESIGN.md §3.1).
 fn mechanism(key: &str) -> Option<String> {
     let parts: Vec<&str> = key.split('.').collect();
     Some(match parts[..] {

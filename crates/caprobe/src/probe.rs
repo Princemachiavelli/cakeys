@@ -269,10 +269,9 @@ fn target(tok: &Token, cfg: &TokenCfg) -> Result<Target> {
 ///
 /// `scratchId` is one hex string, and a typo must never make the probe overwrite a real key. A
 /// module's own placeholder certificate is therefore not a mark, because every key that the
-/// module generates has one, including a real key that `cakeys create` made (review 2026-11-23
-/// D-1). A mark issued for another key than the one in the slot is not accepted either. A key
-/// that was put into a probed slot without a certificate leaves the slot in that state (review
-/// 2026-11-24 E-6).
+/// module generates has one, including a real key that `cakeys create` made. A mark issued for
+/// another key than the one in the slot is not accepted either. A key that was put into a probed
+/// slot without a certificate leaves the slot in that state.
 fn check_slot(tok: &Token, id: &[u8]) -> Result<()> {
     let s = tok.raw();
     let find =
@@ -370,14 +369,13 @@ pub(crate) struct Draft {
     unverified: BTreeSet<Capability>,
     /// The capabilities whose `no` is the host's finding (`by = "host"`).
     host_no: BTreeSet<Capability>,
-    /// The listed mechanisms that worked only where the host could not check the result (review
-    /// 2026-11-24 E-4). They become `[untested]` entries and never a yes.
+    /// The listed mechanisms that worked only where the host could not check the result. They
+    /// become `[untested]` entries and never a yes.
     unchecked: BTreeSet<String>,
 }
 
 /// The class of a failed step, which decides what the failure says about the capability that
-/// the step tested. Every site that writes a row from a failure uses this one classifier (review
-/// 2026-11-24 E-2).
+/// the step tested. Every site that writes a row from a failure uses this one classifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Refusal {
     /// The module refused with a `CKR_*` value of its own. The row is the module's no
@@ -452,7 +450,7 @@ impl Draft {
     /// an `[untested]` entry, and a busy session produces nothing. Every outcome except the
     /// module's no also adds a line to the run's `undetermined` list. A refusal answers only for
     /// the input that produced it: a site never passes the refusal of one capability for another
-    /// capability (review 2026-11-24 E-5).
+    /// capability.
     fn refused(&mut self, undetermined: &mut Vec<String>, c: Capability, rv: Option<u64>, evidence: String) {
         match Refusal::of(rv) {
             Refusal::Module => {
@@ -594,7 +592,7 @@ impl Draft {
                 p.untested.insert(m.clone(), Untested { why, note: Some(note.into()) });
             }
             // A mechanism that was tried and worked only where the host had no check is unknown,
-            // and never a yes (E-4).
+            // and never a yes.
             for m in p.advertise.iter().filter(|m| self.unchecked.contains(*m) && !measured.contains(*m)) {
                 let note = "signs, but the host has no verifier for its signatures: only the module says it works";
                 p.untested.insert(m.clone(), Untested { why: Why::Unverified, note: Some(note.into()) });
@@ -673,22 +671,21 @@ fn untested_why(mechanism: &str, slot: bool) -> (Why, &'static str) {
 /// The message every operation probe signs, and the plaintext the decryption probes recover.
 const MSG: &[u8] = b"cakeys probe: operations";
 
-/// What the operation probes saw for each mechanism (D2: the profile records only the
-/// differences from the module's list). An advertised mechanism that worked on some key is
+/// What the operation probes saw for each mechanism (docs/CAPROBE.md D2: the profile records only
+/// the differences from the module's list). An advertised mechanism that worked on some key is
 /// usable, and its failures on other keys become a note. An advertised mechanism that failed on
-/// every key that it was tried with becomes a `subtract` row (advertised but unusable). A
-/// mechanism that the module does not list but runs becomes an `add` row. A mechanism that the
-/// module neither lists nor runs needs no row, because the module's list already says that. A
-/// failure that happened because an earlier operation was still active (tpm2-pkcs11 \[run\])
-/// says nothing about the mechanism, so it is undetermined.
+/// every key that it was tried with becomes a `subtract` row (advertised but unusable). A mechanism
+/// that the module does not list but runs becomes an `add` row. A mechanism that the module neither
+/// lists nor runs needs no row, because the module's list already says that. A failure that
+/// happened because an earlier operation was still active (tpm2-pkcs11 \[run\]) says nothing about
+/// the mechanism, so it is undetermined.
 #[derive(Default)]
 struct Ops {
     worked: BTreeSet<String>,
     /// The signing mechanisms whose signature the host verified at least once.
     checked: BTreeSet<String>,
     /// The signing mechanisms that signed where the host has no verifier (SHA-1, raw X.509). An
-    /// unlisted mechanism that is in this set and not in `checked` does not become an `add` row
-    /// (review 2026-11-23 D-2).
+    /// unlisted mechanism that is in this set and not in `checked` does not become an `add` row.
     unchecked: BTreeSet<String>,
     failed: BTreeMap<String, Vec<String>>,
     /// The mechanisms that the probes tried although the module does not list them.
@@ -708,7 +705,7 @@ impl Ops {
                 self.busy.push(format!("{mech} on {on}: an earlier operation left the session busy ({e})"));
             }
             // A device failure says nothing about the mechanism, so it never becomes a `subtract`
-            // row (E-2).
+            // row.
             Err(e) if Refusal::of(e.rv()) == Refusal::Device => {
                 self.busy.push(format!("{mech} on {on}: the device failed ({e}): no answer of the module's"));
             }
@@ -730,7 +727,7 @@ impl Ops {
     /// not be decided.
     fn finish(self, profile: &mut Draft) -> Vec<String> {
         // A listed mechanism that signed only where the host could not check the signature is
-        // not a yes (E-4).
+        // not a yes.
         for mech in self.worked.iter().filter(|m| self.unchecked.contains(*m) && !self.checked.contains(*m)) {
             if !self.unlisted.contains(mech) {
                 profile.unchecked.insert(mech.clone());
@@ -821,8 +818,8 @@ enum Created {
     Lost(KmError),
     /// The module was never asked, because cakeys or the provider refused first (no `CKR_*`
     /// value: for example, a template that the provider refuses, or a host encoding error). That
-    /// says nothing about the module, so the probe writes no row and adds a note, as the caller
-    /// of `create_secret` does (review 2026-11-23 D-4).
+    /// says nothing about the module, so the probe writes no row and adds a note, as the caller of
+    /// `create_secret` does.
     Undecided(KmError),
 }
 
@@ -974,7 +971,7 @@ impl Made<'_> {
             Err(e) => return Ok(Created::Refused(e)),
         };
         // The module made the object, so its label is tracked for the cleanup and the leftover
-        // check from here on, whatever the lookups below find (probe.rs F3).
+        // check from here on, whatever the lookups below find.
         if let Some(label) = &label {
             self.scratch.track(&[], label);
         }
@@ -1055,7 +1052,7 @@ impl Made<'_> {
 /// binding. The function removes the token's keys.toml name. It replaces the binding's prose for
 /// a `C_*` failure, which changes with the binding, with the return value's `CKR_*` name when the
 /// error carries one. It also removes a provider's hint, because the hint is advice to the user
-/// of the verbs, and a reworded hint would change committed profiles (review 2026-11-23 D-18).
+/// of the verbs, and a reworded hint would change committed profiles.
 fn evidence(tok: &Token, e: &KmError) -> String {
     evidence_text(&tok.name, &e.to_string(), e.rv())
 }
@@ -1239,17 +1236,15 @@ pub(crate) struct Request<'a> {
     pub rsa_max_bits: u32,
 }
 
-/// Returns what this build lacks to write or to compare a profile, each item with the reason
-/// (review D3). The probe writes what it observes, so each missing item changes rows and not only
-/// messages:
+/// Returns what this build lacks to write or to compare a profile, each item with the reason. The
+/// probe writes what it observes, so each missing item changes rows and not only messages:
 /// - a cryptoki without the Nix patches drops from the result of `C_GetMechanismList` every
 ///   standard mechanism that it cannot name, so the advertised list is too short (kryoptic's
 ///   `CKM_AES_KEY_WRAP_KWP` \[run\]);
 /// - a build without the `kwp` feature does not probe the key wraps that only the patched binding
 ///   names.
 ///
-/// A failure's `CK_RV` is no longer in this list, because every build carries it (review
-/// 2026-11-23 B-6).
+/// A failure's `CK_RV` is no longer in this list, because every build carries it.
 fn build_lacks(patched: bool, kwp: bool) -> Vec<&'static str> {
     let mut lacks = Vec::new();
     if !patched {
@@ -1266,7 +1261,7 @@ fn build_lacks(patched: bool, kwp: bool) -> Vec<&'static str> {
 ///
 /// A regeneration is the compare-and-write flow, so the generated profile takes the name of the
 /// claimed profile. A module that hides its version (kryoptic reports 0.0) therefore still
-/// regenerates its committed profile, whose name the repository chose (D9).
+/// regenerates its committed profile, whose name the repository chose (docs/CAPROBE.md D9).
 ///
 /// # Errors
 ///
@@ -1371,11 +1366,10 @@ mod tests {
     use super::*;
     use cryptoki::context::Function;
 
-    /// The Montgomery fallback template is never stricter than the first try (review 2026-11-23
-    /// D-11): the first try also names every attribute that the fallback names, with the same
-    /// value. A fallback that added `CKA_VERIFY` or `CKA_PRIVATE = false` to the public key would
-    /// fail on modules that accept the first try, and cakeys would then record a curve that it
-    /// can generate as refused.
+    /// The Montgomery fallback template is never stricter than the first try: the first try also
+    /// names every attribute that the fallback names, with the same value. A fallback that added
+    /// `CKA_VERIFY` or `CKA_PRIVATE = false` to the public key would fail on modules that accept
+    /// the first try, and cakeys would then record a curve that it can generate as refused.
     #[test]
     fn a_montgomery_fallback_is_never_stricter_than_the_first_try() {
         let (public, with_usage, private) = montgomery_templates(montgomery()[0].1);
@@ -1411,8 +1405,8 @@ mod tests {
     }
 
     /// A probe writes or compares a profile only in a build with the patched binding and the
-    /// `kwp` feature (review D3). `build_lacks` names each missing item, and any one missing item
-    /// makes `generate` refuse.
+    /// `kwp` feature. `build_lacks` names each missing item, and any one missing item makes
+    /// `generate` refuse.
     #[test]
     fn a_kept_profile_needs_every_patch_and_feature() {
         assert_eq!(build_lacks(true, true), Vec::<&str>::new());
@@ -1483,8 +1477,8 @@ mod tests {
     /// An unlisted mechanism becomes an `add` row only when the host verified one of its
     /// signatures. A mechanism that signed only where the host has no verifier (SHA-1 here)
     /// becomes a note. A mechanism whose signature the host verified once is added, even if it
-    /// also signed where the host could not check (review 2026-11-23 D-2: before the fix, any
-    /// returned bytes produced an `add` row).
+    /// also signed where the host could not check (before the fix, any returned bytes produced an
+    /// `add` row).
     #[test]
     fn only_a_verified_signature_adds_a_mechanism() {
         let mut ops = Ops::default();
@@ -1502,12 +1496,11 @@ mod tests {
         assert_eq!(profile.out.subtract.mechanisms, [] as [String; 0]);
     }
 
-    /// One classifier decides every failure (review 2026-11-24 E-2). A failure is the module's no
-    /// only when its return value is the module's own refusal. A device failure, a busy session
-    /// and a refusal before the module was asked write no row. A device failure and a refusal
-    /// before the module was asked each write an `[untested]` entry that names the reason. The
-    /// test covers every function that turns a failure into a row, and every device-failure
-    /// value.
+    /// One classifier decides every failure. A failure is the module's no only when its return
+    /// value is the module's own refusal. A device failure, a busy session and a refusal before the
+    /// module was asked write no row. A device failure and a refusal before the module was asked
+    /// each write an `[untested]` entry that names the reason. The test covers every function that
+    /// turns a failure into a row, and every device-failure value.
     #[test]
     fn only_the_modules_own_refusal_is_its_no() {
         let module_rv = 0x70; // CKR_MECHANISM_INVALID
@@ -1574,7 +1567,7 @@ mod tests {
 
     /// A listed mechanism that worked only where the host has no verifier becomes an
     /// `[untested]` entry with the reason `unverified`, and never a yes. A mechanism whose
-    /// signature the host verified once counts as measured (review 2026-11-24 E-4).
+    /// signature the host verified once counts as measured.
     #[test]
     fn an_unchecked_signature_is_no_yes() {
         let mut ops = Ops::default();
@@ -1606,7 +1599,7 @@ mod tests {
 
     /// Evidence keeps the module's return value and drops cryptoki's prose and the token's
     /// keys.toml name. It drops the name only in the token crate's own forms, so a quoted word
-    /// that equals the name stays (review probe F6).
+    /// that equals the name stays.
     #[test]
     fn evidence_names_the_return_value_not_the_prose() {
         let mech_invalid = 0x70; // CKR_MECHANISM_INVALID
@@ -1641,8 +1634,7 @@ mod tests {
     }
 
     /// When a count fails, before or after the objects are destroyed, the probe writes no
-    /// `delete` row, because an error does not show that the objects were deleted (review probe
-    /// F5).
+    /// `delete` row, because an error does not show that the objects were deleted.
     #[test]
     fn a_failed_count_writes_no_delete_row() {
         let counts = |n: usize| Ok(BTreeMap::from([("CKO_PRIVATE_KEY".to_owned(), n)]));
@@ -1658,13 +1650,13 @@ mod tests {
         );
         assert!(delete_rows(true, Err("before".into()), Ok(BTreeMap::new())).is_err());
         // When objects were made but none were counted, the function returns an error instead of
-        // staying silent (D-14). When nothing was made, it returns no row and no error.
+        // staying silent. When nothing was made, it returns no row and no error.
         assert!(delete_rows(true, Ok(BTreeMap::new()), Ok(BTreeMap::new())).unwrap_err().contains("nothing found"));
         assert_eq!(delete_rows(false, Ok(BTreeMap::new()), Ok(BTreeMap::new())).unwrap(), []);
     }
 
-    /// The default profile name spells a NUL-padded module version in the same way as the match
-    /// key does (review probe F10).
+    /// The default profile name spells a NUL-padded module version in the same way as the match key
+    /// does.
     #[test]
     fn the_default_name_cleans_the_version() {
         assert_eq!(default_name("softhsm", "2.7\0\0"), "softhsm/2.7");
@@ -1672,7 +1664,7 @@ mod tests {
 
     /// The RSA operation probes run on the 2048-bit key, or on the next larger usable size when
     /// the module refuses the 2048-bit key or that key is unusable. They never run twice and
-    /// never on a smaller key (review probe F10).
+    /// never on a smaller key.
     #[test]
     fn rsa_operations_run_on_the_first_usable_key_from_2048() {
         let run = |made: &[(u32, bool)]| {
@@ -1692,7 +1684,7 @@ mod tests {
 
     /// `--out` keeps an existing file's claims only when the file holds the profile that was just
     /// probed. A file of another family is refused, another profile of the same family needs
-    /// `--name`, and the same profile keeps its `move.*` row (review probe F4).
+    /// `--name`, and the same profile keeps its `move.*` row.
     #[test]
     fn claims_are_kept_only_from_the_same_profile() {
         let file = |name: &str| {

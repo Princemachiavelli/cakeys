@@ -29,7 +29,7 @@ use crate::trust::Claimed;
 pub(crate) const BUNDLE_FORMAT: &str = "cakeys-export";
 /// The `version` that this camigrate writes. Version 2 names its `target`. camigrate still reads
 /// version 1, which names no target, and checks such a bundle only against the importing token's
-/// transport key (review 2026-11-24 D-1).
+/// transport key.
 pub(crate) const BUNDLE_VERSION: u32 = 2;
 /// The version that came before `target` was added.
 const BUNDLE_VERSION_UNTARGETED: u32 = 1;
@@ -124,8 +124,7 @@ pub(crate) struct TransportRef {
 
 impl Bundle {
     /// Returns whether the file content `bytes` is a bundle, that is, TOML whose `format` is
-    /// [`BUNDLE_FORMAT`]. `import --in` reads any other file as a key file (review 2026-11-23
-    /// C-6).
+    /// [`BUNDLE_FORMAT`]. `import --in` reads any other file as a key file.
     #[must_use]
     pub(crate) fn is_bundle(bytes: &[u8]) -> bool {
         std::str::from_utf8(bytes)

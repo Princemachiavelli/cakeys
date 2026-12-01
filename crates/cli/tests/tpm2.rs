@@ -26,7 +26,7 @@ fn env(name: &str) -> Option<Suite> {
 
 /// Checks every keys.toml that a test writes. An attestation provisions a persistent Attestation
 /// Key, so a keys.toml that asks for an attestation may be written only against the suite's swtpm
-/// (review tpm2.rs F1; docs/DEVELOPMENT.md, "Hardware rules").
+/// (docs/DEVELOPMENT.md, "Hardware rules").
 fn no_attestation_off_swtpm(text: &str) {
     assert!(
         !text.contains("attestation = true") || on_swtpm(),
@@ -35,8 +35,8 @@ fn no_attestation_off_swtpm(text: &str) {
 }
 
 impl Suite {
-    /// Returns the attestation that a realisation pins (§3.7: the attestation is stored per
-    /// realisation, and never in the object's ids).
+    /// Returns the attestation that a realisation pins (docs/DESIGN.md §3.7: the attestation is
+    /// stored per realisation, and never in the object's ids).
     fn locked_attestation(&self, spec: &str, token: &str) -> toml::Value {
         self.lock()["realisations"][spec][token]["attestation"].clone()
     }
@@ -183,8 +183,7 @@ fn tpm2_identity_failure_after_create_leaves_nothing() {
     let Some(e) = env("orphan") else { return };
     // The key is generated, and then the fault shim truncates its point when cakeys reads it.
     // cakeys gets no identity, so it removes what it made. The shim causes the failure with any
-    // version of tpm2-pkcs11 (review tpm2.rs F4: the trigger was tpm2-pkcs11's own malformed
-    // P-521 point).
+    // version of tpm2-pkcs11 (the trigger was tpm2-pkcs11's own malformed P-521 point).
     e.write_config(
         &(tpm2_tokens(&fault_shim(), &e.dir)
             + "[objects.p]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
@@ -207,7 +206,7 @@ fn tpm2_identity_failure_after_create_leaves_nothing() {
 /// tpm2-pkcs11's `C_DestroyObject` leaves private keys behind (the swtpm profile measured this:
 /// `delete.CKO_PRIVATE_KEY = no`). `delete` refuses before it calls `C_DestroyObject`
 /// (`delete-refused`, 15) and names the profile row, and the key and the lock stay. It once
-/// reported the key as deleted (review 2026-11-24 B-13). A dry run gives the same result.
+/// reported the key as deleted. A dry run gives the same result.
 #[test]
 fn tpm2_delete_is_refused_where_the_module_keeps_keys() {
     let Some(e) = env("delete-refused") else { return };
@@ -371,8 +370,8 @@ fn tpm2_aes_key_is_identified_by_its_kcv() {
 }
 
 /// tpm2-pkcs11 holds a data object only as a private object (it seals `CKA_VALUE`, and
-/// `CKA_PRIVATE = false` gives `CKR_ATTRIBUTE_VALUE_INVALID` \[src\]). So a data object on it can be
-/// identified only through a spec that declares `CKA_PRIVATE = true`. The ID is `valuehash`, the
+/// `CKA_PRIVATE = false` gives `CKR_ATTRIBUTE_VALUE_INVALID` \[src\]). So a data object on it can
+/// be identified only through a spec that declares `CKA_PRIVATE = true`. The ID is `valuehash`, the
 /// SHA-256 of the value, which cakeys reads after the login.
 #[test]
 fn tpm2_private_data_object_is_identified_by_its_value() {
@@ -405,10 +404,10 @@ fn tpm2_private_data_object_is_identified_by_its_value() {
     assert_eq!(e.code(&["check", "blob", "--spec", "blob"]), 0);
 }
 
-/// The `tpm-certify` commitment (§3.7 of docs/DESIGN.md): a native `TPM2_Certify` over the
-/// object's Name, which the host verifies against a provisioned AK and compares with the material
-/// that `rfc7093m4` names. The test provisions persistent objects (the AK, and a key at another AK
-/// handle), so it runs only on the suite's swtpm (review tpm2.rs F1).
+/// The `tpm-certify` commitment (docs/DESIGN.md §3.7): a native `TPM2_Certify` over the object's
+/// Name, which the host verifies against a provisioned AK and compares with the material that
+/// `rfc7093m4` names. The test provisions persistent objects (the AK, and a key at another AK
+/// handle), so it runs only on the suite's swtpm.
 #[test]
 fn tpm2_keys_attest_their_tpm_residence() {
     let Some(e) = env("attest") else { return };
@@ -466,9 +465,9 @@ fn tpm2_keys_attest_their_tpm_residence() {
         assert_eq!(code(&o), 14, "{}", stderr(&o));
         assert!(stderr(&o).contains("no Attestation Key at 0x81000017"));
     }
-    // A `check` of the attestation ID is a read, like a verification (DESIGN §3.7). It fails in
-    // the same way and leaves the TPM's persistent handles as they were, so the AK is still
-    // missing.
+    // A `check` of the attestation ID is a read, like a verification (docs/DESIGN.md §3.7). It
+    // fails in the same way and leaves the TPM's persistent handles as they were, so the AK is
+    // still missing.
     let before = persistent_handles();
     for _ in 0..2 {
         let o = e.km(&["check", "p256.id.tpm-certify", "--token", "tpm"]);
@@ -516,13 +515,13 @@ fn tpm2_keys_attest_their_tpm_residence() {
     }
 }
 
-/// EK→AK activation (review D5). With `ekCertificate`, every attestation proves that the AK is in
-/// the TPM that the certificate names: the host makes a credential for the EK, bound to the AK's
-/// Name, which only that TPM can activate. The lock then pins the CA that the certificate verifies
-/// to, here a test CA that `ekRoots` names, instead of the AK. cakeys refuses a CA that nothing
-/// names (13), a certificate for a key other than the TPM's EK (13), and a change of anchor in
-/// either direction (14): a lock made on first use, until its attestation is removed, and a locked
-/// activation that is later lost. The RSA EK and the P-256 EK both activate.
+/// EK→AK activation. With `ekCertificate`, every attestation proves that the AK is in the TPM that
+/// the certificate names: the host makes a credential for the EK, bound to the AK's Name, which
+/// only that TPM can activate. The lock then pins the CA that the certificate verifies to, here a
+/// test CA that `ekRoots` names, instead of the AK. cakeys refuses a CA that nothing names (13), a
+/// certificate for a key other than the TPM's EK (13), and a change of anchor in either direction
+/// (14): a lock made on first use, until its attestation is removed, and a locked activation that
+/// is later lost. The RSA EK and the P-256 EK both activate.
 #[test]
 fn tpm2_attestation_activates_a_credential_to_the_certified_ek() {
     let Some(e) = env("activate") else { return };
@@ -592,13 +591,12 @@ fn tpm2_attestation_activates_a_credential_to_the_certified_ek() {
     assert_eq!(persistent_handles(), handles);
 }
 
-/// Checks the session salted to the EK (the transport of review D5) on the wire. swtpm's log
-/// (level 20, nix/tpm2-test-env.sh) holds every command and response. With the EK certificate,
-/// neither the seal auth derived from the PIN (an HMAC session never sends it) nor the unsealed
-/// wrapping key (64 ASCII hex characters, encrypted in the response) crosses the transport.
-/// Without the certificate, cakeys uses password sessions as before, and both values cross; this
-/// control run shows that the capture can see them. The lockout counter stays 0, so no
-/// authorization of the salted session failed.
+/// Checks the session salted to the EK on the wire. swtpm's log (level 20, nix/tpm2-test-env.sh)
+/// holds every command and response. With the EK certificate, neither the seal auth derived from
+/// the PIN (an HMAC session never sends it) nor the unsealed wrapping key (64 ASCII hex characters,
+/// encrypted in the response) crosses the transport. Without the certificate, cakeys uses password
+/// sessions as before, and both values cross; this control run shows that the capture can see them.
+/// The lockout counter stays 0, so no authorization of the salted session failed.
 #[test]
 fn tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire() {
     let Some(e) = env("salted") else { return };
@@ -766,9 +764,9 @@ fn test_ek_certificates(dir: &std::path::Path) {
     issue("stranger.pub.pem", "ek-stranger.pem");
 }
 
-/// The same material attested on two TPM tokens (§3.7). Each attestation belongs to one device:
-/// the imported HMAC's Name differs for each import (because of a fresh seedValue), and the
-/// qualified Name differs for each hierarchy. So each realisation pins its own attestation, and
+/// The same material attested on two TPM tokens (docs/DESIGN.md §3.7). Each attestation belongs to
+/// one device: the imported HMAC's Name differs for each import (because of a fresh seedValue), and
+/// the qualified Name differs for each hierarchy. So each realisation pins its own attestation, and
 /// the object links them through its one portable `commitment`. If the attestations were recorded
 /// on the object, the second one would be a mismatch.
 #[test]
@@ -816,9 +814,10 @@ fn tpm2_each_token_pins_its_own_attestation() {
     }
 }
 
-/// The user's portability requirement (§3.7): an attestation is provenance for one device. A copy
-/// of the same material on a token that attests nothing (here `SoftHSM`) verifies through the
-/// portable commitment alone, and the TPM realisation's attestation stays on that realisation.
+/// The user's portability requirement (docs/DESIGN.md §3.7): an attestation is provenance for one
+/// device. A copy of the same material on a token that attests nothing (here `SoftHSM`) verifies
+/// through the portable commitment alone, and the TPM realisation's attestation stays on that
+/// realisation.
 #[test]
 fn tpm2_attested_material_travels_to_a_second_hsm() {
     let Some(e) = env("attest-travel") else { return };
@@ -1026,13 +1025,13 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
     assert_eq!(code(&o), 16, "{}", stderr(&o));
 }
 
-/// A secret key's `tpm-certify` is bound to its material (review 2026-11-23 B-1). The TPM computes
-/// the key's HMAC commitment again with the same object that it certified, and the result must
-/// equal the commitment that the module computed. A copy of the store (`tpm2Store`) whose row for
-/// the key carries another HMAC key's TPM blobs makes cakeys certify that other key while the
-/// module computes the commitment with the real key. cakeys refuses this (13); before the fix, it
-/// pinned the other key's attestation. An AES key has no HMAC commitment for the TPM to compute
-/// again, so it is refused (15).
+/// A secret key's `tpm-certify` is bound to its material. The TPM computes the key's HMAC
+/// commitment again with the same object that it certified, and the result must equal the
+/// commitment that the module computed. A copy of the store (`tpm2Store`) whose row for the key
+/// carries another HMAC key's TPM blobs makes cakeys certify that other key while the module
+/// computes the commitment with the real key. cakeys refuses this (13); before the fix, it pinned
+/// the other key's attestation. An AES key has no HMAC commitment for the TPM to compute again, so
+/// it is refused (15).
 #[test]
 fn tpm2_a_secret_keys_attestation_is_bound_to_its_material() {
     let Some(e) = env("attest-bound") else { return };
@@ -1189,7 +1188,7 @@ fn tpm2_vendor_module_attests_as_the_store_path_does() {
         let o = e.km(&["resolve", "--spec", "p256", "--token", token]);
         assert_eq!(code(&o), 0, "{token}: {}", stderr(&o));
         // The persistent AK is read from the TPM, so cakeys prints no caveat about the signer,
-        // unlike for akLabel (review 2026-11-23 B-2).
+        // unlike for akLabel.
         assert!(!stderr(&o).contains("only the module vouches for"), "{token}: {}", stderr(&o));
         serde_json::from_str(&stdout(&o)).unwrap()
     };
@@ -1231,8 +1230,8 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     let att = e.locked_attestation("p256", "tpm");
     assert_eq!(att["kind"].as_str(), Some("tpm-certify"));
     for _ in 0..2 {
-        // Each run reports what this signer cannot establish: only the module vouches for it
-        // (review 2026-11-23 B-2: no run reported this).
+        // Each run reports what this signer cannot establish: only the module vouches for it (no
+        // run reported this before).
         let o = e.km(&["check", "--spec", "p256", "--token", "tpm"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
         assert!(stderr(&o).contains("its tpm-certify signer (akLabel) is a key only the module vouches for"));
@@ -1353,9 +1352,8 @@ fn tpm2_object_matrix_is_the_committed_one() {
 /// swtpm's, "SW  " and " TPM" \[run\]. When the marker is set on another TPM, the run is
 /// misconfigured, and the function panics. It also panics when a suite that requires the TPM
 /// (`CAKEYS_TPM_REQUIRE`) runs on any other TPM, because the steps that change the TPM are part of
-/// what the suite requires, and they are never skipped silently (review tpm2.rs F3). The check was
-/// once a substring of the D-Bus address, and a renamed bus skipped those steps while every test
-/// passed.
+/// what the suite requires, and they are never skipped silently. The check was once a substring of
+/// the D-Bus address, and a renamed bus skipped those steps while every test passed.
 fn on_swtpm() -> bool {
     let said = std::env::var_os("CAKEYS_TPM_SWTPM").is_some();
     let software = said && tpm_is_software();
@@ -1468,13 +1466,12 @@ fn tpm2_attestation_says_what_it_lacks() {
     refused(&e.km(&r), 16, "creating the Attestation Key in the owner hierarchy (is owner auth empty?)");
 }
 
-/// False results of the module's own attestation (`CKM_TPM2_CERTIFY`) (`tests/liars/tpm2.toml`,
-/// review 2026-11-24 B-12). The vendor module runs behind p11-fault on the suite's swtpm. Each
-/// injected fault produces a statement that passes every check of it except one (another
-/// signature, another run's nonce, another public area, another certified object), and cakeys
-/// refuses each one (13). A secret key and an `ekCertificate` are refused (15) before any certify.
-/// Every cell runs in the same way as `tests/liars.rs` runs the table of cakeys
-/// ([`liars::run_cells`]).
+/// False results of the module's own attestation (`CKM_TPM2_CERTIFY`) (`tests/liars/tpm2.toml`).
+/// The vendor module runs behind p11-fault on the suite's swtpm. Each injected fault produces a
+/// statement that passes every check of it except one (another signature, another run's nonce,
+/// another public area, another certified object), and cakeys refuses each one (13). A secret key
+/// and an `ekCertificate` are refused (15) before any certify. Every cell runs in the same way as
+/// `tests/liars.rs` runs the table of cakeys ([`liars::run_cells`]).
 #[test]
 fn tpm2_vendor_attestation_liars() {
     let name = "vendor-liars";

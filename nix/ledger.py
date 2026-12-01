@@ -17,14 +17,14 @@ since, and the file as it is now. This fails when:
   that is the run's again;
 - a module profile under profiles/modules/ has no entry, or a path or glob names no file, or a
   table has a key this script does not read;
-- a regeneration is not the one verb (review 2026-11-24 E-8): `caprobe regenerate` holds the
+- a regeneration is not the one verb: `caprobe regenerate` holds the
   flags every regeneration shares, and the RSA size it states (`[regen] verb`) must be
   `[regen] rsa-max-bits`; each file in `[regen] sources` must call it and pass none of its
   flags (`--write-probes`, `--rsa-max-bits`) itself, and an artifact's `regen` may name neither
   and no file that is not there.
 
 It also holds the golden files, which a build regenerates and compares with (`GOLDEN`, and
-every `verified-by` profile; review 2026-11-24 C-8: the code under test writes them, so a
+every `verified-by` profile; the code under test writes them, so a
 regeneration in the same commit as the code moves the expectation with it). Each has a
 `[golden."<path>"]` entry: `generator`, the globs that write it (as `code`), and its records,
 `[[golden."<path>".regenerated]]` for a run of the generator and `[[golden."<path>".hand-edits]]`

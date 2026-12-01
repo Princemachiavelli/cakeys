@@ -75,8 +75,7 @@ fn check_pem_is_a_key_file_for_pkcs11_provider() {
 }
 
 /// `--uri-pin source` names the variable of a `pinEnv` token as `pin-source=env:`, in the same way
-/// as it names a `pinFile` as `file:` (docs/CAKEYS.md, "The contract with programs"; review
-/// check.rs F3).
+/// as it names a `pinFile` as `file:` (docs/CAKEYS.md, "The contract with programs").
 #[test]
 fn a_pin_from_the_environment_is_a_pin_source_env() {
     let Some(e) = env("pin-env-uri") else { return };
@@ -230,8 +229,8 @@ fn check_token_checks_every_object_on_it() {
     e.config(&(ON_TOKEN.to_owned() + ADDED_ON_TOKEN));
     assert_eq!(e.code(&["create", "tok-c", "--no-update-lock"]), 18);
     // To remove tok-b from the token but keep the lock as it was, the test runs a delete, which
-    // records the removal, and then restores the lock (no verb destroys an object without
-    // recording it, review 2026-11-23 C-4).
+    // records the removal, and then restores the lock (no verb destroys an object without recording
+    // it).
     let pinned = std::fs::read(e.dir.join("keys.lock")).unwrap();
     assert_eq!(e.code(&["delete", "tok-b"]), 22);
     std::fs::write(e.dir.join("keys.lock"), pinned).unwrap();
@@ -271,7 +270,7 @@ fn check_judges_attestation_dates_at_the_time_asked() {
     let o = e.km(&["check", "signing", "--at", "2030-01-01"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert!(stderr(&o).contains("not an RFC 3339 time in UTC"), "{}", stderr(&o));
-    // The test asserts a usage error (2), whatever clap's wording is (review check.rs F2).
+    // The test asserts a usage error (2), whatever clap's wording is.
     let o = e.km(&["check", "signing", "--at", "2030-01-01T00:00:00Z", "--ignore-validity"]);
     assert_eq!(code(&o), 2, "{}", stderr(&o));
 }

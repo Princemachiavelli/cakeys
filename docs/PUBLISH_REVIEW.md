@@ -1,7 +1,8 @@
 # Publishing to crates.io: review
 
 Written 2026-11-15. Nothing is published: `publish = false` stays in `[workspace.package]` until
-the blockers below are fixed. The tools ship through the flake meanwhile (README.md, "Nix").
+the blockers below are fixed. The tools ship through the flake meanwhile
+([README.md, "Nix"](../README.md#nix)).
 
 ## Names
 
@@ -122,7 +123,7 @@ It is configured from the environment at the first `C_GetFunctionList`, so any P
 - `P11_FAULT_MODULE`: the real module it forwards to.
 - `P11_FAULT_PLAN`: a TOML plan (unset, it is a pure forwarder). Rules name PKCS#11 things only:
   a function and optionally its n-th call or one object by `CKA_LABEL`, then a return value
-  before or after forwarding, a flag, a dropped or swapped attribute (docs/FAULT_SHIM.md).
+  before or after forwarding, a flag, a dropped or swapped attribute ([FAULT_SHIM.md](FAULT_SHIM.md)).
 - `P11_FAULT_TRACE`: one JSON line per call.
 
 The plan is read once per process, so another fault is another plan file and another process,

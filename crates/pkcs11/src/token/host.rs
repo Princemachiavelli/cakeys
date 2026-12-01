@@ -20,7 +20,7 @@ impl Token {
     /// `PrivateKeyInfo`, and a secret key unwraps to its value. The session key is destroyed in
     /// every case. No caller may write the returned key anywhere before
     /// [`check_identity`](crate::ops::check_identity) confirms that it is the key that the lock
-    /// pins, because a module may hand over a different key (review 2026-11-24 D-5).
+    /// pins, because a module may hand over a different key.
     ///
     /// # Errors
     ///

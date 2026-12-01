@@ -1,10 +1,10 @@
-//! A key's plaintext on the host, and the check of its identity before anything writes it
-//! (review 2026-11-24 D-5). An [`Extracted`] holds the plaintext that
-//! [`Token::extract`](crate::Token::extract) returns or that a key file holds. Only
-//! [`check_identity`] turns an [`Extracted`] into a [`Checked`], and every writer of a key takes a
-//! [`Checked`]: camigrate's key file, camigrate's import through the host, and the import through
-//! `tpm2_ptool`. As a result, when a source module returns a key other than the one that it was
-//! asked for, this check catches the key before a file, a slot or a TPM holds it.
+//! A key's plaintext on the host, and the check of its identity before anything writes it. An
+//! [`Extracted`] holds the plaintext that [`Token::extract`](crate::Token::extract) returns or
+//! that a key file holds. Only [`check_identity`] turns an [`Extracted`] into a [`Checked`], and
+//! every writer of a key takes a [`Checked`]: camigrate's key file, camigrate's import through the
+//! host, and the import through `tpm2_ptool`. As a result, when a source module returns a key
+//! other than the one that it was asked for, this check catches the key before a file, a slot or a
+//! TPM holds it.
 
 use cakeys_core::config::Lock;
 use cakeys_core::id::{self, BlockCipher, Commit, HmacHash, Scheme};
@@ -226,8 +226,8 @@ mod tests {
     }
 
     /// A secret key matches the lock only when every commitment that the lock records matches the
-    /// key (review 2026-11-24 D-5 found that every secret key passed this check). When the lock
-    /// records no commitment, the key is a first use. The test
+    /// key (before this, every secret key passed this check). When the lock records no commitment,
+    /// the key is a first use. The test
     /// `every_spelling_of_a_secret_key_imports_as_the_same_key` (camigrate's `from_files`) checks
     /// that a commitment computed here equals the commitment that a token computes: it checks
     /// each spelling after the first against the IDs that `SoftHSM` recorded.

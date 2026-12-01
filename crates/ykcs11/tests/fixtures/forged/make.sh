@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The forged PIV attestation chains of ykcs11's attest.rs tests (review 2026-11-24 B-11). A chain
+# The forged PIV attestation chains of ykcs11's attest.rs tests. A chain
 # of Yubico's shape: root -> attestation CA -> PIV CA -> device (f9) -> slot, the device three
 # links below the root as firmware 5.7.4+'s are; and beside it what a forger can make, each a
 # valid certificate that differs from the genuine chain in the one rule its test names.

@@ -241,19 +241,19 @@ pub fn plan_create<'a>(
     Ok(out)
 }
 
-/// The second half of `create --dry-run` (review 2026-11-24 C-4). For each pair that the run
-/// would create or verify ([`Planned::ready`]), the function opens the pair's token with `open` and
-/// checks the token's rules ([`token_rules`]) as the write checks them. `open` opens the token
-/// read-only, and it refuses a write-protected token as the write's open refuses it. The pairs
-/// are checked in the run's order, with one token open at a time.
+/// The second half of `create --dry-run`. For each pair that the run would create or verify
+/// ([`Planned::ready`]), the function opens the pair's token with `open` and checks the token's
+/// rules ([`token_rules`]) as the write checks them. `open` opens the token read-only, and it
+/// refuses a write-protected token as the write's open refuses it. The pairs are checked in the
+/// run's order, with one token open at a time.
 ///
 /// A refusal sets the pair's action to [`Action::Refuse`] and sets [`Planned::on_token`]. A pair
 /// that passes the rules has no deferred rule left, because the open token decided them. A
 /// failure that belongs to no rule (at the open of the token, at a login, or at a search; exit 16
 /// when the token is absent or fails) ends the dry run at that pair, as it ends the run
 /// ([`create_selected`]). The failure is stored in that pair's [`Planned::failed`], and the
-/// pair's row shows it (review 2026-11-24 L4a-2: the dry run once exited 16 while every row
-/// showed 0). No pair after that pair is checked.
+/// pair's row shows it (the dry run once exited 16 while every row showed 0). No pair after that
+/// pair is checked.
 pub fn plan_on_tokens(
     cfg: &Config,
     planned: &mut [Planned<'_>],

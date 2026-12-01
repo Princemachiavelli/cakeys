@@ -29,7 +29,7 @@ const SUBJECT: &[u8] = b"0\x0e1\x0c0\n\x06\x03U\x04\x03\x0c\x03tmp";
 
 /// The value that the provider sets as the trusted copy's `CKA_SUBJECT`. It can be read back, and
 /// no default has this value. The provider does not set the copy's `CKA_ID`, because that is a
-/// security attribute that a provider may not change (review 2026-11-24 B-3).
+/// security attribute that a provider may not change.
 const TRUSTED_SUBJECT: &[u8] = b"stamped";
 
 /// The label under which the provider refuses to generate a key.
@@ -173,8 +173,7 @@ fn a_refused_proof_template_creates_nothing() {
     // remove it). A generation asks about its templates right before it generates, so a key that
     // was made before the refusal would show up as a second pair of generation templates. The
     // check asks about them once, and then about the proof's template, which is refused and is
-    // the last one asked (review templates.rs F2: before this, an empty note list was used as the
-    // evidence).
+    // the last one asked (before this, an empty note list was used as the evidence).
     let asked = asked.lock().unwrap().clone();
     let refused = format!("session {:?}", SessionKey::ProofSecret { binding: Binding::PopEcdh, sealed: true });
     let generations = asked.iter().filter(|a| a.starts_with("generate")).count();
@@ -227,17 +226,17 @@ fn templates_pass_through_the_provider() {
     tok.destroy(&aes, &loc).unwrap();
 
     // A transport key's trusted copy, which is made as the SO: the provider is asked about its
-    // template, and the object has what the provider set (review templates.rs F3: before this,
-    // only a generation's and a session's templates were checked here).
+    // template, and the object has what the provider set (before this, only a generation's and a
+    // session's templates were checked here).
     let mut modulus = vec![0xc5; 256];
     modulus[255] = 0x01;
     let h = tok.create_trusted_copy(modulus, vec![1, 0, 1], "tmpl-trusted").unwrap();
     assert_eq!(taken(), ["trusted copy"]);
     let id = tok.raw().get_attributes(h, &[AttributeType::Subject, AttributeType::Trusted]).unwrap();
     assert_eq!(id, [Attribute::Subject(TRUSTED_SUBJECT.to_vec()), Attribute::Trusted(true)]);
-    // The copy is removed again as the SO, together with any copy that an earlier run left
-    // (review 2026-11-23 B-25), so that the token's set of trusted keys, which `Token::trusted`
-    // counts for camigrate, stays as the test found it.
+    // The copy is removed again as the SO, together with any copy that an earlier run left, so
+    // that the token's set of trusted keys, which `Token::trusted` counts for camigrate, stays as
+    // the test found it.
     let label = [Attribute::Label(b"tmpl-trusted".to_vec())];
     let left = || tok.raw().find_objects(&label).unwrap();
     tok.as_so("removing the trusted copies", || {
@@ -277,10 +276,9 @@ impl Provider for Loosens {
     }
 }
 
-/// A provider's adjustment is checked when the hook returns (review 2026-11-24 B-3,
-/// phase1-design.md §3.2.2). A session key that its provider loosened is refused (exit 17)
-/// before it is made, so the host never takes a key out under an extractable KEK. Before the
-/// fix, the loosened key was made and used.
+/// A provider's adjustment is checked when the hook returns. A session key that its provider
+/// loosened is refused (exit 17) before it is made, so the host never takes a key out under an
+/// extractable KEK. Before the fix, the loosened key was made and used.
 #[test]
 fn a_provider_cannot_loosen_a_session_key() {
     cakeys_profile::Set::activate_embedded().unwrap();
@@ -329,10 +327,10 @@ impl Provider for Derives {
     }
 }
 
-/// A repair applies only where the provider declares it (review 2026-11-24 B-3,
-/// phase1-design.md §3.2.2). `CKA_DERIVE` reads as the module reports it (false here) for a
-/// provider that repairs it without declaring the repair, and reads as repaired for a provider
-/// that declares (`CKA_DERIVE`, EC). Before the fix, the undeclared repair was applied.
+/// A repair applies only where the provider declares it. `CKA_DERIVE` reads as the module reports
+/// it (false here) for a provider that repairs it without declaring the repair, and reads as
+/// repaired for a provider that declares (`CKA_DERIVE`, EC). Before the fix, the undeclared
+/// repair was applied.
 #[test]
 fn a_repair_applies_only_where_it_is_declared() {
     cakeys_profile::Set::activate_embedded().unwrap();

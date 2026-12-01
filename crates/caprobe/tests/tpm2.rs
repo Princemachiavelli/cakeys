@@ -25,7 +25,7 @@ fn caps_names_the_provider_and_what_the_module_offers() {
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let caps: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(caps["provider"], "tpm2-pkcs11");
-    // The test compares whole names, not a substring of the list (review tpm2.rs F2).
+    // The test compares whole names, not a substring of the list.
     let mechs = caps["mechanisms"].as_array().unwrap();
     let has = |m: &str| mechs.iter().any(|x| x == m);
     assert!(has("CKM_EC_KEY_PAIR_GEN") && !has("CKM_AES_KEY_GEN"), "{mechs:?}");

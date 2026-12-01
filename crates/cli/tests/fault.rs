@@ -110,8 +110,7 @@ fn tagged_copies_stack_and_a_shim_cannot_load_itself() {
 /// A module whose `C_DestroyObject` returns `CKR_OK` and destroys nothing (the shim returns the
 /// value without forwarding the call). `delete` searches again, finds the key under its locator,
 /// and reports it (`delete-kept`, 16), and the lock keeps the realisation. It once removed the
-/// realisation and exited 22 (review 2026-11-24 B-13). The key is still there and still passes
-/// `check`.
+/// realisation and exited 22. The key is still there and still passes `check`.
 #[test]
 fn a_delete_the_module_does_not_do_keeps_the_lock() {
     let plan = "[[rule]]\nfn = \"C_DestroyObject\"\nrv = \"CKR_OK\"\n";
@@ -134,8 +133,7 @@ fn a_delete_the_module_does_not_do_keeps_the_lock() {
 /// value without forwarding the call) hides every private object. `delete` once read the key as
 /// absent and dropped its realisation (22), and `check` reported it as not found (11). Now the
 /// session's state is read after every login, and a login that the state does not show is
-/// unavailable (16), with the lock unchanged (review 2026-11-24, lead-found through the Phase 2
-/// design).
+/// unavailable (16), with the lock unchanged.
 #[test]
 fn a_login_the_session_does_not_show_is_unavailable() {
     let plan = "[[rule]]\nfn = \"C_Login\"\nrv = \"CKR_OK\"\n";
@@ -253,10 +251,10 @@ fn lying(name: &str) -> Option<Workdir> {
     Some(w)
 }
 
-/// A rule that does nothing is never traced as fired (p11-fault hooks.rs F1). A `use_label` that
-/// names no object fails the call with an error, as `from_label` does, and no trace line names
-/// the rule. The shim once ran the caller's own key under a rule traced as fired, so a test of an
-/// injected fault passed although no fault was injected.
+/// A rule that does nothing is never traced as fired. A `use_label` that names no object fails the
+/// call with an error, as `from_label` does, and no trace line names the rule. The shim once ran
+/// the caller's own key under a rule traced as fired, so a test of an injected fault passed
+/// although no fault was injected.
 #[test]
 fn a_substitution_of_nothing_is_the_plans_mistake() {
     let Some((w, plan, trace)) =
@@ -274,13 +272,13 @@ fn a_substitution_of_nothing_is_the_plans_mistake() {
     assert_eq!(fired(&trace), [] as [serde_json::Value; 0], "a rule that substituted nothing is traced as fired");
 }
 
-/// When the answer is unknown, cakeys tries (review 2026-11-15 §4). An ECDH proof proves with the
-/// extractable secret instead when the module refuses the sealed derivation in every template
-/// (`derive_any`: as asked, with its length, and without each policy default), or when the module
-/// does not compute a MAC with the derived secret. When the extractable secret is refused too,
-/// the message names both refusals. A derivation that ran for another key is a conflict. A
-/// derivation that failed in another way (a device error, a key that may not derive) is the
-/// proof's result, and it is never retried (review 2026-11-23 B-8).
+/// When the answer is unknown, cakeys tries. An ECDH proof proves with the extractable secret
+/// instead when the module refuses the sealed derivation in every template (`derive_any`: as asked,
+/// with its length, and without each policy default), or when the module does not compute a MAC
+/// with the derived secret. When the extractable secret is refused too, the message names both
+/// refusals. A derivation that ran for another key is a conflict. A derivation that failed in
+/// another way (a device error, a key that may not derive) is the proof's result, and it is never
+/// retried.
 #[test]
 fn an_ecdh_proof_falls_back_to_the_extractable_secret() {
     let Some(w) = lying("fault-ecdh-fallback") else { return };
@@ -333,7 +331,7 @@ fn an_oaep_proof_tries_the_next_hash_only_when_refused_before_it_began() {
         (code(&o), stderr(&o), calls(&trace, "C_DecryptInit"), calls(&trace, "C_UnwrapKey"))
     };
     // The rule refuses every hash, not only the first, so the exit code comes from the rule,
-    // whatever the module does with the other hashes (review fault.rs F3).
+    // whatever the module does with the other hashes.
     let refused = "rv = \"CKR_MECHANISM_PARAM_INVALID\"";
     let (exit, said, inits, _) = run("init", "r", &format!("[[rule]]\nfn = \"C_DecryptInit\"\n{refused}\n"));
     assert_eq!((exit, inits), (16, 3), "{said}");
@@ -376,10 +374,9 @@ fn a_creation_that_cannot_be_identified_is_undone_or_reported() {
         run("kept", &format!("{sign_fails}\n[[rule]]\nfn = \"C_DestroyObject\"\nrv = \"CKR_DEVICE_ERROR\"\n"));
     assert!(said.contains("is still on the token"), "{said}");
     assert!(left() == 2 && fired_rules >= 2, "{} left, {fired_rules} fired", left());
-    // When the key is hidden from every search after it is made, the result is not found (11),
-    // and a second key is never made: the trace shows one generation, and the token holds only
-    // the kept pair and this run's pair (review fault.rs F2: a retry that generated again also
-    // ended in 11).
+    // When the key is hidden from every search after it is made, the result is not found (11), and
+    // a second key is never made: the trace shows one generation, and the token holds only the kept
+    // pair and this run's pair (a retry that generated again once also ended in 11).
     let (hidden, trace) = (w.dir.join("hidden.toml"), w.dir.join("hidden.jsonl"));
     std::fs::write(&hidden, "[[rule]]\nfn = \"C_FindObjects\"\nhide_label = \"new\"\n").unwrap();
     let o = w.km_env(
@@ -400,9 +397,8 @@ fn calls(trace: &std::path::Path, function: &str) -> usize {
 }
 
 /// `create` records each key when it makes it. When the run is killed at the second pair's
-/// `C_GenerateKeyPair`, it leaves the first key on the token and in the lock file, and never on
-/// the token alone. The next run verifies the first key and makes the second (docs/REVIEW D2, cli
-/// lib.rs F1).
+/// `C_GenerateKeyPair`, it leaves the first key on the token and in the lock file, and never on the
+/// token alone. The next run verifies the first key and makes the second.
 #[test]
 fn a_create_killed_part_way_has_recorded_what_it_made() {
     let plan = "[[rule]]\nfn = \"C_GenerateKeyPair\"\ncall = 2\nabort = true\n";
@@ -429,10 +425,10 @@ fn a_create_killed_part_way_has_recorded_what_it_made() {
     assert_eq!((on_token("k1"), on_token("k2")), (2, 2));
 }
 
-/// A module that fails after it made the key (ops.rs F2): `C_GenerateKeyPair` generates the key
-/// and then returns `CKR_DEVICE_ERROR`. The locator was empty before, so what is under it comes
-/// from this creation. cakeys removes it and reports that, and never leaves it on the token
-/// unrecorded, where the next run would refuse it with 19.
+/// A module that fails after it made the key: `C_GenerateKeyPair` generates the key and then
+/// returns `CKR_DEVICE_ERROR`. The locator was empty before, so what is under it comes from this
+/// creation. cakeys removes it and reports that, and never leaves it on the token unrecorded, where
+/// the next run would refuse it with 19.
 #[test]
 fn a_creation_that_fails_after_the_write_is_undone() {
     let plan = "[[rule]]\nfn = \"C_GenerateKeyPair\"\nwhen = \"after\"\nrv = \"CKR_DEVICE_ERROR\"\n";
@@ -524,14 +520,14 @@ fn a_curve_the_lock_records_by_name_is_tried_by_name() {
     }
 }
 
-/// One resolve reads the key's public key once (review D8): its identity, the check of the public
-/// objects under its locator, its attestation and a transport key's `publicKey` all use that one
-/// value. The test counts, in the trace, the `C_GetAttributeValue` calls that read `CKA_EC_PARAMS`
-/// and `CKA_EC_POINT` together, which only the SPKI read makes. cryptoki reads a present value in
-/// two calls (first its length, then the value), so one SPKI of an EC private key takes three
-/// calls (one call for the private key's own pair, which has no point, and two calls for its
-/// public object), and the check of the one public object under the locator takes two more. It
-/// was eight, because that check read the SPKI again.
+/// One resolve reads the key's public key once: its identity, the check of the public objects under
+/// its locator, its attestation and a transport key's `publicKey` all use that one value. The test
+/// counts, in the trace, the `C_GetAttributeValue` calls that read `CKA_EC_PARAMS` and
+/// `CKA_EC_POINT` together, which only the SPKI read makes. cryptoki reads a present value in two
+/// calls (first its length, then the value), so one SPKI of an EC private key takes three calls
+/// (one call for the private key's own pair, which has no point, and two calls for its public
+/// object), and the check of the one public object under the locator takes two more. It was eight,
+/// because that check read the SPKI again.
 #[test]
 fn a_resolve_reads_the_public_key_once() {
     let Some(w) = lying("fault-spki-once") else { return };
@@ -554,14 +550,14 @@ fn a_resolve_reads_the_public_key_once() {
 }
 
 /// A failed attribute read is unavailable (16) wherever it happens in the run, and it is never
-/// taken as a value. Each `C_GetAttributeValue` of `resolve`, `check` and `lock` fails in turn
-/// with `CKR_DEVICE_ERROR` until the rule no longer fires, and every run exits 16. Before review
-/// D7, a policy flag whose read failed was left out (14, "changed since it was realised", and
-/// `lock` would record it as missing), and a public key object's point whose read failed gave "no
-/// key material" (13). A module that refuses only the attribute (`CKR_ARGUMENTS_BAD`, as ykcs11
-/// refuses `CKA_PUBLIC_KEY_INFO`) still leaves an optional attribute out: there the run passes,
-/// and `lock` writes what a run without faults writes. (A policy flag that is refused in this way
-/// is not something that the token can show, and `lock` records that.)
+/// taken as a value. Each `C_GetAttributeValue` of `resolve`, `check` and `lock` fails in turn with
+/// `CKR_DEVICE_ERROR` until the rule no longer fires, and every run exits 16. Earlier, a policy
+/// flag whose read failed was left out (14, "changed since it was realised", and `lock` would
+/// record it as missing), and a public key object's point whose read failed gave "no key material"
+/// (13). A module that refuses only the attribute (`CKR_ARGUMENTS_BAD`, as ykcs11 refuses
+/// `CKA_PUBLIC_KEY_INFO`) still leaves an optional attribute out: there the run passes, and `lock`
+/// writes what a run without faults writes. (A policy flag that is refused in this way is not
+/// something that the token can show, and `lock` records that.)
 #[test]
 fn a_failed_attribute_read_is_never_an_answer() {
     const PUBLIC_KEY_INFO: u64 = 0x129;
@@ -905,12 +901,12 @@ fn output_lies() -> Vec<Lie> {
     ]
 }
 
-/// Each kind of fault that `p11-fault` injects beyond the first table (`docs/FAULT_SHIM.md`; review
-/// 2026-11-24 phase 2, L1), with one row per kind: the rule, the run in which it applies, the exit
-/// code where that is the fault's effect, the text that cakeys prints, and the functions on which
-/// the trace shows that the rule fired. Every row leaves the lock as it was, and with no plan every
-/// object still verifies afterward, so each effect came from the fault. Every row runs before any
-/// row is judged, so one run of the suite names every row that is wrong.
+/// Each kind of fault that `p11-fault` injects beyond the first table (`docs/FAULT_SHIM.md`), with
+/// one row per kind: the rule, the run in which it applies, the exit code where that is the fault's
+/// effect, the text that cakeys prints, and the functions on which the trace shows that the rule
+/// fired. Every row leaves the lock as it was, and with no plan every object still verifies
+/// afterward, so each effect came from the fault. Every row runs before any row is judged, so one
+/// run of the suite names every row that is wrong.
 #[test]
 fn each_lie_kind_fires() {
     let Some((w, real)) = told("fault-each-lie") else { return };
@@ -961,10 +957,9 @@ fn each_lie_kind_fires() {
             wrong.push(format!("{spec} with no plan: exit {}: {}", code(&o), stderr(&o)));
         }
     }
-    // CKR_OK without effect, on one object (`of_label` on `rv = "CKR_OK"`, phase 2 design §1.1):
-    // the delete of k2 receives CKR_OK for each destroy, and k2's two objects are still on the
-    // token. This row runs last, because the lock may change. The test does not check the exit
-    // code of cakeys here.
+    // CKR_OK without effect, on one object (`of_label` on `rv = "CKR_OK"`): the delete of k2
+    // receives CKR_OK for each destroy, and k2's two objects are still on the token. This row runs
+    // last, because the lock may change. The test does not check the exit code of cakeys here.
     let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join("destroy.jsonl"));
     std::fs::write(&plan, "[[rule]]\nfn = \"C_DestroyObject\"\nof_label = \"k2\"\nrv = \"CKR_OK\"\n").unwrap();
     let o = w.km_env(

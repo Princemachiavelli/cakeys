@@ -172,8 +172,7 @@ struct MLock {
 
 /// The values that the test compares after each step: the lock, the result, and the rule that
 /// decided the result (the model's `rule` ghost variable). Twelve rules exit with 14, so a
-/// comparison of the exit code alone would not detect that a different rule refused the step
-/// (review `lock_mbt` F2).
+/// comparison of the exit code alone would not detect that a different rule refused the step.
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 struct Compared {
     lock: MLock,
@@ -198,10 +197,10 @@ const LEFT_OUT: [(Check, &str); 2] = [
 /// error names. The rule is the lock check's name without its `lock.` prefix, `mismatch` for
 /// `identity.material`, and `first-use` for a `FirstUse` error, which names no check. A refusal by
 /// a check that the model leaves out, by a check that is not a lock check, or by no check returns
-/// an error. So a refusal that the model does not have fails the step, instead of being counted
-/// as one of the model's rules (review 2026-11-24 A-6). The message markers that this function
-/// replaced matched the first part of a message and ignored a suffix, so they reported a
-/// different rule for a message that extended another rule's message.
+/// an error. So a refusal that the model does not have fails the step, instead of being counted as
+/// one of the model's rules. The message markers that this function replaced matched the first part
+/// of a message and ignored a suffix, so they reported a different rule for a message that extended
+/// another rule's message.
 fn model_rule(e: &KmError) -> quint_connect::Result<&'static str> {
     if let KmError::FirstUse { .. } = e {
         return Ok("first-use");
@@ -267,10 +266,9 @@ fn unflag(f: Flag) -> Option<bool> {
 
 /// A realisation as the lock writes it: the serialized fields of `LockRealisation`, because the
 /// projection reads what a keys.lock file holds. Every field is named here, including the fields
-/// that the model leaves out (the header of lock.qnt lists them: the locator and the
-/// observations). So a field that is added to the lock fails here until the model or this
-/// projection handles it, and the field is never ignored without a decision (review `lock_mbt`
-/// F1).
+/// that the model leaves out (the header of lock.qnt lists them: the locator and the observations).
+/// So a field that is added to the lock fails here until the model or this projection handles it,
+/// and the field is never ignored without a decision.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[expect(dead_code, reason = "the fields the model leaves out are named only to be refused when new")]
@@ -563,13 +561,12 @@ impl State<Mbt> for Compared {
     }
 }
 
-/// Replays simulated traces of the model against `reconcile`. The seed is fixed, so the check
-/// phase replays the same traces in every build. The replay must reach every rule that the
-/// model's witnesses name (review `lock_mbt` F3). `checks.quint` counts the rules on its own,
-/// larger sample, and that count says nothing about these 500 traces. The `#[quint_run]`
-/// attribute expands to this call of quint-connect's `runner` (which is doc-hidden; version 0.1.2,
-/// pinned by Cargo.lock). The call is written out here so that the test can read what the driver
-/// saw after the run ends.
+/// Replays simulated traces of the model against `reconcile`. The seed is fixed, so the check phase
+/// replays the same traces in every build. The replay must reach every rule that the model's
+/// witnesses name. `checks.quint` counts the rules on its own, larger sample, and that count says
+/// nothing about these 500 traces. The `#[quint_run]` attribute expands to this call of
+/// quint-connect's `runner` (which is doc-hidden; version 0.1.2, pinned by Cargo.lock). The call is
+/// written out here so that the test can read what the driver saw after the run ends.
 #[test]
 fn reconcile_refines_the_lock_model() {
     let seen = Rc::default();
@@ -596,15 +593,14 @@ fn reconcile_refines_the_lock_model() {
     assert!(missed.is_empty(), "rules no replayed trace reaches: {missed:?}");
 }
 
-/// Every lock check of the Rust code (a `Check` whose name starts with `lock.`) is either a rule
-/// of the model or listed in `LEFT_OUT` with its reason, and never both. Every rule with which the
+/// Every lock check of the Rust code (a `Check` whose name starts with `lock.`) is either a rule of
+/// the model or listed in `LEFT_OUT` with its reason, and never both. Every rule with which the
 /// model refuses is a lock check, `identity.material` or `FirstUse`. Every check that
-/// `reconcile.rs` names is a lock check or `identity.material`, so each refusal of `reconcile`
-/// maps to the model through its check. A refusal that the model leaves out fails the replay and
-/// is never counted as a modelled rule. For example, when a second spec of one token object
-/// records the object with less than the first spec established (review 2026-11-23 A-2), the
-/// refusal names `lock.same-object`, although its message ends with the message of the rule that
-/// it extends (review 2026-11-24 A-6).
+/// `reconcile.rs` names is a lock check or `identity.material`, so each refusal of `reconcile` maps
+/// to the model through its check. A refusal that the model leaves out fails the replay and is
+/// never counted as a modelled rule. For example, when a second spec of one token object records
+/// the object with less than the first spec established, the refusal names `lock.same-object`,
+/// although its message ends with the message of the rule that it extends.
 #[test]
 fn every_lock_rule_is_modelled_or_left_out() {
     let modelled = model_rules();
@@ -641,9 +637,10 @@ fn every_lock_rule_is_modelled_or_left_out() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 
-    // The A-2 refusal: the spec s3 realises the same token object as the spec s, under the same
-    // locator, and the lock records s with an attestation. So s3 without an attestation is
-    // refused by `lock.same-object`, which the model leaves out, and the replay fails.
+    // The refusal of a weaker second spec of one token object: the spec s3 realises the same token
+    // object as the spec s, under the same locator, and the lock records s with an attestation. So
+    // s3 without an attestation is refused by `lock.same-object`, which the model leaves out, and
+    // the replay fails.
     let mut mbt = Mbt::default();
     for (curve, cfg) in &mut mbt.configs {
         let text = CONFIG.replace("CURVE", curve)

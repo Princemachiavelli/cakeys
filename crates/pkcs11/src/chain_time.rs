@@ -1,6 +1,6 @@
 //! The time at which the certificates of an attestation chain must be valid. This is the policy
 //! that `attest` and `check` apply to the certificates' dates. It does not belong to a provider,
-//! because every attesting provider uses it (review 2026-11-23 B-5).
+//! because every attesting provider uses it.
 
 use cakeys_core::{KmError, Result};
 
@@ -10,7 +10,7 @@ use cakeys_core::{KmError, Result};
 /// (`--ignore-validity`). Every other verb (`lock`, `create`, `resolve`, camigrate) also checks
 /// the dates against the clock, but only warns ([`ChainTime::Warn`]), so only `check` enforces
 /// them. There is no default value: every token open names one ([`crate::Token::open`]), so no
-/// code that reads attestations skips the dates because it forgot to ask (review D5).
+/// code that reads attestations skips the dates because it forgot to ask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChainTime {
     /// The dates are not checked.
@@ -53,7 +53,7 @@ impl ChainTime {
     /// Returns the time that the clock's reading `since` the epoch gives. For a clock that reads
     /// before the epoch, it returns [`ChainTime::NoClock`], which refuses (or, with `warn`,
     /// warns). It never returns the epoch itself, because at that time every chain is "not yet
-    /// valid" and no message names the clock (provider.rs F2).
+    /// valid" and no message names the clock.
     fn by_clock(since: std::result::Result<std::time::Duration, std::time::SystemTimeError>, warn: bool) -> Self {
         match (since, warn) {
             (Ok(d), false) => ChainTime::At(d.as_secs()),
@@ -106,7 +106,7 @@ mod tests {
 
     /// Every verb except `check` warns about a chain's dates, `check` refuses the chain, and
     /// `--ignore-validity` skips the dates. A chain that is wrong for any other reason is refused
-    /// in every case (review D5).
+    /// in every case.
     #[test]
     fn a_chain_out_of_its_dates_warns_where_check_refuses() {
         use super::ChainTime::{At, Unchecked, Warn};
@@ -129,9 +129,9 @@ mod tests {
         }
     }
 
-    /// A system clock that reads before 1970 gives no time against which to check dates
-    /// (provider.rs F2). `check` refuses with an error that names the clock, and every other verb
-    /// verifies without the dates and gives a warning that says so. The epoch is never used,
+    /// A system clock that reads before 1970 gives no time against which to check dates. `check`
+    /// refuses with an error that names the clock, and every other verb verifies without the
+    /// dates and gives a warning that says so. The epoch is never used,
     /// because at that time every chain is "not yet valid" and no message says why.
     #[test]
     fn a_clock_before_the_epoch_is_named() {

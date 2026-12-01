@@ -47,7 +47,7 @@ $ caprobe regenerate <profile> --token <t> --out <file> [--accept] [--profiles <
   the new profile, the new profile is written beside it as `<file>.new`, unless `--accept` is
   given. `<profile>` must be a full name such as `softhsm/2.7`, and a family name is refused (17).
   Every script and the conformance tests call `regenerate`, so no script keeps a copy of its flags
-  that could come to differ (review 2026-11-24 E-8). `checks.ledger` checks that the scripts call
+  that could come to differ. `checks.ledger` checks that the scripts call
   it.
 
 The other exit codes are the shared codes in [CAKEYS.md](CAKEYS.md#exit-codes). Exit code 17 also
@@ -155,7 +155,7 @@ and answers no question, so a profile from a newer cakeys still loads. Only a ro
 wrong is refused. A probe from this cakeys never writes such a row, so `--diff` reports the row and
 a regeneration drops it.
 
-**Provenance** (review 2026-11-24 E-2 to E-5). The value of `by` says who checked the answer:
+**Provenance.** The value of `by` says who checked the answer:
 
 - `host` means that the host checked the outcome. The host verified a signature, read back or
   compared a key, recomputed a commitment, or found that the module's answer was wrong.
@@ -167,7 +167,7 @@ a regeneration drops it.
 A sealed export wraps the key toward the imported `rsa-2048` test key. Its row is `host` only
 when the host decodes the blob back to the key: first with RFC 8017 OAEP, and then with RFC 5649
 under the key-encryption key (KEK). When the host cannot decode a blob, the row is a `host` no,
-because another token reads only that encoding (review 2026-11-24 E-3). camigrate accepts an
+because another token reads only that encoding. camigrate accepts an
 `unverified` yes when it plans, and it defers the rule `capability` to the run. A `yes` is never
 `module`, and a `no` is never `unverified`. A profile with a `module` no whose evidence is a
 device failure is refused when it loads (`Row::problem`).
@@ -208,8 +208,7 @@ profile differs from it, the file is replaced only with `--accept`. Without `--a
 profile is written beside the file as `<file>.new` for review ([DEVELOPMENT.md](DEVELOPMENT.md),
 "Golden files"). When a probed `import.*`, `create.*`, `export.*` or `unwrap.*` row covers an
 object's type, that row decides before `[migration]` and `move.*` do. `[migration]` and `move.*`
-answer for the other types until every committed profile has the probed rows
-([archive/CAPROBE_MIGRATION.md](archive/CAPROBE_MIGRATION.md) M4).
+answer for the other types until every committed profile has the probed rows.
 
 A mechanism that the module advertises, but that no row measures, is listed in `[untested]` with
 a reason (`cryptoki`, `vendor`, `hardware`, `cloud`, `scope`, `unprobed`). It reads as *unknown*,
@@ -247,10 +246,8 @@ otherwise the module profile decides. The binary embeds the profiles that this r
 
 ## What the probe measures
 
-This section lists what the profile-coverage plan and the probed-move plan built. Their history is
-in [archive/CAPROBE_PROFILE_COVERAGE.md](archive/CAPROBE_PROFILE_COVERAGE.md) and
-[archive/CAPROBE_MIGRATION.md](archive/CAPROBE_MIGRATION.md). The work that is still open is in
-OPEN.md, under "More probes".
+This section lists what the probe measures. The work that is still open is in
+[OPEN.md](OPEN.md#capability-profiles-caprobemd), under "More probes".
 
 - **`[untested]`** lists each mechanism that the module advertises but that no row measures, with
   the reason (`cryptoki`, `vendor`, `hardware`, `cloud`, `scope`, `unprobed`, `unverified`). The
@@ -400,8 +397,8 @@ A test pins it in the same way as the baseline:
   the size that `caprobe regenerate` uses (`[regen]` in `profiles/LEDGER.toml`; `checks.ledger`
   checks that the verb and each script use it). A software token needs more than a minute for
   16384 bits, so the committed profiles stop at 4096 bits, and the gate answers unknown above it.
-  The cloud profiles keep their rows up to 16384 bits from before this rule (review 2026-11-24
-  E-8) until their next probe. The probe also tries a curve family whose generation mechanism the
+  The cloud profiles keep their rows up to 16384 bits from before this rule
+  until their next probe. The probe also tries a curve family whose generation mechanism the
   module does not list, and it writes an `add` row when the generation succeeds.
   For each key that generates with its usage attributes, the probe proves possession by every
   binding of its kind, and it writes a `prove.*` row for each binding. Every secret key type that
@@ -483,8 +480,7 @@ A test pins it in the same way as the baseline:
 repeats: the hardware and cloud profiles, the device certificates that the tests read, and the
 example YubiKey lock. It also lists the profiles that a build probes again (`verified-by`), so
 every module profile has an entry. Each entry names the command that regenerates its file
-(`regen`). The header of a profile refers to the ledger instead of stating either fact itself
-(review 2026-11-24 E-7, E-8).
+(`regen`). The header of a profile refers to the ledger instead of stating either fact itself.
 
 For a file that no build derives again, the entry records its run in `[artifact.probed]`: the
 commit, the date, the hash of the file as the run wrote it, and the hash of the code on its path
@@ -534,7 +530,7 @@ probed again, and none is stale.
 The files that a build regenerates and compares with the committed copy are golden files: the
 `verified-by` profiles, the tables of the object matrix, `spec-coverage/cakeys.toml` and the
 baseline. The code under test writes them. Therefore, when the commit that changes the code also
-regenerates the file, the expected value changes together with the code (review 2026-11-24 C-8).
+regenerates the file, the expected value changes together with the code.
 Each golden file has a `[golden."<path>"]` entry. The entry names its `generator` (globs, as in
 `code`) and has one record for each change, either `[[golden."<path>".regenerated]]` or
 `[[golden."<path>".hand-edits]]`. Each record names the hash of the file that it produced

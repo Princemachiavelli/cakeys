@@ -1,7 +1,7 @@
 # p11-fault: a PKCS#11 module that forwards calls and injects faults on request
 
-This is the design for [PLAN.md](PLAN.md) A3 and for tier 4 of
-[archive/COVERAGE_PLAN.md](archive/COVERAGE_PLAN.md), written on 2026-11-14. Steps 1 and 2 of
+This is the design for [PLAN.md](PLAN.md#a3-a-lying-module) A3, a module that misbehaves on
+request for tests, written on 2026-11-14. Steps 1 and 2 of
 the order below are built (`crates/p11-fault`, `packages.p11-fault`): the forwarders, every rule
 kind, the trace, the parity run, the `pkcs11-tool` check and the first table of lies.
 
@@ -400,8 +400,8 @@ replayed signature fails the second key's proof (13). Under `P11_FAULT_RECORD_VA
 `check` records `k`'s EC point as the token holds it and nothing outside the public attributes,
 and `=all` is refused.
 
-A second test, `a_creation_that_cannot_be_identified_is_undone_or_reported`, covers §8.1's
-"refused operations leave nothing behind". A created key whose proof then fails is removed
+A second test, `a_creation_that_cannot_be_identified_is_undone_or_reported`, covers the rule of
+[DESIGN.md §8.1](DESIGN.md#81-enforced-with-tests), "refused operations leave nothing behind". A created key whose proof then fails is removed
 again, and where `C_DestroyObject` fails too, cakeys says that the key is still on the token.
 
 Later rows use three more rule kinds: a signature or a plaintext with one byte changed (13; for

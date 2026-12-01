@@ -3,7 +3,7 @@
 `keys.lock` is the file in which cakeys records what each object's material *is* (its
 content-addressed identities), and where and how each spec found that material on each token.
 You review the diff of the lock as you review the diff of any lockfile, and you commit it. Every
-later use checks the token against it. The normative reference is [`DESIGN.md`](DESIGN.md) §4.2,
+later use checks the token against it. The normative reference is [DESIGN.md §4.2](DESIGN.md#42-keyslock-input-updated-in-place),
 and this page explains the lock with examples. [`CONFIG.md`](CONFIG.md) describes the file that
 you write.
 
@@ -31,14 +31,14 @@ These are excerpts of a real lock: the lock that `scripts/xversion.sh record` wr
 with one object of every class.
 
 ```toml
-# The lock schema. cakeys refuses any other version (17). Version 1 is still a draft (DESIGN §10).
+# The lock schema. cakeys refuses any other version (17). Version 1 is still a draft (DESIGN.md §10).
 version = 1
 
 [objects.ec]
 # The objects of another class that share this key's public key: here, the public key object
 # `ecpub` (for a certificate, its subject key). Both sides must list each other. A partner that
 # is absent from this file may be in another lock fragment, so locks can still be split and
-# joined (§4.2).
+# joined (DESIGN.md §4.2).
 pairs = ["ecpub"]
 # A transport key (a token's `migrate.transportWith`, docs/CAMIGRATE.md D3) also records its
 # public key, as the base64 of the canonical SPKI, so that a source can export to its token from
@@ -125,7 +125,7 @@ schemes = ["rfc7093m4"]
 # not store the `assurance` that `lock` and the Nix view report; cakeys derives it from the
 # binding, the class and the attestation kind. A pop-* binding (or a tpm-certify attestation) is
 # a "proof" that no replay passes. A secret key's commitment is a "fingerprint" that anyone who
-# saw it can replay. Public bytes are "public" (docs/archive/REVIEW-2026-11-13.md, "Replay").
+# saw it can replay. Public bytes are "public".
 binding = "pop-sign"
 # The observation that this realisation was recorded with: a key of the `observations` table
 # (below). It never decides a verdict.
@@ -170,7 +170,7 @@ session = "user"
 ```
 
 An object that `camigrate` moved in also records where it came from (public objects record it
-too, since phase 2 in docs/CAMIGRATE.md). This record is the object's history, so recording the
+too, since phase 2 of [CAMIGRATE.md](CAMIGRATE.md#results)). This record is the object's history, so recording the
 same object again keeps it:
 
 ```toml
@@ -238,7 +238,7 @@ generation on the token) and camigrate's planner read them before the module pro
 token's kind: the recorded answers decide, and the profile is only the prior. When a curve is
 recorded with `via = "by-name"`, a generation of that curve is retried with the curve's name. A
 recorded *no* refuses in the same place as a profile's *no*. A recorded answer that names no
-`via` keeps the profile's `via`. The capabilities are observations (DESIGN §3.5): they never change a verdict of `check` or `lock`,
+`via` keeps the profile's `via`. The capabilities are observations ([DESIGN.md §3.5](DESIGN.md#35-linking-and-upgrades)): they never change a verdict of `check` or `lock`,
 and a run that records none leaves them as they were. A run records only what it demonstrated,
 so today they only ever say *yes*.
 
@@ -272,7 +272,7 @@ mode = "wrap-rebind"
 schemes = ["cmac", "kcv-ecb", "kcv-ecb-dec", "kw"]
 ```
 
-The last example is an attestation from a YubiKey realisation with `attestation = true` (§3.7):
+The last example is an attestation from a YubiKey realisation with `attestation = true` ([DESIGN.md §3.7](DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)):
 
 ```toml
 # Signed provenance for *this* device, so the lock records it on the realisation, not in the

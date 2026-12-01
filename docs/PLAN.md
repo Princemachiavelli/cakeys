@@ -24,9 +24,9 @@ rules"). "fTPM" below always means the OP-TEE firmware-TPM TA inside the QEMU gu
 |---|---|---|---|
 | S | Five spikes that settle the [todo] items the later stages rest on | 5 × S | — |
 | A1 | Coverage as data: baseline gains return values and flags; a traced coverage file | M | — |
-| A2 | Section-by-section semantic review; findings filed in OPEN.md | M | A1 |
+| A2 | Section-by-section semantic review; findings filed in [OPEN.md](OPEN.md) | M | A1 |
 | A3 | A forwarding shim that misbehaves on request: deterministic bad-module tests | S–M | — |
-| A4 | The object matrix (OPEN.md, "Identity coverage") | L | A1 |
+| A4 | The object matrix ([OPEN.md, "Identity coverage"](OPEN.md#identity-coverage-what-objects-cakeys-can-take)) | L | A1 |
 | A5 | KDF probes in caprobe; a derive-based commitment for derive-only secret keys | M | A1 |
 | A6 | Cross-tests: pkcs11-proxy-ng (and pkcs11-proxy) as forwarder layers; one pkcs11-check run | M | — |
 | B1 | x86 Secure Boot: PK/KEK/db in a token, UKI signed in a sandboxed Nix build | M | S1 |
@@ -49,7 +49,7 @@ numerator below is a grep of `crates/*/src`, so it is a lower bound to be replac
 | Vocabulary | Baseline | cakeys touches | Notes |
 |---|---|---|---|
 | Functions | 104 | about 30 | session, find, get-attribute, create, destroy, generate, sign, encrypt, decrypt, wrap, unwrap, derive |
-| Object classes | 12 | 5 | no `CKO_PROFILE` (D4), `CKO_VALIDATION` (D12), `CKO_TRUST`, `CKO_DOMAIN_PARAMETERS`, `CKO_HW_FEATURE`, `CKO_MECHANISM`, `CKO_OTP_KEY` |
+| Object classes | 12 | 5 | no `CKO_PROFILE` ([CAPROBE.md D4](CAPROBE.md#decisions)), `CKO_VALIDATION` ([CAPROBE.md D12](CAPROBE.md#decisions)), `CKO_TRUST`, `CKO_DOMAIN_PARAMETERS`, `CKO_HW_FEATURE`, `CKO_MECHANISM`, `CKO_OTP_KEY` |
 | Key types | 68 | 10 | RSA, EC, Edwards, AES, generic secret, five HMAC types |
 | Mechanisms | 472 | about 38 | identity, proof of possession, generation, migration wraps |
 | Attributes | 154 | about 45 | read or set directly, plus the policy table in `core::attrs` |
@@ -70,10 +70,10 @@ Checkouts in `~/srcs`. None does what cakeys does; what each is to us:
 | [pkcs11-proxy-ng](https://github.com/mingulov/pkcs11-proxy-ng) | Rust PKCS#11 remote proxy: a `cdylib` shim exporting the C ABI, gRPC/mTLS, a daemon over `cryptoki-sys`. v0.3.1 beta, six months old, one maintainer; "not production-ready" by its own matrix; one trusted client per daemon | A forwarder to cross-test (A6). Its shim shows how to export the PKCS#11 C ABI from Rust (A3). Its fault injection is an in-process mock of its own backend, not a module cakeys could load |
 | [pkcs11-proxy](https://github.com/iksaif/pkcs11-proxy) | C, gnome-keyring's `gck-rpc` (p11-kit's RPC ancestor) over plain TCP; a mechanism whitelist without hashed ECDSA, EdDSA, ECDH, `AES_CMAC`, any AES key wrap | Optional A6 case: a very restrictive forwarder |
 | [pkcs11-components](https://github.com/mingulov/pkcs11-components) | `pkcs11-module` (raw `C_GetFunctionList`/`C_GetInterfaceList` acquisition), `pkcs11-abi` (function-table layouts, 3.x prefix selection), `pkcs11-types` | Only if A3's shim ever needs 3.x interfaces; cryptoki covers cakeys itself |
-| [haskoki](https://github.com/mingulov/haskoki) | Haskell software token over OpenSSL 4: a demonstrator (keys unencrypted at rest), two months old, 316 mechanisms tested in its own model, PQC | Implements everything cakeys uses plus PQC. Parked (OPEN.md): another OpenSSL-backed software token adds little beside kryoptic until cakeys has PQ key types, and it is Docker-packaged, not in nixpkgs |
+| [haskoki](https://github.com/mingulov/haskoki) | Haskell software token over OpenSSL 4: a demonstrator (keys unencrypted at rest), two months old, 316 mechanisms tested in its own model, PQC | Implements everything cakeys uses plus PQC. Parked ([OPEN.md](OPEN.md)): another OpenSSL-backed software token adds little beside kryoptic until cakeys has PQ key types, and it is Docker-packaged, not in nixpkgs |
 | [p11scope](https://github.com/mingulov/p11scope) | eBPF uprobe observer of the PKCS#11 calls running programs make | Not for the checks. A sandbox with `auto-allocate-uids` (as `test-nspawn`) runs as uid 0 in a user namespace, and capabilities there do not count for `bpf()`: tried 2026-11-14 on this host (kernel 7.2.9, `unprivileged_bpf_disabled = 2`), namespaced root gets no BPF program type at all, not even `socket_filter`. Only a BPF token (kernel 6.9+: a bpffs mounted with delegation by a privileged parent) would let it in, which the Nix daemon does not set up and p11scope would have to support. For A1, `pkcs11-spy` or A3's recorder |
 | [pk11-uri-parser](https://crates.io/crates/pk11-uri-parser) | RFC 7512 URI parser crate | A2: parse every URI `uri.rs` emits in a test (the `/` escaping question) |
-| [native-pkcs11](https://github.com/google/native-pkcs11) (reviewed 2026-11-15, 0.2.27) | Google's Rust PKCS#11 *module* over the macOS Keychain, for client certificates (SSH, browsers, VPN). The Windows backend is a stub (`todo!()`). Sign-only (raw and hashed RSA PKCS#1, PSS, raw `CKM_ECDSA`), one read-only slot: no create, generate or destroy, `C_Login` accepts any PIN. Not in nixpkgs; its conformance driver, google/pkcs11test, is neither, and pkcs11-check covers that role | Nothing to depend on or copy: p11-fault already exports the C ABI, and catches panics, which this module leaves to `panic = "abort"`. Its worth is as a real module that lies [src]: private-key policy is constants (`CKA_SENSITIVE`, `CKA_NEVER_EXTRACTABLE` true, `CKA_EXTRACTABLE`, `CKA_LOCAL` false, `CKA_EC_PARAMS` P-256 for every key, RSA included), whatever the keychain holds; its searches are wrong both ways, since a label or ID lookup returns only the keychain's first match (`limit(1)`) and the key an ID lookup returns is a second, unlabelled object (objects compare by ID and label, in a store kept for the process), so the locator's 12 misses real duplicates, fires on a unique key once `check_unique_private_id` searches by ID after a label locator (with a `pinFile`), and a locator naming both label and ID finds nothing; and an attribute type it does not know ends `C_GetAttributeValue` without touching that entry, which cryptoki then reads as zero (OPEN.md, "Upstream"). Evidence for A2 and DESIGN §8.2, two rule kinds for A3 (FAULT_SHIM.md), and a `CKO_PROFILE` claim for D4. As a Darwin reference token: parked (OPEN.md) |
+| [native-pkcs11](https://github.com/google/native-pkcs11) (reviewed 2026-11-15, 0.2.27) | Google's Rust PKCS#11 *module* over the macOS Keychain, for client certificates (SSH, browsers, VPN). The Windows backend is a stub (`todo!()`). Sign-only (raw and hashed RSA PKCS#1, PSS, raw `CKM_ECDSA`), one read-only slot: no create, generate or destroy, `C_Login` accepts any PIN. Not in nixpkgs; its conformance driver, google/pkcs11test, is neither, and pkcs11-check covers that role | Nothing to depend on or copy: p11-fault already exports the C ABI, and catches panics, which this module leaves to `panic = "abort"`. Its worth is as a real module that lies [src]: private-key policy is constants (`CKA_SENSITIVE`, `CKA_NEVER_EXTRACTABLE` true, `CKA_EXTRACTABLE`, `CKA_LOCAL` false, `CKA_EC_PARAMS` P-256 for every key, RSA included), whatever the keychain holds; its searches are wrong both ways, since a label or ID lookup returns only the keychain's first match (`limit(1)`) and the key an ID lookup returns is a second, unlabelled object (objects compare by ID and label, in a store kept for the process), so the locator's 12 misses real duplicates, fires on a unique key once `check_unique_private_id` searches by ID after a label locator (with a `pinFile`), and a locator naming both label and ID finds nothing; and an attribute type it does not know ends `C_GetAttributeValue` without touching that entry, which cryptoki then reads as zero ([OPEN.md, "Upstream"](OPEN.md#upstream)). Evidence for A2 and [DESIGN.md §8.2](DESIGN.md#82-not-enforced--known-gaps), two rule kinds for A3 ([FAULT_SHIM.md](FAULT_SHIM.md)), and a `CKO_PROFILE` claim for [CAPROBE.md D4](CAPROBE.md#decisions). As a Darwin reference token: parked ([OPEN.md](OPEN.md)) |
 
 **Is testing p11-kit enough for forwarders?** For cakeys' design, yes; for behaviour, no.
 p11-kit names itself in `C_GetInfo`, so cakeys applies its layer. pkcs11-proxy and
@@ -120,27 +120,27 @@ section on the file.
 front of every module (`nix/test-tokens.sh`), a trace line per call with its mechanism
 (parameters included), template, flags and calling program. The pass runs second, in the crane
 check phase; the first stays direct. Statuses: 176 used, 79 gap, 831 out-of-scope, 11 profile.
-The 3.x entry point (`C_GetInterface`) is the one thing the trace cannot see. See CAPROBE.md,
-"Coverage", and `scripts/coverage-file.sh`.
+The 3.x entry point (`C_GetInterface`) is the one thing the trace cannot see. See
+[CAPROBE.md, "Coverage"](CAPROBE.md#coverage), and `scripts/coverage-file.sh`.
 
 ### A2. Semantic review
 
 Names being present says nothing about behaviour. Review each area against the spec text, one
-short findings table per area in `docs/archive/REVIEW-<date>-pkcs11.md`, each finding ending as
+short findings table per area in a dated review document, each finding ending as
 a test, a profile row, a fix or an OPEN.md item. Questions already visible from reading the
 code are listed so the review starts from them.
 
 | Area | Questions |
 |---|---|
-| Library and slots | `C_Initialize` arguments and locking flags; the `C_Finalize` crash under parallel tests (OPEN.md, Engineering); `C_GetInterface` on 3.x modules against a module reporting 2.40 (tpm2-pkcs11); two tokens with one label; a token removed mid-run maps to 16 |
+| Library and slots | `C_Initialize` arguments and locking flags; the `C_Finalize` crash under parallel tests ([OPEN.md, "Engineering"](OPEN.md#engineering)); `C_GetInterface` on 3.x modules against a module reporting 2.40 (tpm2-pkcs11); two tokens with one label; a token removed mid-run maps to 16 |
 | Token flags | `CKF_PROTECTED_AUTHENTICATION_PATH` (a PIN pad: no `pinFile` to pass; native-pkcs11 sets it, with `CKF_LOGIN_REQUIRED` unset, and leaves authentication to the OS, A0b); `CKF_USER_PIN_TO_BE_CHANGED`; `CKF_TOKEN_INITIALIZED` unset; `CKF_LOGIN_REQUIRED` unset; `CKF_ERROR_STATE`. Only write protection and PIN counts are read today |
-| Sessions and login | SO and user sessions together (`CKR_SESSION_READ_ONLY_EXISTS`); `C_LoginUser` (3.0); context-specific login for `pop-ecdh` and `pop-decrypt` (OPEN.md) |
+| Sessions and login | SO and user sessions together (`CKR_SESSION_READ_ONLY_EXISTS`); `C_LoginUser` (3.0); context-specific login for `pop-ecdh` and `pop-decrypt` ([OPEN.md](OPEN.md)) |
 | Storage attributes | `CKA_MODIFIABLE = true`: a verified key's policy can change after the check, so should it lower assurance or warn; `CKA_COPYABLE`; `CKA_DESTROYABLE = false` and `delete`; `CKA_UNIQUE_ID` (3.0) as evidence of a replaced object; `CKA_START_DATE`/`CKA_END_DATE` |
 | Key attributes | `CKA_CHECK_VALUE`: the spec's own KCV, how it relates to `kcv-ecb`, and what it leaks; the template arrays (`CKA_WRAP_TEMPLATE`, `CKA_UNWRAP_TEMPLATE`, `CKA_DERIVE_TEMPLATE`), blocked on a cryptoki patch; `CKA_ENCAPSULATE`/`CKA_DECAPSULATE` (3.2) |
 | Certificates | Are `CKA_SUBJECT`, `CKA_ISSUER`, `CKA_SERIAL_NUMBER` checked against the DER in `CKA_VALUE`, or ignored; `CKA_CERTIFICATE_CATEGORY`; `CKA_TRUSTED`; `CKO_TRUST` (3.2) as the spec's own trust-anchor object, which Secure Boot keys make relevant |
 | EC encodings | `CKA_EC_PARAMS` as named curve, explicit parameters or curve name string (all three are legal [spec]); compressed points; Edwards and Montgomery naming across 3.0 and 3.2; `CK_EDDSA_PARAMS` (ph, context) |
 | Mechanism parameters | Each used mechanism's parameter struct against the spec: OAEP hash, MGF and source agreeing; PSS salt length; ECDH public data raw or DER; AES key wrap default IV; KWP against the historic `AES_KEY_WRAP_PAD` confusion |
-| `C_GetMechanismInfo` | Flags and key-size bounds are read only for RSA today (OPEN.md, "More probes") |
+| `C_GetMechanismInfo` | Flags and key-size bounds are read only for RSA today ([OPEN.md](OPEN.md), "More probes") |
 | Return values | A table of every `CKR_*` each call can return [spec] against the exit code it maps to; anything reaching the default arm by accident is a finding |
 | 3.0 to 3.2 additions | Triage each: message-based AEAD, `C_SessionCancel`, authenticated wrap, `C_VerifySignature`, async functions, KEM functions, stateful hash signatures (HSS, XMSS: relevant to firmware signing). ML-KEM private keys can only decapsulate, so post-quantum support needs a `pop-kem` binding |
 | Conformance profiles | Which of the spec's consumer profiles cakeys needs from a module (Baseline, Extended, Authentication Token), stated once |
@@ -154,10 +154,10 @@ Exit: the review document exists, each finding has an owner artefact, and OPEN.m
 
 ### A3. A lying module
 
-DEVELOPMENT.md records that most bugs came from module behaviour and the design, not the pure
+[DEVELOPMENT.md](DEVELOPMENT.md) records that most bugs came from module behaviour and the design, not the pure
 logic. Reference tokens only show the misbehaviour they happen to have. A module that
-misbehaves on request makes that class testable on purpose; it is also tier 4 of
-[archive/COVERAGE_PLAN.md](archive/COVERAGE_PLAN.md), where most of the remaining uncovered lines are.
+misbehaves on request makes that class testable on purpose. It also reaches most of the remaining
+uncovered lines: the error paths that a correct module never takes.
 
 **How it is built (decided 2026-11-14): a forwarding shim, not a module**, designed in
 [FAULT_SHIM.md](FAULT_SHIM.md). `libp11_fault.so` (`crates/p11-fault`, about 1–1.5k lines,
@@ -175,9 +175,10 @@ p11-kit), configured from the environment and packaged on its own (`packages.p11
 outside the cakeys packages. With no plan it is transparent, which a third run of the
 reference suite through it proves before any test trusts it to lie.
 
-Each claim in DESIGN §8.1 gets a test stating what a lying module can and cannot make cakeys
-accept, §8.2 is updated with whatever falls out, and each tier-4 line of archive/COVERAGE_PLAN.md
-becomes one row of a test table.
+Each claim in [DESIGN.md §8.1](DESIGN.md#81-enforced-with-tests) gets a test stating what a lying
+module can and cannot make cakeys accept, [§8.2](DESIGN.md#82-not-enforced--known-gaps) is
+updated with whatever falls out, and each of those uncovered error paths becomes one row of a
+test table.
 
 Not chosen: patching SoftHSM (one module, C, a rebuild per fault), forking `pkcs11-spy` (C,
 built to log), p11-kit's filter (mechanisms and slots only), pkcs11-proxy-ng's test hooks (an
@@ -186,7 +187,7 @@ writing a module: the point is to reuse a correct one.
 
 ### A4. The object matrix
 
-Already the first item in OPEN.md. With A1's vocabulary and A3's recorder it becomes: proptest
+Already the first item in [OPEN.md](OPEN.md). With A1's vocabulary and A3's recorder it becomes: proptest
 generates object templates over class, key type, usage bits, `CKA_SENSITIVE`,
 `CKA_EXTRACTABLE`, `CKA_ALLOWED_MECHANISMS`; each reference token creates what it can; the
 result (mode, schemes, binding, assurance, or the refusal and its code) is committed as a
@@ -204,7 +205,7 @@ private keys (fixture material, by where the public half is: a public key object
 pins, since that is where an import differs from a generated key of the same identity;
 certificates (RSA, P-256, P-384, Ed25519, a damaged value); data objects (empty to 4 KiB);
 both public and private, the privacy declared or not. Its findings are fixed but one (an EC key
-with no public half anywhere); OPEN.md, "Identity coverage". **On tpm2-pkcs11 too**
+with no public half anywhere); [OPEN.md, "Identity coverage"](OPEN.md#identity-coverage-what-objects-cakeys-can-take). **On tpm2-pkcs11 too**
 (2026-11-15): the same grid over swtpm (`crates/cli/tests/tpm2.rs`, never the host's TPM), a
 fresh session every 8 objects since tpm2-pkcs11 keeps what it made loaded until finalized,
 about 2 minutes. A4 is done; a real HSM's table would come from the cloud test beds.
@@ -228,7 +229,7 @@ which key types and usage bits the derived key may take; read-only session; whet
 patch).
 
 **What the rows are for.** A secret key that can only derive has no commitment today and is
-refused (17); OPEN.md lists it among the keys real deployments bring. With a KDF the token can
+refused (17); [OPEN.md](OPEN.md) lists it among the keys real deployments bring. With a KDF the token can
 commit to it: derive from the key under a fixed label into a sealed, sign-only session key,
 MAC the label with that, hash the MAC. That is a new scheme with a frozen definition per KDF
 (a name such as `kdf-hkdf`), ranked with the other commitments, and the probe rows say which
@@ -244,7 +245,7 @@ tokens can compute it. The camigrate planner reads the same rows for derive-base
   key's identity and the consumer's parameters.
 - The commitment above uses a KDF, but as a scheme: the spec only declares `CKA_DERIVE = true`.
 - The exception is a *relation*: "object B is KDF(A, parameters)", checkable by re-deriving in a
-  session and comparing commitments. That is an instance of OPEN.md's "Asserting how keys
+  session and comparing commitments. That is an instance of [OPEN.md](OPEN.md)'s "Asserting how keys
   relate" and is parked there; nothing in this plan needs it, because B4's HUK leaves the token
   by design.
 
@@ -260,7 +261,7 @@ protobuf build step; not in nixpkgs), its daemon started per test on a Unix sock
   backend's profile holds unchanged. Any drift becomes a layer profile
   (`profiles/layers/pkcs11-proxy-ng.toml`), named in keys.toml (`profiles =
   ["pkcs11-proxy-ng"]`), since it cannot be detected from `C_GetInfo` (A0b);
-- a note in CAKEYS.md on running a token behind it.
+- a note in [CAKEYS.md](CAKEYS.md) on running a token behind it.
 
 **pkcs11-proxy, optional.** Small (CMake, C); worth it only as the restrictive case: its layer
 profile subtracts what its whitelist drops, and cakeys must then refuse (15) everything that
@@ -290,13 +291,13 @@ layer of its own; the pkcs11-check findings are triaged.
 - **Where the tests live** (decided 2026-11-14): these are slow (KVM boots, and TCG for ARM),
   so they are a `packages.<system>.checks-boot` link farm outside `checks`, like
   `test-nspawn`. `nix flake check` and `checks-crane-only` keep their cost; `checks-boot` runs
-  when boot-chain code changes and at the end of a stage, and DEVELOPMENT.md's cadence section
+  when boot-chain code changes and at the end of a stage, and [DEVELOPMENT.md](DEVELOPMENT.md)'s cadence section
   says so.
 - **PINs and modules**: the URI carries neither by default. Each consumer gets the module
   through `lib.mkKeys`' `module` and the PIN through a granted file; a consumer that takes them
   only in the URI gets `check --uri-module --uri-pin source`, and
-  `--format pkcs11-provider-pem` wraps the URI for pkcs11-provider (CAKEYS.md, "The contract
-  with programs").
+  `--format pkcs11-provider-pem` wraps the URI for pkcs11-provider
+  ([CAKEYS.md, "The contract with programs"](CAKEYS.md#the-contract-with-programs-that-use-keys)).
 
 ### S. Spikes first
 
@@ -349,7 +350,7 @@ the token signed. nixpkgs' `systemd-initrd-luks-tpm2` test is the model.
 
 ### B2. The HSM as the simulated TPM's manufacturer (x86_64)
 
-This answers "be the root of trust for the QEMU TPM", and it closes the OPEN.md item "Chain
+This answers "be the root of trust for the QEMU TPM", and it closes the [OPEN.md](OPEN.md) item "Chain
 the Attestation Key to the EK certificate".
 
 1. **Issue.** A CA key in the token, pinned by cakeys, signs the swtpm's EK certificate
@@ -359,7 +360,7 @@ the Attestation Key to the EK certificate".
    chain to the CA certificate whose `certhash` the lock pins, and runs
    MakeCredential/ActivateCredential so the guest's Attestation Key is proven to live in the TPM
    holding that EK.
-3. **Carry it into cakeys.** `tpm-certify` today pins the AK on first use (DESIGN §8.2). An
+3. **Carry it into cakeys.** `tpm-certify` today pins the AK on first use ([DESIGN.md §8.2](DESIGN.md#82-not-enforced--known-gaps)). An
    anchored form also records what vouches for the AK. How the lock holds that is discussed
    under "The EK anchor in the lock" below; it is decided when B2 starts.
 4. **Quote.** The AK signs a quote over the PCRs; the verifier compares PCR 7 with the value
@@ -380,7 +381,7 @@ qualified Name, `root` is the AK's SPKI. Chaining to the EK changes neither. It 
 |---|---|---|
 | Shape | The EK certificate's issuer enters the ID's encoding under a new domain tag | `attestation.anchor = { kind = "tpm-ek-cert", root = <SRI of the CA> }`; `kind`, `root`, `id` unchanged |
 | Fits the freeze rule | Directly: one name, one computation | Also: the ID's computation does not change, so no scheme is edited |
-| Existing realisations | The ID changes, and a changed attestation ID is refused even on write (10), so each needs a new object name or a new upgrade rule | Upgrade in place: adding an anchor strengthens, like recording a further scheme (§3.5) |
+| Existing realisations | The ID changes, and a changed attestation ID is refused even on write (10), so each needs a new object name or a new upgrade rule | Upgrade in place: adding an anchor strengthens, like recording a further scheme ([DESIGN.md §3.5](DESIGN.md#35-linking-and-upgrades)) |
 | Downgrade protection | Free: the existing scheme-downgrade rule (14) | One new compared-field rule: an anchor may be added, never dropped or changed (14) |
 | Growth | Multiplies: every way of vouching (EK certificate, vendor AK certificate, IDevID) times every attestation scheme is a name | Adds: anchor kinds and attestation kinds are separate registries |
 | What it hashes | Puts a per-device EK or its CA into an ID that the qualified Name already ties to the TPM | Keeps "what was attested" and "who vouches for the signer" apart, which is what they are |
@@ -415,7 +416,7 @@ platform (`CFG_PKCS11_TA ?= y` [src]). Building on that:
   a `Reference` descriptor for its facts.
 - `caprobe probe --write-probes` produces `profiles/modules/optee-pkcs11/4.7.toml`; add a provider only
   if a fix-up turns out to be needed.
-- Closes OPEN.md's "More reference tokens: an OP-TEE PKCS#11 TA in QEMU".
+- Closes [OPEN.md](OPEN.md)'s "More reference tokens: an OP-TEE PKCS#11 TA in QEMU".
 
 The guest needs `secure=on`, which KVM cannot provide, so this is TCG on every host.
 
@@ -518,7 +519,7 @@ Mostly tests and Nix. The code changes the plan can already name:
 - Two profiles: `optee-pkcs11/4.7`, `tpm2-pkcs11/1.10+optee-ftpm` (B3, B5).
 - An EK-anchored attestation, and the optional anchor slot in the v1 attestation record (B2).
 - KDF probes and profile rows; a derive-based commitment scheme (A5).
-- Possibly the JSON form of `check` (OPEN.md): signers want the URI and the certificate path
+- Possibly the JSON form of `check` ([OPEN.md](OPEN.md)): signers want the URI and the certificate path
   together.
 
 ## Risks

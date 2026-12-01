@@ -172,7 +172,7 @@ pub fn check_import(t: &Target, tok: &Token) -> Result<()> {
     // `check_capabilities` checks the static rules (`static_rules`) first. The placement rule
     // checks, before the write, where the module can place the key (on ykcs11, a PIV slot chosen
     // by `CKA_ID`, and never slot f9, which holds the attestation key), because a key imported
-    // into a PIV slot cannot be erased (review 2026-11-23 B-3). The imported-attestation rule
+    // into a PIV slot cannot be erased. The imported-attestation rule
     // refuses an attestation of an imported key.
     check_capabilities(t, tok, plan_mode(t)?, Verb::Import)
 }

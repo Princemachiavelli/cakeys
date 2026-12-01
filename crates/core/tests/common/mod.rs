@@ -1,6 +1,5 @@
 //! The fixtures that the lock-rule tests (`properties.rs` and `lock_mbt.rs`) share: the facts of
-//! one token and an empty lock. A change to `Facts` or `Observation` is then made in one place
-//! (review `lock_mbt.rs` F4).
+//! one token and an empty lock. A change to `Facts` or `Observation` is then made in one place.
 #![allow(dead_code, reason = "each test binary uses a subset")]
 
 use cakeys_core::config::{LOCK_VERSION, Lock, ModuleInfo, Observation, Observed, Session, TokenInfo};

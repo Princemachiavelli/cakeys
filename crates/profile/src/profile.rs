@@ -71,7 +71,7 @@ pub struct Manual {
     pub evidence: String,
 }
 
-/// Why an advertised mechanism has no measured row (`[untested]`, `docs/archive/CAPROBE_PROFILE_COVERAGE.md`).
+/// Why an advertised mechanism has no measured row (`[untested]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Why {
@@ -93,7 +93,7 @@ pub enum Why {
     Unprobed,
     /// The probe tried it, and the module returned `CKR_OK`, but nothing outside the module could
     /// check the result (for example, a signature for which the host has no verifier). Such an
-    /// entry is never yes (review 2026-11-24 E-4).
+    /// entry is never yes.
     Unverified,
     /// A capability (the entry's key has the form of a row's key) on which the module failed
     /// with a device failure ([`crate::DEVICE_FAILED_RV`]). That is not a real answer from the
@@ -209,7 +209,7 @@ pub struct GenerateRow {
 pub struct Restrict {
     /// The operation to which the restriction applies. Only "generate" exists today, and an
     /// operation from a newer cakeys restricts nothing here. The field is a plain string, because
-    /// one value needs no enum (review 2026-11-23 A-13).
+    /// one value needs no enum.
     pub operation: String,
     /// The key type it restricts (`key-type`).
     #[serde(rename = "key-type")]
@@ -411,7 +411,7 @@ impl Profile {
             self.capabilities.iter().flat_map(|(c, r)| c.mechanisms(r.via.as_deref())).collect();
         let mut out = Vec::new();
         for (name, u) in &self.untested {
-            // An entry for a capability: the probe tried it and could not decide (E-2).
+            // An entry for a capability: the probe tried it and could not decide.
             if let Ok(c) = Capability::parse(name) {
                 if !u.why.undecided() {
                     out.push(format!(
@@ -449,8 +449,8 @@ impl Profile {
 
     /// Returns the answer to `c`, if the profile has one. A capability that the probe could not
     /// decide ([`Self::unknown`]) answers no. A plan never treats an unknown as yes, so it
-    /// refuses as it does for an unsupported capability (exit 15), and its evidence asks for a
-    /// new probe run (phase1-design §9.1).
+    /// refuses as it does for an unsupported capability (exit 15), and its evidence asks for a new
+    /// probe run.
     #[must_use]
     pub fn answer(&self, c: &Capability) -> Option<bool> {
         if self.unknown(c).is_some() {
@@ -498,11 +498,10 @@ impl Profile {
             .or_else(|| shown.map(str::to_owned))
     }
 
-    /// Returns a warning about weak provenance of `c`'s row, for a note next to its answer
-    /// (phase1-design §2.4). A probed row without `by` is a legacy row, and a yes that only the
-    /// module reports is unverified. Returns `None` for a row that the host checked or that the
-    /// module refused, for a claim written by hand (`move.*`, or a layer's rows), and when there
-    /// is no row.
+    /// Returns a warning about weak provenance of `c`'s row, for a note next to its answer. A
+    /// probed row without `by` is a legacy row, and a yes that only the module reports is
+    /// unverified. Returns `None` for a row that the host checked or that the module refused, for a
+    /// claim written by hand (`move.*`, or a layer's rows), and when there is no row.
     #[must_use]
     pub fn provenance(&self, c: &Capability) -> Option<&'static str> {
         let row = self.capabilities.get(c).filter(|_| c.probed() && self.mode == Mode::Observed)?;
@@ -701,8 +700,7 @@ mod tests {
     }
 
     /// `generation` covers every row that a profile keeps, with each size in the unit that its
-    /// key type uses. An AES length is in bytes, separate from the bits of an RSA modulus (review
-    /// profile.rs F1).
+    /// key type uses. An AES length is in bytes, separate from the bits of an RSA modulus.
     #[test]
     fn generation_speaks_for_the_rows_it_keeps() {
         let p = profile(
@@ -723,10 +721,9 @@ mod tests {
         }
     }
 
-    /// A note states the provenance of a row (phase1-design §2.4). A probed row without `by` is
-    /// marked as legacy, and an unverified yes is marked as unverified. A row that the host
-    /// checked or that the module refused, a claim written by hand, and a layer's row get no
-    /// extra note.
+    /// A note states the provenance of a row. A probed row without `by` is marked as legacy, and an
+    /// unverified yes is marked as unverified. A row that the host checked or that the module
+    /// refused, a claim written by hand, and a layer's row get no extra note.
     #[test]
     fn a_note_says_how_far_its_row_is_shown() {
         let p = profile(
@@ -782,10 +779,10 @@ mod tests {
     }
 
     /// A capability that the probe could not decide is unknown. It causes a refusal, as an
-    /// unsupported capability does, and its evidence asks for a new probe run (phase1-design
-    /// §2.4, §9.1). This applies to a legacy no that cites a device failure, and to an
-    /// `[untested]` entry keyed by the capability. Neither one allows interpolation: a size
-    /// between two sizes that generated is not yes when an undecided size lies between them.
+    /// unsupported capability does, and its evidence asks for a new probe run. This applies to a
+    /// legacy no that cites a device failure, and to an `[untested]` entry keyed by the capability.
+    /// Neither one allows interpolation: a size between two sizes that generated is not yes when an
+    /// undecided size lies between them.
     #[test]
     fn what_the_probe_could_not_decide_refuses_as_unknown() {
         let p = Profile::from_toml(
@@ -831,11 +828,10 @@ mod tests {
         assert_eq!(wrong("\"CKM_X\" = { why = \"cakeys\" }").len(), 1);
     }
 
-    /// No committed row loads as unknown. Such a row is a legacy device failure: a `no` that a probe
-    /// without provenance wrote from a failure of the device (phase1-design §2.4). The software
-    /// profiles were probed again with provenance (phase1-design §9.6), and the YubiKey and AMD fTPM
-    /// profiles on 2026-11-30, so each device failure is an `[untested]` entry. The cloud profiles
-    /// have none. A legacy row that comes back fails this test.
+    /// No committed row loads as unknown. Such a row is a legacy device failure: a `no` that an
+    /// older probe wrote from a failure of the device, before each row said who showed it (`by`).
+    /// Every committed profile has been probed again since, and the probe now writes a device
+    /// failure as an `[untested]` entry. A legacy row that comes back fails this test.
     #[test]
     fn the_committed_device_failures_are_these() {
         let mut found: Vec<String> = Vec::new();
@@ -848,7 +844,7 @@ mod tests {
     }
 
     /// Every row that `set_generation` writes is read back from its key as the same row, for any
-    /// key type, because each size is in the unit that its key type uses (review profile.rs F2).
+    /// key type, because each size is in the unit that its key type uses.
     #[test]
     fn written_generation_rows_read_back() {
         let row = GenerateRow {

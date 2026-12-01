@@ -41,9 +41,9 @@ impl Token {
         loc: &Locator,
         binding: Option<Binding>,
     ) -> Result<Option<CreateNote>> {
-        // This order belongs to the core code, and no provider override can skip it (review
-        // 2026-11-24 B-2): first the check of where the key may go, then the session in which the
-        // module writes, then the provider.
+        // This order belongs to the core code, and no provider override can skip it: first the
+        // check of where the key may go, then the session in which the module writes, then the
+        // provider.
         crate::ops::placement(self.provider.as_ref(), object.class, loc)?;
         let req = Checked::new(Create { object, spec, locator: loc, binding });
         self.managing("generating a key", || self.provider.create(self, &req))
@@ -263,8 +263,8 @@ impl Token {
             .map_err(|e| e.prefixed(format_args!("deleting {} on '{}'", object.class, self.name)))?;
         let req = Checked::new(Destroy { object, locator: loc, handles });
         let n = self.managing("deleting", || self.provider.destroy(self, &req))?;
-        // The count is only what the provider reports (review 2026-11-24 B-13). A handle that is
-        // still found under the locator is an object that the module kept.
+        // The count is only what the provider reports. A handle that is still found under the
+        // locator is an object that the module kept.
         let kept = self.find_any(loc)?.into_iter().filter(|h| handles.contains(h)).count();
         if kept > 0 {
             let why = format!(
@@ -421,8 +421,7 @@ fn by_name_retry(module: Option<&cakeys_profile::Profile>, key_type: &str, curve
 
 /// Returns the message for a generation that `token` refused by OID (`by_oid`) and then by name
 /// (`by_name`). The message names both refusals. It starts with the refusal that counts as the
-/// module's answer, which `why` decides, and it keeps that refusal's return value
-/// (token/generate.rs F3).
+/// module's answer, which `why` decides, and it keeps that refusal's return value.
 fn by_name_refused(token: &str, why: ByName, by_oid: &CkError, by_name: &CkError) -> Msg {
     let (answer, other, other_was) = match why {
         ByName::Profiled => (by_name, by_oid, "by OID, as the profile expects"),
@@ -439,9 +438,9 @@ mod tests {
 
     /// A curve that was refused by OID is retried by name when its profile row says so or when
     /// no row answers. The refusal message starts with the attempt that counts as the answer,
-    /// keeps that attempt's return value, and still names the other attempt (token/generate.rs
-    /// F3). With `via = "by-name"`, the answer is the attempt by name, and not the refusal by OID,
-    /// which the profile expects.
+    /// keeps that attempt's return value, and still names the other attempt. With
+    /// `via = "by-name"`, the answer is the attempt by name, and not the refusal by OID, which the
+    /// profile expects.
     #[test]
     fn the_by_name_retry_reports_the_attempt_that_answers() {
         use cakeys_profile::{Answer, Mode, Profile, Row};

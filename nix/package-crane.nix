@@ -237,12 +237,12 @@ let
       }
     );
 
-  # The gate's two tiers, `unit` and `tokens`, as nix/mutants-scopes.toml lists them
-  # (docs/archive/REVIEW-2026-11-24/phase2-3-design.md §5.1). A `unit` scope's mutants meet only
-  # their own package's tests. A `tokens` scope holds code that only the token suites reach. The
-  # file's `left-out` table, the files that no tier mutates, is for checks.mutants-scopes only. A
-  # scope whose package this build leaves out is dropped here, because cargo cannot build it:
-  # `common.cargoScope` excludes cakeys-tpm2-pkcs11 where the tpm2 feature is off, as on darwin.
+  # The gate's two tiers, `unit` and `tokens`, as nix/mutants-scopes.toml lists them. A `unit`
+  # scope's mutants meet only their own package's tests. A `tokens` scope holds code that only the
+  # token suites reach. The file's `left-out` table, the files that no tier mutates, is for
+  # checks.mutants-scopes only. A scope whose package this build leaves out is dropped here, because
+  # cargo cannot build it: `common.cargoScope` excludes cakeys-tpm2-pkcs11 where the tpm2 feature is
+  # off, as on darwin.
   mutantsScopes =
     let
       listed = builtins.fromTOML (builtins.readFile ./mutants-scopes.toml);
@@ -308,15 +308,15 @@ craneLib.buildPackage (
     # test fails (it is nextest's default, said here).
     cargoTestExtraArgs = "--no-fail-fast --no-tests=fail --show-progress none";
     # Each test binary's run and skipped counts in the log, and a failure where a binary ran
-    # other tests than its source has (review 2026-11-24 C-11; docs/DEVELOPMENT.md "Testing").
+    # other tests than its source has (docs/DEVELOPMENT.md, "Testing").
     postCheck = lib.optionalString common.canCheck (testCount false);
     # The check phase holds spec-coverage/cakeys.toml to the baseline and manual.toml from its
     # own `used` rows; regenerating them from a traced run is the spec-coverage report below.
     passthru = {
       # What packages.cakeys ships (pkgs.nix; the NixOS module's default and the apps too): this
       # build without its check phase, on the same dependency artifacts, so what users run is what
-      # every check and CI job builds, and its first use runs no token suite (review 2026-11-23
-      # C-8: it was a second, regular buildRustPackage build that nothing built).
+      # every check and CI job builds, and its first use runs no token suite (it was once a second,
+      # regular buildRustPackage build that nothing built).
       unchecked = craneLib.buildPackage (
         common.args
         // base
@@ -418,11 +418,10 @@ craneLib.buildPackage (
       # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with
       # every module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
       # regenerated from that trace, with the tests behind each used row (coverage-report.txt). A
-      # report, never a check (review 2026-11-23 D-8: it was a second full traced pass in every
-      # check build, for a file only it kept current): `nix build .#spec-coverage`, then copy
-      # result/cakeys.toml over spec-coverage/cakeys.toml. Traced on a pass of its own: the check
-      # phase keeps every test talking to its module directly (p11-fault exports the 2.40
-      # interface only).
+      # report, never a check (it was once a second full traced pass in every check build, for a
+      # file only it kept current): `nix build .#spec-coverage`, then copy result/cakeys.toml over
+      # spec-coverage/cakeys.toml. Traced on a pass of its own: the check phase keeps every test
+      # talking to its module directly (p11-fault exports the 2.40 interface only).
       spec-coverage = craneLib.mkCargoDerivation (
         base
         // {

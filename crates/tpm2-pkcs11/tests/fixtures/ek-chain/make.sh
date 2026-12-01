@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # This script writes the certificates for the test an_ek_chain_longer_than_max_links_is_refused
-# in crates/tpm2-pkcs11/src/attest/ek.rs (review 2026-11-24 L5). It creates a self-signed root,
+# in crates/tpm2-pkcs11/src/attest/ek.rs. It creates a self-signed root,
 # a chain of three CAs under it (root -> ca-1 -> ca-2 -> ca-3), and two EK certificates whose
 # extendedKeyUsage is tcg-kp-EKCertificate (2.23.133.8.1). The certificate ek-3 is signed by ca-2,
 # so its chain to the root has three signatures, which is MAX_LINKS. The certificate ek-4 is signed

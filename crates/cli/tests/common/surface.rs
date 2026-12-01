@@ -1,12 +1,12 @@
 //! The command-line surface test, which the three tools share. It checks that an integration test
 //! of the tool uses every verb and every flag that clap defines. It reads the test sources, so it
-//! shows only that a test names the verb or flag, not what the test proves with it. It is a
-//! minimum below the coverage report (docs/DEVELOPMENT.md), and it is cheap enough to run on every
-//! build. Tests nearly always name every verb (`"lock"`, `"check"`), so the check matters mostly
-//! for the flags. A flag that only one verb defines counts for that verb wherever a test spells
-//! it. A flag that several verbs define is checked per verb, as `verb --flag`, and it counts as
-//! used only where one function names both the verb and the flag (review 2026-11-23 D-23:
-//! `supports --profiles` covered `probe --profiles`).
+//! shows only that a test names the verb or flag, not what the test proves with it. It is a minimum
+//! below the coverage report (docs/DEVELOPMENT.md), and it is cheap enough to run on every build.
+//! Tests nearly always name every verb (`"lock"`, `"check"`), so the check matters mostly for the
+//! flags. A flag that only one verb defines counts for that verb wherever a test spells it. A flag
+//! that several verbs define is checked per verb, as `verb --flag`, and it counts as used only
+//! where one function names both the verb and the flag (`supports --profiles` once covered
+//! `probe --profiles`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -84,9 +84,9 @@ fn sources(dir: &Path, out: &mut String) {
 /// Fails when a verb or flag of `cmd` appears as a string literal in no integration test under
 /// `tests` (this tool's `tests/`). The shared harness (cli/tests/common) does not count, because a
 /// flag that the harness spells is not a test of any tool: cakeys' own `--module`, which the
-/// harness spells, once counted as a test of caprobe's `--module` (review D9). `untested` lists
-/// the verbs and flags that are knowingly left out, each with its reason. An entry that is tested
-/// after all, or that clap no longer defines, also fails, so the list cannot become stale.
+/// harness spells, once counted as a test of caprobe's `--module`. `untested` lists the verbs and
+/// flags that are knowingly left out, each with its reason. An entry that is tested after all, or
+/// that clap no longer defines, also fails, so the list cannot become stale.
 ///
 /// # Panics
 ///

@@ -49,7 +49,7 @@ point. The object's other pairs may still `import` it from a token, or `adopt` i
 **F2. The path is on the object, in its `migrate` table.** One object is one material, and
 here one file. Putting the path on the object means two tokens can never be populated from
 two different files under one object name. Only camigrate reads it, so it goes in the
-`migrate` table (review C3: a tool's settings sit in that tool's table). cakeys reads only the
+`migrate` table (a tool's settings sit in that tool's table). cakeys reads only the
 pair's `origin`.
 
 ```toml
@@ -92,7 +92,7 @@ Load rules (17):
 - `publicOnly` pairs are never `file`, as they are never `import`.
 - A private or secret key's `migrate.file` may not be under `/nix/store`, which is
   world-readable, nor a data object's unless every spec of it declares `CKA_PRIVATE = false`
-  (undeclared is private: review 2026-11-24 §9.2); nor may any other file holding a secret (`migrate.passphraseFile`, a token's
+  (undeclared is private); nor may any other file holding a secret (`migrate.passphraseFile`, a token's
   `pinFile` and `soCredentialFile`). The path is resolved first (symlinks and `..`), so a link
   into the store is refused and a sibling such as `/nix/store-keys` is not. A literal path is
   checked at load (17). A `$NAME` path is checked when camigrate resolves it, and every secret
@@ -134,7 +134,7 @@ name, as [CONFIG.md](CONFIG.md) already says for any object.
   half has to hash to the same value.
 - A secret key's commitments (`cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`, HMAC) are computed on the
   host from the plaintext, under the object's commitment label. The token then has to compute
-  the same ones. Built in `cakeys_pkcs11::ops::check_identity` (review 2026-11-24 D-5): the host
+  the same ones. Built in `cakeys_pkcs11::ops::check_identity`: the host
   side of each scheme, using RustCrypto's `aes`, `cmac`, `hmac` and `des`. Once a first token
   has pinned a secret key, its file is checked against those commitments before any later
   import writes it, as a private key's is. On its first use the lock pins nothing to check yet,
@@ -256,7 +256,7 @@ $ camigrate import [<object> ...] --to <t> [--spec <s> ...] [--dry-run] \
 
 | Stage | What | Size | Depends on |
 |---|---|---|---|
-| F-a | `KeyOrigin::File`, the object's `migrate` table (`file`, `passphraseFile`, `passphraseEnv`) on a keys.toml wrapper outside the locked type, the F2 load rules; CONFIG.md, DESIGN §4.1, CAMIGRATE.md D1/D2/D4 (F5) and the annotated example | S | — |
+| F-a | `KeyOrigin::File`, the object's `migrate` table (`file`, `passphraseFile`, `passphraseEnv`) on a keys.toml wrapper outside the locked type, the F2 load rules; CONFIG.md, [DESIGN.md §4.1](DESIGN.md#41-keystoml), CAMIGRATE.md D1/D2/D4 (F5) and the annotated example | S | — |
 | F-b | Formats: a `keyfile` reader in camigrate (PEM blocks and DER sniffing, PKCS#1 and SEC1 into PKCS#8, the refusals with their hints); new `Method`s; unit, property and fuzz tests (a `keyfile` fuzz target beside the bundle's) | M | — |
 | F-c | First use (F3) for private keys and public objects: `create_and_record` and `public::create` take "the lock pins nothing, this pair is a birthplace"; `import` without `--in`; the dry run | M | F-a, F-b |
 | F-d | Host-side commitments for secret keys (F3), and `raw` secret-key and private data-object files | M | F-c |
@@ -345,7 +345,7 @@ data object whose spec declares no `CKA_PRIVATE` is created with `CKA_PRIVATE = 
 moves between tokens, which it does only where the source's lock records it public
 (`templates::object`). From its own file such an object is not known to be public before it is
 made, so its import needs `--allow-host-plaintext` and is recorded as `raw`, exposure `file`;
-it is made as above (review 2026-11-24 D-7).
+it is made as above.
 
 Tests:
 

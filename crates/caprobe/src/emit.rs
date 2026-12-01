@@ -47,7 +47,7 @@ fn toml_array(key: &str, items: &[String]) -> String {
 }
 
 /// Writes one `[[migration.*]]` row for [`profile`], with every field that the parser reads,
-/// including the bit bounds (emit.rs F1: a `public-accepts` row lost its bounds).
+/// including the bit bounds (a `public-accepts` row once lost its bounds).
 fn accept_toml(s: &mut String, what: &str, row: &AcceptRow) {
     use std::fmt::Write as _;
     let _ = writeln!(s, "\n[[migration.{what}]]");
@@ -127,7 +127,7 @@ fn reported_toml(reported: &BTreeMap<String, Reported>, s: &mut String) {
 }
 
 /// Writes the subtract section for [`profile`], only when the section is not empty. A section
-/// with only a note is not empty (emit.rs F1).
+/// with only a note is not empty.
 fn filters_toml(p: &Profile, s: &mut String) {
     use std::fmt::Write as _;
     if !p.subtract.mechanisms.is_empty() || !p.subtract.key_types.is_empty() || p.subtract.note.is_some() {
@@ -147,11 +147,10 @@ fn filters_toml(p: &Profile, s: &mut String) {
 /// Returns the profile as TOML in the committed format, with only its non-empty sections. This
 /// is the text that the probe writes, that `--out` prints, and that the committed module
 /// profiles are regenerated as. profiles/LEDGER.toml says for each file whether a build
-/// re-probes it and how it is regenerated. The header names the ledger and claims neither of
-/// those things (review 2026-11-24 E-7). The emitter also writes the two sections that the
-/// probe does not generate, so that they are kept across regenerations: `[migration]`, which
-/// holds this repository's claims (the docs/CAMIGRATE.md evidence), and `[manual]`, which holds
-/// what people found by hand.
+/// re-probes it and how it is regenerated. The header names the ledger and claims neither of those
+/// things. The emitter also writes the two sections that the probe does not generate, so that they
+/// are kept across regenerations: `[migration]`, which holds this repository's claims (the
+/// docs/CAMIGRATE.md evidence), and `[manual]`, which holds what people found by hand.
 #[must_use]
 pub(crate) fn profile(p: &Profile) -> String {
     use std::fmt::Write as _;
@@ -314,11 +313,11 @@ mod tests {
         assert_eq!(differ, [] as [String; 0]);
     }
 
-    /// The header that every profile carries makes no claim about the file (review 2026-11-24
-    /// E-7, E-8). It does not claim a re-probe, which only some profiles get, and it does not
-    /// list regeneration flags, which belong to the command that it names
-    /// (`caprobe regenerate`). The header names the ledger, which says both things for each
-    /// file, and the ledger has an entry for every committed module profile.
+    /// The header that every profile carries makes no claim about the file. It does not claim a
+    /// re-probe, which only some profiles get, and it does not list regeneration flags, which
+    /// belong to the command that it names (`caprobe regenerate`). The header names the ledger,
+    /// which says both things for each file, and the ledger has an entry for every committed module
+    /// profile.
     #[test]
     fn the_header_names_the_ledger_and_claims_nothing_else() {
         let text = super::profile(&Profile::from_toml("profile = \"m/1\"\nmode = \"observed\"\n").unwrap());
@@ -341,11 +340,10 @@ mod tests {
         }
     }
 
-    /// The closing check (`docs/archive/CAPROBE_PROFILE_COVERAGE.md`, Part 0). The `[untested]`
-    /// table of a committed module profile names no mechanism that the module does not
-    /// advertise, that a row measures, or that the module was found to refuse. The profiles
-    /// that were regenerated for the coverage plan each have the table, because an advertised
-    /// mechanism with neither a row nor an entry is a mechanism that no one recorded.
+    /// The `[untested]` table of a committed module profile names no mechanism that the module does
+    /// not advertise, that a row measures, or that the module was found to refuse. The software
+    /// profiles (`SoftHSM`, kryoptic, and tpm2-pkcs11 on swtpm) each have the table, because an
+    /// advertised mechanism with neither a row nor an entry is a mechanism that no one recorded.
     /// docs/OPEN.md lists the profiles that the check does not yet cover.
     #[test]
     fn untested_entries_are_consistent_and_the_regenerated_profiles_have_them() {
@@ -453,9 +451,9 @@ mod tests {
 
     /// Every optional field that the parser reads passes the fuzz target's round trip when it is
     /// set alone, with no other field that would make the emitter write its section anyway. A
-    /// field that the emitter writes only beside another field is lost (emit.rs F1: a
-    /// `[subtract]` note alone, and the bits of a `public-accepts` row). A field that is added to
-    /// the parser must be added to this test.
+    /// field that the emitter writes only beside another field is lost (as were a `[subtract]` note
+    /// alone, and the bits of a `public-accepts` row). A field that is added to the parser must be
+    /// added to this test.
     #[test]
     fn every_optional_field_alone_round_trips() {
         let head = "profile = \"m/1\"\nmode = \"observed\"\n";
@@ -481,7 +479,7 @@ mod tests {
             "[subtract]\nkey-types = [\"CKK_EC\"]\n",
             "[subtract]\nnote = \"why\"\n",
             "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\" }\n",
-            // The provenance fields (review 2026-11-24 E-2 to E-4).
+            // The provenance fields.
             "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\", by = \"module\" }\n",
             "[untested]\n\"derive.ecdh.sealed\" = { why = \"device\", note = \"CKR_GENERAL_ERROR\" }\n",
             "[reported.\"CKK_RSA\"]\nmin-bits = 1024\n",
@@ -494,7 +492,7 @@ mod tests {
             "[[restrict]]\noperation = \"generate\"\nkey-type = \"CKK_RSA\"\nnote = \"by firmware\"\n",
             "[notes]\ntoken = \"t\"\n",
             "[manual.x]\nfinding = \"y\"\nevidence = \"[run] z\"\n",
-            // The fields that were added with the coverage plan (review 2026-11-23 D-20).
+            // The `[untested]`, `[mechanism-info]` and `[claims]` fields.
             "[untested]\n\"CKM_SHA256\" = { why = \"scope\" }\n",
             "[untested]\n\"CKM_SHA256\" = { why = \"scope\", note = \"on the host\" }\n",
             "[mechanism-info]\n\"CKM_AES_CBC\" = { min = 16, max = 32, flags = [] }\n",

@@ -30,7 +30,7 @@ trap cleanup EXIT
 cd "$work"
 
 # What each exit code means: the table every tool's --help ends with (core's EXIT_CODES, as
-# docs/CAKEYS.md lists it), read rather than copied (review 2026-11-24 C-13).
+# docs/CAKEYS.md lists it), read rather than copied.
 declare -A meaning=()
 while read -r code means; do
   meaning[$code]=$means

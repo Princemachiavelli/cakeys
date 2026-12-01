@@ -180,9 +180,9 @@ impl Env {
         out
     }
 
-    /// Returns the tokens that a run with `args` reaches, each once. A reference that reads
-    /// another reference's token ([`Plant::Shared`], `kryoptic-der`) stands for that token, and
-    /// never for no token (review xref.rs F1: a move to `kryoptic-der` compared no token).
+    /// Returns the tokens that a run with `args` reaches, each once. A reference that reads another
+    /// reference's token ([`Plant::Shared`], `kryoptic-der`) stands for that token, and never for
+    /// no token (a move to `kryoptic-der` once compared no token).
     pub fn compared(&self, args: &[&str]) -> Vec<&Ref> {
         let mut named: Vec<&Ref> = Vec::new();
         for t in self.refs.iter().filter(|t| args.contains(&t.name)) {
@@ -199,8 +199,8 @@ impl Env {
     /// Runs the dry-run twin of a run that writes, in JSON, and returns its verdict. Before it
     /// returns, it asserts that the twin left the lock, the output file and every token that the
     /// run names (for `cakeys` without `--token`, every token) as they were. It returns `None` for
-    /// any other run. Review 2026-11-24 C-4: `cakeys`' dry runs had no twin, and
-    /// `create --dry-run` passed where the run refused.
+    /// any other run. `cakeys`' dry runs once had no twin, and `create --dry-run` passed where the
+    /// run refused.
     fn dry_run_twin(&self, bin: &std::path::Path, r: &Ref, args: &[&str]) -> Option<Dry> {
         let verb = |v: &[&str]| args.first().is_some_and(|a| v.contains(a));
         let writes = match bin.file_name().and_then(|n| n.to_str()) {
@@ -263,9 +263,8 @@ impl Env {
     }
 }
 
-/// What a dry run reported (docs/archive/REVIEW-2026-11-24/phase1-design.md §1.4): its exit code,
-/// and the rules that it named as rules that only the run can decide (each plan's `deferred`, and
-/// each row's).
+/// What a dry run reported: its exit code, and the rules that it named as rules that only the run
+/// can decide (each plan's `deferred`, and each row's).
 #[derive(Debug)]
 pub struct Dry {
     exit: i32,
@@ -305,9 +304,9 @@ impl Dry {
     /// something for the lock to record (18 or 14), a real `lock` that writes the lock (22) keeps
     /// the verdict. And a row may end with a failure of the device, which no dry run foresees, or
     /// with a rule that this dry run named as deferred. The decision never depends on the text that
-    /// the run prints (review 2026-11-24 L3: a phrase of stderr once allowed a 16 after a dry run
-    /// that exited 0). A run that wrote the lock and then failed exits 22, so in that case the exit
-    /// code of its failed row is compared instead of 22 (review 2026-11-24 L5).
+    /// the run prints (a phrase of stderr once allowed a 16 after a dry run that exited 0). A run
+    /// that wrote the lock and then failed exits 22, so in that case the exit code of its failed
+    /// row is compared instead of 22.
     pub fn kept_by(&self, real: i32, rows: &[Row]) -> bool {
         let real = match rows.iter().find(|r| r.exit != 0) {
             Some(failed) if real == 22 => i32::from(failed.exit),

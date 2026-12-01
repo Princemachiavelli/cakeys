@@ -18,8 +18,8 @@ use std::path::Path;
 use std::process::Output;
 use std::time::Duration;
 
-/// The time limit of each CLI run, so that a touch prompt or a PIN prompt fails the test instead
-/// of hanging it (review `yubikey.rs` F1).
+/// The time limit of each CLI run, so that a touch prompt or a PIN prompt fails the test instead of
+/// hanging it.
 const RUN_LIMIT: Duration = Duration::from_secs(60);
 
 #[test]
@@ -31,9 +31,8 @@ fn a_key_moves_into_a_piv_slot_through_the_host() {
     let turn = YubikeyTurn::take();
     let w = Workdir::new("yubikey-import");
     let config = w.dir.join("keys.toml");
-    // Runs either binary on the test's keys.toml, with a time limit, and checks its login (review
-    // `yubikey.rs` F5 found that the test had its own runner without a limit and its own
-    // directory set-up).
+    // Runs either binary on the test's keys.toml, with a time limit, and checks its login (the test
+    // once had its own runner without a limit and its own directory set-up).
     let run = |bin: &Path, args: &[&str]| -> Output { turn.checked(Run::new(bin, &config).within(args, RUN_LIMIT)) };
     let s = open_session(&soft, "kmtest", "1234");
     s.clear(&["piv-import"]);
@@ -60,8 +59,7 @@ fn a_key_moves_into_a_piv_slot_through_the_host() {
         "{plan}"
     );
     let o = run(camigrate, &mv);
-    // When the key of an earlier run is still in the slot, the message says how to empty the slot
-    // (review `yubikey.rs` F4).
+    // When the key of an earlier run is still in the slot, the message says how to empty the slot.
     assert_ne!(
         code(&o),
         13,
@@ -83,7 +81,6 @@ fn a_key_moves_into_a_piv_slot_through_the_host() {
     let before = std::fs::read(w.dir.join("keys.lock")).unwrap();
     let o = run(camigrate, &mv);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    // The lock must be unchanged (review `yubikey.rs` F3 found that only the exit code was
-    // checked).
+    // The lock must be unchanged (the test once checked only the exit code).
     assert_eq!(std::fs::read(w.dir.join("keys.lock")).unwrap(), before, "the refused move changed the lock");
 }

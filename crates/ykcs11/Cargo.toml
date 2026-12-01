@@ -13,7 +13,7 @@ workspace = true
 
 [features]
 # The entry points the fuzz targets (fuzz/) call: built only for them, the tests and Kani, never
-# into a product (review D8).
+# into a product.
 fuzzing = []
 
 [dependencies]

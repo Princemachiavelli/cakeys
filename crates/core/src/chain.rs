@@ -30,14 +30,13 @@ const EXTENDED_KEY_USAGE: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.2
 /// an Endorsement Key certificate ([`Cert::serves`]).
 pub const TCG_KP_EK_CERTIFICATE: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.23.133.8.1");
 
-/// The extensions that a certificate of a walk may mark as critical. These are the extensions
-/// that the walk or its callers read (basicConstraints, keyUsage and extendedKeyUsage), and two
+/// The extensions that a certificate of a walk may mark as critical. These are the extensions that
+/// the walk or its callers read (basicConstraints, keyUsage and extendedKeyUsage), and two
 /// extensions that restrict nothing on which an attestation relies but that issuers mark as
-/// critical: subjectAltName (in a TCG EK certificate with an empty subject) and
-/// certificatePolicies (in Yubico's intermediates). Any other critical extension
-/// (nameConstraints, policyConstraints, or a vendor's extension) may constrain the certificate in
-/// a way that the walk does not enforce, so the walk refuses it, as RFC 5280 §4.2 requires
-/// (review 2026-11-23 A-3).
+/// critical: subjectAltName (in a TCG EK certificate with an empty subject) and certificatePolicies
+/// (in Yubico's intermediates). Any other critical extension (nameConstraints, policyConstraints,
+/// or a vendor's extension) may constrain the certificate in a way that the walk does not enforce,
+/// so the walk refuses it, as RFC 5280 §4.2 requires.
 const UNDERSTOOD: [ObjectIdentifier; 5] = [
     BASIC_CONSTRAINTS,
     KEY_USAGE,
@@ -159,19 +158,18 @@ impl Cert {
             .unwrap_or_default()
     }
 
-    /// Returns whether this certificate's subject is the issuer of `cert`. The comparison uses
-    /// the decoded Names, so nothing is encoded again and no encoding can fail. A matching name
-    /// does not prove that this certificate issued `cert`, so this function is private to the
-    /// crate, as [`verify_signed_by`] is. Callers check a link with [`link`] (review 2026-11-24
-    /// A-7).
+    /// Returns whether this certificate's subject is the issuer of `cert`. The comparison uses the
+    /// decoded Names, so nothing is encoded again and no encoding can fail. A matching name does
+    /// not prove that this certificate issued `cert`, so this function is private to the crate, as
+    /// [`verify_signed_by`] is. Callers check a link with [`link`].
     #[must_use]
     pub(crate) fn issued(&self, cert: &Cert) -> bool {
         self.parsed.tbs_certificate().subject() == cert.parsed.tbs_certificate().issuer()
     }
 
-    /// Returns whether the certificate may serve `purpose`: either it names no purposes (it has
-    /// no `extendedKeyUsage`), or it names `purpose` (RFC 5280 §4.2.1.12). An EK certificate must
-    /// serve [`TCG_KP_EK_CERTIFICATE`] (review 2026-11-23 A-3).
+    /// Returns whether the certificate may serve `purpose`: either it names no purposes (it has no
+    /// `extendedKeyUsage`), or it names `purpose` (RFC 5280 §4.2.1.12). An EK certificate must
+    /// serve [`TCG_KP_EK_CERTIFICATE`].
     ///
     /// # Errors
     ///
@@ -207,11 +205,10 @@ impl Cert {
             })
     }
 
-    /// Checks whether this certificate may issue a chain with `below` CA certificates under it
-    /// (the certificate from which the walk started counts as one when `Start::Intermediate`
-    /// says so). The certificate must be a CA in `basicConstraints`, `below` must be within its
-    /// `pathLen`, and its `keyUsage`, when it has one, must include `keyCertSign` (RFC 5280
-    /// §4.2.1.3; review 2026-11-23 A-3).
+    /// Checks whether this certificate may issue a chain with `below` CA certificates under it (the
+    /// certificate from which the walk started counts as one when `Start::Intermediate` says so).
+    /// The certificate must be a CA in `basicConstraints`, `below` must be within its `pathLen`,
+    /// and its `keyUsage`, when it has one, must include `keyCertSign` (RFC 5280 §4.2.1.3).
     fn may_issue(&self, below: u16) -> Result<()> {
         let subject = self.parsed.tbs_certificate().subject().to_string();
         let bc: Option<x509_cert::ext::pkix::BasicConstraints> =
@@ -417,14 +414,14 @@ fn issuer_chain<'a>(
 }
 
 /// Checks whether `issuer` issued `cert`, with every rule that a link of the walk of
-/// [`chain_to_anchor`] checks. `cert` must have no critical extension that cakeys does not
-/// process and must be valid at `at`. `issuer` may issue it (a CA within its `pathLen`, with
-/// `keyCertSign` when it has a `keyUsage`), must have no such critical extension, must be valid at
-/// `at`, and its key must have made the signature of `cert`. `start` says what kind of
-/// certificate `cert` is, as for the walk. The one link that a caller checks outside a walk (the
-/// PIV slot certificate, which the device certificate signs) is checked here, and never by the
-/// signature alone (review 2026-11-24 A-7: the check of the slot link skipped the issuer's CA
-/// flag and `keyUsage` and the slot certificate's critical extensions).
+/// [`chain_to_anchor`] checks. `cert` must have no critical extension that cakeys does not process
+/// and must be valid at `at`. `issuer` may issue it (a CA within its `pathLen`, with `keyCertSign`
+/// when it has a `keyUsage`), must have no such critical extension, must be valid at `at`, and its
+/// key must have made the signature of `cert`. `start` says what kind of certificate `cert` is, as
+/// for the walk. The one link that a caller checks outside a walk (the PIV slot certificate, which
+/// the device certificate signs) is checked here, and never by the signature alone. An earlier
+/// check of the slot link skipped the issuer's CA flag and `keyUsage` and the slot certificate's
+/// critical extensions.
 ///
 /// # Errors
 ///
@@ -469,9 +466,8 @@ fn issued_by(current: &Cert, issuer: &Cert, below: u16, at: Option<u64>) -> Resu
 /// holds no key of the algorithm's kind. Returns `Unsupported` for any other signature
 /// algorithm.
 ///
-/// This function checks only the signature and not the other rules of a link. It is private to
-/// the crate, so that no caller outside the walk checks a link with it alone ([`link`]; review
-/// 2026-11-24 A-7).
+/// This function checks only the signature and not the other rules of a link. It is private to the
+/// crate, so that no caller outside the walk checks a link with it alone ([`link`]).
 pub(crate) fn verify_signed_by(cert: &Cert, signer: &Cert) -> Result<()> {
     use crate::sig::{self, Encoding, HashAlg};
     let (outer, inner) = (cert.parsed.signature_algorithm(), cert.parsed.tbs_certificate().signature());
@@ -634,8 +630,7 @@ mod tests {
     /// The outer signatureAlgorithm, which the signature does not cover, must equal the signed
     /// `tbsCertificate.signature`, including the parameters. When the slot certificate's outer
     /// ECDSA-SHA256 gets added NULL parameters, or a different hash, the certificate is refused
-    /// before any signature check (attest.rs F2). With its own outer algorithm, it still
-    /// verifies.
+    /// before any signature check. With its own outer algorithm, it still verifies.
     #[test]
     fn the_outer_signature_algorithm_is_the_signed_one() {
         let (slot, device) = (cert("slot.pem"), cert("f9.pem"));
@@ -660,10 +655,10 @@ mod tests {
         }
     }
 
-    /// The certificates read from PEM keep the bytes that the PEM holds, and never a new
-    /// encoding. A `tbsCertificate` with an explicit `version [0] v1` (a DEFAULT value, which DER
-    /// omits and der's encoder drops) keeps that field, so its signature is checked over the
-    /// bytes that its issuer signed (attest.rs F3). Blocks of another kind are refused.
+    /// The certificates read from PEM keep the bytes that the PEM holds, and never a new encoding.
+    /// A `tbsCertificate` with an explicit `version [0] v1` (a DEFAULT value, which DER omits and
+    /// der's encoder drops) keeps that field, so its signature is checked over the bytes that its
+    /// issuer signed. Blocks of another kind are refused.
     #[test]
     fn pem_certificates_keep_their_bytes() {
         let slot = cert("slot.pem");
@@ -702,12 +697,12 @@ mod tests {
         cert(&format!("chain-rules/{name}.pem"))
     }
 
-    /// Checks the rules that the walk enforces in addition to basicConstraints (RFC 5280; review
-    /// 2026-11-23 A-3). An issuer whose keyUsage lacks keyCertSign cannot sign a certificate, and
-    /// a certificate with a critical extension that the walk does not process (here,
-    /// nameConstraints) is refused at any position in the chain. A certificate that names its
-    /// purposes serves only those purposes. Each fixture chain differs from the valid `ok` chain
-    /// in one rule (openssl verifies `ok` and refuses `no-certsign`).
+    /// Checks the rules that the walk enforces in addition to basicConstraints (RFC 5280). An
+    /// issuer whose keyUsage lacks keyCertSign cannot sign a certificate, and a certificate with a
+    /// critical extension that the walk does not process (here, nameConstraints) is refused at any
+    /// position in the chain. A certificate that names its purposes serves only those purposes.
+    /// Each fixture chain differs from the valid `ok` chain in one rule (openssl verifies `ok` and
+    /// refuses `no-certsign`).
     #[test]
     fn issuers_sign_certificates_and_critical_extensions_are_understood() {
         let walk = |leaf: &str, root: &str| {
@@ -727,12 +722,12 @@ mod tests {
         assert!(!rule("server-leaf").serves(&TCG_KP_EK_CERTIFICATE).unwrap());
     }
 
-    /// A link that is checked outside a walk is held to the walk's rules (review 2026-11-24 A-7).
-    /// The test uses the `piv-` fixtures, and each of them differs from `piv-slot` ← `piv-device`
-    /// in one rule. An issuer that is not a CA, or whose keyUsage lacks keyCertSign, cannot issue
-    /// a certificate. A certificate with a critical extension that cakeys does not process is
-    /// refused. A signature by another key does not verify. The certificate must be valid at
-    /// `at`. An end entity does not count against `pathLen`, but an intermediate does.
+    /// A link that is checked outside a walk is held to the walk's rules. The test uses the `piv-`
+    /// fixtures, and each of them differs from `piv-slot` ← `piv-device` in one rule. An issuer
+    /// that is not a CA, or whose keyUsage lacks keyCertSign, cannot issue a certificate. A
+    /// certificate with a critical extension that cakeys does not process is refused. A signature
+    /// by another key does not verify. The certificate must be valid at `at`. An end entity does
+    /// not count against `pathLen`, but an intermediate does.
     #[test]
     fn a_link_keeps_the_walks_rules() {
         let (slot, device) = (rule("piv-slot"), rule("piv-device"));
@@ -753,7 +748,7 @@ mod tests {
         assert!(e.to_string().contains("piv-slot' is not valid at"), "{e}");
     }
 
-    /// The name links of the chain compare the decoded Names (attest.rs F4).
+    /// The name links of the chain compare the decoded Names.
     #[test]
     fn issuers_are_linked_by_name() {
         let [root, f9, slot] = ["root.pem", "f9.pem", "slot.pem"].map(cert);
@@ -775,8 +770,8 @@ mod tests {
 
     /// The walk tries every issuer whose subject matches. A certificate in the pool, or an earlier
     /// anchor, with the root's subject but a different key (a CA that got a new key) does not hide
-    /// the root that signed the chain (attest.rs F5). When only the decoy is present, the walk
-    /// returns its signature error.
+    /// the root that signed the chain. When only the decoy is present, the walk returns its
+    /// signature error.
     #[test]
     fn every_name_matching_issuer_is_tried() {
         let root = pem_certs(&String::from_utf8(fixture("root.pem")).unwrap()).unwrap().remove(0);

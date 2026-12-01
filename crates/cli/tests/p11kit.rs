@@ -16,8 +16,7 @@ use std::process::Output;
 
 /// Returns the suite for test `name` ([`p11kit_tokens`], whose module is the p11-kit client) and
 /// the `SoftHSM` module of the direct path, or `None` when the test is skipped. Both variables go
-/// through the same skip check, `suite_var` (review p11kit.rs F2: the direct module was read with
-/// an `expect`).
+/// through the same skip check, `suite_var` (the direct module was once read with an `expect`).
 fn env(name: &str) -> Option<(Suite, String)> {
     let client = suite_var("CAKEYS_P11KIT_CLIENT", "CAKEYS_P11KIT_REQUIRE", name)?;
     let direct = suite_var("CAKEYS_TEST_MODULE", "CAKEYS_P11KIT_REQUIRE", name)?;
@@ -197,8 +196,7 @@ fn p11kit_login_is_per_client() {
     // Meanwhile, another client of the same server holds a logged-in session...
     let held = session(&e.module);
     // ...but a client without the PIN still cannot see the private key, and cakeys says so (16,
-    // `needs-login`; it once reported the key as not found, 11: review 2026-11-24 B-4). The
-    // public half works.
+    // `needs-login`; it once reported the key as not found, 11). The public half works.
     let o = e.km(&["lock", "--spec", "k", "--token", "fwd-anon", "--dry-run"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(stderr(&o).contains("a session without login cannot see private objects"), "{}", stderr(&o));

@@ -1,5 +1,5 @@
-//! Tests of conflicts and drift: ambiguity, swapped and forged objects, policy and spec changes
-//! (H1, S3, S4, S8) and downgrades.
+//! Tests of conflicts and drift: ambiguity, swapped and forged objects, policy and spec changes and
+//! downgrades.
 
 use super::*;
 
@@ -88,9 +88,9 @@ tokens.ref = { locator = { CKA_LABEL = "downgrade" }, origin = "create" }
 "#,
     );
     assert_eq!(e.code(&["create", "--spec", "d-wrap", "--token", "ref"]), 22);
-    // Make the lock say that it was recorded with a stronger mode than is now achievable. The
-    // test edits the lock as TOML, so that a change in the writer's layout cannot make the edit
-    // miss and leave the lock unchanged (review drift.rs F1).
+    // Make the lock say that it was recorded with a stronger mode than is now achievable. The test
+    // edits the lock as TOML, so that a change in the writer's layout cannot make the edit miss and
+    // leave the lock unchanged.
     let mut lock = e.lock();
     let mode = &mut lock["realisations"]["d-wrap"]["ref"]["mode"];
     assert_eq!(mode.as_str(), Some("wrap-rebind"), "the realisation's recorded mode");
@@ -199,9 +199,9 @@ fn policy_drift_and_replaced_objects_are_refused() {
     assert_eq!(e.code(&r), 14, "also when updating");
 }
 
-/// P2-10: `CKA_ALLOWED_MECHANISMS` and `publicAttributes` are set when the key is generated, and
-/// they are checked on the object (and on the public half). A mechanism list that the spec no
-/// longer names is a conflict, like any other attribute mismatch.
+/// `CKA_ALLOWED_MECHANISMS` and `publicAttributes` are set when the key is generated, and they are
+/// checked on the object (and on the public half). A mechanism list that the spec no longer names
+/// is a conflict, like any other attribute mismatch.
 #[test]
 fn allowed_mechanisms_and_public_attributes() {
     let Some(e) = env("attrs") else { return };
@@ -262,9 +262,9 @@ fn allowed_mechanisms_and_public_attributes() {
     assert_eq!(e.code(&["check", "--spec", "k", "--token", "ref"]), 11);
 }
 
-/// P2-10: `CKA_ALLOWED_MECHANISMS` is part of the observed policy vector. It is read-only once it
-/// is set (PKCS#11 3.2 §4), so it cannot drift on the token. A lock that was recorded before
-/// cakeys observed the attribute still verifies, with a note, and `lock` then records it.
+/// `CKA_ALLOWED_MECHANISMS` is part of the observed policy vector. It is read-only once it is set
+/// (PKCS#11 3.2 §4), so it cannot drift on the token. A lock that was recorded before cakeys
+/// observed the attribute still verifies, with a note, and `lock` then records it.
 #[test]
 fn an_undeclared_mechanism_list_is_observed_policy() {
     let Some(e) = env("attrs-drift") else { return };
@@ -303,9 +303,9 @@ fn an_undeclared_mechanism_list_is_observed_policy() {
     assert_eq!(e.code(&["check", "--spec", "k", "--token", "ref"]), 0);
 }
 
-/// H1 (docs/archive/REVIEW-2026-11-11.md): `SoftHSM` EC private keys expose no public key, so their
-/// identity is read from the public key object under the same locator. When the private key is
-/// replaced and the public object is kept, the result is a conflict (`assert_swapped_key_conflict`).
+/// `SoftHSM` EC private keys expose no public key, so their identity is read from the public key
+/// object under the same locator. When the private key is replaced and the public object is kept,
+/// the result is a conflict (`assert_swapped_key_conflict`).
 #[test]
 fn h1_a_private_key_beside_an_unbound_public_object_is_a_conflict() {
     let Some(e) = env("gap_h1") else { return };
@@ -429,9 +429,9 @@ fn the_live_object_must_be_what_the_spec_says() {
     }
 }
 
-/// H1b (report "Cakeys lock file design review"): `SoftHSM` lets a user set `CKA_PUBLIC_KEY_INFO` on a
-/// private key without checking it. cakeys reads the key material first and only cross-checks the
-/// claimed SPKI, so a different RSA private key that holds the old SPKI is a conflict.
+/// `SoftHSM` lets a user set `CKA_PUBLIC_KEY_INFO` on a private key without checking it. cakeys
+/// reads the key material first and only cross-checks the claimed SPKI, so a different RSA private
+/// key that holds the old SPKI is a conflict.
 #[test]
 fn h1b_a_forged_public_key_info_is_a_conflict() {
     let Some(e) = env("gap_h1b") else { return };
@@ -452,7 +452,7 @@ fn h1b_a_forged_public_key_info_is_a_conflict() {
     assert!(stderr(&o).contains("disagrees with the key material"));
 }
 
-/// S3: a (spec, token) pair that the lock has never recorded does not verify on object IDs alone.
+/// A (spec, token) pair that the lock has never recorded does not verify on object IDs alone.
 #[test]
 fn s3_an_unrecorded_token_is_a_precondition_failure() {
     let Some(e) = env("gap_s3") else { return };
@@ -471,7 +471,7 @@ fn s3_an_unrecorded_token_is_a_precondition_failure() {
     assert_eq!(e.code(&verify), 0);
 }
 
-/// S4: turning publicOnly on is a change to keys.toml, even for a spec without attributes.
+/// Turning publicOnly on is a change to keys.toml, even for a spec without attributes.
 #[test]
 fn s4_a_public_only_flip_is_a_spec_change() {
     let Some(e) = env("gap_s4") else { return };
@@ -485,8 +485,8 @@ fn s4_a_public_only_flip_is_a_spec_change() {
     assert!(stderr(&verify).contains("publicOnly false -> true"));
 }
 
-/// S8: pointing a spec at another object, or another locator, is reported as a keys.toml change
-/// (exit 14), not as an unexplained hash mismatch.
+/// Pointing a spec at another object, or another locator, is reported as a keys.toml change (exit
+/// 14), not as an unexplained hash mismatch.
 #[test]
 fn s8_a_retargeted_spec_is_a_spec_change() {
     let Some(e) = env("gap_s8") else { return };

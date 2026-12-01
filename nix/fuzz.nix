@@ -86,8 +86,7 @@ let
   '';
 
   # The crates fuzz/Cargo.lock shares with Cargo.lock at a version or source Cargo.lock does not
-  # have: the fuzzed parsers would not be the shipped ones (review 2026-11-24 A, "fuzz/Cargo.lock
-  # vs Cargo.lock").
+  # have: the fuzzed parsers would not be the shipped ones.
   drift =
     let
       rows = lock: (lib.importTOML lock).package;

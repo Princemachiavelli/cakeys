@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Empty the YubiKey's test slots (docs/DEVELOPMENT.md, "Hardware rules"): the key and the
 certificate of each slot named, retired slots 90-95 only, so the YubiKey suites generate again
-rather than adopt an earlier run's key (review yubikey.rs F2: ykcs11 cannot erase a PIV key).
+rather than adopt an earlier run's key (ykcs11 cannot erase a PIV key).
 
     yubikey-empty-slots.py <management key file> <slot>...      e.g. ... mgm.txt 90 91 92 93
 

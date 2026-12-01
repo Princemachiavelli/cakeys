@@ -75,9 +75,9 @@ fn module_and_token_provenance_warn_but_do_not_fail() {
     let dir = module.parent().unwrap();
     let search = [("LD_LIBRARY_PATH", dir), ("DYLD_LIBRARY_PATH", dir)];
     assert_eq!(module_path(&e.km_env(&[&["--module", bare.as_str()][..], &r[..]].concat(), &search)), loaded);
-    // A per-machine `module = "$NAME"`: when the variable is unset, the module is unavailable
-    // (16, because this host's environment does not provide it: review A-14), unless --module
-    // replaces it first, as lib.mkKeys does in a build sandbox that sets no such variable.
+    // A per-machine `module = "$NAME"`: when the variable is unset, the module is unavailable (16,
+    // because this host's environment does not provide it), unless --module replaces it first, as
+    // lib.mkKeys does in a build sandbox that sets no such variable.
     let toml = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap();
     e.write_config(&toml.replace(&format!("module = \"{}\"", e.module), "module = \"$CAKEYS_TEST_UNSET_MODULE\""));
     let o = e.km(&verify);
@@ -237,15 +237,15 @@ fn update_lock_waits_for_the_sidecar_lock() {
     };
     assert!(status.success());
     drop(held);
-    // An updater waits, and prints a note before it blocks. The test waits for that note, and
-    // never for a timer, because a slow build (the fault shim's) once outlasted the timer without
-    // taking any lock (review lockfile.rs F1).
+    // An updater waits, and prints a note before it blocks. The test waits for that note, and never
+    // for a timer, because a slow build (the fault shim's) once outlasted the timer without taking
+    // any lock.
     let (waited, code) = waits_for_the_sidecar(&e, &r);
     waited.unwrap_or_else(|said| panic!("the updater did not wait for the sidecar lock: {said}"));
     assert_eq!(code, Some(0));
 
-    // The sidecar belongs to the lock file, however the run names the file (review D2), so an
-    // updater that names the lock through a symlink waits on the same `<lock>.lck`.
+    // The sidecar belongs to the lock file, however the run names the file, so an updater that
+    // names the lock through a symlink waits on the same `<lock>.lck`.
     let link = e.dir.join("linked.lock");
     std::os::unix::fs::symlink(e.dir.join("keys.lock"), &link).unwrap();
     let (waited, _) = waits_for_the_sidecar(&e, &[&["--lock", link.to_str().unwrap()][..], &r[..]].concat());
@@ -253,7 +253,7 @@ fn update_lock_waits_for_the_sidecar_lock() {
     assert!(!e.dir.join("linked.lock.lck").exists(), "a sidecar beside the symlink");
     assert_eq!(e.code(&["check", "--spec", "signing-soft", "--token", "ref"]), 0);
 
-    // `gc` writes the lock, so it holds the sidecar too (docs/CAKEYS.md; review delete.rs F4).
+    // `gc` writes the lock, so it holds the sidecar too (docs/CAKEYS.md).
     let (waited, code) = waits_for_the_sidecar(&e, &["gc"]);
     waited.unwrap_or_else(|said| panic!("gc did not wait for the sidecar lock: {said}"));
     assert_eq!(code, Some(0));
@@ -303,10 +303,10 @@ fn waits_for_the_sidecar(e: &Suite, args: &[&str]) -> (Result<(), String>, Optio
 /// not exist (17), unless `--new-lock` starts one, so a mistyped `--lock` never makes a new, empty
 /// lock. Where the lock cannot be written (a Nix build sandbox, a read-only lock, a read-only
 /// directory), a writing run is refused (21) before the token is touched, and the message names
-/// `--dry-run`. The verbs `check` and `resolve` never write, so they still work there (review
-/// 2026-11-23 C-4, C-16). The test also runs `resolve` on a key that the lock does not record,
-/// with no lock file present, and checks that it exits 0, creates no lock file and does not change
-/// the token's objects (CAKEYS.md: "`resolve` and `check` are GETs and never write either").
+/// `--dry-run`. The verbs `check` and `resolve` never write, so they still work there. The test
+/// also runs `resolve` on a key that the lock does not record, with no lock file present, and
+/// checks that it exits 0, creates no lock file and does not change the token's objects (CAKEYS.md:
+/// "`resolve` and `check` are GETs and never write either").
 #[test]
 fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     use std::os::unix::fs::PermissionsExt;
@@ -390,7 +390,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
 
 /// `CAKEYS_CONFIG` and `CAKEYS_LOCK` stand in for `--config` and `--lock`, and the flags take
 /// precedence over them. A lock that exists but cannot be read is an I/O failure (1), and never a
-/// first use (review lockfile.rs F2: neither the variables nor exit 1 had a test).
+/// first use. Neither the variables nor exit 1 had a test before.
 #[test]
 fn the_variables_name_the_files_and_an_unreadable_lock_is_an_io_failure() {
     use std::os::unix::fs::PermissionsExt;

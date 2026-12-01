@@ -45,8 +45,8 @@ pub(crate) struct Store {
     /// The token's key objects.
     pub tobjects: Vec<TObject>,
     /// The reason why each row that could not be read was refused. These errors are kept
-    /// aside and do not refuse the token (attest/store.rs F1). They are reported only when no
-    /// readable row is the row that was asked for.
+    /// aside and do not refuse the token. They are reported only when no readable row is the row
+    /// that was asked for.
     pub refused: Vec<KmError>,
     /// The store file, which the errors of [`Store::find`] name.
     pub path: std::path::PathBuf,
@@ -94,8 +94,8 @@ pub(crate) struct TObject {
 /// binds its hex strings and YAML with the sqlite BLOB flag even where the schema says TEXT.
 /// `Store::open` reads `pobjects.config`, `pobjects.objauth`, `sealobjects.userauthsalt` and
 /// `tobjects.attrs` with this function; it reads the seal blobs as raw bytes instead. Bytes
-/// that are not UTF-8 are refused, never replaced (attest/store.rs F3), because a replaced byte
-/// would later fail as a different error, such as a salt that fails as a wrong PIN.
+/// that are not UTF-8 are refused, never replaced, because a replaced byte would later fail as a
+/// different error, such as a salt that fails as a wrong PIN.
 fn text(row: &rusqlite::Row<'_>, i: usize) -> rusqlite::Result<String> {
     use rusqlite::types::{Type, ValueRef};
     match row.get_ref(i)? {
@@ -130,8 +130,8 @@ impl Store {
         // primary `tokens.pid` that several tokens may share.
         // The query selects every token with the label. The module tells two tokens with the
         // same label apart by the serial that it derives, which the store does not hold, so
-        // cakeys could read the seal and rows of the other token (review 2026-11-23 B-13).
-        // cakeys refuses this case instead of guessing.
+        // cakeys could read the seal and rows of the other token. cakeys refuses this case instead
+        // of guessing.
         let tokens: Vec<(i64, String, String)> = {
             let reading = |e: rusqlite::Error| KmError::Unavailable(format!("reading pobjects: {e}").into());
             let mut stmt = db
@@ -343,8 +343,8 @@ pub(crate) fn parse_tobject(attrs: &str) -> Result<Option<TObject>> {
     let Attrs(attrs) = serde_norway::from_str(attrs).map_err(|e| bad(&e.to_string()))?;
     let attr = |attr: u64| attrs.get(&attr);
     // An absent attribute is `None`. A present attribute that is not a hex string is a damaged
-    // row, which is never treated as absent (attest/store.rs F2), because an absent attribute
-    // would be reported as "not found" (11) or "no private blob" (15).
+    // row, which is never treated as absent, because an absent attribute would be reported as "not
+    // found" (11) or "no private blob" (15).
     let bytes = |a: u64| -> Result<Option<Vec<u8>>> {
         attr(a)
             .map(|v| v.as_str().and_then(|h| hex(h).ok()).ok_or_else(|| bad(&format!("attribute {a:#x} is not hex"))))
@@ -412,8 +412,7 @@ mod tests {
     }
 
     /// A value that is present but is not a hex string is a damaged row (16), never an absent
-    /// attribute (attest/store.rs F2). An object auth that is not text is refused, never
-    /// replaced (F3).
+    /// attribute. An object auth that is not text is refused, never replaced.
     #[test]
     fn a_damaged_value_is_not_an_absent_one() {
         let row = include_str!("../../tests/fixtures/tobject-private.yaml");
@@ -429,9 +428,9 @@ mod tests {
         assert!(not_text.is_some_and(|e| e.to_string().contains("not text")));
     }
 
-    /// One row that cannot be read does not cause any other row to be refused (attest/store.rs
-    /// F1). The requested key is found among the readable rows. When no readable row is the
-    /// requested key, the error names the unread row as the cause (16), not "not found".
+    /// One row that cannot be read does not cause any other row to be refused. The requested key is
+    /// found among the readable rows. When no readable row is the requested key, the error names
+    /// the unread row as the cause (16), not "not found".
     #[test]
     fn one_unreadable_row_refuses_no_other() {
         let bad = parse_tobject("!!map {").err().unwrap();
@@ -549,8 +548,7 @@ mod tests {
         assert!(store.refused[0].to_string().contains("invalid utf-8"), "{}", store.refused[0]);
         assert!(store.find(b"0a", Some(b"k1"), CLASS_PRIVATE_KEY).is_ok());
         assert!(matches!(Store::open(&dir, "another"), Err(KmError::NotFound(_))));
-        // A second token with the same label is refused (12), and the first row is never taken
-        // (B-13).
+        // A second token with the same label is refused (12), and the first row is never taken.
         Connection::open(dir.join(DB_NAME)).unwrap().execute("INSERT INTO tokens VALUES (8, 1, 'kmtest')", []).unwrap();
         assert!(matches!(Store::open(&dir, "kmtest"), Err(KmError::Ambiguous(m)) if m.contains("2 tokens")));
         std::fs::remove_dir_all(&dir).unwrap();

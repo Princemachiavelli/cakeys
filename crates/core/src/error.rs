@@ -258,8 +258,7 @@ impl KmError {
 
     /// Returns one error of every variant, with the variant's name. The exit-code tests check the
     /// docs and the tables against this list. The match below has no wildcard, so a new variant
-    /// does not compile until it is also listed here (review 2026-11-23 A-16: the tests used to
-    /// read this file as text).
+    /// does not compile until it is also listed here. The tests once read this file as text.
     #[doc(hidden)]
     #[must_use]
     pub fn every_variant() -> Vec<(&'static str, KmError)> {
@@ -303,16 +302,16 @@ impl KmError {
     }
 }
 
-/// The exit code of a run that wrote the lock, which means that it created the lock
-/// (`--new-lock`) or changed it. The code is not 0, so that a consumer notices every change to
-/// the lock and reviews and commits it (review 2026-11-23 C-16). A run that fails after it wrote
-/// the lock also exits with this code, and the failed pair's row holds the failure's code;
-/// otherwise the failure's code would hide the written lock (review 2026-11-24 L5).
+/// The exit code of a run that wrote the lock, which means that it created the lock (`--new-lock`)
+/// or changed it. The code is not 0, so that a consumer notices every change to the lock and
+/// reviews and commits it. A run that fails after it wrote the lock also exits with this code, and
+/// the failed pair's row holds the failure's code; otherwise the failure's code would hide the
+/// written lock.
 pub const LOCK_WRITTEN: u8 = 22;
 
-/// Every exit code of the three tools, in order, with its meaning. This is the one table that
-/// every `--help` prints (review 2026-11-23 C-10), and the table "Exit codes" in docs/CAKEYS.md
-/// lists the same codes (`the_exit_code_table_lists_every_code`).
+/// Every exit code of the three tools, in order, with its meaning. This is the one table that every
+/// `--help` prints, and the table "Exit codes" in docs/CAKEYS.md lists the same codes
+/// (`the_exit_code_table_lists_every_code`).
 pub const EXIT_CODES: [(u8, &str); 16] = [
     (0, "ok"),
     (1, "I/O or other failure"),
@@ -508,7 +507,7 @@ mod tests {
     }
 
     /// Exit 17 covers keys.toml, keys.lock, token options and addresses. Its prefix names none of
-    /// them, and the message says which one is invalid (review error.rs F2).
+    /// them, and the message says which one is invalid.
     #[test]
     fn an_invalid_lock_is_not_called_a_spec() {
         let e = KmError::Validation("keys.lock: object 'a' is not in the lock".into());

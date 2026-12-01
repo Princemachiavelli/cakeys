@@ -273,7 +273,7 @@ mod tests {
     }
 
     /// Key-type subtractions are compared in the same way as mechanism subtractions, and a
-    /// restriction that is listed twice on one side is drift by itself (review diff F1, F2).
+    /// restriction that is listed twice on one side is drift by itself.
     #[test]
     fn key_type_subtractions_and_repeated_restrictions_are_named() {
         let rsa =

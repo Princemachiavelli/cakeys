@@ -9,8 +9,7 @@
 //!   are kept by hand. Each rule names a table and a name pattern and gives its reason (for a
 //!   gap, the OPEN.md item). The first rule that matches a row decides the row's status.
 //!
-//! (A `refused` status and a `profile` status were removed, because neither classified a row:
-//! review 2026-11-23 D-8.)
+//! (A `refused` status and a `profile` status were removed, because neither classified a row.)
 //!
 //! A row with none of these statuses fails the test, and the test lists the row, so a new spec
 //! revision or a new code path shows up as a difference. When `CAKEYS_COVERAGE_TRACE` names a
@@ -439,7 +438,7 @@ fn rule(table: &str, pattern: &str) -> Rule {
 }
 
 /// A wildcard manual rule whose rows are all used fails, in the same way as a rule that names a
-/// single used row, because it decides nothing (review coverage F2).
+/// single used row, because it decides nothing.
 #[test]
 fn a_wildcard_rule_over_used_rows_only_fails() {
     let b = Baseline::from_toml(&read(&repo().join("profiles/baselines/pkcs11-3.2.toml"))).unwrap();
@@ -453,7 +452,7 @@ fn a_wildcard_rule_over_used_rows_only_fails() {
 }
 
 /// A traced function or return value that the baseline does not name is listed as unnamed, in the
-/// same way as a vendor mechanism. The report never drops it (review coverage F3).
+/// same way as a vendor mechanism. The report never drops it.
 #[test]
 fn traced_names_outside_the_baseline_are_unnamed() {
     let b = Baseline::from_toml(&read(&repo().join("profiles/baselines/pkcs11-3.2.toml"))).unwrap();

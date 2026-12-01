@@ -20,7 +20,7 @@ path = "src/main.rs"
 
 [features]
 default = ["tpm2", "ykcs11"]
-# The fuzz targets' entry points (fuzz/): never in the product (review D8).
+# The fuzz targets' entry points (fuzz/): never in the product.
 fuzzing = []
 tpm2 = ["cakeys-cli-common/tpm2"]
 ykcs11 = ["cakeys-cli-common/ykcs11"]
@@ -28,7 +28,7 @@ ykcs11 = ["cakeys-cli-common/ykcs11"]
 # CKM_AES_KEY_WRAP_KWP and CKM_RSA_AES_KEY_WRAP. Without it they go unprobed (camigrate's `kwp`).
 kwp = []
 # Everything the patched cryptoki of the Nix build (nix/patches) makes possible, together: the
-# build that links it names this one feature, never the parts by hand (review D3).
+# build that links it names this one feature, never the parts by hand.
 patched-cryptoki = ["kwp"]
 
 [dependencies]

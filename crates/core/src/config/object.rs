@@ -261,12 +261,11 @@ impl ObjectKind {
     }
 }
 
-/// A parsed object: the form in keys.toml ([`ObjectCfg`], which is the type that the lock pins
-/// and that the spec digest hashes) together with what the object is ([`ObjectKind`]). It is
-/// made once, where a target or a probe names the object, so that code that later reads the key
-/// type or the curve cannot fail on them (review 2026-11-23 A-8: before, every reader parsed the
-/// strings again, with error branches that the load made unreachable). Its fields are read
-/// through to the [`ObjectCfg`].
+/// A parsed object: the form in keys.toml ([`ObjectCfg`], which is the type that the lock pins and
+/// that the spec digest hashes) together with what the object is ([`ObjectKind`]). It is made once,
+/// where a target or a probe names the object, so that code that later reads the key type or the
+/// curve cannot fail on them. Before, every reader parsed the strings again, with error branches
+/// that the load made unreachable. Its fields are read through to the [`ObjectCfg`].
 #[derive(Debug, Clone, Copy)]
 pub struct Object<'a> {
     pub(super) cfg: &'a ObjectCfg,

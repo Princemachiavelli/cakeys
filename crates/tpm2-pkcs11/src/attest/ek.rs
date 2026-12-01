@@ -1,8 +1,8 @@
-//! The choice of the endorsement key against which the AK is proven (review D5). It is the EK
-//! certificate that the token names (`ekCertificate`), or otherwise the certificate that the TPM
-//! keeps in NV, verified to a manufacturer root. With such a certificate, the attestation's
-//! anchor is that root, and every attestation activates a credential to the EK
-//! (`esys::activate`). Without one, the AK is trusted on first use, as before.
+//! The choice of the endorsement key against which the AK is proven. It is the EK certificate that
+//! the token names (`ekCertificate`), or otherwise the certificate that the TPM keeps in NV,
+//! verified to a manufacturer root. With such a certificate, the attestation's anchor is that root,
+//! and every attestation activates a credential to the EK (`esys::activate`). Without one, the AK
+//! is trusted on first use, as before.
 
 use super::Tpm2Options;
 use super::esys;
@@ -82,7 +82,7 @@ fn from_nv(leaf: &Cert, anchors: &[Cert], time: ChainTime) -> Result<Option<Trus
 
 /// Verifies `leaf` to one of `anchors` through `pool`, with its dates judged by `time`. A leaf
 /// that names its purposes must name the EK purpose (`tcg-kp-EKCertificate`), because another
-/// certificate that the same CA issued is not an EK credential (review 2026-11-23 A-3).
+/// certificate that the same CA issued is not an EK credential.
 fn verify(leaf: &Cert, anchors: &[Cert], pool: &[Cert], time: ChainTime) -> Result<Trusted> {
     if !leaf.serves(&TCG_KP_EK_CERTIFICATE)? {
         return Err(KmError::Conflict(Reason::check(
@@ -143,8 +143,7 @@ mod tests {
 
     /// An EK certificate that names its purposes must name the EK purpose (tcg-kp-EKCertificate).
     /// A TLS server certificate under the same anchor is not an EK credential, whatever its
-    /// chain (review 2026-11-23 A-3). The fixtures are the chain-rules chains of the core
-    /// crate.
+    /// chain. The fixtures are the chain-rules chains of the core crate.
     #[test]
     fn an_ek_certificate_names_the_ek_purpose_or_none() {
         let pem = |bytes: &[u8]| certs_of(bytes).unwrap().remove(0);
@@ -166,7 +165,7 @@ mod tests {
     /// `ek-3` has three signatures and verifies. The chain of `ek-4` has four signatures and is
     /// refused, although every certificate in it is valid, and it verifies when its own issuer
     /// `ca-3` is the trust anchor. The script `tests/fixtures/ek-chain/make.sh` generates these
-    /// certificates, because review 2026-11-24 L5 found no fixture longer than the limit.
+    /// certificates, because no other fixture has a chain longer than the limit.
     #[test]
     fn an_ek_chain_longer_than_max_links_is_refused() {
         let pem = |bytes: &[u8]| certs_of(bytes).unwrap().remove(0);

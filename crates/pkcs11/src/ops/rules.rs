@@ -6,8 +6,7 @@
 //! [`static_rules`] holds the rules that are decided without a token. Every entry path calls this
 //! one function: the static gate (`validate`, the plan of `create`, and [`crate::gate::check`])
 //! and the live checks before a write ([`check_capabilities`], [`check_import`], and
-//! `Token::create` for placement). As a result, no path can skip a rule (review 2026-11-24 B-1,
-//! B-2; docs/archive/REVIEW-2026-11-24/phase1-design.md §1.3).
+//! `Token::create` for placement). As a result, no path can skip a rule.
 
 #[allow(
     clippy::wildcard_imports,
@@ -173,14 +172,14 @@ impl Verdicts {
 /// - what the open token lists (`check_capabilities`, each refusal with its rule);
 /// - a session without login when the object needs a login to be seen (`needs-login`, exit 16);
 /// - material that the lock records and the token lost, which a new generation could never match
-///   (`pinned-lost`, exit 14, D1);
+///   (`pinned-lost`, exit 14);
 /// - any session without login, because it cannot see a private object of another class under
 ///   the locator (exit 16);
 /// - any object under the locator (`locator-free`, exit 13).
 ///
 /// The first refusal ends the checks, as it ends the write. An import and a lock check their own
 /// rules (camigrate's `free_locator`, and the compare of `lock`), so this function returns no
-/// refusal for them (review 2026-11-24 C-4).
+/// refusal for them.
 ///
 /// # Errors
 ///
@@ -216,14 +215,14 @@ pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<V
     // If-None-Match: never create over any other object under the locator. On a PIV token, a
     // generation into an occupied slot would silently replace the slot's key. A session without
     // login sees no private object, so it cannot tell whether the locator is free. It also cannot
-    // tell whether a private or secret key that the lock records is gone, which the D1 check
-    // below would report.
+    // tell whether a private or secret key that the lock records is gone, which the
+    // `pinned-lost` check below would report.
     let free = "the locator is free";
     if let Some(r) = refused(needs_login(t, tok, lock, free))? {
         return Ok(vec![r]);
     }
-    // D1: the lock already records this object's material, so a new generation can only end in
-    // a mismatch. If this token held the same material, `find_key` would have found it above.
+    // The lock already records this object's material, so a new generation can only end in a
+    // mismatch. If this token held the same material, `find_key` would have found it above.
     if let Some(ids) = lock.objects.get(t.object_name).map(|o| &o.ids).filter(|ids| !ids.is_empty()) {
         let e = KmError::PreconditionFailed(Reason::rule(
             Rule::PinnedLost,
@@ -269,8 +268,8 @@ pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<V
 
 /// Refuses with exit 16 when the session has no login and the object of `t` needs a login to be
 /// seen ([`Target::needs_login`]). Callers call this function when the object was not found,
-/// because such a session must never report the object as absent or the locator as free (review
-/// 2026-11-24 B-4). `cannot` names what the session cannot tell, for the message.
+/// because such a session must never report the object as absent or the locator as free.
+/// `cannot` names what the session cannot tell, for the message.
 ///
 /// # Errors
 ///
@@ -317,12 +316,11 @@ pub(crate) fn deletion(provider: &dyn Provider, class: Class, loc: &cakeys_core:
 }
 
 /// Checks whether `tok` removes the object of `t` when asked. The check runs before anything is
-/// looked up again or destroyed, so that `delete --dry-run` reports what `delete` would do
-/// (review 2026-11-24 B-13). The function refuses when the module profile's `delete.<class>` row
-/// answers no, which means that caprobe measured that `C_DestroyObject` left objects of that class
-/// behind. It also refuses when the provider refuses ([`Provider::deletion`]). A missing row
-/// decides nothing: the delete is tried, and the lookup after it (`Token::destroy_handles`)
-/// reports what is still there.
+/// looked up again or destroyed, so that `delete --dry-run` reports what `delete` would do. The
+/// function refuses when the module profile's `delete.<class>` row answers no, which means that
+/// caprobe measured that `C_DestroyObject` left objects of that class behind. It also refuses
+/// when the provider refuses ([`Provider::deletion`]). A missing row decides nothing: the delete
+/// is tried, and the lookup after it (`Token::destroy_handles`) reports what is still there.
 ///
 /// # Errors
 ///
@@ -557,10 +555,9 @@ fn generating(t: &Target, eff: &Effective, token: &str) -> Option<std::result::R
 /// Returns what the profiles say about the declared commitments of `t` when `t` is a secret key.
 /// `Some(Ok)` holds the refusal, when the profile measured every commitment as one that the
 /// module cannot compute. `Some(Err)` holds the reason for a deferral, when no commitment is a yes
-/// and a commitment that the profile measured is not decided at this key length (review
-/// 2026-11-23 A-1). `None` means that a commitment is a yes, that there are no commitments, or
-/// that the undecided commitments were never measured, so that the advertised mechanism list
-/// decides them.
+/// and a commitment that the profile measured is not decided at this key length. `None` means
+/// that a commitment is a yes, that there are no commitments, or that the undecided commitments
+/// were never measured, so that the advertised mechanism list decides them.
 fn commitments(t: &Target, eff: &Effective, token: &str) -> Option<std::result::Result<String, String>> {
     let kt = t.object.key_type.filter(|_| t.object.class == Class::SecretKey)?;
     let bytes = t.object.value_len.or_else(|| kt.fixed_value_len()).and_then(|b| u32::try_from(b).ok());

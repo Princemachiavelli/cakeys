@@ -64,9 +64,8 @@ fn validate_prints_the_modes_only_when_it_passes() {
         })
         .collect();
     assert_eq!(as_lines, lines);
-    // Several refusals exit 20, and each one is listed with its own code (review 2026-11-24
-    // §1.4: the exit is the one refusal's code, or 20 for several; it used to be 15 whatever the
-    // codes were).
+    // Several refusals exit 20, and each one is listed with its own code (the exit is the one
+    // refusal's code, or 20 for several; it used to be 15 whatever the codes were).
     let refused = run("gate.toml");
     assert_eq!(code(&refused), 20, "{}", stderr(&refused));
     assert!(stderr(&refused).lines().any(|l| l.starts_with("exit 15: ")), "{}", stderr(&refused));
@@ -74,9 +73,9 @@ fn validate_prints_the_modes_only_when_it_passes() {
 }
 
 /// `gc` prints the stale entries on stdout (as an array with `--json`). It reports what it did
-/// through the run's notes, as every writing verb does: it removes the entries, saves the lock
-/// with the same `updated <lock>` line, and exits 22. `--dry-run` only prints the entries (review
-/// 2026-11-23 C-4: `gc` was the one verb that wrote only when asked).
+/// through the run's notes, as every writing verb does: it removes the entries, saves the lock with
+/// the same `updated <lock>` line, and exits 22. `--dry-run` only prints the entries (`gc` was once
+/// the one verb that wrote only when asked).
 #[test]
 fn gc_says_what_it_did_through_the_notes() {
     let w = Workdir::new("gc-notes");

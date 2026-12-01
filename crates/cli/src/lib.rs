@@ -543,13 +543,13 @@ impl Run<'_> {
         save_changed(&self.lock_path, &self.lock, changed, notes)
     }
 
-    /// Runs `verb` on each pair that `at` names, in order. For each pair, it pushes the pair's
-    /// row to `out`, and it saves the lock if the verb changed it, before it moves to the next
-    /// pair. The first failure ends the run, after the work on the earlier pairs, and the failed
-    /// pair's row is pushed too ([`Outcome::failed`]). The caller therefore prints every pair's
-    /// outcome in the same form, whatever ended the run (review 2026-11-23 C-7, 2026-11-24 C-1).
-    /// If an earlier pair wrote the lock and a later pair fails, the run exits 22, and the failed
-    /// pair's row holds the failure's code (`cakeys_cli_common::main`, review 2026-11-24 L5).
+    /// Runs `verb` on each pair that `at` names, in order. For each pair, it pushes the pair's row
+    /// to `out`, and it saves the lock if the verb changed it, before it moves to the next pair.
+    /// The first failure ends the run, after the work on the earlier pairs, and the failed pair's
+    /// row is pushed too ([`Outcome::failed`]). The caller therefore prints every pair's outcome in
+    /// the same form, whatever ended the run. If an earlier pair wrote the lock and a later pair
+    /// fails, the run exits 22, and the failed pair's row holds the failure's code
+    /// (`cakeys_cli_common::main`).
     fn each(
         &mut self,
         at: &Addresses,
@@ -596,7 +596,7 @@ impl Run<'_> {
             provider.check_options(name, &t.options)?;
         }
         // A token whose stack does not resolve also goes through the gate. Each pair on it defers
-        // its rules by name and says why (review 2026-11-24 B-1).
+        // its rules by name and says why.
         let mut stacks = BTreeMap::new();
         for (name, t) in &self.opener.cfg.tokens {
             stacks.insert(name.as_str(), cakeys_pkcs11::gate::stack(name, t, &self.lock)?);
@@ -675,13 +675,13 @@ impl Run<'_> {
             }
         }
         if how.dry_run {
-            // The dry run also checks what the run would refuse after a token opens. For each
-            // pair that the run would create or verify, it opens the token read-only, refuses it
-            // where the write's open would refuse it (a write-protected token, 15: L4a-3), and
-            // asks the token the same questions that the write asks (review 2026-11-24 C-4). A
-            // run that the profiles stop opens no token, and neither does its dry run. A token
-            // that fails (at its open, a login or a search) ends the dry run at that pair, as it
-            // would end the run (16), and the pair's row says so (review 2026-11-24 L4a-2).
+            // The dry run also checks what the run would refuse after a token opens. For each pair
+            // that the run would create or verify, it opens the token read-only, refuses it where
+            // the write's open would refuse it (a write-protected token, 15), and asks the token
+            // the same questions that the write asks. A run that the profiles stop opens no token,
+            // and neither does its dry run. A token that fails (at its open, a login or a search)
+            // ends the dry run at that pair, as it would end the run (16), and the pair's row says
+            // so.
             if !stopped {
                 let open = |name: &str, notes: &mut Notes| opener.open(name, Access::DryWrite, notes);
                 ops::plan_on_tokens(cfg, &mut planned, &open, &self.lock, notes);
@@ -724,8 +724,7 @@ impl Run<'_> {
         if done.changed {
             notes.lock_written(lock_path);
         }
-        // One row for each pair that the run reached, including the pair that failed (review
-        // 2026-11-24 C-1).
+        // One row for each pair that the run reached, including the pair that failed.
         let (mut rows, mut failure) = (Vec::new(), None);
         for r in done.reached {
             let object = Target::new(cfg, r.spec, r.token)?.object_name;

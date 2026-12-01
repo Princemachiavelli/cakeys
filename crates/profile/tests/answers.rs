@@ -100,7 +100,7 @@ fn answers(set: &Set) -> String {
         // A layer alone answers a generation question only where it subtracts or restricts.
         // Without a module profile, every other answer is unknown for that reason alone, so the
         // test leaves those answers out. The test identifies them by the stack and the verdict's
-        // variant, not by the verdict's words (review answers.rs F3).
+        // variant, not by the verdict's words.
         let alone = p.mode == Mode::Delta;
         let mut answer = |what: String, v: Verdict| {
             if !(alone && matches!(v, Verdict::Unknown { .. })) {
@@ -141,9 +141,8 @@ fn answers(set: &Set) -> String {
         }
         // The test asks about each commitment for which the profile has rows: without a length,
         // at each length that its rows name, and at the lengths at which generation is asked.
-        // Earlier, no commitment verdict was pinned, so a wrong verdict went unnoticed (review
-        // 2026-11-23 A-16). A test that asked only at lengths that rows decide never ran the rule
-        // for an untried length (review 2026-11-24 A-9).
+        // Earlier, no commitment verdict was pinned, so a wrong verdict went unnoticed. A test that
+        // asked only at lengths that rows decide never ran the rule for an untried length.
         let mut commits = std::collections::BTreeMap::<(String, String), Vec<u32>>::new();
         for c in p.capabilities.keys() {
             if let Capability::Commit { kind, key_type, bytes } = c {
@@ -185,8 +184,8 @@ fn first_difference(got: &str, pinned: &str) -> Option<String> {
 
 /// Compares `got` with the pinned text at `path`. When `write` is true, it instead writes `got`
 /// there through [`regenerate::write`], which replaces the file only when `accept` is true.
-/// Writing always returns an error, so a regenerating run never passes (review answers.rs F1: a
-/// shell that still had the variable set accepted every change silently).
+/// Writing always returns an error, so a regenerating run never passes (a shell that still had the
+/// variable set once accepted every change silently).
 fn pinned_or_written(got: &str, path: &Path, write: bool, accept: bool) -> Result<(), String> {
     if write {
         let written = regenerate::write(path, got, accept).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -217,7 +216,7 @@ fn regenerating_fails_and_a_difference_says_where() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\n");
     assert_eq!(pinned_or_written("a\nb\n", &path, false, false), Ok(()));
     // When a pinned file exists, the regeneration is written next to it and stays there until it
-    // is accepted (review 2026-11-24 C-8).
+    // is accepted.
     let new = regenerate::pending(&path);
     let e = pinned_or_written("a\nB\n", &path, true, false).unwrap_err();
     assert!(e.contains(&new.display().to_string()), "{e}");
@@ -254,11 +253,10 @@ fn ledger_profiles() -> (Vec<String>, Vec<String>) {
     (regenerated, hardware)
 }
 
-/// Returns what is wrong with the provenance of the yes rows in `text` (review 2026-11-24 §3.1).
-/// In a profile that every build regenerates, each yes must record whether the host checked it
-/// (`host`) or only the module reported it (`unverified`). A yes without recorded provenance (a
-/// legacy row) is allowed only in a profile that was last probed on hardware, for which the
-/// ledger records that a new run is owed.
+/// Returns what is wrong with the provenance of the yes rows in `text`. In a profile that every
+/// build regenerates, each yes must record whether the host checked it (`host`) or only the module
+/// reported it (`unverified`). A yes without recorded provenance (a legacy row) is allowed only in
+/// a profile that was last probed on hardware, for which the ledger records that a new run is owed.
 fn yes_provenance(path: &str, text: &str, regenerated: &[String], hardware: &[String]) -> Vec<String> {
     let profile = Profile::from_toml(text).unwrap_or_else(|e| panic!("{path}: {e}"));
     let regenerated = regenerated.iter().any(|r| r == path);

@@ -72,8 +72,7 @@ pub enum Topic {
 }
 
 /// What one family of PKCS#11 modules needs beyond the standard. A provider can change behavior
-/// at three kinds of extension point and nowhere else (docs/archive/REVIEW-2026-11-15.md §4 named
-/// the first two):
+/// at three kinds of extension point and nowhere else:
 ///
 /// - *Repairs* change a module's answer into the answer that a spec-compliant module would give.
 ///   There is one repair for each attribute read that needs one ([`Self::ec_point`],
@@ -94,10 +93,10 @@ pub enum Topic {
 /// probe's scratch slot. A provider that seems to need a new hook overrides an operation in its
 /// own crate instead.
 ///
-/// The contract suite (crates/cli-common/tests/provider_contract.rs, review 2026-11-24 K-1 to K-7)
-/// defines what every provider must satisfy, whatever its module. Each method is a `Hook` there,
-/// with the test that checks it for every registered provider, and a method that is added here
-/// fails that suite until it has a test.
+/// The contract suite (crates/cli-common/tests/provider_contract.rs) defines what every provider
+/// must satisfy, whatever its module. Each method is a `Hook` there, with the test that checks it
+/// for every registered provider, and a method that is added here fails that suite until it has a
+/// test.
 ///
 /// The in-tree providers are crates of this workspace (`cakeys-ykcs11`, `cakeys-tpm2-pkcs11`,
 /// `cakeys-kmsp11`, `cakeys-aws-cloudhsm`). A crate outside the workspace adds its own provider
@@ -113,7 +112,7 @@ pub trait Provider: Send + Sync {
 
     /// Returns advice that is appended when the module cannot do what `about` names. Advice is
     /// given only where it applies, so a refused proof mechanism never carries advice about the
-    /// generation of keys (review 2026-11-23 B-9).
+    /// generation of keys.
     fn hint(&self, about: Topic) -> Option<&'static str> {
         let _ = about;
         None
@@ -153,7 +152,7 @@ pub trait Provider: Send + Sync {
     // spec-compliant module would report. The policy check, the identities and the lock all see
     // the result, so identities stay portable across modules and versions. The profile keeps the
     // raw observation. The defaults change nothing. There is one typed hook for each read, so
-    // that no repair can answer for another (review 2026-11-23 B-22).
+    // that no repair can answer for another.
 
     /// Returns `CKA_EC_POINT` in the standard encoding from the value `raw` that was read.
     /// tpm2-pkcs11 and AWS `CloudHSM` encode it in their own way.
@@ -171,7 +170,7 @@ pub trait Provider: Send + Sync {
 
     /// Returns the (attribute, private key type) pairs that [`Self::policy_flag`] repairs.
     /// [`Self::policy_flag`] is called for no other read, so a repair cannot widen a permission
-    /// that it does not declare (review 2026-11-24 B-3). The default repairs none.
+    /// that it does not declare. The default repairs none.
     fn repairs(&self) -> &'static [(AttributeType, KeyType)] {
         &[]
     }
@@ -204,7 +203,7 @@ pub trait Provider: Send + Sync {
     /// that the module refuses. The security attributes ([`SECURITY`]: where the object lives,
     /// who can see it, whether it can leave, its locator, and what may change it) are checked
     /// when the hook returns. When the hook changed, added or removed one of them, the template is
-    /// refused (exit 17), unless the change makes the template stricter (review 2026-11-24 B-3).
+    /// refused (exit 17), unless the change makes the template stricter.
     /// Every template that the verbs build for `C_GenerateKey(Pair)`, `C_CreateObject`,
     /// `C_UnwrapKey` and `C_DeriveKey` passes through this hook. The probe's generations,
     /// imports, creations and sealed round trips also call it with the same purposes, although
@@ -264,8 +263,8 @@ pub trait Provider: Send + Sync {
     /// is created. The core code calls it, and an override never does. The static rules
     /// ([`crate::ops::static_rules`]) call it for every pair that a write puts on the token (the
     /// capability gate, `create`, and [`crate::ops::check_import`] for every import), and
-    /// [`Token::create`] calls it before it calls [`Self::create`] (review 2026-11-24 B-2: before
-    /// this, only ykcs11's `create` override called it there). The default places a key anywhere.
+    /// [`Token::create`] calls it before it calls [`Self::create`] (before this, only ykcs11's
+    /// `create` override called it there). The default places a key anywhere.
     ///
     /// # Errors
     ///
@@ -291,9 +290,9 @@ pub trait Provider: Send + Sync {
     /// Creates the object of `req` on `tok`. Only [`Token::create`] can call this method. It
     /// first calls [`Self::placement`] and enters the SO session when [`Self::manages_as_so`]
     /// says that the module needs one. Then it passes a [`Checked`] request that no other crate
-    /// can build, so an override can skip neither step (review 2026-11-24 B-2). The default is
-    /// [`Token::create_declared`], which uses the module's own template when
-    /// [`Self::generation`] chooses one, and cakeys' templates otherwise.
+    /// can build, so an override can skip neither step. The default is [`Token::create_declared`],
+    /// which uses the module's own template when [`Self::generation`] chooses one, and cakeys'
+    /// templates otherwise.
     ///
     /// # Errors
     ///
@@ -319,13 +318,13 @@ pub trait Provider: Send + Sync {
     /// Returns how plaintext keys get into this module ([`PlaintextVia`]). The default is
     /// `C_CreateObject` (as the SO when the provider manages objects as the SO). Otherwise, it is
     /// the provider's own tool, which comes together with the kind by which it is named, so that
-    /// the two cannot disagree (review 2026-11-23 B-27).
+    /// the two cannot disagree.
     fn plaintext_import(&self) -> PlaintextVia {
         PlaintextVia::CreateObject(PlaintextKind::CreateObject)
     }
 
-    /// Returns the attestation commitment that this provider can compute (§3.7 of
-    /// docs/DESIGN.md), if there is one: the scheme that it records, the object classes that it
+    /// Returns the attestation commitment that this provider can compute (docs/DESIGN.md §3.7),
+    /// if there is one: the scheme that it records, the object classes that it
     /// can attest, and the computation itself. The default is `None`, which means that this
     /// module exposes no attestation, so a spec that opts into one is refused (exit 15) before
     /// anything is created.
@@ -348,8 +347,8 @@ pub trait Provider: Send + Sync {
     /// the module keeps next to any key in a slot (for ykcs11, the device's attestation of the
     /// slot). Such a certificate says nothing about whose key is in the slot. Only the probe's
     /// certificate marks a slot as the probe's slot. A certificate that the module writes for
-    /// every key that it generates is not a companion, because a real key has it too (review
-    /// 2026-11-23 D-1). The default recognizes no certificate.
+    /// every key that it generates is not a companion, because a real key has it too. The default
+    /// recognizes no certificate.
     fn scratch_companion(&self, _id: &[u8], _cert: &[u8]) -> bool {
         false
     }
@@ -386,9 +385,8 @@ impl dyn Provider + '_ {
 
     /// Returns `template`, which is cakeys' template for `req`, as the provider adjusts it
     /// ([`Provider::template`]). The security attributes ([`SECURITY`]) must stay as cakeys
-    /// built them, or be made stricter (review 2026-11-24 B-3: a provider could make a sealed
-    /// session key extractable, or move a key away from its locator, and no code read the
-    /// template back).
+    /// built them, or be made stricter (before this check, a provider could make a sealed session
+    /// key extractable, or move a key away from its locator, and no code read the template back).
     ///
     /// # Errors
     ///
@@ -437,8 +435,8 @@ pub type Tightening = Option<(fn(bool) -> Attribute, bool)>;
 
 /// The attributes that a provider's template hook may not change ([`Provider::template`]), each
 /// with the value that makes it stricter, when such a value exists: a restriction set to true,
-/// or a permission set to false (phase1-design.md §3.2.2). The other attributes (where the object
-/// lives, its locator, and what may change, copy or destroy it) must stay as they were built.
+/// or a permission set to false. The other attributes (where the object lives, its locator, and
+/// what may change, copy or destroy it) must stay as they were built.
 pub const SECURITY: [(AttributeType, &str, Tightening); 11] = [
     (AttributeType::Token, "CKA_TOKEN", None),
     (AttributeType::Private, "CKA_PRIVATE", Some((Attribute::Private, true))),
@@ -632,7 +630,7 @@ pub struct Destroy<'a> {
     pub handles: &'a [ObjectHandle],
 }
 
-/// What a provider can attest (§3.7 of docs/DESIGN.md), and how, as [`Provider::attestation`]
+/// What a provider can attest (docs/DESIGN.md §3.7), and how, as [`Provider::attestation`]
 /// returns it.
 #[derive(Debug, Clone, Copy)]
 pub struct AttestationCap {
@@ -732,8 +730,8 @@ pub struct AttestCtx<'a> {
     pub spki: Option<&'a [u8]>,
     /// The commitments of the key that this run computed through PKCS#11. For a secret key, the
     /// attestation must be bound to these commitments instead of an SPKI, because the device
-    /// computes one of them with the object that it attests (review 2026-11-23 B-1). The list is
-    /// empty for any other class.
+    /// computes one of them with the object that it attests. The list is empty for any other
+    /// class.
     pub commitments: &'a [Commitment],
     /// The user PIN, when the token has one (the TPM path unseals the token's wrapping key with
     /// it).
@@ -777,7 +775,7 @@ impl AttestCtx<'_> {
     }
 }
 
-/// A computed attestation commitment (§3.7 of docs/DESIGN.md): the scheme digest and the anchor
+/// A computed attestation commitment (docs/DESIGN.md §3.7): the scheme digest and the anchor
 /// against which the attestation was verified. The lock records it as the realisation's
 /// `attestation = { kind, root, id }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -793,7 +791,7 @@ pub struct Attested {
     pub warning: Option<String>,
     /// What the attestation does not establish although it was verified. Every run that computes
     /// the attestation prints it. An example is tpm2-pkcs11's `akLabel` signer, whose public area
-    /// only the module reports (review 2026-11-23 B-2).
+    /// only the module reports.
     pub caveat: Option<String>,
 }
 
@@ -914,12 +912,11 @@ mod tests {
         ]
     }
 
-    /// Tests what a provider's template hook may do (review 2026-11-24 B-3, phase1-design.md
-    /// §3.2.2). On every session template, a security attribute that is set to a value that it
-    /// does not have, or that is removed, is refused (exit 17) with its name, unless the change
-    /// makes it stricter (a restriction set to true, or a permission set to false). The provider
-    /// may change any other attribute. Each template keeps the security attributes with which it
-    /// was built.
+    /// Tests what a provider's template hook may do. On every session template, a security
+    /// attribute that is set to a value that it does not have, or that is removed, is refused
+    /// (exit 17) with its name, unless the change makes it stricter (a restriction set to true, or
+    /// a permission set to false). The provider may change any other attribute. Each template
+    /// keeps the security attributes with which it was built.
     #[test]
     fn a_provider_changes_no_security_attribute_but_to_tighten_it() {
         // The design's list is written out here, so that the test does not read the table that

@@ -107,8 +107,8 @@ mod tests {
 
     #[test]
     fn claims_cloudhsm_only() {
-        // `token::module_info` removes the padding before a provider is asked (review 2026-11-23
-        // B-26), so the name is compared exactly.
+        // `token::module_info` removes the padding before a provider is asked, so the name is
+        // compared exactly.
         assert!(AwsCloudHsm.matches(&module("CloudHSM")));
         assert!(!AwsCloudHsm.matches(&module("CloudHSM2")));
         assert!(!AwsCloudHsm.matches(&module("SoftHSM")));

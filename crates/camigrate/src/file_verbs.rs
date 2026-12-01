@@ -37,7 +37,7 @@ impl Run<'_> {
             )
         })?;
         // The key that the source extracted must be the key that the lock pins. This is checked
-        // before the key is written to a file (review 2026-11-24 D-5).
+        // before the key is written to a file.
         let pkcs8 = cakeys_pkcs11::ops::check_identity(&src, &self.lock, source.extract(h, &kwp)?)?;
         let bytes = match p.method {
             Some(Method::Pkcs12) => {
@@ -130,8 +130,8 @@ impl Run<'_> {
         // this token of the certificate that the lock pairs with the key.
         let cert_target = pairs.iter().find_map(|o| import_target(cfg, o, token, spec_for(o), KEY_FILE).ok());
         let certificate = keyfile::key_certificate(&certificates, &spki);
-        // A refusal before the first object still prints a row for the key and for the
-        // certificate that goes with it (review 2026-11-24 L4b-1).
+        // A refusal before the first object still prints a row for the key and for the certificate
+        // that goes with it.
         let rows_of: Vec<String> = std::iter::once(object.clone())
             .chain(cert_target.as_ref().filter(|_| certificate.is_some()).map(|t| t.object_name.to_owned()))
             .collect();
@@ -139,8 +139,8 @@ impl Run<'_> {
         if let Err(e) = specs_select(cfg, specs, objects, token, KEY_FILE) {
             return unmoved(&rows_of, token, e.into());
         }
-        // From here on, each refusal is printed as a row, as for the entries of a bundle. Before
-        // review 2026-11-24 D-9, the refusal of a key file returned before any row was printed.
+        // From here on, each refusal is printed as a row, as for the entries of a bundle. The
+        // refusal of a key file once returned before any row was printed.
         let mut tally = Tally::default();
         let dst = match import_target(cfg, &object, token, spec_for(&object), KEY_FILE) {
             Ok(dst) => dst,
@@ -315,8 +315,7 @@ impl Run<'_> {
         // Private and secret keys come first, so that a public key object finds the public half
         // that the import of its private key created.
         wanted.sort_by_key(|o| !cfg.objects[*o].class.is_key() || cfg.objects[*o].class == Class::PublicKey);
-        // A refusal before the first object still prints a row for each object (review
-        // 2026-11-24 L4b-1).
+        // A refusal before the first object still prints a row for each object.
         let access = if how.dry_run { Access::DryWrite } else { Access::Write };
         let target = specs_select(cfg, specs, wanted.iter().copied(), token, FROM_FILE)
             .and_then(|()| self.opener.open(token, access, notes));
@@ -378,9 +377,9 @@ fn read_passphrase(path: &Path) -> cakeys_core::Result<Zeroizing<String>> {
 }
 
 /// Returns `pass`, which was read from `source`, or refuses it (17) when it is empty. Every
-/// passphrase passes this one check, whether it comes from a file or from an environment variable
-/// (review 2026-11-23 C-14). An empty passphrase is therefore reported as empty, and it is never
-/// tried on the file, which would report that the file does not open with it.
+/// passphrase passes this one check, whether it comes from a file or from an environment variable.
+/// An empty passphrase is therefore reported as empty, and it is never tried on the file, which
+/// would report that the file does not open with it.
 fn non_empty(pass: Zeroizing<String>, source: &dyn std::fmt::Display) -> cakeys_core::Result<Zeroizing<String>> {
     if pass.is_empty() {
         return Err(KmError::Validation(format!("{source}: the passphrase is empty").into()));
@@ -432,8 +431,8 @@ fn from_its_file(
         return Ok(Filed::Moved(public::Moved::AlreadyThere, String::new()));
     }
     let class = dst.object.class;
-    // A data object is private unless the spec says that it is public (`Target::needs_login`).
-    // The lock records nothing about the object here yet (review 2026-11-24 D-7, §9.2).
+    // A data object is private unless the spec says that it is public (`Target::needs_login`). The
+    // lock records nothing about the object here yet.
     let private_data = class == Class::Data && dst.needs_login(lock);
     if (matches!(class, Class::PrivateKey | Class::SecretKey) || private_data) && !how.plaintext {
         return Err(KmError::Unsupported(
@@ -562,7 +561,7 @@ mod tests {
     }
 
     /// Checks that an empty passphrase is refused (17) with a message that names its source,
-    /// whichever source it is. Before review 2026-11-23 C-14, `passphraseEnv` skipped the check.
+    /// whichever source it is. `passphraseEnv` once skipped the check.
     #[test]
     fn an_empty_passphrase_is_refused_by_its_source() {
         let e = non_empty(Zeroizing::new(String::new()), &"object 'k': env var PASS").unwrap_err();

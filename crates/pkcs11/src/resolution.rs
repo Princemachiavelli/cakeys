@@ -1,4 +1,4 @@
-//! Profile resolution (docs/CAPROBE.md D9, phase 2). It decides which module profile and which
+//! Profile resolution (docs/CAPROBE.md D9). It decides which module profile and which
 //! delta layers make up a token's effective capability. The binding layer is always present. A
 //! forwarder is recognized from the module itself, and the configuration names the other layers.
 //! The module profile follows the provider family. Among the family's profiles, the one with the
@@ -246,7 +246,7 @@ impl Resolved {
     /// Handles a module version that no profile of the family records (typically after an
     /// update). The nearest profile's module rows are kept, and its measured rows answer unknown
     /// ([`clear_hardware_rows`]). This is never an error, because a missing profile must not stop
-    /// the token from opening (P1).
+    /// the token from opening.
     fn nearest_version(&mut self, p: &mut Profile, family: &str, candidates: &[&Profile], module: &ModuleInfo) {
         self.notes.push(format!(
             "no module profile for '{family}' ({}) records module version '{}': using the nearest, {}, \
@@ -439,9 +439,9 @@ fn clear_hardware_rows(p: &mut Profile) {
 
 /// Returns whether a capability row's answer belongs to the hardware on which it was observed,
 /// so that it is unknown on other hardware. Each kind is classified here without a wildcard, so
-/// a kind that is added to `Capability` does not compile until it is classified (review
-/// 2026-11-24 B-9: a `matches!` list carried 12 of 20 kinds, `prove.*` and `commit.*` among them,
-/// over to hardware that was never measured).
+/// a kind that is added to `Capability` does not compile until it is classified (a `matches!`
+/// list once carried 12 of 20 kinds, `prove.*` and `commit.*` among them, over to hardware that
+/// was never measured).
 ///
 /// Every measured kind depends on the hardware. Each such row is an operation that was run on a
 /// key of that pair, and nothing in PKCS#11 says whether the module or the device refused it
@@ -625,12 +625,11 @@ mod tests {
 
     /// On other hardware, no measured row of any kind is kept, and neither is an entry that the
     /// probe left undecided (`[untested]`). The test walks every row of every committed profile
-    /// by kind, and each measured row belongs to the hardware on which it was measured (review
-    /// 2026-11-24 B-9: `prove.*` and `commit.*` rows carried a measured no over to hardware that
-    /// was never measured, and that no became a refusal there). Every claim that this repository
-    /// makes about the module (`move.*`, [`Capability::probed`]) belongs to the module and is
-    /// kept. The kinds that the finding named are among the kinds walked, so the walk covers
-    /// them.
+    /// by kind, and each measured row belongs to the hardware on which it was measured (`prove.*`
+    /// and `commit.*` rows once carried a measured no over to hardware that was never measured,
+    /// and that no became a refusal there). Every claim that this repository makes about the
+    /// module (`move.*`, [`Capability::probed`]) belongs to the module and is kept. The `prove.*`
+    /// and `commit.*` kinds are among the kinds walked, so the walk covers them.
     #[test]
     fn other_hardware_keeps_no_measured_row_of_any_kind() {
         let mut walked = BTreeSet::new();
@@ -767,10 +766,10 @@ mod tests {
     }
 
     /// With the token open, profiles that tie on every match key still resolve to the first
-    /// profile with all its rows, and the run says that another profile fits as well
-    /// (resolution.rs F1). A `NON_FIPS` cluster must not be judged by the FIPS profile without a
-    /// message. A `moduleProfile` alone decides the profile, and hardware on which no pair was
-    /// observed gets its own note.
+    /// profile with all its rows, and the run says that another profile fits as well. A
+    /// `NON_FIPS` cluster must not be judged by the FIPS profile without a message. A
+    /// `moduleProfile` alone decides the profile, and hardware on which no pair was observed gets
+    /// its own note.
     #[test]
     fn profiles_that_tie_on_the_token_are_said() {
         cakeys_profile::Set::activate_embedded().unwrap();

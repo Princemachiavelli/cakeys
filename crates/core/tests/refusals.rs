@@ -31,7 +31,7 @@ fn load(text: &str) -> cakeys_core::Result<Config> {
 
 /// Returns how `text` is refused, as its exit code and the reason, at load or when its one target
 /// is planned. The exit code is part of the contract of cakeys, and the message distinguishes the
-/// rules that share an exit code, so a table pins both (review `refusals.rs` F1).
+/// rules that share an exit code, so a table pins both.
 fn refusal(text: &str) -> (u8, String) {
     let e = match load(text) {
         Err(e) => e,
@@ -137,10 +137,10 @@ fn every_object_is_typed_at_load() {
     assert_eq!(kind, ObjectKind::Secret { key_type: KeyType::Des3, value_len: Some(24) });
 }
 
-/// A configuration that loads is usable (review D1). Every rule that needs only keys.toml is
-/// checked at load, so that no verb, including `validate`, meets a spec that loaded but is then
-/// refused at every use. An empty `CKA_ID` is the ID of a real object and loads. Hex is stored in
-/// lower case, so `0A` and `0a` name one object.
+/// A configuration that loads is usable. Every rule that needs only keys.toml is checked at load,
+/// so that no verb, including `validate`, meets a spec that loaded but is then refused at every
+/// use. An empty `CKA_ID` is the ID of a real object and loads. Hex is stored in lower case, so
+/// `0A` and `0a` name one object.
 #[test]
 fn what_loads_is_usable() {
     let at_load = |text: &str, why: &str| {
@@ -224,9 +224,9 @@ fn token_and_creation_rules_are_checked_at_load() {
     load(&with_token("moduleProfile = \"aws-cloudhsm/5.18+hsm2m-non-fips\"")).unwrap();
     refused(with_token("probe = { scratchId = \"zz\" }"), "is not a hex CKA_ID");
     refused(with_token("probe = { scratchId = \"\" }"), "is not a hex CKA_ID");
-    // The probe's scratch slot must not be a slot in which keys.toml keeps a key on that token,
-    // in either case of the hex (review 2026-11-23 D-1: with an ID that differed by one digit,
-    // the probe overwrote a real key).
+    // The probe's scratch slot must not be a slot in which keys.toml keeps a key on that token, in
+    // either case of the hex. With an ID that differed by one digit, the probe once overwrote a
+    // real key.
     let at_id = |scratch: &str| {
         with_token(&format!("probe = {{ scratchId = \"{scratch}\" }}"))
             .replace("locator = { CKA_LABEL = \"o\" }", "locator = { CKA_ID = \"0a\" }")
@@ -344,8 +344,8 @@ fn locks_that_contradict_themselves_are_invalid() {
 }
 
 /// A realisation of a private key records its `binding`, and a realisation of any other class
-/// has none (docs/DESIGN.md §4.2). The test edits a valid lock of each class: the binding added to a
-/// realisation of an AES key, a public key, a certificate or a data object is refused when the
+/// has none (docs/DESIGN.md §4.2). The test edits a valid lock of each class: the binding added to
+/// a realisation of an AES key, a public key, a certificate or a data object is refused when the
 /// lock loads (17), and so is a private key's realisation without its binding. Every verb loads
 /// the lock this way, and `save_lock` runs the same check before it writes.
 #[test]

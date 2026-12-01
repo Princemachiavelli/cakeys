@@ -46,7 +46,7 @@ fn scalar<B: AsRef<[u8]> + zeroize::Zeroize>(bytes: B) -> Zeroizing<Vec<u8>> {
 }
 
 /// Parses a PKCS#8 private key of `key_type` (and of `curve`, for EC and Edwards keys, as the
-/// object was parsed: review 2026-11-23 A-8) into its parts.
+/// object was parsed) into its parts.
 ///
 /// # Errors
 ///

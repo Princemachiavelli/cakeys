@@ -31,7 +31,7 @@ pub(super) fn probe_wrapping(
     // The row of each hash is written in this loop. It is a yes when the host's blob decodes, or
     // an unverified yes from the module's own round trip when the host's blob cannot decide. It
     // is a no for the module's refusal or for the host's finding, and any other failure writes no
-    // row (E-2).
+    // row.
     let mut failed = |made: &mut Made, profile: &mut Draft, name: &str, why: String, rv: Option<u64>| {
         failures.push(format!("{name}: {why}"));
         let cap = Capability::WrapOaep(name.to_owned());
@@ -62,8 +62,7 @@ pub(super) fn probe_wrapping(
                 made.scratch.track(&[h], &label);
                 // Only the key that was wrapped counts as the key that came back. A module that
                 // wraps and unwraps with another hash than the one asked for passes its own round
-                // trip, so a blob that the host made with this hash must also decode (review
-                // 2026-11-23 D-3).
+                // trip, so a blob that the host made with this hash must also decode.
                 if same_key(session, aes, h) == Some(false) {
                     failed(made, profile, name, "unwraps its own blob to another key".into(), None);
                     continue;
@@ -110,8 +109,7 @@ pub(super) fn probe_wrapping(
     };
     // The unwrapped key is a session key. SoftHSM refuses the template (CKR_ATTRIBUTE_READ_ONLY)
     // but keeps the token object that it started to create, without a label, so no cleanup can
-    // find that object. A session object goes away with the session (review 2026-11-24 L4b-5,
-    // caprobe's liar table).
+    // find that object. A session object goes away with the session (caprobe's liar table).
     let label = made.scratch.label();
     let with_len = session.unwrap_key(
         &mech,
@@ -213,8 +211,7 @@ pub(super) fn probe_key_wraps(
             match session.unwrap_key(mech, unwraps_with, &wrapped, &template) {
                 Ok(h) => {
                     made.scratch.track(&[h], &label);
-                    // The unwrapped key must be the key that was wrapped, not any key (review
-                    // 2026-11-23 D-3).
+                    // The unwrapped key must be the key that was wrapped, not any key.
                     match same_key(session, aes, h) {
                         Some(true) => round_trip = true,
                         Some(false) => wrong_key = true,
@@ -303,9 +300,9 @@ pub(super) enum HostBlob {
 }
 
 /// The host encrypts a known AES key ([`moves::AES_KEYS`]) to the transport key `public` with
-/// RSA-OAEP and `hash`, and the token must unwrap the blob with `mech` and `unwraps` to that key
-/// (review 2026-11-23 D-3: a module that used another hash than the one asked for passed its own
-/// round trip). The function destroys the unwrapped session key afterwards.
+/// RSA-OAEP and `hash`, and the token must unwrap the blob with `mech` and `unwraps` to that key (a
+/// module that used another hash than the one asked for passed its own round trip). The function
+/// destroys the unwrapped session key afterwards.
 pub(super) fn host_blob(
     made: &Made,
     mech: &Mechanism,

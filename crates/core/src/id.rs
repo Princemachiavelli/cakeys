@@ -64,10 +64,10 @@ pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> String {
 /// §3.3).
 pub const DEFAULT_COMMITMENT_LABEL: &str = "key-management/v1";
 
-/// The identity schemes that this version defines (§3.1 of docs/DESIGN.md). The lock keys its IDs
-/// by [`Scheme::name`]. It stores the keys as strings, so that a lock with a scheme from a newer
-/// cakeys still loads, and the run reports that scheme as not checked instead of refusing the
-/// whole lock.
+/// The identity schemes that this version defines (docs/DESIGN.md §3.1). The lock keys its IDs by
+/// [`Scheme::name`]. It stores the keys as strings, so that a lock with a scheme from a newer
+/// cakeys still loads, and the run reports that scheme as not checked instead of refusing the whole
+/// lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scheme {
     /// RFC 7093 §2 method 4: the SHA-256 of the canonical `SubjectPublicKeyInfo`.
@@ -111,10 +111,10 @@ impl Scheme {
         Scheme::TpmCertify,
     ];
 
-    /// The schemes whose computation is deprecated (docs/DESIGN.md §3.1). An identity that the
-    /// lock already records under such a scheme still verifies, with a warning, but `lock` never
-    /// records a new one. A changed or weakened computation gets a *new* scheme name (§10). The
-    /// list is empty because nothing is deprecated now, and a test checks that.
+    /// The schemes whose computation is deprecated (docs/DESIGN.md §3.1). An identity that the lock
+    /// already records under such a scheme still verifies, with a warning, but `lock` never records
+    /// a new one. A changed or weakened computation gets a *new* scheme name (docs/DESIGN.md §10).
+    /// The list is empty because nothing is deprecated now, and a test checks that.
     pub const DEPRECATED: [Scheme; 0] = [];
 
     /// The aliases that only the input accepts (the command line and the Nix library). A lock
@@ -157,24 +157,24 @@ impl Scheme {
         matches!(self, Scheme::Commitment | Scheme::Cmac | Scheme::KcvEcb | Scheme::KcvEcbDec | Scheme::Kw)
     }
 
-    /// Returns whether the scheme is an attestation scheme (§3.7 of docs/DESIGN.md). An
-    /// attestation scheme computes an ID from an attestation of the key that a vendor or a TPM
-    /// signed. Such an ID is *provenance* evidence for one device. The same material on another
-    /// token either cannot be attested (PIV attests only keys that the device generated) or gets
-    /// a different ID (a TPM's qualified Name names the TPM's own hierarchy). So these IDs are
-    /// recorded for each realisation and never in an object's `ids`, which every token shares.
-    /// They are also never the only scheme: the realisation must also match a portable scheme,
-    /// because only a portable scheme links the same material on different tokens. Unlike the
-    /// commitment schemes, they use no `commitmentLabel`, because their input is the attestation
-    /// itself and not a message of which the token computes a MAC.
+    /// Returns whether the scheme is an attestation scheme (docs/DESIGN.md §3.7). An attestation
+    /// scheme computes an ID from an attestation of the key that a vendor or a TPM signed. Such an
+    /// ID is *provenance* evidence for one device. The same material on another token either cannot
+    /// be attested (PIV attests only keys that the device generated) or gets a different ID (a
+    /// TPM's qualified Name names the TPM's own hierarchy). So these IDs are recorded for each
+    /// realisation and never in an object's `ids`, which every token shares. They are also never
+    /// the only scheme: the realisation must also match a portable scheme, because only a portable
+    /// scheme links the same material on different tokens. Unlike the commitment schemes, they use
+    /// no `commitmentLabel`, because their input is the attestation itself and not a message of
+    /// which the token computes a MAC.
     #[must_use]
     pub fn is_attestation(self) -> bool {
         self.attestation_kind().is_some()
     }
 
-    /// Returns the `attestation.kind` that the lock records for an attestation scheme (§3.7),
-    /// which names the evidence that produced the ID. Each scheme has exactly one kind, and the
-    /// kind never changes, so a lock names its evidence exactly.
+    /// Returns the `attestation.kind` that the lock records for an attestation scheme
+    /// (docs/DESIGN.md §3.7), which names the evidence that produced the ID. Each scheme has
+    /// exactly one kind, and the kind never changes, so a lock names its evidence exactly.
     #[must_use]
     pub fn attestation_kind(self) -> Option<&'static str> {
         match self {
@@ -229,8 +229,8 @@ impl std::fmt::Display for Scheme {
 
 /// The canonical encoding that the definitions of the attestation commitments share: a tag for
 /// domain separation, then each field as a u32 length prefix followed by its bytes. The length
-/// prefix ensures that the bytes of one field can never be read as part of the next field (§3.7,
-/// §10).
+/// prefix ensures that the bytes of one field can never be read as part of the next field
+/// (docs/DESIGN.md §3.7, §10).
 pub(crate) fn attest_encoding(tag: &[u8], fields: &[&[u8]]) -> Vec<u8> {
     let mut v = Vec::with_capacity(tag.len() + fields.len() * 8);
     v.extend_from_slice(tag);
@@ -243,15 +243,15 @@ pub(crate) fn attest_encoding(tag: &[u8], fields: &[&[u8]]) -> Vec<u8> {
     v
 }
 
-/// The `piv-attestation` commitment (§3.7). It hashes what a `YubiKey` PIV attestation
-/// certificate *asserts*, not the certificate's bytes. The device generates the certificate on
-/// demand, with a random serial number and a randomized ECDSA signature, so a hash of the DER
-/// would differ each time. These fields are the claims that stay the same. `issuer_spki` is the
-/// device attestation key in slot f9, which is pinned for each realisation through the verified
-/// chain to the Yubico root. `subject_spki` is the attested key, which is the same public key
-/// that the object's `rfc7093m4` hashes; the caller must have checked that. The other fields are
-/// the values of the Yubico extensions (1.3.6.1.4.1.41482.3.3, .3.7, .3.8 and .3.9), and each is
-/// empty when the certificate omits that extension.
+/// The `piv-attestation` commitment (docs/DESIGN.md §3.7). It hashes what a `YubiKey` PIV
+/// attestation certificate *asserts*, not the certificate's bytes. The device generates the
+/// certificate on demand, with a random serial number and a randomized ECDSA signature, so a hash
+/// of the DER would differ each time. These fields are the claims that stay the same. `issuer_spki`
+/// is the device attestation key in slot f9, which is pinned for each realisation through the
+/// verified chain to the Yubico root. `subject_spki` is the attested key, which is the same public
+/// key that the object's `rfc7093m4` hashes; the caller must have checked that. The other fields
+/// are the values of the Yubico extensions (1.3.6.1.4.1.41482.3.3, .3.7, .3.8 and .3.9), and each
+/// is empty when the certificate omits that extension.
 #[must_use]
 pub fn piv_attestation_id(
     issuer_spki: &[u8],
@@ -267,11 +267,12 @@ pub fn piv_attestation_id(
     ))
 }
 
-/// The `tpm-certify` commitment (§3.7): the Name and the qualified Name that a `TPM2_Certify`
-/// statement, signed by an Attestation Key, attests. The Name is `nameAlg ‖ H(TPMT_PUBLIC)`, so it
-/// covers the public key, every `objectAttributes` bit and the `authPolicy`. The qualified Name
-/// places the object in its hierarchy. The qualifying data (the host's nonce) proves that the
-/// statement is fresh. It is used only during verification and is never part of the ID.
+/// The `tpm-certify` commitment (docs/DESIGN.md §3.7): the Name and the qualified Name that a
+/// `TPM2_Certify` statement, signed by an Attestation Key, attests. The Name is
+/// `nameAlg ‖ H(TPMT_PUBLIC)`, so it covers the public key, every `objectAttributes` bit and the
+/// `authPolicy`. The qualified Name places the object in its hierarchy. The qualifying data (the
+/// host's nonce) proves that the statement is fresh. It is used only during verification and is
+/// never part of the ID.
 #[must_use]
 pub fn tpm_certify_id(name: &[u8], qualified_name: &[u8]) -> String {
     sri(&attest_encoding(b"cakeys/tpm-certify/v1\0", &[name, qualified_name]))
@@ -440,8 +441,8 @@ impl Commit {
         self.kind().mechanism(key_type)
     }
 
-    /// Returns the name of [`Commit::kind`], which is the name that a `commit.*` row uses (review
-    /// 2026-11-23 A-9: there is one table of names, and the profiles have no names of their own).
+    /// Returns the name of [`Commit::kind`], which is the name that a `commit.*` row uses. There is
+    /// one table of names, and the profiles have no names of their own.
     #[must_use]
     pub fn profile_kind(self) -> &'static str {
         self.kind().name()
@@ -626,8 +627,7 @@ impl KeyAlg {
     }
 
     /// Returns the curve: `Some` for an EC or Edwards key, and `None` for RSA. Together with
-    /// [`Self::of_spki`], it returns the curve of the key in a canonical SPKI (review D6, and
-    /// 2026-11-23 A-13).
+    /// [`Self::of_spki`], it returns the curve of the key in a canonical SPKI.
     #[must_use]
     pub fn curve(self) -> Option<Curve> {
         match self {
@@ -781,11 +781,11 @@ pub fn rsa_spki(modulus: &[u8], exponent: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// Returns an RSA public key for a modulus and an exponent (big-endian), whatever its size. The
-/// identity is a hash of public bytes and needs no key with which the `rsa` crate would compute,
-/// so the limits of that crate (1024 to 8192 bits, and e ≤ 2^33−1) do not apply to cakeys (id.rs
-/// F1). For example, a legacy RSA-768 key and an RSA-16384 key both have an identity. The
-/// function refuses the values only when they cannot be an RSA key: an even (or zero) modulus,
-/// an even exponent, an exponent below 3, or an exponent that is not below the modulus.
+/// identity is a hash of public bytes and needs no key with which the `rsa` crate would compute, so
+/// the limits of that crate (1024 to 8192 bits, and e ≤ 2^33−1) do not apply to cakeys. For
+/// example, a legacy RSA-768 key and an RSA-16384 key both have an identity. The function refuses
+/// the values only when they cannot be an RSA key: an even (or zero) modulus, an even exponent, an
+/// exponent below 3, or an exponent that is not below the modulus.
 fn rsa_key(modulus: &[u8], exponent: &[u8]) -> std::result::Result<rsa::PublicKey, &'static str> {
     // The values are big-endian, so the last byte is the lowest byte. An empty value is zero,
     // which is even.
@@ -932,10 +932,10 @@ mod tests {
         assert_eq!(spki_canonical(&a).unwrap(), a);
     }
 
-    /// Every RSA key has an identity, whatever its size or exponent (id.rs F1). The identity is
-    /// the same whether it is computed from the modulus or from the SPKI. Where the `rsa` crate's
-    /// checked key accepts the key, the encoding is the same bytes as that key's encoding, so no
-    /// identity changed. Only values that cannot be an RSA key are refused.
+    /// Every RSA key has an identity, whatever its size or exponent. The identity is the same
+    /// whether it is computed from the modulus or from the SPKI. Where the `rsa` crate's checked
+    /// key accepts the key, the encoding is the same bytes as that key's encoding, so no identity
+    /// changed. Only values that cannot be an RSA key are refused.
     #[test]
     fn rsa_keys_of_any_size_have_an_identity() {
         let f4 = [1u8, 0, 1];
@@ -1215,16 +1215,16 @@ mod tests {
         );
     }
 
-    /// The list of deprecated schemes (docs/DESIGN.md §3.1, finding S15) is empty today, so the
-    /// addition of a name must be a deliberate change that a person reviews. A deprecated name
-    /// must be a scheme that this cakeys knows.
+    /// The list of deprecated schemes (docs/DESIGN.md §3.1) is empty today, so the addition of a
+    /// name must be a deliberate change that a person reviews. A deprecated name must be a scheme
+    /// that this cakeys knows.
     #[test]
     fn the_deprecation_register_is_pinned() {
         assert!(Scheme::DEPRECATED.is_empty(), "deprecating a scheme is a design decision; see docs/DESIGN.md §3.1");
     }
 
     /// Scheme names are keys in the lock, so a renamed scheme breaks every lock that records it
-    /// (§10).
+    /// (docs/DESIGN.md §10).
     #[test]
     fn scheme_names_are_pinned() {
         let names: Vec<&str> = Scheme::ALL.into_iter().map(Scheme::name).collect();
@@ -1291,10 +1291,9 @@ mod tests {
         assert_eq!(curve(fixture!("adopt-cert-ed25519.der")), Some(Curve::Ed25519));
     }
 
-    /// Review D6 removed a second dispatcher, which read some SPKI forms that `KeyAlg::of_spki`
-    /// does not read. Both `KeyAlg::of_spki` and `spki_canonical` refuse each of those forms.
-    /// Every SPKI that a caller passes has gone through `spki_canonical`, so one dispatcher
-    /// decides both.
+    /// There was once a second dispatcher, which read some SPKI forms that `KeyAlg::of_spki` does
+    /// not read. Both `KeyAlg::of_spki` and `spki_canonical` refuse each of those forms. Every SPKI
+    /// that a caller passes has gone through `spki_canonical`, so one dispatcher decides both.
     #[test]
     fn spki_curve_reads_what_canonical_spkis_hold() {
         let tlv = |tag: u8, body: &[&[u8]]| {

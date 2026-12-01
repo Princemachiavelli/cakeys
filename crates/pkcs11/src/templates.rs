@@ -96,7 +96,7 @@ fn public_defaults(on: Declared<'_>, t: &mut Vec<Attribute>) {
 /// Returns whether a key pair's public half declares the attribute `name` in its
 /// `publicAttributes`, which are the only declared attributes that its template contains. The
 /// spec's `attributes` apply only to the private key, so a private key that declares
-/// `CKA_PRIVATE = true` leaves the public half public (templates.rs F1).
+/// `CKA_PRIVATE = true` leaves the public half public.
 #[must_use]
 pub fn public_declares(spec: &SpecCfg, name: &str) -> bool {
     spec.public_attributes.contains_key(name)
@@ -228,11 +228,11 @@ fn kind(object: &ObjectCfg) -> Vec<Attribute> {
     t
 }
 
-/// A session key's template, which only [`session`] and [`rebind_copy`] build (review 2026-11-24
-/// B-8). It holds the key that it is for, and attributes that keep the key off the token
-/// (`CKA_TOKEN = false`) and as sealed as its purpose requires. No caller can build it in another
-/// way or loosen it afterwards: the provider's adjustment is checked (`Provider::adjusted`), and
-/// material is added only through [`Self::with_material`].
+/// A session key's template, which only [`session`] and [`rebind_copy`] build. It holds the key
+/// that it is for, and attributes that keep the key off the token (`CKA_TOKEN = false`) and as
+/// sealed as its purpose requires. No caller can build it in another way or loosen it afterwards:
+/// the provider's adjustment is checked (`Provider::adjusted`), and material is added only through
+/// [`Self::with_material`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionTemplate {
     key: SessionKey,
@@ -416,7 +416,7 @@ mod tests {
         }
     }
 
-    /// The public half's defaults follow the declarations of its own template (templates.rs F1).
+    /// The public half's defaults follow the declarations of its own template.
     /// A private key that declares `CKA_PRIVATE = true` leaves its public half public and able to
     /// verify, whether the key is generated or imported. Only `publicAttributes` that name the
     /// attribute remove the default, so no attribute type is in the template twice.
@@ -443,7 +443,7 @@ mod tests {
 
     /// In a plan's policy template, a mechanism name that the baseline does not know means
     /// "cannot decide" (`None`). Every other error from `policy` is the refusal, whatever its kind
-    /// (templates.rs F2: no other error is mistaken for the unknown name).
+    /// (no other error is mistaken for the unknown name).
     #[test]
     fn only_an_unknown_mechanism_name_leaves_the_plan_undecided() {
         cakeys_profile::Set::activate_embedded().unwrap();
@@ -464,7 +464,7 @@ mod tests {
         }
     }
 
-    /// The sealing of each session key is fixed by this test (review 2026-11-24 B-8: before it,
+    /// The sealing of each session key is fixed by this test (before it,
     /// flipping any of the flags passed every test). No session key is on the token. A key that
     /// must not leave the token is sensitive and not extractable (a sealed proof secret,
     /// wrap-rebind's KEK and copy, the host's KEK, and the import KEK). The export KEK is

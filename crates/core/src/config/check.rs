@@ -1,5 +1,5 @@
-//! The load rules of keys.toml beyond its schema (review 2026-11-23 A-7): the checks that
-//! `parse_config_with` makes across objects, specs and tokens after the file has parsed.
+//! The load rules of keys.toml beyond its schema: the checks that `parse_config_with` makes across
+//! objects, specs and tokens after the file has parsed.
 
 use super::{Config, KeyOrigin, ObjectCfg, TokenCfg, secret_in_store};
 use crate::error::{KmError, Result};
@@ -25,7 +25,7 @@ pub(super) fn check_value_len(o: &ObjectCfg) -> std::result::Result<(), String> 
         return Err(format!("a {kt} key is {fixed} bytes; leave valueLen out or write {fixed}, not {len}"));
     }
     // No module makes keys of these lengths, so the load refuses them, instead of the module at
-    // `create` (review D1).
+    // `create`.
     if o.class == ObjectClass::SecretKey && o.key_type == Some(KeyType::Aes) && ![16, 24, 32].contains(&len) {
         return Err(format!("an AES key is 16, 24 or 32 bytes, not {len}"));
     }
@@ -67,10 +67,9 @@ pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
     Ok(())
 }
 
-/// Checks that a token's `probe.scratchId` is not the `CKA_ID` of any locator that keys.toml has
-/// on that token. The write probes overwrite the key in that slot, and a key that keys.toml
-/// declares there is a real key (review 2026-11-23 D-1: with an ID that differed by one digit,
-/// the probe replaced a real key).
+/// Checks that a token's `probe.scratchId` is not the `CKA_ID` of any locator that keys.toml has on
+/// that token. The write probes overwrite the key in that slot, and a key that keys.toml declares
+/// there is a real key. With an ID that differed by one digit, the probe once replaced a real key.
 pub(super) fn check_scratch_slots(cfg: &Config) -> std::result::Result<(), String> {
     for (token, t) in &cfg.tokens {
         let Some(scratch) = t.probe.scratch_id.as_deref().and_then(crate::hex::decode) else { continue };
@@ -297,8 +296,7 @@ pub(super) fn env_ref(value: &str, what: &str, env: &dyn Fn(&str) -> Option<Stri
         ));
     }
     // An unset variable means that this host's environment does not provide it, so it is
-    // unavailable (16), as an unset `pinEnv` is. Only a malformed reference is invalid (review
-    // 2026-11-23 A-14).
+    // unavailable (16), as an unset `pinEnv` is. Only a malformed reference is invalid.
     env(name).ok_or_else(|| {
         KmError::Unavailable(format!("{what}: environment variable {name} (\"{value}\") is not set").into())
     })
@@ -493,7 +491,7 @@ mod tests {
     /// `migrate.passphraseFile`, and a secret object's `migrate.file`. The load checks a literal
     /// path, and a `$NAME` path is checked when it resolves (by `pin_path` for a pin file, and by
     /// camigrate for a migrate path). A path through a symlink or with `..` is refused as a direct
-    /// path is (review config.rs F4).
+    /// path is.
     #[test]
     fn no_secret_file_is_in_the_nix_store() {
         let dir = tempfile::tempdir().unwrap();
@@ -579,7 +577,7 @@ mod tests {
             Some("/env/pin")
         );
         // A malformed reference fails at load, and the error names the file first, as every other
-        // load error does (review config.rs F6).
+        // load error does.
         let file = format!("invalid: {}: ", dir.join("keys.toml").display());
         let err = load(&format!("{head}pinFile = \"$HOME/x\"\n")).unwrap_err().to_string();
         assert!(err.starts_with(&file) && err.contains("neither $NAME"), "{err}");
@@ -596,7 +594,7 @@ mod tests {
         // unset variable fails only a run that opens that token (without `--module` for the
         // module). So `validate` and a Nix build sandbox, which set no variables, can load the
         // file. A malformed reference still fails at load. An unset variable at use is a fault of
-        // the environment, not of the file, so it exits with 16 (review 2026-11-23 A-14).
+        // the environment, not of the file, so it exits with 16.
         let unset = load(&format!(
             "{head}module = \"$KM_UNIT_TEST_UNSET\"\npinFile = \"$KM_UNIT_TEST_UNSET\"\n\
              soCredentialFile = \"$KM_UNIT_TEST_UNSET\"\n"

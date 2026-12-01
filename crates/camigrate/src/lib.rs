@@ -46,8 +46,7 @@ use zeroize::Zeroizing;
 pub use cakeys_cli_common::default_registry;
 
 /// Entry points for the fuzz targets (`fuzz/fuzz_targets/bundle.rs`, `key_file.rs`). They run the
-/// code that reads the files camigrate is given (bundles and key files) on arbitrary input
-/// (review D9).
+/// code that reads the files camigrate is given (bundles and key files) on arbitrary input.
 #[cfg(any(test, feature = "fuzzing", kani))]
 pub mod fuzzing {
     use cakeys_core::config::ObjectCfg;
@@ -335,7 +334,7 @@ fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
     let opener = Opener::load(&cli.config, &cli.modules, registry, notes)?;
     let lock_path = cli.lock.clone().unwrap_or_else(|| cli.config.with_extension("lock"));
     // The file given to `import --in` is read first, to tell a key file from a bundle by its
-    // content (review 2026-11-23 C-6). The decisions below depend on which kind of file it is.
+    // content. The decisions below depend on which kind of file it is.
     let key_file = match &cli.cmd {
         Cmd::Import { input: Some(path), .. } => {
             let bytes = std::fs::read(path).map_err(KmError::io(format_args!("reading {}", path.display())))?;
@@ -478,7 +477,7 @@ impl Run<'_> {
 
 /// Refuses an admin operation inside a Nix build. The admin operations are a real export, the read
 /// of a key file and a trust grant. cakeys refuses a writing run inside a Nix build in the same
-/// way, with the same exit code, 21 (review 2026-11-23 C-12).
+/// way, with the same exit code, 21.
 fn refuse_admin_in_nix_build(exports: bool, reads_key_file: bool, trusts: bool) -> cakeys_core::Result<()> {
     if !((exports || reads_key_file || trusts) && in_nix_build()) {
         return Ok(());
@@ -559,8 +558,8 @@ struct Run<'a> {
 }
 
 /// The parts of one move command, as the command line provides them: the objects that move, the
-/// source, the destination, the `--spec` values, and the move flags. Before review 2026-11-23
-/// C-23, four functions took these parts as separate arguments.
+/// source, the destination, the `--spec` values, and the move flags. Four functions once took these
+/// parts as separate arguments.
 struct MoveCtx<'a> {
     /// The named objects. An empty list means every object realised on `from`.
     objects: &'a [&'a str],
@@ -581,14 +580,13 @@ impl MoveCtx<'_> {
 }
 
 /// The record of a verb's run over its objects. `import`, `migrate` and `import` from files share
-/// it; before review D8, each verb kept its own. Each object is handled on its own, so an object
-/// that fails leaves nothing behind and the other objects still move. The record holds the
-/// outcome of each object, which is printed as the run's result (review 2026-11-23 C-7), whether
-/// any object changed the lock, and the first failure. The run exits with the code of the first
-/// failure, unless it changed the lock. In that case, it exits with 22, and the failure's code
-/// appears only in that object's row. A row is cakeys' row ([`cakeys_cli_common::Outcome`]: its
-/// exit code, the rule that refused it and whether the device failed), with the method by which
-/// the object moved added to it.
+/// it; each verb once kept its own. Each object is handled on its own, so an object that fails
+/// leaves nothing behind and the other objects still move. The record holds the outcome of each
+/// object, which is printed as the run's result, whether any object changed the lock, and the first
+/// failure. The run exits with the code of the first failure, unless it changed the lock. In that
+/// case, it exits with 22, and the failure's code appears only in that object's row. A row is
+/// cakeys' row ([`cakeys_cli_common::Outcome`]: its exit code, the rule that refused it and whether
+/// the device failed), with the method by which the object moved added to it.
 #[derive(Default)]
 struct Tally {
     changed: bool,
@@ -633,9 +631,8 @@ impl Tally {
     }
 
     /// Records that `of` is ready to move by `method`, except for the checks in `deferred`, which
-    /// only the real run decides. The row names these checks, so that a real run that fails one
-    /// of them still matches what the dry run reported
-    /// (docs/archive/REVIEW-2026-11-24/phase1-design.md §1.4).
+    /// only the real run decides. The row names these checks, so that a real run that fails one of
+    /// them still matches what the dry run reported (docs/CAMIGRATE.md, "Command line").
     fn ready(&mut self, of: Of<'_>, method: &str, deferred: &[(&str, &str)]) {
         self.done(of, "ready", Some(method));
         if let Some(row) = self.results.last_mut() {
@@ -670,12 +667,12 @@ impl Tally {
     /// or that fails later never leaves an object on a token without a record in the lock. This
     /// matters because cakeys cannot remove an object from a ykcs11 token. The function returns
     /// `true` when the save succeeds. When the save fails, the failure becomes the object's
-    /// failure, with exit code 21 and the rule `lock-writable`, and its message says how to
-    /// record the object once the lock can be written (`hint`, from [`public::unrecorded_hint`]).
-    /// The function then returns `false`, and the run moves nothing more. [`Tally::finish`] still
+    /// failure, with exit code 21 and the rule `lock-writable`, and its message says how to record
+    /// the object once the lock can be written (`hint`, from [`public::unrecorded_hint`]). The
+    /// function then returns `false`, and the run moves nothing more. [`Tally::finish`] still
     /// prints every row, and the run exits with the code of the first failure, or with 22 if an
-    /// earlier object was recorded in the lock. Before review 2026-11-24 D-9, a failed save
-    /// returned early and lost the rows and the failure of an earlier object.
+    /// earlier object was recorded in the lock. A failed save once returned early and lost the rows
+    /// and the failure of an earlier object.
     fn record(
         &mut self,
         run: &Run<'_>,
@@ -704,10 +701,9 @@ impl Tally {
     }
 
     /// Prints the outcome of each object, says that the lock was written if any object moved, and
-    /// then returns the first failure. `cakeys_cli_common::main` turns that failure into exit 22
-    /// if any object moved, because the lock was then written. Each move has already saved the
-    /// lock ([`Tally::record`]), so this function does not write it again (review 2026-11-23
-    /// C-21).
+    /// then returns the first failure. `cakeys_cli_common::main` turns that failure into exit 22 if
+    /// any object moved, because the lock was then written. Each move has already saved the lock
+    /// ([`Tally::record`]), so this function does not write it again.
     fn finish(self, run: &Run<'_>, notes: &mut Notes) -> anyhow::Result<()> {
         print(&self.results)?;
         if self.changed {
@@ -719,8 +715,8 @@ impl Tally {
 
 /// Prints the rows of a run that ends with the error `e` before it moves its first object. Each of
 /// `objects` on `token` gets one failed row, with the exit code, the rule or check, and the reason
-/// of `e`. The function then returns `e`, and the run exits with it. Before review 2026-11-24
-/// L4b-1, the refusal appeared only on stderr, and no row named the objects.
+/// of `e`. The function then returns `e`, and the run exits with it. The refusal once appeared only
+/// on stderr, and no row named the objects.
 fn unmoved(objects: &[impl AsRef<str>], token: &str, e: anyhow::Error) -> anyhow::Result<()> {
     let rows: Vec<cakeys_cli_common::Outcome> =
         objects.iter().map(|object| cakeys_cli_common::Outcome::failed(object.as_ref(), "", token, &e)).collect();
@@ -731,8 +727,7 @@ fn unmoved(objects: &[impl AsRef<str>], token: &str, e: anyhow::Error) -> anyhow
 /// Prints the rows of a `migrate` whose plans the verdict (`Moves::verdict`) refused with `e`
 /// before anything moved. The row of a blocked plan's object fails with that plan's own refusal
 /// ([`plan::Plan::refusal`]). The row of a ready plan's object says `ready`, not moved, because
-/// named objects move all or none. The function then returns `e`, and the run exits with it
-/// (review 2026-11-24 L4b-1).
+/// named objects move all or none. The function then returns `e`, and the run exits with it.
 fn refused_plans(moves: &tokens::Moves, token: &str, e: KmError) -> anyhow::Result<()> {
     let mut tally = Tally::default();
     for p in &moves.plans {
@@ -755,11 +750,10 @@ impl Run<'_> {
     /// ([`tokens::Moves::verdict`]). An export without names takes the objects that can move, and
     /// it fails only when no object can move. A `migrate` writes on its target, so its dry run
     /// opens that token with the access of a dry-run write. A write-protected target is therefore
-    /// refused (15), as the real run's open refuses it (review 2026-11-24 L4a-3). When a token did
-    /// not open and the plan took its capabilities from the lock, the dry run opens the token
-    /// again after the verdict, as the real run opens it, and fails as the real run fails. Before
-    /// review 2026-11-24 L4b-4, a source that did not open was planned as ready, and its real run
-    /// exited 16.
+    /// refused (15), as the real run's open refuses it. When a token did not open and the plan took
+    /// its capabilities from the lock, the dry run opens the token again after the verdict, as the
+    /// real run opens it, and fails as the real run fails. A source that did not open was once
+    /// planned as ready, and its real run exited 16.
     fn plan_moves(&self, ctx: &MoveCtx, notes: &mut Notes) -> anyhow::Result<()> {
         let source = self.opener.open(ctx.from, Access::Read, notes);
         let target = if let tokens::Dest::Token(_) = ctx.dest { Access::DryWrite } else { Access::Read };
@@ -785,8 +779,7 @@ impl Run<'_> {
     fn export(&self, ctx: &MoveCtx, out: Option<&Path>, notes: &mut Notes) -> anyhow::Result<()> {
         let MoveCtx { from, dest, how, .. } = *ctx;
         // The source is opened once, for both the plan and the wrap. A bundle's target token is
-        // also opened once, for both the plan and the read of its transport key (review lib.rs
-        // F5).
+        // also opened once, for both the plan and the read of its transport key.
         let source = self.opener.open(from, Access::Scratch, notes);
         let (moves, source, planned_target) = self.plan(ctx, Show::No, source, Access::Read, notes)?;
         // Named objects export all or nothing. Without names, every object that can move is
@@ -815,9 +808,9 @@ impl Run<'_> {
         }
         let source = self.source(from, source, notes)?;
         let wraps = items.iter().any(|i| i.method != Method::Public);
-        // The transport key is the key that the lock binds to the named target, as in the plan.
-        // The sealing code binds the key again, so no key is wrapped to a key that the lock does
-        // not bind to that target, whatever the plan allowed (review 2026-11-24 D-1).
+        // The transport key is the key that the lock binds to the named target, as in the plan. The
+        // sealing code binds the key again, so no key is wrapped to a key that the lock does not
+        // bind to that target, whatever the plan allowed.
         let spec = how.transport_spec.as_deref();
         let transport = match dest {
             _ if !wraps => None,
@@ -880,16 +873,15 @@ impl Run<'_> {
         let text = std::fs::read_to_string(input).with_context(|| format!("reading {}", input.display()))?;
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
         let parsed = Bundle::parse(&text, input)?;
-        // An import that ends before its first key still prints a row for each key of the
-        // bundle, with the exit code and the reason. Before review 2026-11-24 L4b-1, the refusal
-        // appeared only on stderr. The rows use the object names that the file contains. These
-        // names are not verified yet, and the rows use them only as names.
+        // An import that ends before its first key still prints a row for each key of the bundle,
+        // with the exit code and the reason. The refusal once appeared only on stderr. The rows use
+        // the object names that the file contains. These names are not verified yet, and the rows
+        // use them only as names.
         let objects: Vec<String> = parsed.unverified().keys.iter().map(|e| e.object.clone()).collect();
         let ready = (|| -> anyhow::Result<_> {
             // The bundle must be made for `token`, from a source that keys.toml names, and it must
             // be sealed to the transport key that the lock binds to `token`. A bundle is never
-            // accepted because it is sealed to the key that the file itself names (review
-            // 2026-11-24 D-8).
+            // accepted because it is sealed to the key that the file itself names.
             let bound = BoundBundle::from_file(parsed, cfg, &self.lock, token, transport_spec, notes)
                 .map_err(|e| e.prefixed(input.display()))?;
             specs_select(cfg, specs, bound.bundle().keys.iter().map(|e| e.object.as_str()), token, MOVE)?;
@@ -972,9 +964,9 @@ impl Run<'_> {
     /// as it is (phase 2). A key is sealed to the target's transport key, with the bundle in memory
     /// (phase 3), or it passes through the host on a host method (phase 4). Each object is handled
     /// on its own: an object that fails is undone and reported, and the other objects still move
-    /// and are recorded. Before review D8, the run stopped at the first failure. The run exits
-    /// with the code of the first failure, or with 22 if it recorded any object in the lock. A
-    /// copy is never left on the target without its realisation in the lock.
+    /// and are recorded. The run once stopped at the first failure. The run exits with the code of
+    /// the first failure, or with 22 if it recorded any object in the lock. A copy is never left on
+    /// the target without its realisation in the lock.
     fn migrate(
         &mut self,
         objects: &[&str],
@@ -987,13 +979,12 @@ impl Run<'_> {
         let dest = tokens::Dest::Token(to);
         let ctx = MoveCtx { objects, from, dest: &dest, specs, how };
         // A run that ends before its first move still prints a row for each object, with the exit
-        // code and the reason. Before review 2026-11-24 L4b-1, the refusal appeared only on
-        // stderr.
+        // code and the reason. The refusal once appeared only on stderr.
         let planned = specs_import(&self.opener.cfg, specs, to, MOVE).map_err(anyhow::Error::from).and_then(|()| {
             // The --spec values are checked before the plan, as the dry run checks them, so both
             // refuse a --spec whose pair on the target is not an import pair. Each token is opened
             // once, for both the plan and the moves. The target is opened read-write, because the
-            // moves write there (review lib.rs F5).
+            // moves write there.
             let source = self.opener.open(from, Access::Scratch, notes);
             self.plan(&ctx, Show::Notes, source, Access::Write, notes)
         });
@@ -1125,14 +1116,13 @@ impl Run<'_> {
 
     /// Plans the move of each object, blocks each move that the run would refuse
     /// ([`landing::block`]), and shows the plans where `show` says. A real export shows no plan,
-    /// because it may write the bundle to stdout. The target token is opened with `target`
-    /// access. When it opens, it is returned together with the source, so a `migrate` that
-    /// writes there opens it only once, read-write. Before review lib.rs F5, the target was
-    /// opened read-only for the plan and then again for the run. A dry run also reads the object
-    /// of each ready plan on the source, as the run reads it ([`landing::search`]). When the
-    /// planning fails before the plans exist, the plan of each object is shown as blocked, with
-    /// the failure as its reason, and the failure is returned. Before review 2026-11-24 L4b-1,
-    /// such a dry run printed no plan.
+    /// because it may write the bundle to stdout. The target token is opened with `target` access.
+    /// When it opens, it is returned together with the source, so a `migrate` that writes there
+    /// opens it only once, read-write. The target was once opened read-only for the plan and then
+    /// again for the run. A dry run also reads the object of each ready plan on the source, as the
+    /// run reads it ([`landing::search`]). When the planning fails before the plans exist, the plan
+    /// of each object is shown as blocked, with the failure as its reason, and the failure is
+    /// returned. Such a dry run once printed no plan.
     fn plan(
         &self,
         ctx: &MoveCtx,
@@ -1165,10 +1155,10 @@ impl Run<'_> {
             _ => Ok(()),
         };
         Shown::of(ctx.from, &moves).show(show, ctx.how.json, notes)?;
-        // Every --spec must select an object that moves to the token. This is checked where the
-        // run checks it: only when no plan is blocked, so that the 15 of a blocked plan comes
-        // first. The check is here so that the dry run exits as the run does (D9). Before review
-        // 2026-11-23 C-2, the dry run said ready for a --spec that the run refused.
+        // Every --spec must select an object that moves to the token. This is checked where the run
+        // checks it: only when no plan is blocked, so that the 15 of a blocked plan comes first.
+        // The check is here so that the dry run exits as the run does (D9). The dry run once said
+        // ready for a --spec that the run refused.
         if let (false, Some(to), true) = (ctx.dest.bundle(), ctx.dest.to(), all_ready) {
             specs_select(&self.opener.cfg, ctx.specs, moves.plans.iter().map(|p| p.object.as_str()), to, MOVE)?;
         }
@@ -1189,8 +1179,8 @@ impl Run<'_> {
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
         let open = |name: &str, notes: &mut Notes| opener.open(name, target, notes);
         // The transport key is the key that the lock binds to the token that the operator named
-        // with `--to`, also when the key comes from a transport file (review 2026-11-24 D-1). It
-        // is the key that --transport-spec names, or else that token's transportWith.
+        // with `--to`, also when the key comes from a transport file. It is the key that
+        // --transport-spec names, or else that token's transportWith.
         let transport_spec = ctx.how.transport_spec.as_deref();
         let trusted_transport = self.trusted_transport(ctx.dest, transport_spec, &source)?;
         let req = tokens::Request {
@@ -1207,10 +1197,9 @@ impl Run<'_> {
         Ok((moves, source, target))
     }
 
-    /// Returns the objects that a run names, or else every object that the lock realises on
-    /// `from`. A run that fails before its plans exist shows a plan or a row for each of these
-    /// objects (review 2026-11-24 L4b-1). The list is empty when the lock realises nothing on
-    /// `from`.
+    /// Returns the objects that a run names, or else every object that the lock realises on `from`.
+    /// A run that fails before its plans exist shows a plan or a row for each of these objects. The
+    /// list is empty when the lock realises nothing on `from`.
     fn named_or_locked(&self, objects: &[&str], from: &str) -> Vec<String> {
         if !objects.is_empty() {
             return objects.iter().map(|o| (*o).to_owned()).collect();
@@ -1302,10 +1291,10 @@ impl Run<'_> {
     /// Runs `transport --trust-on`. The source's SO creates a `CKA_TRUSTED` copy of the transport
     /// key that is realised as `spec` on `token`. The copy is made from the public key that the
     /// lock records, so the lock authenticates the key, and a file never does. The key must pass
-    /// the same transport-key checks as on every other path (`BoundTransport`; review 2026-11-24
-    /// D-10). When the source already trusts the key, nothing is done. The function warns about
-    /// any other trusted object on the source, because a `CKA_WRAP_WITH_TRUSTED` key can be
-    /// wrapped under any trusted object, so `enforced` is only as narrow as that set of objects.
+    /// the same transport-key checks as on every other path (`BoundTransport`). When the source
+    /// already trusts the key, nothing is done. The function warns about any other trusted object
+    /// on the source, because a `CKA_WRAP_WITH_TRUSTED` key can be wrapped under any trusted
+    /// object, so `enforced` is only as narrow as that set of objects.
     fn trust(&self, spec: &str, token: &str, source: &str, notes: &mut Notes) -> anyhow::Result<()> {
         let bound = BoundTransport::from_lock(&self.opener.cfg, &self.lock, token, Some(spec))?;
         let spki = bound.spki().ok_or_else(|| bound.no_public_key())?;
@@ -1359,9 +1348,9 @@ mod tests {
     }
 
     /// Checks that the row of a failed pair names the check that refused it when no rule refused
-    /// it. Before review 2026-11-24 L4b, the rows of `migrate` with exit 12 named nothing. A
-    /// material that is not the locked one (exit 10) names `import.identity`, the name under which
-    /// a dry run defers that check, and a transport key mismatch keeps its own check.
+    /// it. The rows of `migrate` with exit 12 once named nothing. A material that is not the locked
+    /// one (exit 10) names `import.identity`, the name under which a dry run defers that check, and
+    /// a transport key mismatch keeps its own check.
     #[test]
     fn a_refused_row_names_its_check() {
         use cakeys_core::{Check, KmError, Reason};
@@ -1399,9 +1388,8 @@ mod tests {
         text.split(|c: char| !c.is_ascii_alphanumeric()).filter_map(|w| w.parse().ok()).collect()
     }
 
-    /// Checks that `--help` lists every exit code from the one shared table. Review lib.rs F8
-    /// found that the help left out 10, 12, 13 and 21, and review 2026-11-23 C-10 found that each
-    /// tool had its own list.
+    /// Checks that `--help` lists every exit code from the one shared table. The help once left out
+    /// 10, 12, 13 and 21, and each tool had its own list.
     #[test]
     fn the_help_lists_the_documented_exit_codes() {
         let help = super::command().render_help().to_string();

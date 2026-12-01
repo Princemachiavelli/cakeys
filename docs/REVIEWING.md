@@ -2,8 +2,8 @@
 
 This document describes how a finding is fixed and how a review is run.
 
-The rules come from the 2026-11-24 review ([summary](archive/REVIEW-2026-11-24.md)). That review
-audited 41 fixes from the six earlier reviews and measured the following:
+The rules come from the 2026-11-24 review. That review audited 41 fixes from the six earlier
+reviews and measured the following:
 
 - 85% of the fixes came with a test, but only 11% of those tests covered the class of the defect.
   88% of the fixes had a sibling, an incomplete fix or a recurrence that a later review found.
@@ -70,8 +70,7 @@ commits (340 of 406) said nothing about what ran.
     `reviewed = true`.
   - [DEVELOPMENT.md](DEVELOPMENT.md#mutation-testing) describes the mutation gate.
 - **Ask why each finding escaped.** Every finding names its escape codes, its siblings (with their
-  count), and a fix of the class as well as a fix of the instance. The 2026-11-24 review's
-  [criteria](archive/REVIEW-2026-11-24/criteria.md) are the template.
+  count), and a fix of the class as well as a fix of the instance.
 - **Do a mutation pass by hand only where no tier mutates.** For each decision that is critical to
   security or correctness in a file that `nix/mutants-scopes.toml` leaves out, ask which test
   would fail if the decision were reversed. A decision for which no test would fail is a finding,
@@ -82,8 +81,7 @@ commits (340 of 406) said nothing about what ran.
   fixes are made by class.
 - **Audit the last round's fixes.** For each fix, decide whether it holds, covers the instance
   only, is wrong, or regressed. The rate of tests that cover the class and the rate of siblings
-  found later (the [2026-11-24 F report](archive/REVIEW-2026-11-24/F.md), §2.1) are the numbers to
-  improve.
+  found later (11% and 88% on 2026-11-24, above) are the numbers to improve.
 
 ## Escape codes
 

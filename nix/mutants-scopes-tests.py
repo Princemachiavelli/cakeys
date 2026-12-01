@@ -97,7 +97,7 @@ class Scopes(Case):
         self.assertIn("each of the 3 source files", got.stdout)
 
     def test_a_crate_in_no_scope_fails(self):
-        # A new workspace crate, as cakeys-names was when P4 added it.
+        # A new workspace crate, as cakeys-names was when it was added.
         self.members["crates/names"] = "crate-names"
         self.write("crates/names/src/lib.rs", "pub fn curve() {}\n")
         self.assertFails("crates/names/src/lib.rs: in no scope of a tier and not left out")

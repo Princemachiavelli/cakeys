@@ -1,6 +1,6 @@
 //! Tests of the rows that a per-object verb prints (`lock`, `create`, `delete`, and their dry
-//! runs). Every pair gets a row of the same form, whether it passed or failed, so a caller can
-//! read what happened to each pair from the rows alone (review 2026-11-24 C-1).
+//! runs). Every pair gets a row of the same form, whether it passed or failed, so a caller can read
+//! what happened to each pair from the rows alone.
 
 use super::*;
 
@@ -26,10 +26,10 @@ fn rows(o: &Output) -> Vec<(String, String, u64, Option<String>)> {
 }
 
 /// `lock`, `create` and `delete` each run once with a passing pair and once with a failing pair,
-/// and so do their dry runs. Every pair has its row, and the failing pair's row holds its exit
-/// code and the rule that refused it. The run exits with that code. Earlier, `lock` and `delete`
-/// rows lacked `exit`, a passing `lock` row also lacked `outcome`, and `create` printed no row for
-/// a failure (review 2026-11-24 C-1).
+/// and so do their dry runs. Every pair has its row, and the failing pair's row holds its exit code
+/// and the rule that refused it. The run exits with that code. Earlier, `lock` and `delete` rows
+/// lacked `exit`, a passing `lock` row also lacked `outcome`, and `create` printed no row for a
+/// failure.
 #[test]
 fn every_pair_has_a_row_of_one_shape() {
     let Some(e) = env("rows") else { return };
@@ -84,9 +84,9 @@ fn every_pair_has_a_row_of_one_shape() {
 /// created and recorded, a key is locked, a realisation is removed), and the token refuses the
 /// second pair. Each run must exit 22 and print both rows, the refused row with its own exit code
 /// and rule, and the lock must hold the first pair's change and nothing for the second pair. Each
-/// dry run must write nothing and exit with the refusal's code. Before review 2026-11-24 L5, such
-/// a run exited with the refusal's code, so a script that reviews the lock on exit 22 missed the
-/// change (CAKEYS.md, "Exit codes").
+/// dry run must write nothing and exit with the refusal's code. Such a run once exited with the
+/// refusal's code, so a script that reviews the lock on exit 22 missed the change
+/// (docs/CAKEYS.md, "Exit codes").
 #[test]
 fn a_run_that_wrote_the_lock_exits_22_whatever_failed_after() {
     let Some(e) = env("partial") else { return };

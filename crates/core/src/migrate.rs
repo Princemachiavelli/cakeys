@@ -1,8 +1,7 @@
-//! The vocabulary for moving keys (docs/CAMIGRATE.md): the method names and exposure levels that
-//! a lock's `provenance.origin` records. These names are frozen, and the tests below pin them. A
+//! The vocabulary for moving keys (docs/CAMIGRATE.md): the method names and exposure levels that a
+//! lock's `provenance.origin` records. These names are frozen, and the tests below pin them. A
 //! token's capabilities for moving keys and the planner that chooses between them belong to
-//! camigrate (README.md, "Three tools"), so a `cakeys` build contains none of that code (review
-//! 2026-11-23 A-6).
+//! camigrate (README.md, "Three tools"), so a `cakeys` build contains none of that code.
 
 use serde::{Deserialize, Serialize};
 

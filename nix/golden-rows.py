@@ -4,7 +4,7 @@ job).
 checks.ledger (nix/ledger.py) runs in the Nix sandbox, which has no git. It can check that each
 row that a record lists moved, but it cannot check that a record lists every row that moved. This
 script reads each golden file in every commit of `BASE..HEAD`, and in the working tree as one more
-change on top of HEAD (review 2026-11-24 C-8). A change of the file is a commit whose version of
+change on top of HEAD. A change of the file is a commit whose version of
 the file differs from the version in the commit's first parent. A version is the file's hash, as
 nix/ledger.py computes it. The rows of a version are nix/ledger.py's `rows`, and a row moved when
 it was added, removed or changed. The script fails on a golden file when one of these rules is

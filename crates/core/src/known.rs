@@ -1,10 +1,8 @@
-//! What is known about a security attribute, and the reason when it is not known. An attribute
-//! that nobody declared, recorded or read is never a verdict, and every question about such an
-//! attribute states how an unknown value counts (review 2026-11-24 D-7, B-4;
-//! docs/archive/REVIEW-2026-11-24/phase1-design.md §2.2). An unknown restriction restricts, and an
-//! unknown permission does not permit. There is no `Default`, no `From<Option<T>>` and no
-//! `unwrap_or`: an `Option` becomes a [`Known`] only together with the reason why it may be absent
-//! ([`Known::or`]).
+//! What is known about a security attribute, and the reason when it is not known. An attribute that
+//! nobody declared, recorded or read is never a verdict, and every question about such an attribute
+//! states how an unknown value counts. An unknown restriction restricts, and an unknown permission
+//! does not permit. There is no `Default`, no `From<Option<T>>` and no `unwrap_or`: an `Option`
+//! becomes a [`Known`] only together with the reason why it may be absent ([`Known::or`]).
 
 /// A value, or the reason why it is not known.
 #[must_use]

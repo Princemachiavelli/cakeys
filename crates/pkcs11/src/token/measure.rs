@@ -1,6 +1,6 @@
 //! The questions that only caprobe asks of an open token: the mechanisms that the token
 //! advertises and their limits, the claims of `C_GetTokenInfo`, and a token opened without its
-//! profiles (review 2026-11-23 B-5).
+//! profiles.
 
 #[allow(
     clippy::wildcard_imports,
@@ -39,7 +39,7 @@ impl Token {
 
     /// Returns what `C_GetMechanismList` returned, by name and sorted, with repetitions kept. The
     /// probe records this list as a profile's `advertise` list, which is the baseline for drift
-    /// detection (D2).
+    /// detection (docs/CAPROBE.md D2).
     #[must_use]
     pub fn advertised(&self) -> Vec<String> {
         sorted_names(&self.listed)
@@ -115,7 +115,7 @@ impl Token {
 
 /// Returns a session limit in the form in which a profile's `[claims]` write it. The text is
 /// spelled here, and it never comes from cryptoki's `Debug` output, so that an update of the
-/// binding cannot change committed profiles (review 2026-11-23 B-14).
+/// binding cannot change committed profiles.
 pub(super) fn limit(l: cryptoki::slot::Limit) -> String {
     match l {
         cryptoki::slot::Limit::Max(n) => n.to_string(),

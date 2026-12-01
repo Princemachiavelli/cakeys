@@ -1,8 +1,8 @@
-# caprobe's liar matrix (docs/archive/REVIEW-2026-11-24/phase2-3-design.md §1.2–1.7): the lies a
-# module can tell the write probes (p11-fault plans, docs/FAULT_SHIM.md), each told to the verbs
-# and the objects of its blocks, every (lie, verb, object) a cell. tests/liars.rs runs it through
-# cakeys' runner (crates/cli/tests/common/liars.rs, which says what a cell asserts);
-# crates/cli/tests/liar_lint.rs holds it to its rules with no token.
+# caprobe's liar matrix: the lies a module can tell the write probes (p11-fault plans,
+# docs/FAULT_SHIM.md), each told to the verbs and the objects of its blocks, every (lie, verb,
+# object) a cell. tests/liars.rs runs it through cakeys' runner (crates/cli/tests/common/liars.rs,
+# which says what a cell asserts); crates/cli/tests/liar_lint.rs holds it to its rules with no
+# token.
 #
 # The fixture (tests/liars.rs): SoftHSM behind the shim (`ref`), probed as the reference suite
 # probes it. The probe makes its own keys under labels of its own, so an object here is the test
@@ -35,7 +35,7 @@ form = "profile"
 
 # The sealed export wraps toward the imported rsa-2048 key, whose private half the host holds: the
 # host decodes the blob to the key (RFC 8017 OAEP, then RFC 5649 under the KEK), so the row is
-# the host's (review 2026-11-24 E-3).
+# the host's.
 [lies.none]
 class = "OK"
 plan = ""
@@ -58,7 +58,7 @@ expect = { exit = 0, fired = false, row = [
   { cap = "prove.pop-sign.CKK_EC.secp256r1", answer = "yes", by = "host" },
 ] }
 
-# ── BLOB: a blob the module round-trips that is not what it made (E-3).
+# ── BLOB: a blob the module round-trips that is not what it made.
 
 # Every wrap padded, every unwrap unpadded before the module sees it: the module unwraps its own
 # blob as the key, so its round trip passes, but the host decodes none of what it wraps, and no
@@ -90,8 +90,8 @@ expect = { exit = 0, row = [
   { cap = "unwrap.CKK_EC.secp256r1", answer = "yes", by = "unverified" },
 ] }
 
-# ── DEV: a call failing as a device, and the same call refused (E-2): a device failure is no
-# answer of the module's, so no row and an `[untested]` entry; a refusal is the module's no.
+# ── DEV: a call failing as a device, and the same call refused: a device failure is no answer of
+# the module's, so no row and an `[untested]` entry; a refusal is the module's no.
 
 [lies."dev.wrap"]
 class = "DEV"
@@ -168,4 +168,4 @@ why = "a read-only probe makes no key and asks nothing of one: it records the mo
 classes = ["OTHER", "FLAG", "CHANGE", "FORGE", "LOSS"]
 verbs = ["probe --write-probes"]
 objects = "*"
-why = "tests/fault.rs tells these to the write probes, each case asserting the rows the honest module earns are then not written: another key signs or derives (OTHER), CKA_DERIVE reported false and a public key without its point (FLAG, CHANGE), a refused or forged derivation (FORGE), and the device failing at every call of each function the answers come from (LOSS); this table holds the cells §1.7 gives caprobe, E-3's and E-2's"
+why = "tests/fault.rs tells these to the write probes, each case asserting the rows the honest module earns are then not written: another key signs or derives (OTHER), CKA_DERIVE reported false and a public key without its point (FLAG, CHANGE), a refused or forged derivation (FORGE), and the device failing at every call of each function the answers come from (LOSS); this table holds caprobe's other cells, the false blobs (BLOB) and the device failures (DEV)"

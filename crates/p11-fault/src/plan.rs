@@ -518,7 +518,7 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
     let only = |functions: &[Fn], what: &str| only(function, functions, what);
     // The flag must belong to the structure that the rule's function returns. The flag words of
     // the slot and of the token reuse bit values, so a slot flag on `C_GetTokenInfo` would set
-    // a different flag (plan.rs F1).
+    // a different flag.
     let (word, by_name): (_, fn(&str) -> Option<CK_FLAGS>) = if function == Some(Fn::C_GetSlotInfo) {
         ("slot flag", names::slot_flag)
     } else {
@@ -783,9 +783,9 @@ mod tests {
                 "is for C_GetTokenInfo, C_GetSlotInfo",
             ),
             ("[[rule]]\nfn = \"C_GetTokenInfo\"\nset_flags = [\"CKF_RW_SESSION\"]\n", "unknown token flag"),
-            // Each flag word has its own names (plan.rs F1). A slot flag on the token's word
-            // would set the token flag with the same value (CKF_HW_SLOT has the value 4 of
-            // CKF_LOGIN_REQUIRED), and the reverse.
+            // Each flag word has its own names. A slot flag on the token's word would set the
+            // token flag with the same value (CKF_HW_SLOT has the value 4 of CKF_LOGIN_REQUIRED),
+            // and the reverse.
             ("[[rule]]\nfn = \"C_GetTokenInfo\"\nset_flags = [\"CKF_HW_SLOT\"]\n", "unknown token flag CKF_HW_SLOT"),
             ("[[rule]]\nfn = \"C_GetTokenInfo\"\nclear_flags = [\"CKF_TOKEN_PRESENT\"]\n", "unknown token flag"),
             ("[[rule]]\nfn = \"C_GetSlotInfo\"\nset_flags = [\"CKF_LOGIN_REQUIRED\"]\n", "unknown slot flag"),

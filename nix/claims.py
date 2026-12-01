@@ -17,10 +17,10 @@ either
   does fewer, until the register is lowered to the count: the number moves only in a diff a
   reviewer sees, and nix/claims-test.py keeps it at or below its seed.
 
-An entry may register a claim the words miss (DESIGN.md §8.1's bullets). A claim is softened in
+An entry may register a claim the words miss (docs/DESIGN.md §8.1's bullets). A claim is softened in
 its document: the line stops matching, or its entry becomes descriptive.
 
-DESIGN.md §8.1, "Enforced (with tests)", is held to its heading (ENFORCED): each of its bullets
+docs/DESIGN.md §8.1, "Enforced (with tests)", is held to its heading (ENFORCED): each of its bullets
 names in backticks a test that holds it, a `fn` marked `#[test]` (or a runtime's
 `#[tokio::test]`) in crates/ or fuzz/, or a check of checks.nix as `checks.<name>` (a NixOS
 test). A bullet no test holds goes to §8.2, the known gaps.

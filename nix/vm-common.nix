@@ -9,8 +9,8 @@ in
 
   # The guest's SoftHSM token store, configuration and PIN file, all under stateDir.
   softhsm = {
-    # NixOS configuration: the one token setup (nix/token-env.sh, review D9) in the guest, and
-    # every shell's SOFTHSM2_CONF.
+    # NixOS configuration: the one token setup (nix/token-env.sh) in the guest, and every shell's
+    # SOFTHSM2_CONF.
     config = {
       environment.etc."km/token-env.sh".source = ./token-env.sh;
       environment.variables.SOFTHSM2_CONF = "${stateDir}/softhsm2.conf";

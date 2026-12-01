@@ -1,5 +1,4 @@
-//! The login code: the PIN guard, the session that a token opens, and the SO steps (review
-//! 2026-11-23 B-5).
+//! The login code: the PIN guard, the session that a token opens, and the SO steps.
 
 #[allow(
     clippy::wildcard_imports,
@@ -7,7 +6,7 @@
 )]
 use super::*;
 
-/// The PIN counters that `C_GetTokenInfo` reports (M2). A login on the final try, or with a
+/// The PIN counters that `C_GetTokenInfo` reports. A login on the final try, or with a
 /// locked PIN, is refused before it is attempted, so that a wrong PIN file never uses up the last
 /// retry (PIV allows only a few retries).
 #[derive(Debug, Clone, Copy, Default)]
@@ -138,8 +137,8 @@ impl Token {
 
 /// Checks that `session` shows the login as `who` that the module just accepted. A module that
 /// answers `CKR_OK` to `C_Login` but leaves the session public hides every private object, so a
-/// search would report a key that it cannot see as absent (review 2026-11-24, found by the lead
-/// through the Phase 2 design). `C_GetSessionInfo` reports the session's state.
+/// search would report a key that it cannot see as absent. `C_GetSessionInfo` reports the
+/// session's state.
 ///
 /// # Errors
 ///
@@ -192,7 +191,7 @@ pub(super) fn so_outcome<T>(what: &str, token: &str, step: Result<T>, after: Res
 /// token is `write_protected`. A session is read-write only for a write, or for scratch objects
 /// when the token allows it. A write on a write-protected token is refused (exit 15). Its dry run
 /// is refused too, although it opens read-only, because a dry run refuses what its real run
-/// refuses (review 2026-11-24 L4a-3).
+/// refuses.
 fn read_write(access: Access, write_protected: bool, name: &str) -> Result<bool> {
     match access {
         Access::Write | Access::DryWrite if write_protected => Err(KmError::Unsupported(
@@ -208,8 +207,8 @@ fn read_write(access: Access, write_protected: bool, name: &str) -> Result<bool>
     }
 }
 
-/// Opens the session that `access` asks for (M1, [`read_write`]), and logs in as the user when a
-/// PIN is configured. The login is refused when the counters say that it must not be tried (M2).
+/// Opens the session that `access` asks for ([`read_write`]), and logs in as the user when a PIN
+/// is configured. The login is refused when the counters say that it must not be tried.
 #[expect(clippy::too_many_arguments, reason = "the open's parts, as Token::open has them")]
 pub(super) fn session(
     ctx: &Pkcs11,
@@ -289,8 +288,8 @@ mod tests {
     /// Tests every access on a write-protected token and on a token that is not. A dry run of a
     /// write refuses exactly what the write refuses (exit 15), and it never opens a read-write
     /// session. Only a write and scratch work open read-write sessions, and scratch work never
-    /// does so on a write-protected token. A read refuses nothing (review 2026-11-24 L4a-3:
-    /// `create --dry-run` and `delete --dry-run` used to pass on a write-protected token).
+    /// does so on a write-protected token. A read refuses nothing (`create --dry-run` and
+    /// `delete --dry-run` used to pass on a write-protected token).
     #[test]
     fn a_dry_run_refuses_the_token_its_write_refuses() {
         for access in [Access::Read, Access::Write, Access::Scratch, Access::DryWrite] {
@@ -318,8 +317,8 @@ mod tests {
         }
     }
 
-    /// `as_so` reports the step's result first (token/mod.rs F2). When a step succeeded and the
-    /// logout or the login that follows fails, the error says that the step was done. A step that
+    /// `as_so` reports the step's result first. When a step succeeded and the logout or the login
+    /// that follows fails, the error says that the step was done. A step that
     /// failed is never hidden behind the session error that followed it.
     #[test]
     fn the_so_step_is_reported_before_the_session_trouble() {

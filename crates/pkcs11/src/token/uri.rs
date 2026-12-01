@@ -77,7 +77,7 @@ pub fn pin_ref(name: &str, cfg: &TokenCfg, by_value: bool) -> Result<PinRef> {
 
 /// Text that may contain the user PIN (`--uri-pin value`), as [`with_query`] and
 /// [`provider_pem`] return it. It dereferences to the text, and it is wiped when it is dropped,
-/// as `PinRef::Value` is, so that no copy of the PIN is left behind in freed memory (uri.rs F1).
+/// as `PinRef::Value` is, so that no copy of the PIN is left behind in freed memory.
 /// Its `Debug` output shows none of the text.
 pub struct PinText(Zeroizing<String>);
 
@@ -275,8 +275,8 @@ mod tests {
         );
     }
 
-    /// Text that contains a PIN value (uri.rs F1) is written into one buffer that is sized for
-    /// it and never grows, because a reallocation leaves the old bytes behind without wiping
+    /// Text that contains a PIN value is written into one buffer that is sized for it and never
+    /// grows, because a reallocation leaves the old bytes behind without wiping
     /// them. The text shows nothing of itself in `Debug`.
     #[test]
     fn a_pin_value_is_in_one_wiped_buffer() {

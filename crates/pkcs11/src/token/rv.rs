@@ -1,5 +1,4 @@
-//! `CK_RV`: its names, its values, and the errors into which a failed call is turned (review
-//! 2026-11-23 B-5).
+//! `CK_RV`: its names, its values, and the errors into which a failed call is turned.
 
 #[allow(
     clippy::wildcard_imports,
@@ -31,8 +30,8 @@ pub(super) fn rv_error_name(rv: RvError) -> String {
 
 /// Returns the return value behind cryptoki's `RvError`. The value of the constant comes from
 /// the table of `p11-names`, which `cryptoki-sys` defines, so every build has it, whether or not
-/// the binding is patched (review 2026-11-23 B-6). The test `every_variant_has_its_value` checks
-/// that the table is complete.
+/// the binding is patched. The test `every_variant_has_its_value` checks that the table is
+/// complete.
 #[must_use]
 pub fn rv_value(rv: RvError) -> Option<cryptoki_sys::CK_RV> {
     match rv {
@@ -111,8 +110,8 @@ pub fn device_failed(e: &CkError) -> bool {
 }
 
 /// Returns whether the return value `rv`, as an error carries it ([`KmError::rv`]), is one of
-/// the values that [`device_failed`] matches. This is what a row's `device` field means (review
-/// 2026-11-24 C-1): a failure that no dry run can predict.
+/// the values that [`device_failed`] matches. This is what a row's `device` field means: a
+/// failure that no dry run can predict.
 #[must_use]
 pub fn device_failed_rv(rv: u64) -> bool {
     matches!(Rv::from(rv), Rv::Error(e) if device_error(e))
@@ -123,16 +122,15 @@ pub fn device_failed_rv(rv: u64) -> bool {
 /// return value says that the device, the token or the session failed ([`device_failed_rv`]).
 /// Such a failure gives no answer to the request, so the result is then unavailable (exit 16),
 /// as the row's `device` field says. Every refusal that is made from a module's error goes
-/// through this one mapping (review 2026-11-24 L4a-1: a commitment's device failure was reported
-/// as unsupported).
+/// through this one mapping (a commitment's device failure was once reported as unsupported).
 pub fn refused_unless_device(msg: Msg, refused: impl FnOnce(Msg) -> KmError) -> KmError {
     if msg.rv().is_some_and(device_failed_rv) { KmError::Unavailable(msg) } else { refused(msg) }
 }
 
 /// Returns whether `rv` is one of the return values that [`device_failed`] matches. These are
 /// the values that the names table lists (`cakeys_names::DEVICE_FAILED_RV`), so that a profile
-/// row that cites one of them and the token's own error agree (phase1-design §2.5). This crate
-/// reads cryptoki's error only to get its name.
+/// row that cites one of them and the token's own error agree. This crate reads cryptoki's error
+/// only to get its name.
 fn device_error(rv: RvError) -> bool {
     cakeys_names::is_device_failure(&rv_error_name(rv))
 }
@@ -141,7 +139,7 @@ fn device_error(rv: RvError) -> bool {
 /// module refuses to read it (ykcs11 refuses `CKA_PUBLIC_KEY_INFO` with `CKR_ARGUMENTS_BAD`, and
 /// a build may be unable to name a mechanism). A failure of the device, the token or the session
 /// ([`device_failed`]) is still unavailable (exit 16), and it is never treated as the absence of
-/// the attribute (review D7). Otherwise, a policy flag that was left out would be reported as a
+/// the attribute. Otherwise, a policy flag that was left out would be reported as a
 /// changed key (exit 14), and a missing point of a public key object would be reported as
 /// another key (exit 13).
 pub(super) fn if_readable<T>(read: std::result::Result<Option<T>, CkError>) -> Result<Option<T>> {
@@ -173,7 +171,7 @@ mod tests {
 
     /// Every return value for which cryptoki has a variant converts back to itself through the
     /// name derived from the variant, and that name is its name. This shows that the table of
-    /// `p11-names` covers every variant in every build (review 2026-11-23 B-6).
+    /// `p11-names` covers every variant in every build.
     #[test]
     fn every_variant_has_its_value() {
         for v in 1..0x1000 {
@@ -188,8 +186,7 @@ mod tests {
 
     /// Each device-failure name that the profile loader reads (`DEVICE_FAILED_RV`) is a real
     /// `CKR_*` constant for which this build has a variant. Together they are exactly what
-    /// [`device_failed`] matches: the eleven values that the token crate listed by variant before
-    /// (phase1-design §2.5).
+    /// [`device_failed`] matches: the eleven values that the token crate listed by variant before.
     #[test]
     fn the_device_failures_are_one_list() {
         let pinned = [
@@ -220,8 +217,8 @@ mod tests {
     /// A refusal made from a module's error gets the requested verdict only when the module
     /// answered. Every return value of a failed device, token or session is unavailable (exit
     /// 16), whatever the caller would say. Every other return value gets the caller's verdict. The
-    /// return value is kept in both cases (review 2026-11-24 L4a-1: a commitment's device failure
-    /// was reported as unsupported).
+    /// return value is kept in both cases (a commitment's device failure was once reported as
+    /// unsupported).
     #[test]
     fn a_device_failure_is_never_a_refusal() {
         let unsupported =

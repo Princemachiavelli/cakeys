@@ -79,10 +79,10 @@ fn binding_downgrade_is_refused() {
     assert_eq!(e.code(&["validate"]), 17);
 }
 
-/// P0-1: keys that cannot sign still prove possession. `pop-ecdh` derives the shared secret into a
-/// non-extractable session key and computes a MAC of the challenge on both sides. `pop-decrypt`
-/// has the token decrypt the challenge with RSA-OAEP. `pop-unwrap` has the token unwrap a host
-/// secret into a non-extractable session key and compute a MAC with it (a transport key,
+/// Keys that cannot sign still prove possession. `pop-ecdh` derives the shared secret into a
+/// non-extractable session key and computes a MAC of the challenge on both sides. `pop-decrypt` has
+/// the token decrypt the challenge with RSA-OAEP. `pop-unwrap` has the token unwrap a host secret
+/// into a non-extractable session key and compute a MAC with it (a transport key,
 /// docs/CAMIGRATE.md D3). A different private key under the locator fails the proof.
 #[test]
 fn derive_and_decrypt_only_keys_prove_possession() {
@@ -145,10 +145,10 @@ fn derive_and_decrypt_only_keys_prove_possession() {
         "{ec}tokens.ref = {{ locator = {{ CKA_LABEL = \"pop-ecdh\" }}, origin = \"create\", binding = \"pop-ecdh\" }}\n"
     ));
 
-    // A different private key under the EC locator fails the derivation proof, as in H1. The
-    // test opens a new session, because a session opened before the `lock` processes does not
-    // see the objects that they created (common/mod.rs), but a session opened after them sees
-    // everything.
+    // A different private key under the EC locator fails the derivation proof, though the public
+    // key object under it is the old one. The test opens a new session, because a session opened
+    // before the `lock` processes does not see the objects that they created (common/mod.rs), but a
+    // session opened after them sees everything.
     let usage = [Attribute::Derive(true), Attribute::Sensitive(true), Attribute::Extractable(false)];
     swap_private_key(
         &e.session(),
@@ -451,10 +451,10 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     s.destroy_object(device_cert).unwrap();
     refused(15, "the device attestation certificate (slot f9) is not exposed");
 
-    // `check --at` reaches the chain (ISSUES.md B8; review check.rs F1). At a time before the
-    // device certificate's notBefore (2026-11-12), the dates are refused first. With
-    // `--ignore-validity`, the check of the chain continues to its root, which no pinned root
-    // signed. At the current time, the result is the same.
+    // `check --at` reaches the chain (ISSUES.md B8). At a time before the device certificate's
+    // notBefore (2026-11-12), the dates are refused first. With `--ignore-validity`, the check of
+    // the chain continues to its root, which no pinned root signed. At the current time, the result
+    // is the same.
     let device_cert = piv.device_cert();
     let checked = |more: &[&str], why: &str| {
         let o = e.km(&[&["check", "piv", "--token", "yk"][..], more].concat());

@@ -1,9 +1,8 @@
 """Prose stands in for a rule less and less (checks.oracle-count; docs/DEVELOPMENT.md, "Testing").
 
-Each integration test file (crates/*/tests/**/*.rs) has its assertion sites counted
-(docs/archive/REVIEW-2026-11-24/phase2-3-design.md §3.5): every `assert!`, `assert_eq!` and
-`assert_ne!` (a `prop_` one too), by its subject: the condition, or the two operands, never the
-message.
+Each integration test file (crates/*/tests/**/*.rs) has its assertion sites counted: every
+`assert!`, `assert_eq!` and `assert_ne!` (a `prop_` one too), by its subject: the condition, or
+the two operands, never the message.
 
 - A prose site asserts on what a tool said: its subject calls `.contains(…)` and reads a tool's
   output, as text or parsed (`stderr`, `stdout`: the fields or the helpers; `rows`,
@@ -16,9 +15,8 @@ message.
 A refusal's oracle is its exit, the rule its row names and the state it left
 (crates/cli/tests/common/state.rs, `Workdir::refused`): exit sites are counted, never limited.
 The prose standing in for the rule is what is limited: no file may have more prose sites than
-nix/oracle-count.toml gives it, and a file it does not name may have none (review 2026-11-24
-C-9). A site is a line of source, not a test: a helper that asserts prose for its callers is one
-site.
+nix/oracle-count.toml gives it, and a file it does not name may have none. A site is a line of
+source, not a test: a helper that asserts prose for its callers is one site.
 
     python3 -I nix/oracle-count.py ROOT [--manifest FILE]
         Each file's counts; fails on a file with more prose sites than the manifest gives it,

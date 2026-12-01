@@ -25,13 +25,13 @@ const HMAC_VALUE: &[u8; 32] = b"cakeys cross-reference hmac key!";
 const DATA_VALUE: &[u8] = b"cakeys cross-reference data object";
 
 impl Env {
-    /// Locks `spec` on every reference into one lock. The first reference records the identity,
-    /// and each other reference must match it (a different identity would exit 10). Every scheme
-    /// that two references both compute reports the same ID, and each reference then verifies.
-    /// The identity must also be the one that the host computes: each `(scheme, ID)` of `oracle`
-    /// that the references computed must have that ID, and the references must have computed at
-    /// least one of them (review references.rs F2: when the test only compared the references
-    /// with each other, an encoder bug that they all shared passed).
+    /// Locks `spec` on every reference into one lock. The first reference records the identity, and
+    /// each other reference must match it (a different identity would exit 10). Every scheme that
+    /// two references both compute reports the same ID, and each reference then verifies. The
+    /// identity must also be the one that the host computes: each `(scheme, ID)` of `oracle` that
+    /// the references computed must have that ID, and the references must have computed at least
+    /// one of them (when the test only compared the references with each other, an encoder bug that
+    /// they all shared passed).
     fn assert_one_identity(&self, spec: &str, refs: &[&Ref], oracle: &[(&str, String)]) {
         let mut seen: BTreeMap<String, (serde_json::Value, &str)> = BTreeMap::new();
         for r in refs {
@@ -413,8 +413,7 @@ fn create_happens_where_origin_says_create() {
     let Some(e) = env("create-on") else { return };
     let Some([soft, kry]) = e.needs("create-on", ["softhsm", "kryoptic"]) else {
         // The test is skipped only when neither reference is required. A run that requires both
-        // (the check phase) fails here instead of passing with nothing created (review
-        // references.rs F1).
+        // (the check phase) fails here instead of passing with nothing created.
         for require in ["CAKEYS_TEST_REQUIRE", "CAKEYS_KRYOPTIC_REQUIRE"] {
             assert!(
                 std::env::var_os(require).is_none(),

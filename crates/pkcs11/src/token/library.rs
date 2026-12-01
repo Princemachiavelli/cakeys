@@ -1,6 +1,5 @@
-//! The loaded PKCS#11 libraries and what `C_GetInfo` reports about each of them (review
-//! 2026-11-23 B-5). The process loads one library per module path, and every token of the process
-//! shares it.
+//! The loaded PKCS#11 libraries and what `C_GetInfo` reports about each of them. The process
+//! loads one library per module path, and every token of the process shares it.
 
 #[allow(
     clippy::wildcard_imports,
@@ -26,8 +25,8 @@ pub(super) struct Library(pub(super) Pkcs11, pub(super) String, pub(super) Login
 
 /// For each slot, the user PIN with which a `Token` of this process logged in. When the module
 /// answers "already logged in" at open, the configured PIN is checked against this record,
-/// because that answer validates no PIN by itself (review 2026-11-23 B-12). The login state
-/// belongs to the process (PKCS #11 §5.6), so no other program can have logged in.
+/// because that answer validates no PIN by itself. The login state belongs to the process
+/// (PKCS #11 §5.6), so no other program can have logged in.
 pub(super) type Logins = std::sync::Mutex<BTreeMap<u64, Zeroizing<String>>>;
 
 impl Drop for Library {
@@ -35,9 +34,9 @@ impl Drop for Library {
     /// the entry is removed, a call to [`library()`] for the module on another thread waits
     /// ([`settled`]). Without the wait, that thread could initialize the module again before this
     /// `C_Finalize`, which the module refuses with `CKR_CRYPTOKI_ALREADY_INITIALIZED`, or this
-    /// `C_Finalize` could tear down the library that the other thread just initialized
-    /// (token/mod.rs F5). No `Library` is dropped while the lock is held (`library` only
-    /// upgrades, waits and inserts), so this cannot deadlock.
+    /// `C_Finalize` could tear down the library that the other thread just initialized. No
+    /// `Library` is dropped while the lock is held (`library` only upgrades, waits and inserts),
+    /// so this cannot deadlock.
     fn drop(&mut self) {
         let mut open = LIBRARIES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let _ = self.0.clone().finalize();
@@ -95,9 +94,8 @@ pub(super) fn library(module: &str) -> Result<Arc<Library>> {
     }
     let ctx = Pkcs11::new(module).map_err(ck(&format!("loading {module}")))?;
     // After the load, look the library up again by the file that the loader mapped, so that a
-    // bare name and a path to that file are also one library (token/mod.rs F3). When the library
-    // is found open, `ctx` is dropped without being initialized, and it releases only its loader
-    // reference.
+    // bare name and a path to that file are also one library. When the library is found open,
+    // `ctx` is dropped without being initialized, and it releases only its loader reference.
     let key = loaded_path(module).unwrap_or(key);
     let (mut open, found) = settled(open, &FINALIZED, &key);
     if let Some(library) = found {
@@ -124,8 +122,7 @@ pub fn unpadded(field: &str) -> String {
 /// for `module` with its hash. The lock records this as the module's provenance.
 ///
 /// From this point on, the manufacturer and the description are compared exactly as they are
-/// returned here: every provider's `matches` and the profiles' `[match]` compare them exactly
-/// (review 2026-11-23 B-26).
+/// returned here: every provider's `matches` and the profiles' `[match]` compare them exactly.
 pub(super) fn module_info(ctx: &Pkcs11, module: String) -> Result<ModuleInfo> {
     let lib = ctx.get_library_info().map_err(ck("C_GetInfo"))?;
     let path = loaded_path(&module).unwrap_or(module);
@@ -175,7 +172,7 @@ mod tests {
     use super::*;
 
     /// The fixed-width fields of `C_GetInfo` and `C_GetTokenInfo` have one normalization, so
-    /// that every provider and every match key compares them exactly (review 2026-11-23 B-26).
+    /// that every provider and every match key compares them exactly.
     #[test]
     fn info_fields_lose_blank_and_nul_padding() {
         assert_eq!(unpadded("Google\0\0\0"), "Google");
@@ -188,8 +185,8 @@ mod tests {
     }
 
     /// A lookup that finds a library whose last holder is finalizing it waits until its entry is
-    /// removed (token/mod.rs F5), so the module is initialized again only after that
-    /// `C_Finalize`. A library that is still held is shared, and a missing entry returns `None`.
+    /// removed, so the module is initialized again only after that `C_Finalize`. A library that
+    /// is still held is shared, and a missing entry returns `None`.
     #[test]
     fn a_library_being_finalized_is_waited_for() {
         let open = Arc::new(std::sync::Mutex::new(Libraries::<u8>::new()));

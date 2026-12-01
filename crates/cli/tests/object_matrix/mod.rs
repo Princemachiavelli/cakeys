@@ -181,9 +181,9 @@ fn declared(
     attrs.join(", ")
 }
 
-/// Returns a private key's binding, as its spec's author would choose it from what the key may
-/// do: signing first (the default), then deriving (EC) or decrypting (RSA), and otherwise
-/// `token-asserted` (DESIGN.md §3.6). Secret keys have no binding.
+/// Returns a private key's binding, as its spec's author would choose it from what the key may do:
+/// signing first (the default), then deriving (EC) or decrypting (RSA), and otherwise
+/// `token-asserted` (docs/DESIGN.md §3.6). Secret keys have no binding.
 fn binding(kind: Kind, usage: &[&str]) -> &'static str {
     let may = |bit| usage.contains(&bit);
     match kind {
@@ -349,10 +349,10 @@ impl Item {
 }
 
 /// Returns the grid. For secret keys: every subset of the commitment bits, plus unwrap-only and
-/// derive-only keys (the keys that DESIGN.md §3.4 refuses); every combination of extractable and
-/// sensitive; generated and imported. For private keys: every subset of their operations, with and
-/// without a per-use PIN; generated only. Each of these also appears unrestricted and under each
-/// allowed-mechanism variant.
+/// derive-only keys (the keys that docs/DESIGN.md §3.4 refuses); every combination of extractable
+/// and sensitive; generated and imported. For private keys: every subset of their operations, with
+/// and without a per-use PIN; generated only. Each of these also appears unrestricted and under
+/// each allowed-mechanism variant.
 ///
 /// Then imported private keys: each place where the public half can be, every subset of
 /// operations, sensitive or not (a legacy import often is not sensitive), unrestricted or under
@@ -477,8 +477,8 @@ fn usage_attributes(kind: Kind, set: &[&str]) -> Vec<Attribute> {
     if kind.secret() {
         names.extend(["CKA_UNWRAP", "CKA_DERIVE"]);
     }
-    // Keep each bit once, even where a kind's own list already has it (review object_matrix F4: a
-    // bare `dedup` removed only adjacent duplicates).
+    // Keep each bit once, even where a kind's own list already has it (a bare `dedup` removed only
+    // adjacent duplicates).
     names.sort_unstable();
     names.dedup();
     names.into_iter().map(|n| usage_attribute(n, set.contains(&n))).collect()
@@ -797,8 +797,8 @@ pub fn check(t: &Target<'_>) {
                                 format!("exit {code}")
                             }
                         };
-                        // What the row printed is in the report, so its directory is removed
-                        // (review object_matrix F3: about 1,500 of them stayed per token and run).
+                        // What the row printed is in the report, so its directory is removed (about
+                        // 1,500 of them stayed per token and run).
                         let _ = std::fs::remove_dir_all(&w.dir);
                         got
                     };
@@ -833,8 +833,8 @@ pub fn check(t: &Target<'_>) {
     }
     std::fs::write(t.dir.join("report.txt"), said).unwrap();
     let file = format!("{}.toml", t.name);
-    // Whatever the committed table says, a table that violates a property is wrong (review
-    // 2026-11-24 C-8). A regenerated table is written first, so that it can be read.
+    // Whatever the committed table says, a table that violates a property is wrong. A regenerated
+    // table is written first, so that it can be read.
     let keeps = || properties::assert_kept(t.name, &text, &t.dir.join("report.txt"));
     // The directory in which to rewrite the table: the repository's directory, from wherever the
     // test runs (scripts/local-tests.sh runs a copy of the tree).
@@ -842,8 +842,7 @@ pub fn check(t: &Target<'_>) {
         std::fs::create_dir_all(&dir).unwrap();
         let rewritten = Path::new(&dir).join(&file);
         let written = cakeys_profile::regenerate::write(&rewritten, &text, cakeys_profile::regenerate::accepted());
-        // Print in the log that a run with the variable set compares nothing (review
-        // object_matrix F2).
+        // Print in the log that a run with the variable set compares nothing.
         eprintln!("{}, not compared (CAKEYS_UPDATE_OBJECTS is set)", written.unwrap());
         keeps();
         return;

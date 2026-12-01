@@ -1,5 +1,5 @@
-"""The mutation gate (docs/archive/REVIEW-2026-11-24/phase2-3-design.md §5.4): the mutants no test
-caught, held to nix/mutants-baseline.toml, the survivors that may stay, each with why.
+"""The mutation gate (docs/DEVELOPMENT.md, "Mutation testing"): the mutants no test caught,
+held to nix/mutants-baseline.toml, the survivors that may stay, each with why.
 
 Usage: python3 -I nix/mutants-baseline.py --mode diff|touched|sweep [--source DIR]
            [--baseline FILE] [--write | --seed] [--merged DIR] [--missed FILE] REPORT...

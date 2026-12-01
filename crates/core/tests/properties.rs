@@ -244,10 +244,10 @@ proptest! {
             || first.immutables != second.immutables;
         let refused = downgrade || replaced || mismatch;
 
-        // A compare refuses a change before it compares the hashes. A downgrade, a replaced
-        // object or a drift is 14 whatever the material is, and only after that is different
-        // material 10 (review properties.rs F2: before, a compare that returned 14 for a pure
-        // mismatch, or 10 for a downgrade, passed this test).
+        // A compare refuses a change before it compares the hashes. A downgrade, a replaced object
+        // or a drift is 14 whatever the material is, and only after that is different material 10.
+        // Before, a compare that returned 14 for a pure mismatch, or 10 for a downgrade, passed
+        // this test.
         let compared = compare(&t, &r, &lock, &facts(), LockWrite::Compare, &mut Notes::default());
         let want = if downgrade || replaced || drift { 14 } else if mismatch { 10 } else { 0 };
         prop_assert_eq!(exit(&compared), want, "compare: {:?}", compared);
@@ -354,12 +354,12 @@ proptest! {
         prop_assert_eq!(id::is_sri(&raw), bytes.len() == 32);
     }
 
-    /// The public-key parsers accept bytes from a token. They never panic, and a canonical SPKI
-    /// is a fixed point. The input is valid material in the form that a token returns it
+    /// The public-key parsers accept bytes from a token. They never panic, and a canonical SPKI is
+    /// a fixed point. The input is valid material in the form that a token returns it
     /// (`valid_material`: a certificate, an SPKI, or a raw or wrapped point, of every curve),
-    /// unchanged or with bytes changed, or arbitrary bytes. Random bytes alone almost never
-    /// parse, so before, the fixed point was not checked for the Weierstrass curves (review
-    /// properties.rs F1). Unchanged material must parse.
+    /// unchanged or with bytes changed, or arbitrary bytes. Random bytes alone almost never parse,
+    /// so before, the fixed point was not checked for the Weierstrass curves. Unchanged material
+    /// must parse.
     #[test]
     fn key_parsers_never_panic(input in key_material(), exponent in proptest::collection::vec(any::<u8>(), 0..8)) {
         let (bytes, valid) = &input;
@@ -417,9 +417,8 @@ fn fixtures_load() {
     parse_config_with(FIXTURE_CONFIG, Path::new("keys.toml"), &|_| Some("/x".into())).unwrap();
 }
 
-/// The valid seeds of the parser property reach the fixed point of every parser (review
-/// properties.rs F1): each curve reads a point of its own, each certificate gives its key, and
-/// each SPKI gives itself.
+/// The valid seeds of the parser property reach the fixed point of every parser: each curve reads a
+/// point of its own, each certificate gives its key, and each SPKI gives itself.
 #[test]
 fn the_parser_seeds_reach_every_fixed_point() {
     let material = valid_material();
