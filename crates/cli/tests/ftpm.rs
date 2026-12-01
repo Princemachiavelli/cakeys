@@ -141,10 +141,11 @@ fn keys_attest_their_residence_on_the_real_tpm() {
          [specs.hmac]\nobject = \"hmac\"\nattributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }\n\
          tokens.ftpm = { locator = { CKA_LABEL = \"ftpm-attest-hmac\" }, origin = \"adopt\", attestation = true }\n",
     );
-    // The P-256 key is generated; the HMAC key was imported above and is adopted.
+    // The P-256 key is generated; the HMAC key was imported above and is adopted. Each run records
+    // its key in the lock, so it exits 22.
     for (verb, spec) in [("create", "p256"), ("lock", "hmac")] {
         let o = e.km(&[verb, "--spec", spec, "--token", "ftpm"]);
-        assert_eq!(code(&o), 0, "{spec}: {}", stderr(&o));
+        assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
         let att = &e.lock()["realisations"][spec]["ftpm"]["attestation"];
         assert_eq!(att["kind"].as_str(), Some("tpm-certify"), "{spec}");
         assert_eq!(e.code(&["check", "--spec", spec, "--token", "ftpm"]), 0, "{spec}");
