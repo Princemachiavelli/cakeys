@@ -20,7 +20,7 @@ let
 in
 rec {
   # What users get (packages.default, the NixOS module's default, the apps): the build every check
-  # and CI job builds, without running its test suites again (review 2026-11-23 C-8).
+  # and CI job builds, without running its test suites again.
   cakeys = cakeys-crane.unchecked;
   # The build with crane (nix/package-crane.nix) and its test suites: its dependencies built once
   # per Cargo.lock, so the checks (and their clippy and minimal builds) rebuild only cakeys' crates.

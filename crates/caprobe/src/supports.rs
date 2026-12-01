@@ -65,7 +65,7 @@ impl Support {
 /// Answers `q` from `set` with the module profile, the delta layers on top of it, and the
 /// verdicts. The module profile is the named profile, or the profile of a token's stack as
 /// `cakeys validate` resolves it (`gate::stack`). caprobe never reads keys.lock, so a token's
-/// stack is what keys.toml says about the token (review D4).
+/// stack is what keys.toml says about the token.
 ///
 /// # Errors
 ///
@@ -149,7 +149,7 @@ mod tests {
 
     /// A `--layer` selects a hardware pair by the layer's resolved profile name, as token
     /// resolution does. A hardware layer that is asked for by family picks the pair that is
-    /// named after the layer's full name (review supports F2).
+    /// named after the layer's full name.
     #[test]
     fn a_hardware_layer_names_its_pair_by_its_profile_name() {
         let dir = std::env::temp_dir().join(format!("caprobe-supports-pair-{}", std::process::id()));

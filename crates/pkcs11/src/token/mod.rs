@@ -64,11 +64,10 @@ pub use types::{class_of, hmac_key_gen, key_type_of, secret_key_gen};
 use uri::pct_all;
 pub use uri::{PinRef, locator_attrs, pin_ref, provider_pem, with_query};
 
-/// The kind of session that a verb opens (M1, docs/archive/REVIEW-2026-11-11.md). The verbs that
-/// only read open a read-only session, because a write-protected token (`CKF_WRITE_PROTECTED`)
-/// refuses read-write sessions, and because the session objects that a read needs (a key-wrap
-/// copy, an ECDH secret) are allowed in a read-only session. A verb opens a read-write session
-/// only to create or destroy objects.
+/// The kind of session that a verb opens. The verbs that only read open a read-only session,
+/// because a write-protected token (`CKF_WRITE_PROTECTED`) refuses read-write sessions, and
+/// because the session objects that a read needs (a key-wrap copy, an ECDH secret) are allowed in
+/// a read-only session. A verb opens a read-write session only to create or destroy objects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     /// A read-only session, for the verbs that only read.
@@ -83,8 +82,8 @@ pub enum Access {
     /// The dry run of a write (`create --dry-run`, `delete --dry-run`, and camigrate's dry run
     /// into a token). The session is read-only, so the dry run writes nothing. The dry run opens
     /// only a token that [`Access::Write`] would open, so it refuses a write-protected token as
-    /// the real run does (exit 15; review 2026-11-24 L4a-3: the dry runs once opened with
-    /// [`Access::Read`] and passed such a token).
+    /// the real run does (exit 15; the dry runs once opened with [`Access::Read`] and passed such
+    /// a token).
     DryWrite,
 }
 
@@ -126,11 +125,10 @@ pub struct Token {
     /// the `options` of the native TPM attestation path (`tcti`, `tpm2Store` and `akHandle`).
     pub cfg: TokenCfg,
     /// The PIN counters as they were when the token was opened. They are checked before every
-    /// login (M2).
+    /// login.
     pins: PinState,
     /// Whether an SO login on this token was refused. After a refusal, the counters read at the
-    /// open no longer show how many retries are left, so the credential is not tried again
-    /// (review 2026-11-23 B-11).
+    /// open no longer show how many retries are left, so the credential is not tried again.
     so_refused: std::sync::atomic::AtomicBool,
     /// Whether a step runs in the SO session now ([`Token::as_so`]). A nested step then runs in
     /// the same SO session, without another login.
@@ -153,8 +151,8 @@ pub struct Token {
 /// profile's rows for mechanisms that are advertised but broken, and the subtractions of every
 /// layer). The stack can also add a mechanism that the module does not list: a provider's
 /// stand-in that the probe found working (`Provider::stand_in`). Every layer subtracts, including
-/// the binding layer when no module profile is resolved (token/mod.rs F7). A subtraction matches a
-/// mechanism by its one canonical name ([`policy::mechanism_namer`]), and a mechanism that
+/// the binding layer when no module profile is resolved. A subtraction matches a mechanism by its
+/// one canonical name ([`policy::mechanism_namer`]), and a mechanism that
 /// cryptoki does not name gets its name from the baseline.
 fn usable_mechanisms(
     advertised: &[MechanismType],
@@ -439,7 +437,7 @@ impl Token {
         self.provider.attestation().filter(|cap| cap.classes.contains(&object.class))
     }
 
-    /// Computes the attestation for `key` through the provider (§3.7 of docs/DESIGN.md). The
+    /// Computes the attestation for `key` through the provider (docs/DESIGN.md §3.7). The
     /// provider uses the attestation certificate that the module exposes (PIV) or the native
     /// `TPM2_Certify` path (tpm2-pkcs11), and the host verifies the result. `spki` is the material
     /// SPKI that the attestation must name (`None` for a secret key). `commitments` holds what a
@@ -676,7 +674,7 @@ impl Token {
 }
 
 /// Returns the message for the refusal `e` of `token` to create the trusted copy of a transport
-/// key. The message keeps the return value of `e`, so that code can match on it (Q3).
+/// key. The message keeps the return value of `e`, so that code can match on it (ISSUES.md Q3).
 fn trusted_copy_refused(token: &str, e: &CkError) -> Msg {
     Msg::from(format!("token '{token}' will not create a CKA_TRUSTED RSA public key: {e}")).with_rv(rv_of(e))
 }
@@ -752,8 +750,8 @@ mod tests {
     use cryptoki::context::Function;
 
     /// The subtraction of every layer applies, including the binding layer's when no module
-    /// profile is resolved (token/mod.rs F7). A generic module therefore loses the mechanisms
-    /// that the binding cannot use, as a module with a profile does.
+    /// profile is resolved. A generic module therefore loses the mechanisms that the binding
+    /// cannot use, as a module with a profile does.
     #[test]
     fn the_binding_layer_subtracts_without_a_module_profile() {
         cakeys_profile::Set::activate_embedded().unwrap();
@@ -766,9 +764,9 @@ mod tests {
         assert_eq!(usable_mechanisms(&advertised, &none).unwrap(), advertised);
     }
 
-    /// The module's refusal of a trusted copy keeps its return value (token/mod.rs F4), and the
-    /// `Unsupported` error that `Token::unsupported` builds still carries that value after the
-    /// provider adds its hint.
+    /// The module's refusal of a trusted copy keeps its return value, and the `Unsupported` error
+    /// that `Token::unsupported` builds still carries that value after the provider adds its
+    /// hint.
     #[test]
     fn a_refused_trusted_copy_keeps_its_return_value() {
         let e = CkError::Pkcs11(RvError::VendorDefined(0x8000_0001), Function::CreateObject);

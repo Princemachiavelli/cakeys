@@ -300,8 +300,7 @@ macro_rules! flag_names {
 }
 
 // There are two tables, because the two flag words reuse bit values (`CKF_HW_SLOT` and
-// `CKF_LOGIN_REQUIRED` are both 4). So a name is a flag of one structure only (p11-fault plan.rs
-// F1).
+// `CKF_LOGIN_REQUIRED` are both 4). So a name is a flag of one structure only.
 flag_names!(
     SLOT_FLAG,
     "The slot flags (`C_GetSlotInfo`), by name. Other `CKF_*` reuse their bit values.",
@@ -996,8 +995,7 @@ mod tests {
     }
 
     /// Each flag word has its own names. The words share bit values, so a name in both tables, or
-    /// a token flag name read as a slot flag name, would set a different flag (p11-fault plan.rs
-    /// F1).
+    /// a token flag name read as a slot flag name, would set a different flag.
     #[test]
     fn slot_and_token_flags_are_apart() {
         for (name, _) in SLOT_FLAG {

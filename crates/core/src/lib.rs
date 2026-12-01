@@ -19,7 +19,7 @@ pub mod reconcile;
 pub mod secret;
 pub mod sig;
 pub mod testing;
-// The only way in which a test skips, shared by every crate (review 2026-11-24 C-11).
+// The only way in which a test skips, shared by every crate.
 #[cfg(test)]
 #[path = "../../test-skip.rs"]
 mod test_skip;

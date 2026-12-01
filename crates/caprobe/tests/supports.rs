@@ -30,8 +30,8 @@ fn supports_answers_from_the_embedded_profiles() {
     assert_eq!(exit(&["--profile", "softhsm/2.7", "secp256r1"]), 0);
     assert_eq!(exit(&["--profile", "softhsm/2.7", "--oaep"]), 0);
     // The answer is unknown because the profile does not decide it, not because there is no
-    // profile, so the output names the profile that was consulted (review supports.rs F2: a
-    // profile that is not found at all also answers 16).
+    // profile, so the output names the profile that was consulted (a profile that is not found at
+    // all also answers 16).
     let unknown = |args: &[&str], module: &str| {
         let (exit, said) = supports(args);
         assert!(exit == 16 && said.contains(&format!("profiles: module {module},")), "{args:?}: exit {exit}: {said}");
@@ -63,7 +63,7 @@ fn supports_answers_from_the_embedded_profiles() {
 /// `--json` gives the same verdicts as the text output, as `{name, verdict}` rows, with the same
 /// exit code. NAME, `--class` and `--oaep` each ask one question, and two of them at once are a
 /// usage error (2). `--bits` asks about an RSA size, so with any NAME other than `CKK_RSA` it is
-/// refused (17) and never silently dropped (review 2026-11-23 D-16).
+/// refused (17) and never silently dropped.
 #[test]
 fn supports_asks_one_question_and_answers_it_as_json_too() {
     let query = ["--profile", "softhsm/2.7", "--class", "hmac"];
@@ -84,8 +84,7 @@ fn supports_asks_one_question_and_answers_it_as_json_too() {
 
 /// The layers that the help of `supports --layer` names resolve, and naming the binding layer
 /// explicitly changes nothing, because the binding layer is always applied as the build decides
-/// it (review 2026-11-23 D-7: the help named `cryptoki/0.12-unpatched`, which is not the name of
-/// any profile).
+/// it (the help once named `cryptoki/0.12-unpatched`, which is not the name of any profile).
 #[test]
 fn the_layers_the_help_names_resolve() {
     let help = tool(BIN).args(["supports", "--help"]).output().unwrap();
@@ -103,7 +102,7 @@ fn the_layers_the_help_names_resolve() {
 /// subtracts its mechanisms.
 #[test]
 fn supports_reads_profiles_from_a_directory() {
-    // The test's own directory (review supports.rs F3: a fixed name, shared by no rule).
+    // The test's own directory.
     let dir = Workdir::new("supports-profiles").dir;
     let layer = "profile = \"mine\"\nmode = \"delta\"\n[subtract]\nmechanisms = [\"CKM_SHA512_HMAC\"]\n";
     std::fs::write(dir.join("layer.toml"), layer).unwrap();
@@ -140,11 +139,11 @@ fn supports_asks_by_token_and_refuses_what_it_cannot_ask() {
     let proxied = "[tokens.proxied]\ntokenLabel = \"p\"\nprovider = \"softhsm\"\nprofiles = [\"p11-kit/0.26\"]\n";
     let tpm = "[tokens.tpm]\ntokenLabel = \"t\"\nprovider = \"tpm2-pkcs11\"\nprofiles = [\"swtpm\"]\n";
     std::fs::write(&config, format!("{tokens}\n{proxied}\n{tpm}")).unwrap();
-    // This is the stack that `validate` and the gate of `create` resolve (`gate::stack`, review
-    // D4). With no module recorded, the hardware's rows decide nothing, so a size that the swtpm
-    // profile generated is unknown for the token, although asking about the profile by name
-    // answers yes. `supports --token` once built a stack of its own that took the whole profile,
-    // and answered yes.
+    // This is the stack that `validate` and the gate of `create` resolve (`gate::stack`). With no
+    // module recorded, the hardware's rows decide nothing, so a size that the swtpm profile
+    // generated is unknown for the token, although asking about the profile by name answers yes.
+    // `supports --token` once built a stack of its own that took the whole profile, and answered
+    // yes.
     let (exit, said) = ask(&["--token", "tpm", "--bits", "2048", "CKK_RSA"]);
     assert!(exit == 16 && said.contains("chosen by provider alone"), "exit {exit}: {said}");
     assert_eq!(ask(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "2048", "CKK_RSA"]).0, 0);

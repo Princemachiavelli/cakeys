@@ -26,12 +26,12 @@ tokens.ref = { locator = { CKA_LABEL = "occupied" }, origin = "create" }
     e.refused(&["create", "--spec", "k", "--token", "ref", "--no-update-lock"], 13, "locator-free");
 }
 
-/// What `create` refuses once its token is open, `create --dry-run` refuses too, with the same
-/// exit code and the same rule name, and neither run changes the lock or the token. The cases are
-/// another class under the locator (`locator-free`, 13), a key under the locator that the lock
-/// does not pin (`unpinned-exists`, 19), a pinned key that the token lost (`pinned-lost`, 14), and
-/// a token without login (`needs-login`, 16). The dry run once planned without the token and
-/// passed with 0 in each case (review 2026-11-24 C-4).
+/// What `create` refuses once its token is open, `create --dry-run` refuses too, with the same exit
+/// code and the same rule name, and neither run changes the lock or the token. The cases are
+/// another class under the locator (`locator-free`, 13), a key under the locator that the lock does
+/// not pin (`unpinned-exists`, 19), a pinned key that the token lost (`pinned-lost`, 14), and a
+/// token without login (`needs-login`, 16). The dry run once planned without the token and passed
+/// with 0 in each case.
 #[test]
 fn a_dry_run_refuses_what_the_run_refuses_on_the_token() {
     let Some(e) = env("create-twins") else { return };
@@ -66,8 +66,8 @@ fn a_dry_run_refuses_what_the_run_refuses_on_the_token() {
 
 /// A session without login cannot see a private key. So a `create` of a pair whose key the lock
 /// pins, through a token with no PIN configured, is refused because of the login (`needs-login`,
-/// 16). It once reported that the key was gone and that creating it would make other material
-/// (14, D1), for a key that was there.
+/// 16). It once reported that the key was gone and that creating it would make other material (14),
+/// for a key that was there.
 #[test]
 fn create_without_login_asks_for_a_pin() {
     let Some(e) = env("create-no-login") else { return };
@@ -84,11 +84,10 @@ fn create_without_login_asks_for_a_pin() {
     e.refused(&["create", "--spec", "nl", "--token", "ref-anon", "--no-update-lock"], 16, "needs-login");
 }
 
-/// D1: when the lock already pins an object's material, `create` is refused before anything is
-/// created, because generated material could never match. The same material, when it is adopted
-/// (or already under the locator), still realises through `lock`. `create` then makes nothing and
-/// verifies the material as `check` does, and `check` needs the realisation to be recorded first
-/// (14).
+/// When the lock already pins an object's material, `create` is refused before anything is created,
+/// because generated material could never match. The same material, when it is adopted (or already
+/// under the locator), still realises through `lock`. `create` then makes nothing and verifies the
+/// material as `check` does, and `check` needs the realisation to be recorded first (14).
 #[test]
 fn create_never_fights_a_locked_identity() {
     let Some(e) = env("d1") else { return };
@@ -158,8 +157,8 @@ fn create_makes_keys_and_nothing_else_does() {
     assert_eq!(e.code(&["lock", "--spec", "ec", "--token", "ref"]), 11);
     assert_eq!(e.code(&["check", "ec", "--spec", "ec"]), 11);
 
-    // A dry run of a plan that would make keys passes, and it makes nothing and writes nothing
-    // (review create.rs F2: the tests once showed this only for the dry run of a refused plan).
+    // A dry run of a plan that would make keys passes, and it makes nothing and writes nothing (the
+    // tests once showed this only for the dry run of a refused plan).
     let lock_before = std::fs::read(e.dir.join("keys.lock")).ok();
     let o = e.km(&["create", "--token", "ref", "--dry-run"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
@@ -181,9 +180,9 @@ fn create_makes_keys_and_nothing_else_does() {
     }
     assert_eq!(e.code(&["check", "--spec", "ec", "--token", "ref"]), 0);
 
-    // Run again: both keys are pinned now, so each is verified as `check` verifies it, and
-    // nothing is created twice. The same holds when the pair is named. Each verified pair has its
-    // row (review 2026-11-24 C-1: verified pairs once had no row).
+    // Run again: both keys are pinned now, so each is verified as `check` verifies it, and nothing
+    // is created twice. The same holds when the pair is named. Each verified pair has its row
+    // (verified pairs once had no row).
     for (args, specs) in [
         (&["create", "--token", "ref"][..], &["ec", "aes"][..]),
         (&["create", "--spec", "ec", "--token", "ref"], &["ec"]),
@@ -280,8 +279,7 @@ fn create_checks_the_profiles_before_it_makes_anything() {
     let row = |spec: &str| plan.iter().find(|p| p.spec == spec).unwrap();
     let action = |spec: &str| row(spec).more["action"].as_str().unwrap_or_default().to_owned();
     assert_eq!((action("p256"), action("k1")), ("create".into(), "refuse".into()), "{plan:?}");
-    // The test checks the profile that decided, not the sentence around it (review create.rs
-    // F3).
+    // The test checks the profile that decided, not the sentence around it.
     assert!(row("k1").error.as_deref().is_some_and(|e| e.contains("kryoptic/1.5")), "{plan:?}");
     assert_eq!(e.code(&["create", "--dry-run", "--skip-unsupported"]), 0);
     assert!(nothing_made(), "a dry run makes nothing");

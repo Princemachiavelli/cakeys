@@ -23,7 +23,7 @@ fn fixture(name: &str) -> PathBuf {
 /// Returns the `SoftHSM` reference, and also kryoptic's reference when kryoptic is set up. These
 /// tests need only `SoftHSM`. The cross-reference harness skips when it has fewer than two
 /// references, so with that harness, a run with only `SoftHSM` (and `CAKEYS_TEST_REQUIRE`) passed
-/// without running anything (review `from_files.rs` F2).
+/// without running anything.
 fn env(name: &str) -> Option<Env> {
     let soft = suite_var(SOFTHSM.module_var, SOFTHSM.require_var, name)?;
     let mut refs = vec![created_ref("softhsm", soft)];
@@ -35,8 +35,7 @@ fn env(name: &str) -> Option<Env> {
 
 /// Compares every AES commitment that the lock records for the `kek` object with the host's own
 /// commitment of the key in `aes256.key`. A comparison of the token's IDs only with other IDs from
-/// the token would miss an error that every spelling of the file shares (review `from_files.rs`
-/// F1).
+/// the token would miss an error that every spelling of the file shares.
 fn assert_aes_ids_are_the_files(lock: &toml::Value, object: &str) {
     let key = std::fs::read(fixture("aes256.key")).unwrap();
     let ids = lock["objects"][object]["ids"].as_table().unwrap();
@@ -85,9 +84,8 @@ fn body(refs: &[&Ref], key_file: &str) -> String {
         + &Env::spec("note", "note", "", refs, "ff-note", FROM_FILE)
 }
 
-/// Checks that a data object whose spec does not say that it is public is not treated as public
-/// (review 2026-11-24 D-7; docs/archive/REVIEW-2026-11-24/phase1-design.md §9.2). Its value from
-/// its file is a secret, so the value passes through this process only with
+/// Checks that a data object whose spec does not say that it is public is not treated as public.
+/// Its value from its file is a secret, so the value passes through this process only with
 /// --allow-host-plaintext, in a dry run or a real run. Without the flag, the import is refused
 /// (15), nothing is made, and no lock is written. The object is recorded as a raw value from a
 /// file, not as a public object (it is made in the way that `templates::object` makes an
@@ -124,8 +122,8 @@ fn files_populate_tokens_with_their_material() {
     e.config(&body(&refs, "p256.bundle.pem"));
 
     // A key from a file is plaintext in this process, so it is refused (15) without the flag,
-    // nothing is made, and no lock is written (review `from_files.rs` F3 found that only the exit
-    // code and the message were checked).
+    // nothing is made, and no lock is written (the test once checked only the exit code and the
+    // message).
     let lock_bytes = || std::fs::read(e.dir.join("keys.lock")).ok();
     let o = e.km(soft, &["import", "web", "--to", "softhsm"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
@@ -271,7 +269,7 @@ fn every_file_format_imports_as_the_same_key() {
     }
     // A passphrase from the environment gets the same check as a passphrase from a file. An empty
     // passphrase is refused (17) as empty, and it is never tried and reported as a passphrase that
-    // the file "does not open under" (review 2026-11-23 C-14).
+    // the file "does not open under".
     let last = formats.len();
     config(last, "p256.enc.pem", ", passphraseEnv = \"CAKEYS_TEST_EMPTY_PASS\"");
     let vars: Vec<_> = soft.env.iter().copied().chain([("CAKEYS_TEST_EMPTY_PASS", "")]).collect();
@@ -350,8 +348,8 @@ fn every_spelling_of_a_secret_key_imports_as_the_same_key() {
         "a refused file left objects"
     );
 
-    // The file of another key does not hold the key that the lock pins. The import is refused
-    // (10) by the host's own commitment, before anything is made (review 2026-11-24 D-5).
+    // The file of another key does not hold the key that the lock pins. The import is refused (10)
+    // by the host's own commitment, before anything is made.
     let other = e.dir.join("other.key");
     std::fs::write(&other, [0x5a; 32]).unwrap();
     config(i, other.to_str().unwrap(), "");
@@ -406,13 +404,13 @@ fn an_import_the_provider_cannot_attest_is_refused_before_the_write() {
     );
 }
 
-/// Checks that a file import that ends before its first object still prints a row for each
-/// object, with the exit code of the refusal. Review 2026-11-24 L4b-1 found that the bundle's
-/// import and `migrate` printed no row in that case, and the imports from files had the same early
-/// returns. A `--spec` that selects nothing is refused (17) before the target opens. The table
-/// holds both entry paths from files: the objects born in files (`import --to`), where each object
-/// has a row, and a key file (`import --in`), where the key, which is the only object, has a row.
-/// Each dry run is first checked in the same way ([`Env::km`]).
+/// Checks that a file import that ends before its first object still prints a row for each object,
+/// with the exit code of the refusal. The bundle's import and `migrate` once printed no row in that
+/// case, and the imports from files had the same early returns. A `--spec` that selects nothing is
+/// refused (17) before the target opens. The table holds both entry paths from files: the objects
+/// born in files (`import --to`), where each object has a row, and a key file (`import --in`),
+/// where the key, which is the only object, has a row. Each dry run is first checked in the same
+/// way ([`Env::km`]).
 #[test]
 fn a_file_import_that_ends_before_its_objects_prints_a_row_for_each() {
     let Some(e) = env("from-files-rows") else { return };

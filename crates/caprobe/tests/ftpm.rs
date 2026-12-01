@@ -14,7 +14,7 @@
 //! ```
 //!
 //! A plain `cargo test` builds the unpatched cryptoki. With both variables set, that build
-//! fails and names the patch, instead of passing with nothing compared (review ftpm.rs F1).
+//! fails and names the patch, instead of passing with nothing compared.
 //!
 //! Nothing here touches the TPM outside that store: no persistent handle, no NV index, no
 //! attestation key, and no wrong PIN (the dictionary-attack lockout applies to the whole TPM).

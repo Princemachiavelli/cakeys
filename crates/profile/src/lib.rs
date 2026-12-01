@@ -44,8 +44,7 @@ static ACTIVE: OnceLock<Set> = OnceLock::new();
 /// that family is loaded.
 pub struct Set {
     /// The one baseline that the set uses: the embedded baseline, or a baseline of the same name
-    /// from a directory. Only one baseline is ever allowed, so the set stores only one (review
-    /// 2026-11-23 A-13).
+    /// from a directory. Only one baseline is ever allowed, so the set stores only one.
     baseline: Option<Baseline>,
     profiles: Vec<Profile>,
 }
@@ -435,10 +434,10 @@ mod tests {
         assert!(matches!(Effective::new(b, Some(&unprobed), &[]).oaep()[0].1, Verdict::Unknown { .. }));
     }
 
-    /// The committed profiles name only rows that this version of cakeys knows (review D4). A
-    /// profile from a newer cakeys loads even when it has names that this version does not know.
-    /// A misspelled name in a committed profile would therefore also load, and it would answer
-    /// nothing, so this test checks the names.
+    /// The committed profiles name only rows that this version of cakeys knows. A profile from a
+    /// newer cakeys loads even when it has names that this version does not know. A misspelled name
+    /// in a committed profile would therefore also load, and it would answer nothing, so this test
+    /// checks the names.
     #[test]
     fn the_committed_profiles_name_only_known_rows() {
         use crate::capability::{DECRYPT_OAEP, UNWRAP_TEMPLATE, WRAP_OAEP};
@@ -468,8 +467,8 @@ mod tests {
     }
 
     /// A profile from a newer cakeys that names a proof, hashes and a template attribute that
-    /// this version does not know still loads (ISSUES.md Q28, review D4). Those unknown rows
-    /// answer nothing: each query of this version gets the same answer as it would without them.
+    /// this version does not know still loads (ISSUES.md Q28). Those unknown rows answer nothing:
+    /// each query of this version gets the same answer as it would without them.
     #[test]
     fn a_newer_cakeys_names_load_and_answer_nothing() {
         let rows = "[capabilities]\n\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\" }\n\"decrypt.rsa-oaep.SHA-256\" = { answer = \"no\" }\n\"unwrap.template.CKA_VALUE_LEN\" = { answer = \"yes\" }\n";
@@ -501,8 +500,8 @@ mod tests {
     }
 
     /// The loader follows a directory's symlinks to directories, and it reads each real directory
-    /// once. A link to an ancestor does not loop forever (review lib.rs F1), and a second link to
-    /// a directory that was already read does not load any file twice.
+    /// once. A link to an ancestor does not loop forever, and a second link to a directory that was
+    /// already read does not load any file twice.
     #[test]
     fn a_symlink_loop_in_a_directory_ends() {
         let dir = tempfile::tempdir().unwrap();
@@ -525,8 +524,7 @@ mod tests {
     }
 
     /// A baseline from a directory replaces the loaded baseline of the same name, and queries
-    /// then use it. A baseline of another name is refused, so it is never loaded and left unread
-    /// (review lib.rs F2).
+    /// then use it. A baseline of another name is refused, so it is never loaded and left unread.
     #[test]
     fn a_directory_baseline_is_used_or_refused() {
         let dir = tempfile::tempdir().unwrap();

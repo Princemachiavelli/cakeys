@@ -1,12 +1,11 @@
-//! The content of untrusted files, and the transport key that the lock binds to the target that
-//! the operator names (docs/CAMIGRATE.md D3, D5; review 2026-11-24 D-1, D-8, D-10). A transport
-//! file and a bundle may cross untrusted channels, so every name read from one is wrapped in a
-//! [`Claimed`] value, and no such name selects anything. The transport key to which a source seals,
-//! with which a target unwraps, or which a source's SO trusts is a [`BoundTransport`]. It is the
-//! key that the lock realises as the transport key of the token that the operator named (`--to`,
-//! `--token`), and it must pass one rule. Its constructors are the only way to make a
-//! [`BoundTransport`], and each constructor checks that rule. A [`BoundBundle`] is a bundle that
-//! has been checked against such a key.
+//! The content of untrusted files, and the transport key that the lock binds to the target that the
+//! operator names (docs/CAMIGRATE.md D3, D5). A transport file and a bundle may cross untrusted
+//! channels, so every name read from one is wrapped in a [`Claimed`] value, and no such name
+//! selects anything. The transport key to which a source seals, with which a target unwraps, or
+//! which a source's SO trusts is a [`BoundTransport`]. It is the key that the lock realises as the
+//! transport key of the token that the operator named (`--to`, `--token`), and it must pass one
+//! rule. Its constructors are the only way to make a [`BoundTransport`], and each constructor
+//! checks that rule. A [`BoundBundle`] is a bundle that has been checked against such a key.
 
 use cakeys_core::config::{Config, Lock};
 use cakeys_core::id::Scheme;
@@ -40,10 +39,9 @@ impl<T> Claimed<T> {
 }
 
 impl Claimed<Transport> {
-    /// Checks that the file is the transport file of `to`, the target that the operator named
-    /// (review 2026-11-24 D-1). This check is needed because a person who swapped the file may
-    /// hold the genuine transport file of another target, and the lock binds that other token's
-    /// transport key just as well.
+    /// Checks that the file is the transport file of `to`, the target that the operator named. This
+    /// check is needed because a person who swapped the file may hold the genuine transport file of
+    /// another target, and the lock binds that other token's transport key just as well.
     ///
     /// # Errors
     ///
@@ -137,8 +135,8 @@ impl BoundTransport {
             Some("must allow CKA_UNWRAP".to_owned())
         } else {
             // The key must be known never to leave the token. A policy that does not record
-            // CKA_EXTRACTABLE gives no answer, so it fails this check (review 2026-11-24 §2.2: an
-            // absent CKA_EXTRACTABLE used to pass).
+            // CKA_EXTRACTABLE gives no answer, so it fails this check (an absent CKA_EXTRACTABLE
+            // used to pass).
             match r.observed(Permission::Extractable.attr()) {
                 Known::Is(false) => None,
                 Known::Is(true) => Some("must never leave the token (CKA_EXTRACTABLE = false)".to_owned()),
@@ -363,8 +361,8 @@ pub(crate) fn planned(bound: Result<BoundTransport>) -> Result<std::result::Resu
 
 /// A bundle that has been checked against the target on which it is imported. The bundle must be
 /// made for that target (`target`), must come from a source that keys.toml names, and must be
-/// sealed to the target's transport key as the lock binds it ([`BoundTransport`]). The key that
-/// the bundle itself names is never trusted (review 2026-11-24 D-8).
+/// sealed to the target's transport key as the lock binds it ([`BoundTransport`]). The key that the
+/// bundle itself names is never trusted.
 pub(crate) struct BoundBundle<'a> {
     bundle: Bundle,
     transport: Option<Target<'a>>,
@@ -515,10 +513,9 @@ mod tests {
 
     const GOOD: &str = "CKA_UNWRAP = true, CKA_EXTRACTABLE = false, CKA_DECRYPT = false";
 
-    /// Checks the one rule for a transport key from the lock (review 2026-11-24 D-10, §2.2). The
-    /// key must be named and realised, and it must be an RSA key that may unwrap, is known never to
-    /// leave the token, and has at least 2048 bits. An unrecorded `CKA_EXTRACTABLE` fails the
-    /// rule.
+    /// Checks the one rule for a transport key from the lock. The key must be named and realised,
+    /// and it must be an RSA key that may unwrap, is known never to leave the token, and has at
+    /// least 2048 bits. An unrecorded `CKA_EXTRACTABLE` fails the rule.
     #[test]
     fn the_lock_binds_one_transport_key_per_target() {
         let cfg = config("", RSA);
@@ -547,7 +544,7 @@ mod tests {
         let e = BoundTransport::from_lock(&cfg, &gone, "tok", Some("gone")).unwrap_err();
         assert!(e.to_string().contains("'gone' is gone from keys.toml"), "{e}");
         // A recorded public key that does not decode is refused (17). It is never treated as an
-        // absent public key (review lib.rs F10).
+        // absent public key.
         let mut bad = lock(GOOD, &good);
         bad.objects.get_mut("t").unwrap().public_key = Some("!".into());
         let e = BoundTransport::from_lock(&cfg, &bad, "tok", Some("tr")).unwrap_err();
@@ -568,9 +565,9 @@ mod tests {
         }
     }
 
-    /// Checks that a transport file binds only as the transport file of the named target (review
-    /// 2026-11-24 D-1). The genuine file of another token is refused with 17, and a file that names
-    /// another object or another identity is refused with 14.
+    /// Checks that a transport file binds only as the transport file of the named target. The
+    /// genuine file of another token is refused with 17, and a file that names another object or
+    /// another identity is refused with 14.
     #[test]
     fn a_transport_file_binds_only_to_the_target_named() {
         let cfg = config("", RSA);
@@ -593,8 +590,8 @@ mod tests {
     }
 
     /// Checks that a bundle binds only on the target that it names, and only when it is sealed to
-    /// that target's transport key (review 2026-11-24 D-8). A version-1 bundle names no target,
-    /// and it binds with a warning.
+    /// that target's transport key. A version-1 bundle names no target, and it binds with a
+    /// warning.
     #[test]
     fn a_bundle_binds_only_to_its_targets_transport_key() {
         let cfg = cakeys_core::config::parse_config_with(

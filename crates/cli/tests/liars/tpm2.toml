@@ -1,9 +1,8 @@
-# tpm2-pkcs11's own attestation told lies (review 2026-11-24 B-12; docs/archive/REVIEW-2026-11-24/
-# phase2-3-design.md §1.7, the forgery kit): the module that certifies a key itself
-# (CKM_TPM2_CERTIFY: the vendor module, nix/tpm2-pkcs11-vendor.nix) behind p11-fault, on the
-# suite's swtpm. tests/tpm2.rs's tpm2_vendor_attestation_liars plants it and runs every cell
-# (tests/common/liars.rs says what a cell asserts, cakeys.toml's head what an `expect` holds);
-# tests/liar_lint.rs holds it to its rules with no token.
+# tpm2-pkcs11's own attestation told lies: the module that certifies a key itself (CKM_TPM2_CERTIFY:
+# the vendor module, nix/tpm2-pkcs11-vendor.nix) behind p11-fault, on the suite's swtpm.
+# tests/tpm2.rs's tpm2_vendor_attestation_liars plants it and runs every cell (tests/common/liars.rs
+# says what a cell asserts, cakeys.toml's head what an `expect` holds); tests/liar_lint.rs holds it
+# to its rules with no token.
 #
 # Each lie is a statement that passes every check cakeys makes of it but one (attest/vendor.rs's
 # certify: the nonce, the Name, the signature, the material), so its cell is that check's: with
@@ -12,9 +11,9 @@
 # docs/CAKEYS.md, "Rules and checks").
 #
 # The [[unit]] rows at the end name the checks that unit tests fire where no cell can: the store
-# path's signature and qualified signer (attest::esys), and a PIV attestation's chain (B-11,
-# cakeys-ykcs11's attest). The module path's qualified signer has no cell, nor a unit test: a
-# TPM names its own AK, and vendor::certify's checks sit behind a session.
+# path's signature and qualified signer (attest::esys), and a PIV attestation's chain
+# (cakeys-ykcs11's attest). The module path's qualified signer has no cell, nor a unit test: a TPM
+# names its own AK, and vendor::certify's checks sit behind a session.
 
 # ── Objects: each a P-256 key or an AES key made by tpm2_ptool, its spec of its name adopted with
 # `attestation = true` (and `binding = "token-asserted"`: certify is a run's one C_Sign), its
@@ -139,10 +138,9 @@ verbs = ["lock --spec --spec"]
 objects = ["ec-sign"]
 expect = { exit = 13, rule = "attest.tpm.nonce" }
 
-# A replayed nonce after a write: the first statement for ec-adopt is genuine and its lock entry
-# is recorded, and the shim returns that same statement again for ec-adopt-b. The run exits 22
-# because it wrote the lock, and the second row shows 13 (before review 2026-11-24 L5, the run
-# exited 13).
+# A replayed nonce after a write: the first statement for ec-adopt is genuine and its lock entry is
+# recorded, and the shim returns that same statement again for ec-adopt-b. The run exits 22 because
+# it wrote the lock, and the second row shows 13 (the run once exited 13).
 [[block]]
 lies = ["forge.certify.replay"]
 verbs = ["lock --spec --spec"]
@@ -214,7 +212,7 @@ why = "a TPM names its own AK as the signer, so no lie of the module makes a sta
 [[unit]]
 rule = "attest.piv.slot-by-device"
 test = "a_slot_certificate_signed_by_another_key_is_refused"
-why = "a PIV attestation (B-11) needs a YubiKey; the test verifies forged chains against the fixture's roots"
+why = "a PIV attestation needs a YubiKey; the test verifies forged chains against the fixture's roots"
 
 [[unit]]
 rule = "chain.length"

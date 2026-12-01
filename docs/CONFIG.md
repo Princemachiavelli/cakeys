@@ -2,7 +2,7 @@
 
 You write `keys.toml`. It says which tokens exist, what key material you expect, and what each
 use of that material must look like. cakeys never writes it. What cakeys *observes* goes into
-`keys.lock` ([`LOCK.md`](LOCK.md)). The normative reference is [`DESIGN.md`](DESIGN.md) §4.1,
+`keys.lock` ([`LOCK.md`](LOCK.md)). The normative reference is [DESIGN.md §4.1](DESIGN.md#41-keystoml),
 and this page explains the same rules by example.
 
 ## Three kinds of table, and why they are separate
@@ -258,7 +258,7 @@ tokens.softhsm = { locator = { CKA_LABEL = "signing", CKA_ID = "0e" }, origin = 
 [specs.backup-kek-wrap]
 object = "backup-kek"
 # The declared usage attributes choose the secret key's identity schemes: CKA_SIGN gives `cmac`,
-# CKA_ENCRYPT gives `kcv-ecb`, CKA_DECRYPT gives `kcv-ecb-dec`, and CKA_WRAP gives `kw` (DESIGN
+# CKA_ENCRYPT gives `kcv-ecb`, CKA_DECRYPT gives `kcv-ecb-dec`, and CKA_WRAP gives `kw` (DESIGN.md
 # §3.1). The token's default attributes never choose a scheme. CKA_ALLOWED_MECHANISMS is the one
 # attribute whose value is a list (for key objects only).
 attributes = { CKA_SIGN = true, CKA_WRAP = true, CKA_EXTRACTABLE = false, CKA_ALLOWED_MECHANISMS = ["CKM_AES_CMAC", "CKM_AES_KEY_WRAP"] }
@@ -277,7 +277,7 @@ tokens.tpm = { locator = { CKA_LABEL = "signing" }, origin = "import", attestati
 [specs.agreement-soft]
 object = "agreement"
 attributes = { CKA_DERIVE = true }
-# Proof of possession (§3.6): by default, the token signs a fresh challenge (`pop-sign`). A key
+# Proof of possession (DESIGN.md §3.6): by default, the token signs a fresh challenge (`pop-sign`). A key
 # that can only derive proves possession by ECDH (`pop-ecdh`). An RSA key that can only decrypt
 # proves it by OAEP (`pop-decrypt`), and a key that can only unwrap proves it by unwrapping a host
 # secret (`pop-unwrap`). `token-asserted` opts out of the proof. The lock records this choice, so
@@ -325,7 +325,7 @@ tokens.softhsm = { locator = { CKA_LABEL = "web-tls" }, origin = "file" }
     otherwise make only when they reached that pair.
 - **A private data object needs `CKA_PRIVATE = true` declared** in its spec, or it is refused
   (15). Without this rule, its `valuehash` would let anyone with the lock test guesses of the
-  value offline (DESIGN §8.2). camigrate moves no private data object (15).
+  value offline ([DESIGN.md §8.2](DESIGN.md#82-not-enforced--known-gaps)). camigrate moves no private data object (15).
 - **Of cakeys' verbs, only `create` makes the keys that keys.toml declares, and only where
   `origin = "create"`.** `lock` and `check` find what is there, and camigrate moves material only
   onto a pair that says `origin = "import"`. Certificates, public keys, data objects, `publicOnly`
@@ -347,11 +347,11 @@ tokens.softhsm = { locator = { CKA_LABEL = "web-tls" }, origin = "file" }
   declared attribute that the token does not show is a conflict (13), and `lock` never records it
   again. The lock records every other attribute that the token shows. When such an attribute
   changes, `lock` records it again and prints a warning, as it does for a new module version or a
-  new mechanism list (DESIGN §3.5). An attribute that matters belongs in `attributes`.
+  new mechanism list ([DESIGN.md §3.5](DESIGN.md#35-linking-and-upgrades)). An attribute that matters belongs in `attributes`.
 - **A secret key needs an identity that the token can recompute.** Its spec must declare a usage
   attribute that a commitment can use (`CKA_SIGN`, `CKA_ENCRYPT`, `CKA_DECRYPT` or `CKA_WRAP` on
   AES; `CKA_ENCRYPT` or `CKA_DECRYPT` on DES3; `CKA_SIGN` on generic secrets and HMAC keys), or
-  `CKA_EXTRACTABLE = true`. Otherwise the spec is invalid (17). DESIGN §3.4 says why, and what may
+  `CKA_EXTRACTABLE = true`. Otherwise the spec is invalid (17). [DESIGN.md §3.4](DESIGN.md#34-identity-modes) says why, and what may
   change.
 
 For the lock that `lock` writes from this file, see [`LOCK.md`](LOCK.md). A real, small pair of

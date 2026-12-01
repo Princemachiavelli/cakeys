@@ -1,10 +1,9 @@
 //! caprobe's liar table (`tests/liars/caprobe.toml`), which the runner of cakeys
-//! (`crates/cli/tests/common/liars.rs`) runs (docs/archive/REVIEW-2026-11-24/phase2-3-design.md
-//! §1). The fixture is `SoftHSM` behind p11-fault, probed with `--write-probes`, with one false
-//! answer injected for each cell. There is one test for each class of false answer in the
-//! table. Every cell asserts its exit code, the profile rows and `[untested]` entries that it
-//! names, that the injected fault fired, and that the token is left as it was: every run,
-//! including the runs without a fault, destroys what it made (CAPROBE.md).
+//! (`crates/cli/tests/common/liars.rs`) runs. The fixture is `SoftHSM` behind p11-fault, probed
+//! with `--write-probes`, with one false answer injected for each cell. There is one test for each
+//! class of false answer in the table. Every cell asserts its exit code, the profile rows and
+//! `[untested]` entries that it names, that the injected fault fired, and that the token is left as
+//! it was: every run, including the runs without a fault, destroys what it made (CAPROBE.md).
 //!
 //! The tests need what `tests/fault.rs` needs: `P11_FAULT_MODULE` naming `SoftHSM`, which the
 //! per-test runner (nix/test-tokens.sh) sets, and `libp11_fault.so` built beside the test
@@ -30,15 +29,14 @@ fn liars_ok() {
     run("OK");
 }
 
-/// Class BLOB ([`run_table`]): a blob that the module round-trips but that is not the blob it
-/// made (E-3).
+/// Class BLOB ([`run_table`]): a blob that the module round-trips but that is not the blob it made.
 #[test]
 fn liars_blob() {
     run("BLOB");
 }
 
 /// Class DEV ([`run_table`]): a call that fails with a device failure, and the same call
-/// refused by the module (E-2).
+/// refused by the module.
 #[test]
 fn liars_dev() {
     run("DEV");

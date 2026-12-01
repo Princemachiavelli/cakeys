@@ -8,9 +8,9 @@
 //! (`origin = "create"`, not yet pinned).
 //!
 //! A token's profiles are resolved statically from what is known without opening the token: the
-//! module and the token that its realisations recorded in the lock (the match keys of D9 and
-//! D10), and the `provider` and `profiles` that keys.toml names. A token with neither is skipped,
-//! with a note.
+//! module and the token that its realisations recorded in the lock (the match keys of
+//! docs/CAPROBE.md D9 and D10), and the `provider` and `profiles` that keys.toml names. A token
+//! with neither is skipped, with a note.
 
 use crate::ops::{self, Target};
 use crate::registry::Registry;
@@ -96,7 +96,7 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<std::result::Res
 /// attestation that the provider must produce, every mechanism group that [`ops::needs`] lists,
 /// and, when `create` generates the key, its generation: the mechanism, and the type, curve and
 /// size. When the stack does not resolve, or when this build lacks the provider, every rule that
-/// only the open token could decide is deferred by name (review 2026-11-24 B-1).
+/// only the open token could decide is deferred by name.
 ///
 /// # Errors
 ///
@@ -164,8 +164,8 @@ mod tests {
     }
 
     /// For a provider that this build does not have, and with no profile family, the rules that
-    /// only the provider could decide are deferred, each by name (gate.rs F1). They are never
-    /// passed without a message.
+    /// only the provider could decide are deferred, each by name. They are never passed without
+    /// a message.
     #[test]
     fn a_provider_this_build_lacks_is_said() {
         cakeys_profile::Set::activate_embedded().unwrap();
@@ -190,7 +190,7 @@ mod tests {
         assert!(!v.deferred.iter().any(|d| d.why.contains("is not in this build")), "{:?}", v.deferred);
 
         // For a token whose stack does not resolve, every rule that a resolved stack would check
-        // is deferred, with the reason (review 2026-11-24 B-1).
+        // is deferred, with the reason.
         let unresolved = Err("token 't': no provider named".to_owned());
         let v = check(&t, ops::plan_mode(&t).unwrap(), &unresolved, &Registry::new(), ops::Verb::Create).unwrap();
         let rules: Vec<ops::Rule> = v.deferred.iter().map(|d| d.rule).collect();
@@ -201,7 +201,7 @@ mod tests {
 
     /// A lock observation that recorded answers but no module or token (an older lock) makes the
     /// stack resolve by the provider alone. Both notes are kept, including the note of the
-    /// recorded answers (gate.rs F2).
+    /// recorded answers.
     #[test]
     fn the_recorded_answers_note_survives_the_provider_alone() {
         cakeys_profile::Set::activate_embedded().unwrap();

@@ -88,17 +88,16 @@ pub fn ecdsa(spki: &[u8], msg: &[u8], sig: &[u8], encoding: Encoding, hash: Opti
 }
 
 /// Verifies an ECDSA signature over `digest`, which the caller computed with a hash that
-/// [`HashAlg`] does not name (the hash of `CKM_ECDSA_SHA224`). The probe verifies what it signs,
-/// so a mechanism that is not listed is added only after a signature that verified (review
-/// 2026-11-23 D-2).
+/// [`HashAlg`] does not name (the hash of `CKM_ECDSA_SHA224`). The probe verifies what it signs, so
+/// a mechanism that is not listed is added only after a signature that verified.
 #[must_use]
 pub fn ecdsa_prehash(spki: &[u8], digest: &[u8], sig: &[u8], encoding: Encoding) -> Verdict {
     ecdsa_over(spki, sig, encoding, |_| digest.to_vec())
 }
 
 /// Works as [`ecdsa()`], with the digest that the closure `digest` computes from the curve's own
-/// hash. [`HashAlg::for_curve`] names that hash, which is the hash that the token was asked to
-/// sign with (review 2026-11-24 A-8). Only the `RustCrypto` type differs between the curves here.
+/// hash. [`HashAlg::for_curve`] names that hash, which is the hash that the token was asked to sign
+/// with. Only the `RustCrypto` type differs between the curves here.
 fn ecdsa_over(spki: &[u8], sig: &[u8], encoding: Encoding, digest: impl FnOnce(HashAlg) -> Vec<u8>) -> Verdict {
     macro_rules! curve {
         ($curve:ty, $own:expr, $info:expr) => {{
@@ -204,11 +203,11 @@ mod tests {
         assert_eq!(ed25519(spki.as_bytes(), b"m", &s.to_bytes()), None);
     }
 
-    /// On every curve, the hash with which the token is asked to sign ([`HashAlg::for_curve`],
-    /// as `Token::prove_sign` asks for it) is the hash with which the host verifies
+    /// On every curve, the hash with which the token is asked to sign ([`HashAlg::for_curve`], as
+    /// `Token::prove_sign` asks for it) is the hash with which the host verifies
     /// (`ecdsa(.., None)`). Its output is as long as the curve's field, and SHA-512 for the 66
-    /// bytes of P-521. The test takes the field size from the curve crate, not from this table
-    /// (review 2026-11-24 A-8). Each curve signs with its own crate.
+    /// bytes of P-521. The test takes the field size from the curve crate, not from this table.
+    /// Each curve signs with its own crate.
     #[test]
     fn every_curve_verifies_with_the_hash_it_signs_with() {
         use elliptic_curve::array::typenum::Unsigned;
@@ -249,8 +248,7 @@ mod tests {
     }
 
     /// ECDSA over a digest that the caller computed with a hash that `HashAlg` does not name: a
-    /// P-256 signature over SHA-224 verifies against that digest and against no other digest
-    /// (review 2026-11-23 D-2).
+    /// P-256 signature over SHA-224 verifies against that digest and against no other digest.
     #[test]
     fn ecdsa_over_a_callers_digest() {
         use p256::ecdsa::{Signature, SigningKey, signature::hazmat::PrehashSigner};
@@ -269,7 +267,7 @@ mod tests {
 
     /// `None` has one meaning: the SPKI names a different kind of key (or the bytes are not an
     /// SPKI). A key of the verifier's own kind that its parser refuses is `Some(Err(Key))`, with
-    /// the parser's reason, for every verifier in the same way (review sig.rs F1).
+    /// the parser's reason, for every verifier in the same way.
     #[test]
     fn none_is_another_kind_and_a_refused_key_says_why() {
         use pkcs8::EncodePublicKey;

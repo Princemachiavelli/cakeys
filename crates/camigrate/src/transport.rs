@@ -145,7 +145,7 @@ mod tests {
         let e = Transport::new("kryoptic", "kryoptic", "import-kek", &small, &[]).unwrap_err();
         assert!(e.to_string().contains("at least 2048 bits; this one has 1024"), "{e}");
         // A file that was edited to hold a smaller key, with its identity changed to match, does
-        // not read either (review transport.rs F1). The dry run refuses it as the export would.
+        // not read either. The dry run refuses it as the export would.
         let edited = Transport {
             spki: base64::engine::general_purpose::STANDARD.encode(&small),
             rfc7093m4: cakeys_core::id::sri(&cakeys_core::id::spki_canonical(&small).unwrap()),

@@ -45,7 +45,7 @@ pub struct Resolved {
     /// fingerprint that a token could replay, or public bytes. `plan::assurance` derives this
     /// value, and the lock never records it.
     pub assurance: crate::plan::Assurance,
-    /// The policy attributes that the run observed on the object (§4.2 of docs/DESIGN.md).
+    /// The policy attributes that the run observed on the object (docs/DESIGN.md §4.2).
     pub policy: BTreeMap<String, AttrValue>,
     /// The attributes that were fixed when the object was created.
     #[serde(skip_serializing_if = "Immutables::is_empty")]
@@ -54,10 +54,11 @@ pub struct Resolved {
     /// all the IDs come from public material.
     #[serde(rename = "commitmentLabel", skip_serializing_if = "Option::is_none")]
     pub commitment_label: Option<String>,
-    /// The attestation that the run computed for this realisation (§3.7), when the spec opted in.
-    /// `kind` names the type of evidence, `root` names the anchor to which the evidence was
-    /// verified, and `id` is the attestation ID of this device. The attestation is never in
-    /// `ids`, because `ids` holds only the portable schemes that are the same on every token.
+    /// The attestation that the run computed for this realisation (docs/DESIGN.md §3.7), when the
+    /// spec opted in. `kind` names the type of evidence, `root` names the anchor to which the
+    /// evidence was verified, and `id` is the attestation ID of this device. The attestation is
+    /// never in `ids`, because `ids` holds only the portable schemes that are the same on every
+    /// token.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attestation: Option<AttestationRecord>,
     /// The canonical SPKI of a transport key (`Target::transport`), which the lock records as
@@ -67,10 +68,9 @@ pub struct Resolved {
 }
 
 /// The messages that a run prints in addition to its result, in order. A command-line tool uses
-/// [`Notes::streaming`], which prints each message to stderr when it is added. A run that is
-/// killed partway through has therefore already printed every earlier message, in order (review
-/// 2026-11-23 C-7). A library caller or a test keeps the messages and reads them with
-/// [`Notes::lines`].
+/// [`Notes::streaming`], which prints each message to stderr when it is added. A run that is killed
+/// partway through has therefore already printed every earlier message, in order. A library caller
+/// or a test keeps the messages and reads them with [`Notes::lines`].
 #[derive(Debug, Default)]
 pub struct Notes {
     lines: Vec<String>,
@@ -230,9 +230,9 @@ pub fn compare(
 ) -> Result<()> {
     let update = write == LockWrite::Record;
     // The lock pins the object type for which its IDs were computed. A different type means
-    // different material, so the run reports the type change instead of a hash mismatch, also
-    // when it writes the lock. A `modulusBits` value that keys.toml declares after the lock was
-    // written is not a different type: `record_object` adds it to the lock (review 2026-11-23 A-5).
+    // different material, so the run reports the type change instead of a hash mismatch, also when
+    // it writes the lock. A `modulusBits` value that keys.toml declares after the lock was written
+    // is not a different type: `record_object` adds it to the lock.
     if let Some(locked) = lock.objects.get(t.object_name).and_then(|o| o.object_type.as_ref())
         && !locked.same_type(t.object.cfg())
     {
@@ -315,11 +315,11 @@ fn spec_diff(t: &Target, r: &Resolved, prev: &LockRealisation) -> Vec<String> {
 /// realisation is weaker. The same PKCS#11 object means the same object name, token and locator,
 /// with both realisations either through the private object or both `publicOnly`. This spec must
 /// meet what the other realisation established, as it would have to meet its own earlier
-/// realisation. Otherwise, a second spec could record the object without the attestation, the
-/// proof or the mode of the first one. The rule applies also when the run writes the lock
-/// (review 2026-11-23 A-2). A different locator selects a different object with the same
-/// material, and that object may have different attributes (in
-/// `crates/cli/tests/fixtures/keys.toml`, `shared-a` can sign and `shared-b` cannot).
+/// realisation. Otherwise, a second spec could record the object without the attestation, the proof
+/// or the mode of the first one. The rule applies also when the run writes the lock. A different
+/// locator selects a different object with the same material, and that object may have different
+/// attributes (in `crates/cli/tests/fixtures/keys.toml`, `shared-a` can sign and `shared-b`
+/// cannot).
 fn same_object_no_weaker(t: &Target, r: &Resolved, lock: &Lock, update: bool) -> Result<()> {
     let others = lock
         .realisations
@@ -365,11 +365,12 @@ fn no_downgrade(t: &Target, r: &Resolved, prev: &LockRealisation, update: bool, 
             format!("binding downgrade for {t}: locked binding '{was}', now only '{now}'"),
         )));
     }
-    // The attestation is compared even when `lock` writes the lock (§3.7). A different anchor
-    // means that a different device (or a re-provisioned TPM) signed the provenance. A different
-    // ID under the same anchor means that the attested object changed: it was imported again, or
-    // its attributes or its policy changed. A person must review both changes, so the run refuses
-    // them instead of recording them. A lost attestation is a downgrade of the schemes.
+    // The attestation is compared even when `lock` writes the lock (docs/DESIGN.md §3.7). A
+    // different anchor means that a different device (or a re-provisioned TPM) signed the
+    // provenance. A different ID under the same anchor means that the attested object changed: it
+    // was imported again, or its attributes or its policy changed. A person must review both
+    // changes, so the run refuses them instead of recording them. A lost attestation is a downgrade
+    // of the schemes.
     match (&prev.attestation, &r.attestation) {
         (Some(was), Some(now)) if was.kind != now.kind || was.root != now.root => {
             return Err(KmError::PreconditionFailed(Reason::check(
@@ -1038,12 +1039,11 @@ mod tests {
         );
     }
 
-    /// A second spec of the same token object (with the same locator) cannot record the object
-    /// with less than the first spec established, even when the run writes the lock. Here, less
-    /// means without the attestation, or with the `token-asserted` binding. A second spec that is
-    /// as strong as the first one is recorded. A spec with a different locator realises a
-    /// different object with the same material, and that object may differ (review 2026-11-23
-    /// A-2).
+    /// A second spec of the same token object (with the same locator) cannot record the object with
+    /// less than the first spec established, even when the run writes the lock. Here, less means
+    /// without the attestation, or with the `token-asserted` binding. A second spec that is as
+    /// strong as the first one is recorded. A spec with a different locator realises a different
+    /// object with the same material, and that object may differ.
     #[test]
     fn a_second_spec_of_the_same_object_cannot_record_it_weaker() {
         let cfg: Config = toml::from_str(
@@ -1136,10 +1136,10 @@ mod tests {
         crate::config::parse_lock(&text, std::path::Path::new("keys.lock")).unwrap();
     }
 
-    /// The lock holds one entry per distinct observation (review A3). When a run records the
-    /// realisation again under another module build, the realisation names a new entry, and the
-    /// run drops the old entry because no realisation names it any more. The object's history
-    /// (`provenance.origin`) stays with the realisation.
+    /// The lock holds one entry per distinct observation. When a run records the realisation again
+    /// under another module build, the realisation names a new entry, and the run drops the old
+    /// entry because no realisation names it any more. The object's history (`provenance.origin`)
+    /// stays with the realisation.
     #[test]
     fn observations_are_pruned_and_origin_kept() {
         let cfg = config();
@@ -1284,8 +1284,7 @@ mod tests {
 
     /// A `modulusBits` value that keys.toml declares after the lock recorded the type describes the
     /// same key. A compare fails because the spec changed, and `lock` then records the size. A
-    /// declared size that differs from the recorded size is still a different type (review
-    /// 2026-11-23 A-5).
+    /// declared size that differs from the recorded size is still a different type.
     #[test]
     fn a_declared_modulus_size_is_not_a_new_type() {
         let rsa = |bits: &str| -> Config {

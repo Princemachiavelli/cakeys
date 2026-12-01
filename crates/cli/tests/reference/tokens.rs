@@ -96,7 +96,7 @@ fn pin_file_path_can_come_from_the_environment() {
     .unwrap();
     // Unset: `validate` touches no token, so it needs no PIN. A verb that logs in is refused as
     // unavailable (16), and the message names the variable, because the environment lacks the
-    // variable; the file is not the problem (review 2026-11-23 A-14).
+    // variable; the file is not the problem.
     let o = e.km(&["validate"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let o = e.km(&["create", "--spec", "signing-soft", "--token", "ref"]);
@@ -166,8 +166,7 @@ impl ResetPin<'_> {
 
 impl Drop for ResetPin<'_> {
     /// If the reset fails, it prints why and does not panic. It runs while a failed test unwinds,
-    /// and a second panic would abort the process and lose the first panic's message (review
-    /// tokens.rs F1).
+    /// and a second panic would abort the process and lose the first panic's message.
     fn drop(&mut self) {
         if let Err(err) = self.reset() {
             eprintln!("could not reset the user PIN of slot {}: {err}", self.1);
@@ -187,9 +186,9 @@ fn a_pin_reset_that_fails_does_not_panic() {
     assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(guard))).is_ok());
 }
 
-/// One module named in two ways (its path and a symlink to it) is one library in this process,
-/// so both holders share its context (review common/mod.rs F4). When the cache was keyed by the
-/// name, the second holder initialized the library again and failed.
+/// One module named in two ways (its path and a symlink to it) is one library in this process, so
+/// both holders share its context. When the cache was keyed by the name, the second holder
+/// initialized the library again and failed.
 #[test]
 fn a_module_named_two_ways_is_held_once() {
     let Some(e) = env("module-two-names") else { return };

@@ -93,7 +93,7 @@ macro_rules! forward {
 
             /// Returns the hook that the function's forwarder runs (`=> hook` in the table), if
             /// any, which decides what the plan parser lets a rule ask of the function. The value
-            /// comes from the table and is not kept in a separate list (review 2026-11-23 B-18).
+            /// comes from the table and is not kept in a separate list.
             #[must_use]
             pub fn hook(self) -> Option<&'static str> {
                 match self {

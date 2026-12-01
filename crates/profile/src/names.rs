@@ -8,7 +8,7 @@
 /// A name that this version of cakeys does not know, kept as it was read. Only the `From`
 /// implementations create one, and only after none of the known names matched. As a result, an
 /// `Other` never holds a known name, and a pattern that matches a variant matches every value
-/// with that variant's name (review names.rs F1).
+/// with that variant's name.
 #[derive(Debug, Clone)]
 pub struct Unknown(String);
 

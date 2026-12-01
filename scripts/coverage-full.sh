@@ -16,7 +16,7 @@
 #       (scripts/yubikey-empty-slots.py: the management key alone, never the PIN; slots 82-84
 #       compared before and after): slot 95 before camigrate's import, which needs it empty,
 #       and slots 90-95 again before cakeys' suite, which then generates every key rather than
-#       adopting an earlier run's (review yubikey.rs F2), and attests what it generated. Without
+#       adopting an earlier run's, and attests what it generated. Without
 #       it the import is left out and cakeys' suite adopts what the slots hold.
 #   CAKEYS_FTPM_PROFILE   the committed pair profile of this host's TPM (e.g.
 #       tpm2-pkcs11/1.10+amd-ftpm): the real-TPM suites, through nix/ftpm-test-env.sh.
@@ -64,7 +64,7 @@ pass() {
   local name=$1
   shift
   ran+=("$name")
-  # A filter that matches no test fails the pass rather than passing it (review 2026-11-24 C-11).
+  # A filter that matches no test fails the pass rather than passing it.
   cargo llvm-cov nextest --no-report --workspace --features "$features" --no-tests=fail "$@" || failed+=("$name")
 }
 hardware() {
@@ -82,7 +82,7 @@ if [ -n "$yk_pin" ] && [ -n "$yk_mgm" ]; then
     exit 1
   }
   # CAKEYS_YUBIKEY_REQUIRE: this run means the suites, so one that finds its opt-in unset fails
-  # rather than passing having run nothing (crates/cli/tests/common, review D9).
+  # rather than passing having run nothing (crates/cli/tests/common).
   export CAKEYS_TEST_YUBIKEY_MODULE=$yk_module CAKEYS_TEST_YUBIKEY_PIN=$yk_pin CAKEYS_TEST_YUBIKEY_MGM=$yk_mgm \
     CAKEYS_YUBIKEY_REQUIRE=1
   # The key and the certificate of each test slot named: ykcs11 shows a certificate left alone

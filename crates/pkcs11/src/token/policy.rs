@@ -73,7 +73,7 @@ impl Token {
         }
         if let Some(bits) = object.modulus_bits {
             // Compare the number of significant bits, because a 2047-bit key is not a 2048-bit
-            // key, even when both take the same number of bytes (review 2026-11-24 B-5).
+            // key, even when both take the same number of bytes.
             let size = id::modulus_bits;
             match self.attr(h, AttributeType::Modulus)? {
                 Some(Attribute::Modulus(m)) if size(&m) == bits => {}
@@ -263,10 +263,10 @@ impl Token {
 
     /// Returns `read` as the provider corrects it. The provider corrects the value only when it
     /// declares a repair of `t` for the key type of the private key `h` (`Provider::repairs`), so
-    /// that no repair widens a permission that the provider does not declare (review 2026-11-24
-    /// B-3). The key's type is read only for an attribute that some repair names. A failure of
-    /// the device, the token or the session during that read is returned as an error, and it is
-    /// not treated as a missing key type.
+    /// that no repair widens a permission that the provider does not declare. The key's type is
+    /// read only for an attribute that some repair names. A failure of the device, the token or
+    /// the session during that read is returned as an error, and it is not treated as a missing
+    /// key type.
     fn repaired(&self, h: ObjectHandle, t: AttributeType, read: Option<&Attribute>) -> Result<Option<bool>> {
         let Some(reported) = read.and_then(attr_bool) else { return Ok(None) };
         let repairs = self.provider.repairs();
@@ -328,8 +328,7 @@ impl Token {
     /// `Validation` for an attribute that cakeys cannot set. `Unsupported` for a mechanism that the
     /// token does not offer.
     pub fn policy_template(&self, attrs: &BTreeMap<String, AttrValue>) -> Result<Vec<Attribute>> {
-        // The token's mechanisms are named once per template, and not once per declared name
-        // (policy.rs F3).
+        // The token's mechanisms are named once per template, and not once per declared name.
         let named = || {
             let name = mechanism_namer();
             self.mechanisms.iter().map(|m| (name(*m), *m)).collect::<BTreeMap<String, MechanismType>>()
@@ -351,8 +350,8 @@ impl Token {
 ///
 /// # Errors
 ///
-/// `Conflict` for a public key object that cannot be read (it never counts as a match: policy.rs
-/// F2), or for a public key object that holds another key.
+/// `Conflict` for a public key object that cannot be read (it never counts as a match), or for a
+/// public key object that holds another key.
 fn same_public_key(held: Option<&[u8]>, own: Option<&[u8]>) -> Result<()> {
     match (held, own) {
         (None, _) => Err(KmError::Conflict(Reason::check(
@@ -374,7 +373,7 @@ fn same_public_key(held: Option<&[u8]>, own: Option<&[u8]>) -> Result<()> {
 /// uses cryptoki's `unknown …` text, which is the case for a vendor's mechanism. keys.toml, the
 /// lock and the token's lists are all compared in this one spelling. The baseline is indexed by
 /// value once, when the first mechanism that cryptoki does not name needs it, and it is never
-/// scanned for each mechanism (policy.rs F3).
+/// scanned for each mechanism.
 pub(crate) fn mechanism_namer() -> impl Fn(MechanismType) -> String {
     let by_value = std::cell::OnceCell::new();
     move |m| {
@@ -472,8 +471,8 @@ mod tests {
     }
 
     /// The public half of a pair is the same key only when its public key can be read and the
-    /// private key's own material, when it has any, equals that key (policy.rs F2). A public key
-    /// object that cannot be read is not a match, and it never passes.
+    /// private key's own material, when it has any, equals that key. A public key object that
+    /// cannot be read is not a match, and it never passes.
     #[test]
     fn an_unreadable_public_half_is_no_match() {
         let (a, b) = (&b"spki a"[..], &b"spki b"[..]);

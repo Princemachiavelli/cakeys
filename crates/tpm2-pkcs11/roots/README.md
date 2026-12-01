@@ -1,10 +1,12 @@
 # TPM manufacturer trust anchors
 
 The pinned roots an endorsement key (EK) certificate is verified to before cakeys activates a
-credential with that EK (`attest/credential.rs`, docs/DESIGN.md §3.7). A verified chain and the
-activation prove that the Attestation Key resides in a TPM the manufacturer certified. Without
-them the AK is trusted on first use. `tokens.<t>.options.ekRoots` adds anchors for other
-manufacturers, and the tests use it for their own CA.
+credential with that EK (`attest/credential.rs`,
+[docs/DESIGN.md §3.7](../../../docs/DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)).
+A verified chain and the activation prove that the Attestation Key resides in a TPM the
+manufacturer certified. Without them the AK is trusted on first use.
+`tokens.<t>.options.ekRoots` adds anchors for other manufacturers, and the tests use it for their
+own CA.
 
 | File | Role | Source |
 |---|---|---|

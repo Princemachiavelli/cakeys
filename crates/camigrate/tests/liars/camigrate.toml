@@ -1,8 +1,8 @@
-# camigrate's liar matrix (docs/archive/REVIEW-2026-11-24/phase2-3-design.md §1.2–1.7): the lies
-# a source or a target module can tell a move (p11-fault plans, docs/FAULT_SHIM.md), each told to
-# the verbs and the objects of its blocks, every (lie, verb, object) a cell. tests/liars.rs runs
-# it through cakeys' runner (crates/cli/tests/common/liars.rs, which says what a cell asserts);
-# crates/cli/tests/liar_lint.rs holds it to its rules with no token.
+# camigrate's liar matrix: the lies a source or a target module can tell a move (p11-fault plans,
+# docs/FAULT_SHIM.md), each told to the verbs and the objects of its blocks, every (lie, verb,
+# object) a cell. tests/liars.rs runs it through cakeys' runner (crates/cli/tests/common/liars.rs,
+# which says what a cell asserts); crates/cli/tests/liar_lint.rs holds it to its rules with no
+# token.
 #
 # The fixture (tests/liars.rs): SoftHSM behind the shim (`softhsm`), kryoptic beside it
 # (`kryoptic`, and `kryoptic-u`: the same token, its profile a copy of kryoptic's whose sealed
@@ -11,7 +11,7 @@
 # object's label is its name; beside each key softhsm holds a decoy, "<name>-other".
 #
 # A cell's `expect`, beyond cakeys' table's (crates/cli/tests/liars/cakeys.toml):
-#   method_not, exposure_not   what the dry run's plan must not name (D-7);
+#   method_not, exposure_not   what the dry run's plan must not name;
 #   changed                    of "lock", "softhsm", "kryoptic" and "out" (the bundle or key file).
 # `rule` is a plan rule (cakeys_core::Rule) or, where no rule refused, the check that did
 # (cakeys_core::Check; docs/CAKEYS.md, "Rules and checks"). `covers` lists the checks that only
@@ -131,7 +131,7 @@ expect = { exit = 16 }
 
 # A state, not a lie (no rule): the target's profile says its unwrap of an AES key worked only by
 # its own round trip (`by = "unverified"`). The plan still takes the sealed way, and defers the
-# capability to the run, which shows it (P2's leftover: an unverified yes planned as a yes).
+# capability to the run, which shows it (an unverified yes is planned as a yes).
 [lies.none]
 class = "OK"
 plan = ""
@@ -144,8 +144,8 @@ expect = { exit = 0, deferred = "capability", fired = false }
 
 # ── OTHER: another object than the one asked for.
 
-# The source wraps another key than the one named (D-5): sealed, the target's identity check
-# finds it (10), and nothing lands; to a key file, the host's (10), and no file is written.
+# The source wraps another key than the one named: sealed, the target's identity check finds it
+# (10), and nothing lands; to a key file, the host's (10), and no file is written.
 [lies."other.wrap"]
 class = "OTHER"
 plan = '''
@@ -155,7 +155,7 @@ of_label = "{label}"
 wrap_label = "{other}"
 '''
 
-# The same with the source's sealed ways hidden: the host path, checked on the host (D-5).
+# The same with the source's sealed ways hidden: the host path, checked on the host.
 [lies."other.wrap.host"]
 class = "OTHER"
 plan = '''
@@ -188,9 +188,9 @@ verbs = ["export --to-key-file"]
 objects = ["ec"]
 expect = { exit = 10 }
 
-# A partial run: aes moves and is recorded, and then the source wraps hmac-other instead of
-# hmac, so the identity check refuses hmac with 10. The run exits 22 because it wrote the lock
-# for aes, and the row of hmac shows 10 (before review 2026-11-24 L5, the run exited 10).
+# A partial run: aes moves and is recorded, and then the source wraps hmac-other instead of hmac, so
+# the identity check refuses hmac with 10. The run exits 22 because it wrote the lock for aes, and
+# the row of hmac shows 10 (the run once exited 10).
 [[block]]
 lies = ["other.wrap"]
 verbs = ["migrate aes, then"]
@@ -233,9 +233,9 @@ expect = { exit = 12, rule = "locator.unique" }
 # ── FLAG: what an object says of itself, hidden.
 
 # CKA_PRIVATE hidden from `lock` (its identity read first, then the policy): the lock records no
-# CKA_PRIVATE, and the move plans as though it were private (D-7: unrecorded restricts). The
-# lock's own warning says it re-recorded. (The data object's spec declares no CKA_PRIVATE: one
-# that did would have `lock` refuse the unreadable flag, 13.)
+# CKA_PRIVATE, and the move plans as though it were private (an unrecorded flag restricts). The
+# lock's own warning says it re-recorded. (The data object's spec declares no CKA_PRIVATE: one that
+# did would have `lock` refuse the unreadable flag, 13.)
 [lies."flag.hide.CKA_PRIVATE"]
 class = "FLAG"
 plan = '''
@@ -266,7 +266,7 @@ verbs = ["migrate"]
 expect = { exit = 15 }
 
 # CKA_WRAP_WITH_TRUSTED hidden from `lock`: unrecorded, only a trusted transport key may wrap the
-# key, and there is none (D-7): no host path, no sealed one.
+# key, and there is none: no host path, no sealed one.
 [lies."flag.hide.CKA_WRAP_WITH_TRUSTED"]
 class = "FLAG"
 plan = '''
@@ -366,7 +366,7 @@ verbs = ["import"]
 objects = ["ec-in"]
 expect = { exit = 13, rule = "pop.unwrap" }
 
-# ── BLOB: a blob the module round-trips that is not what it made (E-3).
+# ── BLOB: a blob the module round-trips that is not what it made.
 
 [lies."blob.transcode"]
 class = "BLOB"

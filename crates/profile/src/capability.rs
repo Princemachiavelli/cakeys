@@ -1,10 +1,9 @@
 //! The rows that record whether a token can perform one of cakeys' own operations
-//! (docs/CAPROBE.md, review 2026-11-15 §4 (d)). Every row has one type,
-//! `"<capability>" = { answer, evidence, via }`, and its key is a [`Capability`] that names the
-//! operation. To add a new capability, add a variant here and the probe operation that tests it.
-//! The emitter, the diff and the code that combines profiles into a stack do not change. An
-//! absent row means that the answer is unknown: the capability was never probed and never
-//! claimed.
+//! (docs/CAPROBE.md). Every row has one type, `"<capability>" = { answer, evidence, via }`, and its
+//! key is a [`Capability`] that names the operation. To add a new capability, add a variant here
+//! and the probe operation that tests it. The emitter, the diff and the code that combines profiles
+//! into a stack do not change. An absent row means that the answer is unknown: the capability was
+//! never probed and never claimed.
 
 use crate::names::{KeyKind, Proof};
 use std::collections::BTreeMap;
@@ -27,8 +26,7 @@ fn oaep_hash(rest: &str) -> Option<String> {
 }
 
 /// The curve, parameter set or size of the key that a generation, import or export row is
-/// about. A size is in the unit of the key type's own attribute
-/// (`docs/archive/CAPROBE_MIGRATION.md`, M1).
+/// about. A size is in the unit of the key type's own attribute.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum On {
     /// A curve or parameter set, by name.
@@ -387,9 +385,9 @@ impl Capability {
                 Capability::Delete(class.to_owned())
             }
             // A hash, attribute or proof that this version of cakeys does not know is loaded as
-            // it was read, and it answers no query, as an unknown key type does (ISSUES.md Q28,
-            // review D4). The parser checks only the form of the key, so a profile from a newer
-            // cakeys still loads.
+            // it was read, and it answers no query, as an unknown key type does (ISSUES.md Q28).
+            // The parser checks only the form of the key, so a profile from a newer cakeys still
+            // loads.
             ("wrap", rest) => Capability::WrapOaep(oaep_hash(rest).ok_or_else(bad)?),
             ("decrypt", rest) => Capability::DecryptOaep(oaep_hash(rest).ok_or_else(bad)?),
             ("unwrap", rest) => {
@@ -550,9 +548,8 @@ impl Answer {
 
 pub use cakeys_names::{DEVICE_FAILED_RV, names_device_failure};
 
-/// The party that established a row's answer (`by`, review 2026-11-24 E-2..E-4). It tells how
-/// far a reader can trust the row. A row without `by` is a legacy row, which was written before
-/// the probe recorded provenance.
+/// The party that established a row's answer (`by`). It tells how far a reader can trust the row. A
+/// row without `by` is a legacy row, which was written before the probe recorded provenance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum By {
@@ -609,7 +606,7 @@ impl Row {
 
     /// Returns the device failure that a legacy `no` row cites as its evidence. Such a row is not
     /// a real answer from the module, so it is read as unknown, and an unknown answer causes a
-    /// refusal (phase1-design §2.4, §9.1).
+    /// refusal.
     #[must_use]
     pub fn device_failed(&self) -> Option<&'static str> {
         (self.by.is_none() && self.answer == Answer::No)
@@ -661,7 +658,7 @@ mod tests {
 
     /// A size that is not written in the form in which it is read back is refused, so no two
     /// keys of one profile can name the same row. If two keys did name the same row, the profile
-    /// would be refused instead of keeping one of the rows (review capability.rs F1).
+    /// would be refused instead of keeping one of the rows.
     #[test]
     fn one_row_has_one_key() {
         for bad in [
@@ -789,7 +786,7 @@ mod tests {
             Capability::parse("import.CKK_RSA.2048"),
             Ok(Capability::Import { key_type: "CKK_RSA".into(), on: On::Bits(2048) })
         );
-        // The names of a newer cakeys load as they were read (ISSUES.md Q28, review D4).
+        // The names of a newer cakeys load as they were read (ISSUES.md Q28).
         for (key, row) in [
             (
                 "prove.pop-later.CKK_EC.secp256r1",

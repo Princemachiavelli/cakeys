@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/github/license/Princemachiavelli/cakeys)](LICENSE)
 [![MSRV](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FPrincemachiavelli%2Fcakeys%2Fmain%2FCargo.toml&query=%24.workspace.package%5B%22rust-version%22%5D&label=MSRV&prefix=rustc%20)](Cargo.toml)
 [![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FPrincemachiavelli%2Fcakeys%2Fbadges%2Fcoverage.json)](docs/DEVELOPMENT.md#testing)
-[![mutants caught](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FPrincemachiavelli%2Fcakeys%2Fbadges%2Fmutants.json)](docs/archive/COVERAGE_PLAN.md#mutation-report-2026-11-15)
+[![mutants caught](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FPrincemachiavelli%2Fcakeys%2Fbadges%2Fmutants.json)](docs/DEVELOPMENT.md#mutation-testing)
 
 cakeys provides content-addressed identity for PKCS#11 objects, as a Nix flake.
 
@@ -93,7 +93,8 @@ pkcs11:token=main;serial=...;object=signing;type=private
 Every verb names the object, and `--spec` and `--token` narrow the address where keys.toml
 realises the object more than once. Of cakeys' verbs, only `create` makes the keys that
 keys.toml declares, and only where keys.toml says `origin = "create"`. `lock` and `check` find
-what is there (`lock` may also provision a TPM Attestation Key, DESIGN §3.7). `create`, `lock`
+what is there (`lock` may also provision a TPM Attestation Key,
+[DESIGN.md §3.7](docs/DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)). `create`, `lock`
 and `delete` write the lock by default, and they only fill gaps: a locked ID is never
 overwritten. A realisation that changed (its locator, its spec or its policy attributes) is
 recorded again, and each accepted change is printed (`re-recorded …`). Where the lock cannot be
@@ -148,7 +149,9 @@ pkgs.runCommand "signed-artifact" {
 `scheme = "certhash"` to require one identity, and `checkArgs` for `cakeys check`'s own flags.
 The URI that a consumer uses is the one that `check` prints after it has verified the key, never
 a URI read from the lock. `cakeys resolve` reports the rest, including `assurance`, which says
-what the check establishes against a token that may report false values (DESIGN §3.6, §3.7).
+what the check establishes against a token that may report false values
+([DESIGN.md §3.6](docs/DESIGN.md#36-proof-of-possession-binding),
+[§3.7](docs/DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)).
 
 A cached consumer is not rebuilt, so the token is not contacted again; `nix build --check`
 forces the check.
@@ -174,7 +177,7 @@ a token database.
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Building, testing, the hardware rules |
 | [docs/REVIEWING.md](docs/REVIEWING.md) | How a finding is fixed (by class) and how a review is run |
 | [docs/OPEN.md](docs/OPEN.md) | Open and parked items |
-| `docs/archive/`, `reports/`, `research_notes/` | Dated reviews and plans still cited, the lock-format research |
+| `reports/`, `research_notes/` | The lock-format research |
 
 ## Development
 

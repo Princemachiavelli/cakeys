@@ -1,7 +1,7 @@
 //! The attributes of a public object, built from its value. These are the attributes that
 //! `C_CreateObject` takes for a certificate, a data object or a public key. camigrate creates
 //! public objects with them (docs/CAMIGRATE.md, `public`), and caprobe asks a module to create
-//! each kind of object with them (`docs/archive/CAPROBE_MIGRATION.md`).
+//! each kind of object with them.
 
 #[allow(
     clippy::wildcard_imports,
@@ -126,10 +126,9 @@ mod tests {
         o
     }
 
-    /// A public key's SPKI must have the object's key type and curve (public.rs F1). Every curve
-    /// paired with every other curve and with RSA, in both directions, is a conflict (exit 13)
-    /// that names both. The result is never `CKA_EC_PARAMS` of one curve next to the point of a
-    /// key on another curve.
+    /// A public key's SPKI must have the object's key type and curve. Every curve paired with every
+    /// other curve and with RSA, in both directions, is a conflict (exit 13) that names both. The
+    /// result is never `CKA_EC_PARAMS` of one curve next to the point of a key on another curve.
     #[test]
     fn the_spki_must_be_the_objects_type_and_curve() {
         let rsa = id::rsa_spki(&[0xc5; 256], &[1, 0, 1]).unwrap();

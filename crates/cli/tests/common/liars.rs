@@ -1,18 +1,17 @@
-//! The liar matrix (docs/archive/REVIEW-2026-11-24/phase2-3-design.md §1.4–1.6). A liar table
-//! lists the false answers that a module can give, each as a p11-fault plan
-//! (`docs/FAULT_SHIM.md`), the verbs into whose runs each fault is injected, and the objects that
-//! the fault concerns. The runner expands the table into cells, with one expectation for each
-//! block of cells (review 2026-11-24 C-6: faults were injected into only 3 of 7 verbs and one
-//! class of object).
+//! The liar matrix. A liar table lists the false answers that a module can give, each as a
+//! p11-fault plan (`docs/FAULT_SHIM.md`), the verbs into whose runs each fault is injected, and the
+//! objects that the fault concerns. The runner expands the table into cells, with one expectation
+//! for each block of cells (faults were once injected into only 3 of 7 verbs and one class of
+//! object).
 //!
-//! A cell is judged by what the run did, never by an exit code and a phrase alone (C-9). The
-//! runner checks the exit code; the rule and the device bit that the cell's row names (when
-//! `rule` is absent, the row must name no rule); that the lock and the token are unchanged,
-//! unless the table says which one changed and why ([`super::state`]); and, from the shim's
-//! trace, whether the fault fired. Every run, including each run without a fault, must also keep
-//! two invariants of the runner: the run exits 22 exactly when it changed the lock (CAKEYS.md: "a
-//! run that wrote the lock exits 22, never 0"), and a `check` changes nothing, whatever the table
-//! says (CAKEYS.md: "it never writes").
+//! A cell is judged by what the run did, never by an exit code and a phrase alone. The runner
+//! checks the exit code; the rule and the device bit that the cell's row names (when `rule` is
+//! absent, the row must name no rule); that the lock and the token are unchanged, unless the table
+//! says which one changed and why ([`super::state`]); and, from the shim's trace, whether the fault
+//! fired. Every run, including each run without a fault, must also keep two invariants of the
+//! runner: the run exits 22 exactly when it changed the lock (CAKEYS.md: "a run that wrote the lock
+//! exits 22, never 0"), and a `check` changes nothing, whatever the table says (CAKEYS.md: "it
+//! never writes").
 //!
 //! `tests/liars.rs` runs the cakeys table, with one test for each fault class ([`run_class`]). The
 //! `tests/liars.rs` files of camigrate and caprobe run their own tables through the same runner
@@ -32,7 +31,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-/// The fault classes (§1.1). Each class is the name of one test (`liars_<class>`).
+/// The fault classes. Each class is the name of one test (`liars_<class>`).
 pub const CLASSES: [&str; 8] = ["OK", "OTHER", "FLAG", "CHANGE", "FORGE", "BLOB", "DEV", "LOSS"];
 
 /// The parts of the state that a cell's state check can name, unless the table lists its own
@@ -145,8 +144,8 @@ pub struct Expect {
     /// The allowed exit codes. The run must exit with one of them.
     pub exit: Vec<i32>,
     /// The exit code that the refused pair's row must show when the run itself exits 22. This
-    /// applies when an earlier pair of the same run wrote the lock and a later pair is refused
-    /// (review 2026-11-24 L5). When it is `None`, the refused row's exit code is the run's.
+    /// applies when an earlier pair of the same run wrote the lock and a later pair is refused.
+    /// When it is `None`, the refused row's exit code is the run's.
     pub refused: Option<i32>,
     /// The rule that the refused row names. When it is `None`, the row must name no rule.
     pub rule: Option<String>,
@@ -646,11 +645,11 @@ impl Table {
         out
     }
 
-    /// Requires a cell that tests a partial run if the table has a verb that prints rows and is
-    /// not a dry run, because such a verb writes the lock. A partial run writes the lock for one
-    /// pair and then refuses a later pair, and the runner checks that it exits 22 (the cell's
-    /// `refused`). No such cell existed before review 2026-11-24 L5, so the runner never saw that
-    /// such a run exited with the failure's code.
+    /// Requires a cell that tests a partial run if the table has a verb that prints rows and is not
+    /// a dry run, because such a verb writes the lock. A partial run writes the lock for one pair
+    /// and then refuses a later pair, and the runner checks that it exits 22 (the cell's
+    /// `refused`). No such cell existed before such a run exited 22, so the runner never saw that
+    /// it exited with the failure's code.
     fn partial(&self, cells: &[Cell]) -> Option<String> {
         let writes = self.verbs.values().any(|v| v.form == Form::Rows && !v.args.iter().any(|a| a == "--dry-run"));
         (writes && !cells.iter().any(|c| c.expect.refused.is_some())).then(|| {

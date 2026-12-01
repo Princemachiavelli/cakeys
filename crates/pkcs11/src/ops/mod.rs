@@ -30,7 +30,7 @@ pub use rules::*;
 
 /// Returns the attestation scheme that the token of `t` computes when the spec's token entry
 /// opts in with `attestation = true`. Returns `None` when the entry does not opt in, or when the
-/// token's provider does not attest objects of this class (§3.7 of docs/DESIGN.md).
+/// token's provider does not attest objects of this class (docs/DESIGN.md §3.7).
 fn attestation_scheme(t: &Target, tok: &Token) -> Option<Scheme> {
     t.on_token.attestation.then(|| tok.attestation_cap(&t.object)).flatten().map(|c| c.scheme)
 }
@@ -72,8 +72,8 @@ fn commits(t: &Target, tok: &Token, mode: Mode) -> Result<Vec<Commit>> {
 /// Returns the schemes that this spec computes on this token. For a secret key, these are the
 /// schemes of the commitments that the token implements. For every other class, these are the
 /// schemes of `Target::schemes`. The list also includes the attestation scheme when the spec opts
-/// in and the provider attests the class (§3.7). The function does not need the object, so a
-/// caller can refuse a spec before anything is created.
+/// in and the provider attests the class (docs/DESIGN.md §3.7). The function does not need the
+/// object, so a caller can refuse a spec before anything is created.
 ///
 /// # Errors
 ///
@@ -137,7 +137,7 @@ fn resolve_with(
     }
     tok.check_public_half(h, t.spec, &t.on_token.locator, public_only)?;
     let Computed { ids, binding, commitment_label, spki, commits } = compute_ids(t, tok, lock, h, mode)?;
-    // The key's public key is read once (review D8), so that every check below compares with the
+    // The key's public key is read once, so that every check below compares with the
     // same value that the identity hashed. For a key whose identity is not computed from its
     // public key, the closure reads the public key from the token when a check needs it.
     let spki = || spki.clone().map_or_else(|| tok.spki(h, &t.on_token.locator), Ok);
@@ -192,7 +192,7 @@ struct Computed {
 
 /// Returns each commitment in `commits` that was computed with `label`, together with its input
 /// and the ID that it produced (taken from `ids`). A secret key's attestation is bound to these
-/// commitments (review 2026-11-23 B-1). Returns an empty list when `label` is `None`.
+/// commitments. Returns an empty list when `label` is `None`.
 fn committed(
     t: &Target,
     commits: &[Commit],
@@ -224,10 +224,10 @@ fn compute_ids(t: &Target, tok: &Token, lock: &Lock, h: ObjectHandle, mode: Mode
     Ok(Computed { ids, binding, commitment_label: (!commits.is_empty()).then_some(label), spki, commits })
 }
 
-/// Computes the attestation record (§3.7), which is a per-device identity derived from signed
-/// provenance. The material SPKI that the attestation must name is the same SPKI that the
-/// `rfc7093m4` scheme hashed. An attestation of other material is therefore a conflict, and it is
-/// never accepted as an additional identity.
+/// Computes the attestation record (docs/DESIGN.md §3.7), which is a per-device identity derived
+/// from signed provenance. The material SPKI that the attestation must name is the same SPKI that
+/// the `rfc7093m4` scheme hashed. An attestation of other material is therefore a conflict, and it
+/// is never accepted as an additional identity.
 ///
 /// When the lock already records an attestation for this realisation, a run that cannot attest
 /// (because the TPM is unreachable, no PIN is available, or there is no attestation certificate)
@@ -498,8 +498,8 @@ pub enum Made {
 /// record the object and a key is already under the locator, the result is `Exists` (exit 19),
 /// whatever the key holds. That refusal comes before any capability of the token is checked,
 /// because `lock` is the verb for a key that is already there. Every other guard of a creation
-/// also applies: the lock must not already record the object's material (D1), and no object of
-/// another class may be under the locator.
+/// also applies: the lock must not already record the object's material, and no object of another
+/// class may be under the locator.
 ///
 /// # Errors
 ///
@@ -511,8 +511,8 @@ pub enum Made {
 ///   and `Ambiguous` when several keys are there.
 /// - The rejections of `plan_mode` and `check_capabilities`, including a rejection of the key
 ///   generation.
-/// - `PreconditionFailed` (D1) when the lock records the object's material and the token lost
-///   the object.
+/// - `PreconditionFailed` when the lock records the object's material and the token lost the
+///   object.
 /// - `Unavailable` when a session without login cannot see the objects under the locator.
 /// - `Conflict` when an object of another class is under the locator.
 /// - The rejections of `compare` for the object just created.
@@ -731,8 +731,8 @@ pub fn check_open(
         requested_scheme(&t, s.name(), Some(&schemes_on(&t, &tok)?))?;
     }
     let r = verify(&t, &tok, lock, notes)?;
-    // The lock records an attestation on the realisation (§3.7), not on the object, so an
-    // attestation scheme is looked up in the realisation.
+    // The lock records an attestation on the realisation (docs/DESIGN.md §3.7), not on the
+    // object, so an attestation scheme is looked up in the realisation.
     if let Some(s) = scheme {
         let (locked, got) = if s.is_attestation() {
             let locked = lock
@@ -758,7 +758,7 @@ pub fn check_open(
 /// schemes and, when the spec opts in, any attestation scheme, because only the provider decides
 /// which attestation scheme applies. After the token is opened, `on_token` holds the schemes that
 /// the token computes ([`schemes_on`]). A refusal (exit 15) has the same wording in both cases,
-/// so that the same mistake always gives the same message (ops F4).
+/// so that the same mistake always gives the same message.
 ///
 /// # Errors
 ///
@@ -834,9 +834,9 @@ mod tests {
     use super::*;
 
     /// A scheme that a reference requests is refused with the same wording before the token is
-    /// opened and after it is opened (ops F4). Before the open, the allowed schemes are the spec's
-    /// schemes and, when the spec opts in, any attestation scheme. After the open, the allowed
-    /// schemes are those that the token computes.
+    /// opened and after it is opened. Before the open, the allowed schemes are the spec's schemes
+    /// and, when the spec opts in, any attestation scheme. After the open, the allowed schemes are
+    /// those that the token computes.
     #[test]
     fn a_requested_scheme_is_refused_alike_before_and_after_the_open() {
         let cfg: Config = toml::from_str(

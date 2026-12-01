@@ -7,7 +7,7 @@
 # raises `max`.
 #
 #   ["crates/core/src/reconcile.rs"]
-#   "compare: BinaryOperator ==→!=" = "a changed locator: lock.qnt leaves locators out (A-6)"
+#   "compare: BinaryOperator ==→!=" = "a changed locator: lock.qnt leaves locators out"
 #   "record: FnValue →Ok(())" = { why = "seeded 2026-12-07", reviewed = false }
 #
 # `enforce = false` is report mode: the gate prints what would fail and exits 0. The gate stays

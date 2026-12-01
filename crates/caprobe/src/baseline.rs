@@ -281,9 +281,8 @@ fn committed_baseline_is_generated_from_the_vendored_headers() {
 }
 
 /// With `CAKEYS_UPDATE_BASELINE=1`, the test compares with the file that it wrote, not with the
-/// file that is compiled in, so the regenerating run passes (review baseline F2). The run
-/// replaces the committed file only when the change is accepted, and a file that parses to the
-/// same baseline is not changed (review 2026-11-24 C-8).
+/// file that is compiled in, so the regenerating run passes. The run replaces the committed file
+/// only when the change is accepted, and a file that parses to the same baseline is not changed.
 #[test]
 fn a_regenerating_run_compares_with_what_it_wrote() {
     let mut generated = vendored();
@@ -314,8 +313,7 @@ fn a_regenerating_run_compares_with_what_it_wrote() {
 }
 
 /// A family constant that is written in a form that the scanner cannot read makes the generator
-/// fail and name the constant. An alias of a constant that was read before it is skipped (review
-/// baseline F1).
+/// fail and name the constant. An alias of a constant that was read before it is skipped.
 #[test]
 fn an_unreadable_family_constant_fails_the_generator() {
     let aliases = "#define CKM_A 0x00000001UL\n#define CKM_B CKM_A\n#define CK_NOT_A_FAMILY (1UL << 2)\n";

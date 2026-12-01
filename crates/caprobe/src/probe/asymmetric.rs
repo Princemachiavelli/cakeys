@@ -37,7 +37,7 @@ pub(super) fn montgomery() -> Vec<CurveForm> {
 /// Montgomery public key verifies nothing, so its template names only the curve. The operation
 /// probes need the private key to derive, so the private template with usage adds `CKA_DERIVE`.
 /// The fallback pair (the public template and the private template without usage) names no
-/// usage at all, so it is never stricter than the first try (review 2026-11-23 D-11).
+/// usage at all, so it is never stricter than the first try.
 pub(super) fn montgomery_templates(params: &[u8]) -> (Vec<Attribute>, Vec<Attribute>, Vec<Attribute>) {
     let public = vec![Attribute::EcParams(params.to_vec())];
     let private = vec![Attribute::Class(ObjectClass::PRIVATE_KEY), Attribute::Sensitive(true)];
@@ -453,7 +453,7 @@ pub(super) fn prove(made: &mut Made, profile: &mut Draft, kt: &KeyKind, on: &str
         let cap = Capability::Prove { binding: binding.name().into(), key_type: kt.clone(), on: on.clone() };
         // The host verified the proof, and a signature that the host rejects is the host's
         // finding. Any other failure (no verifier on the host, or a device failure) is not an
-        // answer from the module (E-2).
+        // answer from the module.
         match Checked::verified(outcome) {
             Ok(checked) => profile.yes(cap, checked, None),
             Err(e @ KmError::Conflict(_)) => profile.wrong(cap, evidence(made.tok, &e)),
@@ -465,7 +465,7 @@ pub(super) fn prove(made: &mut Made, profile: &mut Draft, kt: &KeyKind, on: &str
 /// Signs `data` with `mech`, and `check` verifies the signature on the host where it can.
 /// Returns `Ok(true)` when the signature verified. Returns `Ok(false)` when the host has no
 /// verifier for this mechanism (`check` returned `None`): the call succeeded, but nothing more
-/// was seen, so the result produces no `add` row (review 2026-11-23 D-2).
+/// was seen, so the result produces no `add` row.
 pub(super) fn sign(
     s: &Session,
     mech: &Mechanism,
@@ -571,8 +571,7 @@ pub(super) enum SealedPath {
     Derives,
     /// The module derives a sealed secret, but it has no HMAC to check the secret with, and the
     /// message says so. `pop-ecdh` then takes the extractable path, so the extractable path
-    /// proves the mechanism's row, and the sealed derivation is only a note (review 2026-11-23
-    /// D-12).
+    /// proves the mechanism's row, and the sealed derivation is only a note.
     Unchecked(Msg),
     /// The module derives a secret that is not the shared secret. This is the outcome, and the
     /// probe does not try the extractable path.
@@ -746,8 +745,8 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
     let sha256 = Sha256::digest(MSG).to_vec();
     // The host verifies each signature over the message with the mechanism's hash (the raw
     // forms sign the message's SHA-256 digest). The host does not compute SHA-1, so the SHA-1
-    // signatures are not checked (review 2026-11-23 D-2: before the fix, all but two signatures
-    // went unverified and produced `add` rows).
+    // signatures are not checked (before the fix, all but two signatures went unverified and
+    // produced `add` rows).
     let signs: [(Mechanism, Vec<u8>, RsaCheck); 11] = [
         (Mechanism::RsaPkcs, digest_info, Some(sig::rsa_pkcs1v15::<Sha256>)),
         (Mechanism::Sha1RsaPkcs, MSG.to_vec(), None),

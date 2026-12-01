@@ -1,9 +1,8 @@
 //! Proof of possession (docs/DESIGN.md §3.6). The token proves that it holds the private key that
-//! belongs to the public key whose hash is the identity. It does so by signing, by deriving
-//! (ECDH), or by decrypting (RSA-OAEP) a fresh challenge with domain separation. The host checks
-//! the result against the same canonical SPKI that `rfc7093m4` hashes. This binds a private key
-//! object to its identity even when the public key comes from a separate public key object (H1
-//! in docs/archive/REVIEW-2026-11-11.md).
+//! belongs to the public key whose hash is the identity. It does so by signing, by deriving (ECDH),
+//! or by decrypting (RSA-OAEP) a fresh challenge with domain separation. The host checks the result
+//! against the same canonical SPKI that `rfc7093m4` hashes. This binds a private key object to its
+//! identity even when the public key comes from a separate public key object.
 //!
 //! The verification uses the `RustCrypto` crates. No proof value is ever stored.
 
@@ -98,9 +97,9 @@ pub fn verify(spki: &[u8], msg: &[u8], sig: &[u8], rsa: RsaSignature) -> Result<
                 crate::id::sri(spki)
             ),
         ))),
-        // An RSA key of a size with which the `rsa` crate does not compute has an identity (id.rs
-        // F1), but no verifier here, so the refusal names the key's size. For any other key that
-        // its parser refuses, the refusal gives the parser's reason.
+        // An RSA key of a size with which the `rsa` crate does not compute has an identity, but no
+        // verifier here, so the refusal names the key's size. For any other key that its parser
+        // refuses, the refusal gives the parser's reason.
         Some(Err(sig::Refused::Key(why))) => match crate::id::rsa_of_spki(spki) {
             Ok(key) => Err(of_key(&format_args!(
                 "an RSA key of {} bits, outside the 1024 to 8192 cakeys verifies signatures of (exponent at \
@@ -198,9 +197,9 @@ pub fn unwrap_challenge(spki: &[u8], msg: &[u8], padding: RsaPadding) -> Result<
 }
 
 /// Returns a fresh 32-byte secret from the OS, which is wiped when it is dropped, as the shared
-/// secret of the ECDH proof is. An RSA decryption proof or unwrap proof encrypts this secret to
-/// the public key, which binds the token's answer to that key. The secret fits OAEP-SHA-256 on a
-/// 1024-bit key, and the 78-byte challenge does not (review 2026-11-23 B-7).
+/// secret of the ECDH proof is. An RSA decryption proof or unwrap proof encrypts this secret to the
+/// public key, which binds the token's answer to that key. The secret fits OAEP-SHA-256 on a
+/// 1024-bit key, and the 78-byte challenge does not.
 ///
 /// # Errors
 ///
@@ -235,9 +234,9 @@ pub enum RsaPadding {
 pub fn rsa_encrypt(spki: &[u8], padding: RsaPadding, msg: &[u8]) -> Result<Vec<u8>> {
     let key = rsa::PublicKey::from_public_key_der(spki)
         .map_err(|e| KmError::Unsupported(format!("RSA encryption to this SPKI: {e}").into()))?;
-    // RFC 8017 §7.1.1 and §7.2.1 give the maximum message length of a padding for a k-byte
-    // modulus. A key that is too small for the message is refused because of the key's size, not
-    // reported as a failure of the host (review 2026-11-23 A-11).
+    // RFC 8017 §7.1.1 and §7.2.1 give the maximum message length of a padding for a k-byte modulus.
+    // A key that is too small for the message is refused because of the key's size, not reported as
+    // a failure of the host.
     let k = rsa::traits::PublicKeyParts::size(&key);
     let (name, overhead) = match padding {
         RsaPadding::Pkcs1v15 => ("PKCS #1 v1.5", 11),
@@ -351,9 +350,9 @@ mod tests {
     }
 
     /// A public key that the parser of its algorithm refuses is unsupported (15), and the error
-    /// gives the parser's reason. It is never a failed proof (13). The cases are a malformed
-    /// point, an RSA size with which the host does not compute (the error names the size), and an
-    /// even modulus (review pop.rs F2).
+    /// gives the parser's reason. It is never a failed proof (13). The cases are a malformed point,
+    /// an RSA size with which the host does not compute (the error names the size), and an even
+    /// modulus.
     #[test]
     fn a_refused_public_key_is_no_failed_proof() {
         use pkcs8::EncodePublicKey;
@@ -417,9 +416,9 @@ mod tests {
     }
 
     /// A message longer than the maximum of the padding for the modulus is refused because of the
-    /// key's size (15), and the error names the size. It is never reported as a failure of the
-    /// host (16). The 32-byte proof secret fits every padding on a 1024-bit key except
-    /// OAEP-SHA-512, which allows no message there (review 2026-11-23 A-11, B-7).
+    /// key's size (15), and the error names the size. It is never reported as a failure of the host
+    /// (16). The 32-byte proof secret fits every padding on a 1024-bit key except OAEP-SHA-512,
+    /// which allows no message there.
     #[test]
     fn a_message_too_long_for_the_modulus_is_unsupported() {
         use pkcs8::EncodePublicKey;

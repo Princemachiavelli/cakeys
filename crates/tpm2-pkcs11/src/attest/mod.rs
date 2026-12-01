@@ -157,8 +157,7 @@ impl Tpm2Options {
     }
 
     /// Returns the configured TCTI in the tss-esapi syntax. The check at open time and the
-    /// attestation's connection share this one parse (review D8). `tpm2_ptool` receives the
-    /// string as written.
+    /// attestation's connection share this one parse. `tpm2_ptool` receives the string as written.
     fn tcti_conf(&self, token: &str) -> Result<Option<tss_esapi::Tcti>> {
         self.tcti.as_deref().map(|s| parse_tcti(&format!("tokens.{token}.options.tcti"), s)).transpose()
     }
@@ -322,8 +321,7 @@ pub(crate) fn attest(ctx: &AttestCtx<'_>) -> Result<Attested> {
     let route = vendor::route(ctx, &opts)?;
     // When a token object is the signer (`akLabel`), its public area and its restricted and
     // fixedTPM attributes come from the module, never from the TPM, so a module with no TPM
-    // behind it could sign any statement (review 2026-11-23 B-2). Every run reports this
-    // caveat.
+    // behind it could sign any statement. Every run reports this caveat.
     let caveat = (matches!(route, vendor::Route::Module) && opts.ak_label.is_some()).then(|| {
         "its tpm-certify signer (akLabel) is a key only the module vouches for: the attestation is as \
          trustworthy as the module, not the TPM; akHandle reads the Attestation Key from the TPM"
@@ -334,7 +332,7 @@ pub(crate) fn attest(ctx: &AttestCtx<'_>) -> Result<Attested> {
             opts.refuse_ek_for_module(ctx.token_name)?;
             // A secret key is bound to the attestation by the TPM, which computes the key's
             // commitment with the object that it certified, and only the store path loads that
-            // object (review 2026-11-23 B-1).
+            // object.
             if ctx.object.class == cakeys_core::types::ObjectClass::SecretKey {
                 return Err(KmError::Unsupported(
                     "a secret key's tpm-certify is bound to the key by the TPM computing its HMAC commitment \
@@ -415,8 +413,7 @@ fn certify_through_store(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<(esy
 
 /// Returns what the certified object must be ([`esys::Expected`]): an asymmetric key's SPKI, or
 /// a secret key's HMAC commitment, which the TPM computes again with the object that it
-/// certified (review 2026-11-23 B-1: before this, a secret key's attestation was bound to no
-/// material).
+/// certified (before this check, a secret key's attestation was bound to no material).
 ///
 /// # Errors
 ///
@@ -442,9 +439,9 @@ fn expected<'a>(ctx: &'a AttestCtx<'_>) -> Result<esys::Expected<'a>> {
     Ok(esys::Expected::Commitment(esys::Bind { hash: esys::hmac_algorithm(hash)?, input: &c.input, id: &c.id }))
 }
 
-/// The tpm2-pkcs11 versions with which the store reader was tested (review A8). The sqlite
-/// schema and the YAML of its rows belong to the module and carry no version, so another release
-/// is refused instead of being read as if it were one of these versions.
+/// The tpm2-pkcs11 versions with which the store reader was tested. The sqlite schema and the YAML
+/// of its rows belong to the module and carry no version, so another release is refused instead of
+/// being read as if it were one of these versions.
 pub(crate) const TESTED_VERSIONS: &[&str] = &["1.10"];
 
 /// Refuses (15) a module version with which the store reader was not tested, and names the
@@ -523,16 +520,15 @@ mod tests {
         assert!(Tpm2Options::of("t", &options("akHandle = \"0x40000001\"")).is_err());
         assert!(Tpm2Options::of("t", &options("noSuchOption = 1")).is_err());
         // A TCTI that tss-esapi cannot read is refused at open, as its attestation would refuse
-        // it (review D8). A library name is read as the TCTI that it names.
+        // it. A library name is read as the TCTI that it names.
         let err = Tpm2Options::of("t", &options("tcti = \"no-such-tcti:x\"")).unwrap_err();
         assert!(matches!(err, KmError::Validation(_)) && err.to_string().contains("tokens.t.options.tcti"), "{err}");
         Tpm2Options::of("t", &options("tcti = \"libtss2-tcti-swtpm.so:port=2321\"")).unwrap();
     }
 
-    /// cakeys looks for the store where tpm2-pkcs11 1.10 looks (attest/mod.rs F2): only in
-    /// `$TPM2_PKCS11_STORE` when it is set, and otherwise in `/etc`, the XDG directory (or its
-    /// default under `$HOME`), the dot directory in the home directory, and the working
-    /// directory, in that order.
+    /// cakeys looks for the store where tpm2-pkcs11 1.10 looks: only in `$TPM2_PKCS11_STORE` when
+    /// it is set, and otherwise in `/etc`, the XDG directory (or its default under `$HOME`), the
+    /// dot directory in the home directory, and the working directory, in that order.
     #[test]
     fn the_store_is_looked_for_in_the_modules_order() {
         const ALL: &[(&str, &str)] = &[("TPM2_PKCS11_STORE", "/s"), ("HOME", "/h"), ("XDG_DATA_HOME", "/x")];

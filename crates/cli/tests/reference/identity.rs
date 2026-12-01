@@ -386,8 +386,8 @@ fn hmac_key_types_commit_with_their_own_hash() {
         assert_eq!(e.code(&["lock", "--spec", name, "--token", "ref"]), 22, "{name}");
         let label = format!("key-management/v1/commitment/{name}/{}", len * 8);
         let value = &material[..len];
-        // The host's HMAC of the label with the type's own hash, in one line per type (review
-        // identity.rs F2: the code had five copies of the same three lines).
+        // The host's HMAC of the label with the type's own hash, in one line per type (the code
+        // once had five copies of the same three lines).
         macro_rules! mac {
             ($hash:ty) => {{
                 let mut m = <Hmac<$hash> as KeyInit>::new_from_slice(value).unwrap();
@@ -709,10 +709,10 @@ fn data_objects_are_identified_by_their_public_value() {
 }
 
 /// A private data object (`CKA_PRIVATE = true`: an API token, a wrapped blob, an application
-/// secret) is identified like a public one by `valuehash` once its spec declares `CKA_PRIVATE =
-/// true`. That declaration is the author's statement that the value cannot be guessed (DESIGN
-/// §3.1). The object is read under the user login. A session without a login cannot see it, so
-/// neither `check` nor `delete` reports it as absent (16, review 2026-11-24 B-4), and `delete`
+/// secret) is identified like a public one by `valuehash` once its spec declares
+/// `CKA_PRIVATE = true`. That declaration is the author's statement that the value cannot be
+/// guessed (docs/DESIGN.md §3.1). The object is read under the user login. A session without a
+/// login cannot see it, so neither `check` nor `delete` reports it as absent (16), and `delete`
 /// keeps the lock. A data object whose spec does not declare `CKA_PRIVATE` counts as private,
 /// unless the lock recorded it as public. The undeclared case stays refused
 /// (`data_objects_are_identified_by_their_public_value`).
@@ -772,8 +772,7 @@ fn private_data_objects_are_identified_when_declared() {
     e.write_lock(&lock);
     e.refused(&["delete", "--spec", "secret", "--token", "ref-anon"], 16, "needs-login");
     e.refused(&["delete", "--spec", "secret", "--token", "ref-anon", "--dry-run"], 16, "needs-login");
-    // A data object whose spec does not declare CKA_PRIVATE counts as private (review 2026-11-24
-    // §9.2).
+    // A data object whose spec does not declare CKA_PRIVATE counts as private.
     assert_eq!(e.code(&["check", "--spec", "unsaid", "--token", "ref-anon"]), 16);
     // The way out: lock the object once where it is visible. The lock then records CKA_PRIVATE =
     // false, which says that a session without login would see the object, so after the object

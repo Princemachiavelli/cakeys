@@ -1,10 +1,9 @@
-//! The import, create, export and unwrap probes (`docs/archive/CAPROBE_MIGRATION.md`). These
-//! probes import fixed test keys from `fixtures/import` into the token in each way that the
-//! module offers, and they export the keys in each way. The test keys are not secret, so a
-//! profile that is generated again is identical byte for byte. The host checks every row as a
-//! round trip: an imported private key must prove possession of the test key's public key, an
-//! imported secret key must compute the test key's check value, and an exported key must be the
-//! test key again.
+//! The import, create, export and unwrap probes. These probes import fixed test keys from
+//! `fixtures/import` into the token in each way that the module offers, and they export the keys in
+//! each way. The test keys are not secret, so a profile that is generated again is identical byte
+//! for byte. The host checks every row as a round trip: an imported private key must prove
+//! possession of the test key's public key, an imported secret key must compute the test key's
+//! check value, and an exported key must be the test key again.
 //!
 //! On a scratch token, the probe imports each key as extractable, so one key proves its import,
 //! both of its exports, and the unwrap of what was exported. In a scratch slot (ykcs11), the
@@ -80,9 +79,8 @@ const P256_KEY: &[u8] = fixture!("ec-secp256r1.der");
 ///
 /// The p256 crate's ECDSA signature is deterministic (RFC 6979), so the guard builds the same
 /// bytes again from the key that it finds in the slot. A mark therefore matches one key, not the
-/// whole slot (review 2026-11-24 E-6: a fixed certificate kept matching a key that was put into
-/// the slot later). Returns `None` when this function cannot encode a certificate that holds
-/// `spki`.
+/// whole slot (a fixed certificate once kept matching a key that was put into the slot later).
+/// Returns `None` when this function cannot encode a certificate that holds `spki`.
 pub(super) fn slot_mark(spki: &[u8]) -> Option<Vec<u8>> {
     use p256::ecdsa::signature::Signer as _;
     use p256::pkcs8::DecodePrivateKey as _;
@@ -150,7 +148,7 @@ struct PrivateKey {
 
 /// The RSA test key that the probe imports as the transport key of the sealed exports. The sealed
 /// exports wrap each test key under this key. The host also holds this key's private half, so the
-/// host can decode what the module wraps (review 2026-11-24 E-3).
+/// host can decode what the module wraps.
 const TRANSPORT_KEY: &[u8] = fixture!("rsa-2048.der");
 
 /// The RSA key pair under which the sealed exports wrap each test key, and the private key with
@@ -301,9 +299,9 @@ fn host_transport(made: &mut Made) -> Option<Transport> {
 /// that ykcs11 wrote when the probe last generated a key. ykcs11 writes that placeholder for every
 /// key that it generates, a real key included, so the placeholder does not distinguish a probe's
 /// slot from a slot that holds a real key. The next run's guard (`super::check_slot`) therefore
-/// accepts only the mark certificates, and only beside the keys that they name (review 2026-11-23
-/// D-1; review 2026-11-24 E-6). When the marking fails, the next run refuses the slot until
-/// someone empties it, and this run adds a line that says so to its undetermined list.
+/// accepts only the mark certificates, and only beside the keys that they name. When the marking
+/// fails, the next run refuses the slot until someone empties it, and this run adds a line that
+/// says so to its undetermined list.
 fn mark_slot(made: &mut Made) -> Result<()> {
     let object = public_object(Class::Certificate);
     let (loc, _) = made.locator();
@@ -806,11 +804,11 @@ fn composed(made: &Made, hash: OaepHash, t: &Transport, h: ObjectHandle, templat
 ///
 /// The export row is a yes only when the host recovers the key from a blob. It is a no by the
 /// host's finding when the host recovers the key from none of the blobs, because another token
-/// reads only the standard encoding (review 2026-11-24 E-3). The unwrap row is a yes checked by
-/// the host only for a blob that the host decoded. A yes that rests only on a round trip, or on
-/// the generated transport key that the host cannot decode with, is unverified: only the module
-/// says that it worked. Only a round trip shows that a blob can be unwrapped again, so a key that
-/// leaves the token but never comes back makes the unwrap row a no.
+/// reads only the standard encoding. The unwrap row is a yes checked by the host only for a blob
+/// that the host decoded. A yes that rests only on a round trip, or on the generated transport key
+/// that the host cannot decode with, is unverified: only the module says that it worked. Only a
+/// round trip shows that a blob can be unwrapped again, so a key that leaves the token but never
+/// comes back makes the unwrap row a no.
 ///
 /// The function does not read the `CKA_VALUE_LEN` of an unwrapped secret key. Stock `SoftHSM`
 /// leaves it at 0, and the `SoftHSM` of the reference suites carries the fix (upstream #925), so
@@ -1140,8 +1138,7 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
     made.track(h, Some(&label));
     // The imported key's commitment, which an unwrapped copy must also produce. An AES key is
     // checked against the value that the host knows. A key of another type is checked by its own
-    // commitment, which only the module computes, so that yes is unverified (review 2026-11-24
-    // E-3).
+    // commitment, which only the module computes, so that yes is unverified.
     let checked = match commit {
         Some(c) => made
             .tok
@@ -1287,16 +1284,15 @@ mod tests {
         }
         assert!(id::cert_spki(CERTIFICATE).is_ok());
         // These are the curves that cakeys names but that have no test key. The run names each of
-        // them in its undetermined list (review moves F5). A new curve without a fixture fails
-        // this assertion until it gets a fixture or is added to this list.
+        // them in its undetermined list. A new curve without a fixture fails this assertion until
+        // it gets a fixture or is added to this list.
         assert_eq!(unfixtured_curves(), ["edwards448"]);
     }
 
     /// The slot's mark is a certificate for the key that it is given, signed by the P-256 test
     /// key. It has the same bytes each time, because the guard builds it again from the slot's
     /// key, and it differs for another key. It is not the fixed certificate that the probe used
-    /// as its mark before (review 2026-11-24 E-6: that certificate matched whatever key the slot
-    /// held).
+    /// as its mark before (that certificate matched whatever key the slot held).
     #[test]
     fn the_slot_mark_names_its_key() {
         use cakeys_core::sig::{self, Encoding};
@@ -1318,7 +1314,7 @@ mod tests {
 
     /// A way whose template the provider refuses was never sent to the module. That way produces
     /// no `no` row, and the export row is not `no` while a way is untried. An unwrap that
-    /// produces the wrong key is an unwrap `no` (review moves F2).
+    /// produces the wrong key is an unwrap `no`.
     #[test]
     fn untried_ways_decide_no_row() {
         let ways = |wrap: &[&str], unwrap: &[&str], untried: &[&str]| Ways {
@@ -1335,7 +1331,7 @@ mod tests {
     }
 
     /// A value that cakeys cannot encode is a host error. The probes record it as undetermined
-    /// and do not end the run (review moves F1).
+    /// and do not end the run.
     #[test]
     fn the_host_encoding_fails_as_a_value() {
         let cert = public_object(Class::Certificate);

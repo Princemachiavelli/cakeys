@@ -37,9 +37,9 @@ pub const BIN: &str = match (
 };
 
 /// The variables that the tools read from the environment when no flag sets the value: a
-/// developer's real keys.toml and lock (review common/mod.rs F1), and the Nix build markers, which
-/// a run should see only when a test sets them. The per-test runner (nix/test-tokens.sh) also
-/// unsets the first two for every test.
+/// developer's real keys.toml and lock, and the Nix build markers, which a run should see only when
+/// a test sets them. The per-test runner (nix/test-tokens.sh) also unsets the first two for every
+/// test.
 pub const SCRUBBED: [&str; 4] = ["CAKEYS_CONFIG", "CAKEYS_LOCK", "NIX_BUILD_TOP", "IN_NIX_SHELL"];
 
 /// Returns a command that runs `bin` from a test, with none of the variables in [`SCRUBBED`].
@@ -52,10 +52,10 @@ pub fn tool(bin: impl AsRef<OsStr>) -> Command {
     c
 }
 
-/// A run of a tool on a keys.toml: [`tool`] with `--config`, plus the environment that a test
-/// gives it (variables set and removed). The run's output is logged in the test's output. Every
-/// helper that runs a tool against a keys.toml builds a `Run` (review D9: each helper had its own
-/// copy, and the copies removed different variables).
+/// A run of a tool on a keys.toml: [`tool`] with `--config`, plus the environment that a test gives
+/// it (variables set and removed). The run's output is logged in the test's output. Every helper
+/// that runs a tool against a keys.toml builds a `Run` (each helper once had its own copy, and the
+/// copies removed different variables).
 pub struct Run {
     command: Command,
     /// The name of the run in the log: the binary, and a note (the reference, for xref).
@@ -136,9 +136,9 @@ fn log_run(name: &str, args: &[&str], out: &Output) {
 }
 
 /// Returns `command`'s output, or `None` (after the child is killed) when it runs longer than
-/// `limit`. Both pipes are read while the child runs, because a child that writes more than a
-/// pipe holds blocks until someone reads. When the pipes were read only after the child exited,
-/// the child never exited (review common/mod.rs F3).
+/// `limit`. Both pipes are read while the child runs, because a child that writes more than a pipe
+/// holds blocks until someone reads. When the pipes were read only after the child exited, the
+/// child never exited.
 pub fn output_within(mut command: Command, limit: Duration) -> Option<Output> {
     fn drain(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
         std::thread::spawn(move || {
@@ -181,7 +181,7 @@ pub fn sibling(name: &str) -> PathBuf {
 
 /// Returns the value of `var` (a module path), or `None` when it is unset. When the run requires
 /// the variable ([`required`]: `require` is set, or `CAKEYS_REQUIRE_ALL` is set), a missing value
-/// is a failure instead. Every suite's gate reads its module through this function (review D9).
+/// is a failure instead. Every suite's gate reads its module through this function.
 ///
 /// # Panics
 ///
@@ -231,13 +231,13 @@ pub fn yubikey_opted_in(test: &str) -> Option<[String; 3]> {
     Some([module, pin, mgm])
 }
 
-/// Reads a hardware suite's opt-in (review D9) through `env`. When every one of its variables is
-/// set, it returns their values. When none is set, it returns `None` (the suite is skipped),
-/// unless the suite's require variable is set. When some but not all are set, it returns an error
-/// that names the missing ones, because setting any of them shows that the run wants the suite,
-/// and a half-set opt-in must not pass without running anything. The require variable alone,
-/// without the opt-in variables, is also an error (review ftpm.rs F2: a run that intended the
-/// suite, without its variables, passed after running nothing).
+/// Reads a hardware suite's opt-in through `env`. When every one of its variables is set, it
+/// returns their values. When none is set, it returns `None` (the suite is skipped), unless the
+/// suite's require variable is set. When some but not all are set, it returns an error that names
+/// the missing ones, because setting any of them shows that the run wants the suite, and a half-set
+/// opt-in must not pass without running anything. The require variable alone, without the opt-in
+/// variables, is also an error (a run that intended the suite, without its variables, passed after
+/// running nothing).
 ///
 /// # Errors
 ///
@@ -340,11 +340,11 @@ pub fn p11kit_tokens(client: &str, direct: &str, dir: &Path) -> String {
 }
 
 /// A `YubiKey` test's turn at the device. Only one test at a time uses the device, across every
-/// test process (through an exclusive lock on a file in the shared target tmpdir), and no test
-/// uses it after a login failed. The PIN has three tries, and the hardware rule is to stop after
-/// one failed login (docs/DEVELOPMENT.md, "Hardware rules"). Two tests that logged in at the same
-/// time with a wrong PIN file used two tries (review yubikey.rs F1). Take the turn before the
-/// test's first run, and pass each run's output through [`YubikeyTurn::checked`].
+/// test process (through an exclusive lock on a file in the shared target tmpdir), and no test uses
+/// it after a login failed. The PIN has three tries, and the hardware rule is to stop after one
+/// failed login (docs/DEVELOPMENT.md, "Hardware rules"). Two tests that logged in at the same time
+/// with a wrong PIN file used two tries. Take the turn before the test's first run, and pass each
+/// run's output through [`YubikeyTurn::checked`].
 pub struct YubikeyTurn {
     _lock: std::fs::File,
 }
@@ -466,9 +466,9 @@ pub fn cryptoki_hmac_types_fixed(require: bool) -> bool {
     fixed
 }
 
-/// Calls [`cryptoki_hmac_types_fixed`], and skips ([`skip`]) when the fix is missing, unless the run
-/// requires the suite through `require_var` (review common/mod.rs F7: callers that computed the
-/// flag themselves passed `false`, or another suite's variable).
+/// Calls [`cryptoki_hmac_types_fixed`], and skips ([`skip`]) when the fix is missing, unless the
+/// run requires the suite through `require_var` (callers that computed the flag themselves passed
+/// `false`, or another suite's variable).
 pub fn hmac_types_fixed(require_var: &str) -> bool {
     let fixed = cryptoki_hmac_types_fixed(false);
     if !fixed {
@@ -588,8 +588,8 @@ pub fn committed_profile(path: &str) -> std::path::PathBuf {
 ///
 /// The check runs only one write probe, which compares and regenerates in the same run. A second
 /// write probe would see what the first one left behind on modules that cannot destroy everything
-/// they make (tpm2-pkcs11's sealed derived secrets: profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml,
-/// `derive.destroy`).
+/// they make (tpm2-pkcs11's sealed derived secrets:
+/// profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml, `derive.destroy`).
 ///
 /// The check uses `caprobe regenerate`, the command that every regeneration runs
 /// (profiles/LEDGER.toml, `[regen]`). The verb sets the flags, so the test regenerates in the same
@@ -627,7 +627,7 @@ pub fn recording<'a>(args: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// Returns what a one-object `lock` run printed: the one row of the JSON array that `lock` prints
-/// (one row per object, review 2026-11-23 C-7).
+/// (one row per object).
 pub fn lock_result(o: &Output) -> serde_json::Value {
     let rows: Vec<serde_json::Value> = serde_json::from_slice(&o.stdout).unwrap();
     let [row] = <[serde_json::Value; 1]>::try_from(rows).unwrap_or_else(|rows| panic!("not one lock result: {rows:?}"));
@@ -725,10 +725,10 @@ impl Workdir {
     }
 }
 
-/// A token suite's test (review D9: each suite had its own copy): its [`Workdir`], the module that
-/// its tokens load, and the token tables at the start of every keys.toml that it writes. A suite's
-/// gate makes one after the module is known ([`suite_var`], [`opted_in`]). What only one suite
-/// does with it is in an `impl Suite` in that suite.
+/// A token suite's test (each suite once had its own copy): its [`Workdir`], the module that its
+/// tokens load, and the token tables at the start of every keys.toml that it writes. A suite's gate
+/// makes one after the module is known ([`suite_var`], [`opted_in`]). What only one suite does with
+/// it is in an `impl Suite` in that suite.
 pub struct Suite {
     w: Workdir,
     /// The module that the suite's tokens load, which the test also opens itself
@@ -925,11 +925,11 @@ pub const ED25519: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x70];
 pub const ED448: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x71];
 
 /// Replaces the private key under `label` with another key of the same kind, as a token that
-/// swapped the key would hold (review reference/mod.rs F2: this code was written five times). The
-/// function generates a pair with `mechanism` from `public` (the curve or modulus) and `private`
-/// (usage and policy). The new public half is a session object, so the public key object under
-/// the label is still the original's. The original private key is destroyed, and the new private
-/// key takes the label, together with `extra` (for example, a forged `CKA_PUBLIC_KEY_INFO`).
+/// swapped the key would hold (this code was once written five times). The function generates a
+/// pair with `mechanism` from `public` (the curve or modulus) and `private` (usage and policy). The
+/// new public half is a session object, so the public key object under the label is still the
+/// original's. The original private key is destroyed, and the new private key takes the label,
+/// together with `extra` (for example, a forged `CKA_PUBLIC_KEY_INFO`).
 pub fn swap_private_key(
     s: &Session,
     label: &str,
@@ -1068,7 +1068,7 @@ static MODULES: std::sync::Mutex<std::collections::BTreeMap<PathBuf, (Pkcs11, us
 impl Module {
     /// Holds `path`'s context, and initializes the module if nothing holds it. The key is the file,
     /// not the name, because a module named in two ways (a symlink, a relative path) is one library
-    /// in the process, and a second `C_Initialize` of it fails (review common/mod.rs F4).
+    /// in the process, and a second `C_Initialize` of it fails.
     pub fn open(path: &str) -> Module {
         let file = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
         let mut held = MODULES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1157,9 +1157,8 @@ pub fn open_session(module: &str, label: &str, pin: &str) -> TestSession {
 
 /// Opens a Security Officer session on the token `label` (SO PIN `so_pin`), on its module's shared
 /// context ([`Module`]). It is for a test that plants an object that only the SO may make (a
-/// `CKA_TRUSTED` key), without initializing and finalizing the module under another holder
-/// (review camigrate `dry_run.rs` F2). No user session of the process may be logged in on the
-/// token while this session is open (PKCS#11 §5.6).
+/// `CKA_TRUSTED` key), without initializing and finalizing the module under another holder. No user
+/// session of the process may be logged in on the token while this session is open (PKCS#11 §5.6).
 pub fn open_so_session(module: &str, label: &str, so_pin: &str) -> TestSession {
     let ctx = Module::open(module);
     let slot = ctx
@@ -1183,8 +1182,8 @@ pub fn created_ref(name: &'static str, module: String) -> xref::Ref {
 }
 
 /// Returns `vars` as the environment of an [`xref::Ref`], which must be `'static`. The function
-/// leaks the values, and it is the only place that does so (review camigrate `dry_run.rs` F8,
-/// `fault.rs` F4: each test leaked its own). An owned environment in `Ref` would remove the leak.
+/// leaks the values, and it is the only place that does so (each test once leaked its own). An
+/// owned environment in `Ref` would remove the leak.
 pub fn ref_env(vars: &[(&'static str, &str)]) -> &'static [(&'static str, &'static str)] {
     let leak = |v: &str| -> &'static str { Box::leak(v.to_owned().into_boxed_str()) };
     Box::leak(vars.iter().map(|(k, v)| (*k, leak(v))).collect::<Vec<_>>().into_boxed_slice())
@@ -1192,18 +1191,16 @@ pub fn ref_env(vars: &[(&'static str, &str)]) -> &'static [(&'static str, &'stat
 
 impl xref::Env {
     /// Returns an environment over `refs` in the directory of test `name`'s new [`Workdir`]. It is
-    /// for a test that needs references other than the two or more of [`xref::env`] (review
-    /// camigrate `from_files.rs` F2, `fault.rs` F4).
+    /// for a test that needs references other than the two or more of [`xref::env`].
     pub fn over(name: &str, refs: Vec<xref::Ref>) -> xref::Env {
         xref::Env { dir: Workdir::new(name).dir, refs }
     }
 
     /// Returns the references `names`, in that order, or `None` when the test is skipped
-    /// ([`skip`]), with a message that names all of them (review camigrate `dry_run.rs` F3: each
-    /// test had its own copy of the same lookup and skip). When the run requires a missing
-    /// reference ([`xref::require_var_of`], [`required`]), the function fails instead, as
-    /// [`suite_var`] does. [`xref::env`] already fails in that case, but [`Self::over`] or a test's
-    /// own set of references does not.
+    /// ([`skip`]), with a message that names all of them (each test once had its own copy of the
+    /// same lookup and skip). When the run requires a missing reference ([`xref::require_var_of`],
+    /// [`required`]), the function fails instead, as [`suite_var`] does. [`xref::env`] already
+    /// fails in that case, but [`Self::over`] or a test's own set of references does not.
     ///
     /// # Panics
     ///

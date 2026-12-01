@@ -1,9 +1,8 @@
 //! Lists every rule that a write checks (`cakeys_pkcs11::ops::Rule`), and where camigrate enforces
-//! it (docs/archive/REVIEW-2026-11-24/phase1-design.md §1.4, T-4). For each rule, the list names
-//! the tests that run it on camigrate's entry paths (`migrate`, `export`, and `import` of a
-//! bundle, of a key file or of objects' own files), both in a dry run and in a real run, or it
-//! says why none of those paths meets the rule. The `match` has no wildcard, so a new rule without
-//! its case does not compile. These tests need no token.
+//! it. For each rule, the list names the tests that run it on camigrate's entry paths (`migrate`,
+//! `export`, and `import` of a bundle, of a key file or of objects' own files), both in a dry run
+//! and in a real run, or it says why none of those paths meets the rule. The `match` has no
+//! wildcard, so a new rule without its case does not compile. These tests need no token.
 
 use cakeys_pkcs11::ops::Rule;
 

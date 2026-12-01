@@ -1,7 +1,8 @@
 # Yubico PIV attestation trust anchors
 
 The pinned roots and the untrusted intermediate pool for the `piv-attestation` commitment
-(docs/DESIGN.md §3.7). cakeys verifies a slot attestation certificate ← the device attestation
+([docs/DESIGN.md §3.7](../../../docs/DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)).
+cakeys verifies a slot attestation certificate ← the device attestation
 key's certificate in slot f9 ← these anchors — never to f9 alone, because f9 is user-overwritable
 (Yubico: "After the Yubico key is overwritten it can not be brought back").
 

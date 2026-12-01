@@ -1,8 +1,8 @@
-//! The tables that more than one cakeys crate needs, each defined only here (review 2026-11-24
-//! item 8, phase1-design §4): the named curves and the ECDSA hash of each curve, the proofs of
-//! possession, the commitments and the mechanism that each one runs, the size of an RSA modulus,
-//! and the return values that mean that the device failed. Every other crate uses these tables or
-//! tests against them, and no other crate defines them again.
+//! The tables that more than one cakeys crate needs, each defined only here: the named curves and
+//! the ECDSA hash of each curve, the proofs of possession, the commitments and the mechanism that
+//! each one runs, the size of an RSA modulus, and the return values that mean that the device
+//! failed. Every other crate uses these tables or tests against them, and no other crate defines
+//! them again.
 //!
 //! This crate has no dependencies, so the profile crate can read the tables without cakeys-core,
 //! and cakeys-core can read them without the profiles (docs/ARCHITECTURE.md). The mechanism names
@@ -192,8 +192,8 @@ pub enum HashAlg {
 impl HashAlg {
     /// Returns the hash of ECDSA on `curve`, which is the hash that matches the curve's strength
     /// (FIPS 186-5). The token is asked to sign with this hash, and the host verifies with it, so
-    /// one table serves both (review 2026-11-24 A-8). Returns `None` for an Edwards curve, which
-    /// hashes inside the signature, and for a Montgomery curve, which does not sign.
+    /// one table serves both. Returns `None` for an Edwards curve, which hashes inside the
+    /// signature, and for a Montgomery curve, which does not sign.
     #[must_use]
     pub fn for_curve(curve: impl Into<Curve>) -> Option<HashAlg> {
         match curve.into() {
@@ -343,8 +343,7 @@ impl CommitKind {
 /// Returns the size in bits of the unsigned big-endian integer `n`, which is an RSA modulus as
 /// `CKA_MODULUS` or an SPKI holds it. Leading zero bytes count as nothing, and the first nonzero
 /// byte counts only its significant bits, so a 2047-bit modulus is 2047 bits, never its 256 bytes
-/// times eight (review 2026-11-24 B-5, 2026-11-23 C-20). Every size that cakeys checks or records
-/// goes through this function.
+/// times eight. Every size that cakeys checks or records goes through this function.
 #[must_use]
 pub fn modulus_bits(n: &[u8]) -> u64 {
     let n = &n[n.iter().take_while(|b| **b == 0).count()..];
@@ -352,9 +351,9 @@ pub fn modulus_bits(n: &[u8]) -> u64 {
 }
 
 /// The `CKR_*` return values that mean that the device, the token or the session failed, and not
-/// that something in the requested operation failed (review 2026-11-24 E-2, phase1-design §2.5).
-/// A refusal that cites one of them is not an answer from the module. The probe's rows, the
-/// profile loader and the token crate's `device_failed` all decide by these names.
+/// that something in the requested operation failed. A refusal that cites one of them is not an
+/// answer from the module. The probe's rows, the profile loader and the token crate's
+/// `device_failed` all decide by these names.
 pub const DEVICE_FAILED_RV: [&str; 11] = [
     "CKR_DEVICE_ERROR",
     "CKR_DEVICE_MEMORY",
@@ -392,8 +391,8 @@ mod tests {
 
     /// A modulus's size is the number of its significant bits. The test compares it with an
     /// independent count, the bits of the same bytes as a `u128`, for every length up to 16 bytes
-    /// and every first byte, with leading zero bytes before it (review 2026-11-24 B-5: a count of
-    /// whole bytes times eight gave 2048 for a 2047-bit modulus).
+    /// and every first byte, with leading zero bytes before it. A count of whole bytes times eight
+    /// once gave 2048 for a 2047-bit modulus.
     #[test]
     fn a_modulus_counts_its_significant_bits() {
         for len in 0..=16usize {

@@ -38,8 +38,8 @@ pub mod fuzzing {
     ///
     /// Before the round trip, every quoted string in `text` that parses as a row key must be
     /// written back by its capability as the same key. The round trip compares parsed profiles,
-    /// so it cannot detect a key parser that maps two spellings to one row (review profile.rs
-    /// F1: `generate.CKK_RSA.02048` was read as `…2048`). This check detects that on the input's
+    /// so it cannot detect a key parser that maps two spellings to one row
+    /// (`generate.CKK_RSA.02048` was once read as `…2048`). This check detects that on the input's
     /// own keys. A string that is not a row key is skipped, so the check holds whatever the
     /// surrounding TOML is.
     ///
@@ -222,8 +222,8 @@ struct ProbeArgs {
 
 /// The largest RSA key that a regeneration generates, in bits (profiles/LEDGER.toml, `[regen]`;
 /// `checks.ledger` checks that the ledger matches this value). Every path that regenerates a
-/// committed profile probes the same sizes, because the sizes belong to the `regenerate` command
-/// (review 2026-11-24 E-8). A software token takes over a minute for each 16384-bit key.
+/// committed profile probes the same sizes, because the sizes belong to the `regenerate` command. A
+/// software token takes over a minute for each 16384-bit key.
 pub const REGENERATE_RSA_MAX_BITS: u32 = 4096;
 
 /// What `regenerate` regenerates: one committed module profile, from one token, into one file.
@@ -398,8 +398,7 @@ fn dispatch(registry: &Registry, cli: &Cli, notes: &mut Notes) -> anyhow::Result
 }
 
 /// Returns the active profile set: the embedded profiles, the `profileDirs` of keys.toml, and
-/// any `--profiles` (D11). `dispatch` activates the set once, as every verb activates it (review
-/// D4).
+/// any `--profiles`. `dispatch` activates the set once, as every verb activates it.
 fn profile_set() -> anyhow::Result<&'static cakeys_profile::Set> {
     Ok(cakeys_profile::Set::active().map_err(|e| KmError::Validation(e.into()))?)
 }
@@ -507,7 +506,7 @@ fn run_probe(
 /// file from a read-only probe (the result would drop every write-probe row), and onto another
 /// profile's file (`probe::keep_claims`; `renamed` is true when `--name` was given). The file is
 /// written as every golden file is (`cakeys_profile::regenerate`): over a file that differs only
-/// when `accept` is true, and otherwise beside it as `<file>.new` (review 2026-11-24 C-8).
+/// when `accept` is true, and otherwise beside it as `<file>.new`.
 fn write_profile(
     path: &Path,
     profile: &mut cakeys_profile::Profile,
@@ -540,8 +539,8 @@ mod tests {
 
     /// `main_from` returns the code that clap would exit with, and never exits the process that
     /// the test runs in. It also runs again in the same process: the same profile directories
-    /// reuse the set, and other directories are refused with 17 (review lib F2). This is one
-    /// test, because the set belongs to the process.
+    /// reuse the set, and other directories are refused with 17. This is one test, because the set
+    /// belongs to the process.
     #[test]
     fn main_from_returns_and_runs_again_in_one_process() {
         assert_eq!(run(&["--help"]), ExitCode::SUCCESS);

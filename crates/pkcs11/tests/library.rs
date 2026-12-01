@@ -1,8 +1,8 @@
-//! One module that is named in two ways is one library (token/mod.rs F3). A token that names the
-//! module by its bare file name (found by the loader's search) and a token that names it by path
-//! open at the same time, and the second token shares the library that the first one
-//! initialized. A second `C_Initialize` would be refused (`CKR_CRYPTOKI_ALREADY_INITIALIZED`).
-//! The test is skipped without `CAKEYS_TEST_MODULE` ([`test_skip::skip`]).
+//! One module that is named in two ways is one library. A token that names the module by its bare
+//! file name (found by the loader's search) and a token that names it by path open at the same
+//! time, and the second token shares the library that the first one initialized. A second
+//! `C_Initialize` would be refused (`CKR_CRYPTOKI_ALREADY_INITIALIZED`). The test is skipped
+//! without `CAKEYS_TEST_MODULE` ([`test_skip::skip`]).
 
 #[path = "../../test-skip.rs"]
 mod test_skip;

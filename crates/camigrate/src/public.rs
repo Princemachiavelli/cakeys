@@ -210,8 +210,8 @@ pub(crate) fn free_locator(dst: &Target, to: &Token, spki: Option<&[u8]>) -> Res
 
 /// Returns the hint that says how to record a key that a run moved to `dst` but could not record,
 /// because the lock was unwritable at that time (21). Both a collision under the locator and that
-/// failure itself include this hint (review 2026-11-23 C-21). `cakeys lock` verifies and records
-/// the key, but it does not record how the key was moved.
+/// failure itself include this hint. `cakeys lock` verifies and records the key, but it does not
+/// record how the key was moved.
 pub(crate) fn unrecorded_hint(dst: &Target) -> String {
     format!(
         "If a run moved the key there but could not record it, `cakeys lock --spec {} --token {}` records it \
@@ -278,7 +278,7 @@ mod tests {
     use cryptoki::error::{Error as CkError, RvError};
 
     /// Checks that a failed read of `CKA_VALUE` is `Unavailable` (16), with the module's return
-    /// value attached where the build can name it (review public.rs F2).
+    /// value attached where the build can name it.
     #[test]
     fn a_failed_value_read_carries_its_return_value() {
         let e = read_failed(&CkError::Pkcs11(RvError::DeviceError, Function::GetAttributeValue));

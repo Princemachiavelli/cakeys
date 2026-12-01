@@ -1,8 +1,8 @@
-//! The object matrix (`tests/object_matrix/`) on the reference token. This module sits next to
-//! the reference suite, not in it. `tests/softhsm.rs` and `tests/kryoptic.rs` include it, but
+//! The object matrix (`tests/object_matrix/`) on the reference token. This module sits next to the
+//! reference suite, not in it. `tests/softhsm.rs` and `tests/kryoptic.rs` include it, but
 //! `tests/fault.rs` does not, because through p11-fault the matrix would only produce `SoftHSM`'s
-//! table a second time. (Review 2026-11-24 C-11: in tests/fault.rs, the test was skipped by
-//! design, and the skip counted as a pass.)
+//! table a second time. (In tests/fault.rs, the test was once skipped by design, and the skip
+//! counted as a pass.)
 
 use crate::REF;
 use crate::common::*;

@@ -1,10 +1,9 @@
-//! Properties that every object matrix table must have, whatever the code under test makes of
-//! the grid (review 2026-11-24 C-8: the code under test writes the tables, so a comparison with
-//! them detects a change, but never an error). Each property is derived from DESIGN.md, cakeys'
-//! spec, or PKCS #11, and never from a table. [`check`](super::check) checks a token's new table
-//! against the properties before it compares or regenerates the table. `reference/matrix.rs`
-//! checks every committed table against them on every build, and it checks that each property
-//! fails when its row is flipped in a copy.
+//! Properties that every object matrix table must have, whatever the code under test makes of the
+//! grid (the code under test writes the tables, so a comparison with them detects a change, but
+//! never an error). Each property is derived from DESIGN.md, cakeys' spec, or PKCS #11, and never
+//! from a table. [`check`](super::check) checks a token's new table against the properties before
+//! it compares or regenerates the table. `reference/matrix.rs` checks every committed table against
+//! them on every build, and it checks that each property fails when its row is flipped in a copy.
 #![allow(dead_code, reason = "tests/tpm2.rs holds its fresh table to them, reference/matrix.rs every committed one")]
 
 use std::collections::BTreeMap;
@@ -76,8 +75,8 @@ impl<'a> Key<'a> {
     }
 
     /// Returns the commitment schemes of the key's type, strongest first, each with the usage bit
-    /// and the mechanism that it needs (DESIGN.md §3.1). A generic secret has no hash of its own,
-    /// so the grid names SHA-256 as the hash that its identity uses.
+    /// and the mechanism that it needs (docs/DESIGN.md §3.1). A generic secret has no hash of its
+    /// own, so the grid names SHA-256 as the hash that its identity uses.
     fn schemes(&self) -> &'static [(&'static str, &'static str, &'static str)] {
         match self.kind {
             "aes" => &[
@@ -93,13 +92,13 @@ impl<'a> Key<'a> {
     }
 
     /// Returns the commitments that both the declared usage bits and the declared allowed list
-    /// allow (DESIGN.md §3.1, §3.4).
+    /// allow (docs/DESIGN.md §3.1, §3.4).
     fn usable(&self) -> Vec<&'static str> {
         let allows = |m: &str| self.allowed.is_none_or(|a| a == m);
         self.schemes().iter().filter(|(_, bit, m)| self.may(bit) && allows(m)).map(|(s, ..)| *s).collect()
     }
 
-    /// Returns the binding that a private key's spec declares (DESIGN.md §3.6, as the grid
+    /// Returns the binding that a private key's spec declares (docs/DESIGN.md §3.6, as the grid
     /// declares it).
     fn binding(&self) -> &'static str {
         match self.kind {
@@ -110,8 +109,8 @@ impl<'a> Key<'a> {
         }
     }
 
-    /// Returns the mechanisms with which the declared binding proves possession (DESIGN.md §3.6).
-    /// It returns none for `token-asserted`, which proves nothing.
+    /// Returns the mechanisms with which the declared binding proves possession
+    /// (docs/DESIGN.md §3.6). It returns none for `token-asserted`, which proves nothing.
     fn proofs(&self) -> &'static [&'static str] {
         match (self.kind, self.binding()) {
             ("ec-p256", "pop-sign") => &["CKM_ECDSA_SHA256", "CKM_ECDSA"],
@@ -268,7 +267,7 @@ const ROWS: &[(&str, &str, Rule)] = &[
     ),
     (
         "a-proof-the-list-allows",
-        "DESIGN.md §3.6: a binding whose mechanisms the declared list allows none of is refused at load (17); review 2026-11-24 A-10",
+        "DESIGN.md §3.6: a binding whose mechanisms the declared list allows none of is refused at load (17)",
         |k, o| match k.allowed {
             Some(m) if k.private_key() && !k.proofs().is_empty() && !k.proofs().contains(&m) && !o.refused() => {
                 Err(format!("{} proves by {:?}, which {m} is none of: 17", k.binding(), k.proofs()))

@@ -1,10 +1,9 @@
-//! cakeys' liar matrix (`tests/liars/cakeys.toml`, run by `tests/common/liars.rs`;
-//! docs/archive/REVIEW-2026-11-24/phase2-3-design.md §1). `SoftHSM` runs behind p11-fault, and
-//! each cell injects one fault, so that each verb of cakeys meets each fault for each kind of
-//! object. There is one test per fault class, and each test uses a token of its own. Every cell
-//! asserts its exit code, the rule and the device bit that its row names, what the run left of
-//! the lock and the token, and that the injected fault fired. Every run, including the runs
-//! without an injected fault, exits 22 exactly when it changed the lock, and a `check` changes
+//! cakeys' liar matrix (`tests/liars/cakeys.toml`, run by `tests/common/liars.rs`). `SoftHSM` runs
+//! behind p11-fault, and each cell injects one fault, so that each verb of cakeys meets each fault
+//! for each kind of object. There is one test per fault class, and each test uses a token of its
+//! own. Every cell asserts its exit code, the rule and the device bit that its row names, what the
+//! run left of the lock and the token, and that the injected fault fired. Every run, including the
+//! runs without an injected fault, exits 22 exactly when it changed the lock, and a `check` changes
 //! nothing.
 //!
 //! The tests need what `tests/fault.rs` needs: `P11_FAULT_MODULE` naming `SoftHSM`, which the

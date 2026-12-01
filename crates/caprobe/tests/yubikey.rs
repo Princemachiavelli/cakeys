@@ -34,16 +34,16 @@ const RUN_LIMIT: Duration = Duration::from_secs(60);
 fn the_write_probe_conforms_and_regenerates_the_committed_profile() {
     let Some([module, pin, mgm]) = yubikey_opted_in("the write probe") else { return };
     // When the test is opted in, an unpatched build fails instead of passing with nothing
-    // compared, because an unpatched build drops the mechanisms that it cannot name (review
-    // ftpm.rs F1). Run the test through scripts/local-tests.sh.
+    // compared, because an unpatched build drops the mechanisms that it cannot name. Run the test
+    // through scripts/local-tests.sh.
     cryptoki_hmac_types_fixed(true);
     let turn = YubikeyTurn::take();
     let w = Workdir::new("yubikey_write_probe");
     w.write_config(&yubikey_token(&module, &pin, &mgm, "probe = { scratchId = \"17\" }"));
     let config = w.dir.join("keys.toml");
     // The shared conformance check runs one write probe, which compares and regenerates in the
-    // same run. (Review yubikey.rs F2: there were two probes, and each generated every curve and
-    // RSA size on the device.) Findings made by hand belong in the profile's [manual].
+    // same run. (There used to be two probes, and each generated every curve and RSA size on the
+    // device.) Findings made by hand belong in the profile's [manual].
     assert_profile_conforms(
         |args| turn.checked(run_within(&config, args, PROBE_LIMIT)),
         "yubikey",

@@ -234,8 +234,8 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     }
     for (name, o) in &mut cfg.objects {
         o.canonicalize();
-        // The type of every object is checked, whether a spec uses the object or not (review
-        // V5). A plan reads the type again.
+        // The type of every object is checked, whether a spec uses the object or not. A plan reads
+        // the type again.
         o.kind().map_err(|e| e.prefixed(format_args!("{}: object '{name}'", path.display())))?;
         check_value_len(o).map_err(|e| invalid(&format_args!("object '{name}': {e}")))?;
     }
@@ -287,9 +287,9 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     check_origins(&cfg).map_err(|e| invalid(&e))?;
     check_transport_keys(&cfg).map_err(|e| invalid(&e))?;
     check_scratch_slots(&cfg).map_err(|e| invalid(&e))?;
-    // A configuration that loads must be usable (review D1). Every pair must name a token that
-    // keys.toml defines and must pass the plan (`plan_mode`), so that no verb meets a spec that
-    // loaded but is refused at every use.
+    // A configuration that loads must be usable. Every pair must name a token that keys.toml
+    // defines and must pass the plan (`plan_mode`), so that no verb meets a spec that loaded but is
+    // refused at every use.
     for (spec, s) in &cfg.specs {
         for token in s.tokens.keys() {
             crate::plan::Target::new(&cfg, spec, token).and_then(|t| crate::plan::plan_mode(&t)).map_err(
@@ -351,9 +351,8 @@ impl Config {
     }
 
     /// Returns whether the material of `object` is secret at rest: a private or secret key, or a
-    /// data object unless every spec of it declares `CKA_PRIVATE = false`. A data object without
-    /// a declaration is private (review 2026-11-24 §9.2, D-7), and so is a data object that no
-    /// spec names.
+    /// data object unless every spec of it declares `CKA_PRIVATE = false`. A data object without a
+    /// declaration is private, and so is a data object that no spec names.
     #[must_use]
     pub fn secret_material(&self, object: &str) -> bool {
         match self.objects.get(object).map(|o| o.class) {
@@ -384,9 +383,9 @@ mod tests {
         }
     }
 
-    /// A data object's material is secret at rest unless every spec of it declares `CKA_PRIVATE =
-    /// false`. A data object for which no spec declares the attribute is private (review
-    /// 2026-11-24 §9.2, D-7), and so is a data object that any spec declares private.
+    /// A data object's material is secret at rest unless every spec of it declares
+    /// `CKA_PRIVATE = false`. A data object for which no spec declares the attribute is private,
+    /// and so is a data object that any spec declares private.
     #[test]
     fn a_data_object_is_secret_unless_every_spec_says_public() {
         let dir = tempfile::tempdir().unwrap();

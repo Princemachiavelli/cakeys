@@ -539,8 +539,7 @@ pub(crate) fn recompute_name(pub_blob: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// Returns the Name of a marshaled `TPMT_PUBLIC`, `nameAlg ‖ H(TPMT_PUBLIC)`. Both
-/// [`recompute_name`] and the credential's `name_of` use this one computation (review
-/// 2026-11-23 B-23).
+/// [`recompute_name`] and the credential's `name_of` use this one computation.
 ///
 /// # Errors
 ///
@@ -566,8 +565,8 @@ pub(crate) fn tpmt_name(tpmt: &[u8]) -> Result<Vec<u8>> {
 
 /// What the certified object must be. It is either the key that the object's `rfc7093m4` names
 /// (an asymmetric key, whose SPKI is compared with the attested public area), or the secret key
-/// whose HMAC commitment the TPM computes again with the object that it certified (review
-/// 2026-11-23 B-1: before this, a secret key's attestation was bound to no material).
+/// whose HMAC commitment the TPM computes again with the object that it certified (before this
+/// check, a secret key's attestation was bound to no material).
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Expected<'a> {
     /// The canonical SPKI.
@@ -644,12 +643,12 @@ fn bound(ctx: &mut Context, key: KeyHandle, bind: Bind<'_>, auth: AuthSession) -
     )))
 }
 
-/// Loads, certifies, verifies and pins one key of the token (§3.7). The key is the store row
-/// `tobj` whose PKCS#11 object is being attested, and it must match `want`. For an asymmetric
-/// key, the SPKI is compared with the attestation (the attested key must be the key that the
-/// object's `rfc7093m4` names). For a secret key, the certified object computes the HMAC
-/// commitment again ([`bound`]). `provision` allows a missing Attestation Key to be created
-/// (only under `lock`).
+/// Loads, certifies, verifies and pins one key of the token (docs/DESIGN.md §3.7). The key is the
+/// store row `tobj` whose PKCS#11 object is being attested, and it must match `want`. For an
+/// asymmetric key, the SPKI is compared with the attestation (the attested key must be the key that
+/// the object's `rfc7093m4` names). For a secret key, the certified object computes the HMAC
+/// commitment again ([`bound`]). `provision` allows a missing Attestation Key to be created (only
+/// under `lock`).
 ///
 /// With `ek`, the public key of a verified EK certificate, every authorization of the run goes
 /// through a session salted to that EK ([`salted_session`]). In that session, the auth values
@@ -829,10 +828,10 @@ fn verify_certified(
     Ok(certified(name, qualified_name, ak_spki, &material))
 }
 
-/// Checks the material (§3.7): the attested public area must hold the same key that the
-/// object's rfc7093m4 hashes, which is the value that verifies the identity on any other token.
-/// A symmetric PKCS#11 object backed by an asymmetric TPM object (or the reverse) is a
-/// different object.
+/// Checks the material (docs/DESIGN.md §3.7): the attested public area must hold the same key that
+/// the object's rfc7093m4 hashes, which is the value that verifies the identity on any other token.
+/// A symmetric PKCS#11 object backed by an asymmetric TPM object (or the reverse) is a different
+/// object.
 ///
 /// # Errors
 ///
@@ -1104,7 +1103,7 @@ pub(crate) mod tests {
 
     /// The TPM computes a secret key's HMAC commitment again with the TPM algorithm of its hash.
     /// SHA-224, which the TPM does not define, would leave the attestation unbound, so it is
-    /// refused (review 2026-11-23 B-1). An `Expected` names an SPKI only for an asymmetric key.
+    /// refused. An `Expected` names an SPKI only for an asymmetric key.
     #[test]
     fn a_secret_keys_commitment_names_a_tpm_hash() {
         for (hash, tpm) in [
@@ -1204,8 +1203,8 @@ pub(crate) mod tests {
     }
 
     /// The seal auth matches the one tpm2-pkcs11 computes: the hex text of the first 16 bytes of
-    /// SHA-256(PIN ‖ salt), held in a buffer that is wiped (esys.rs F2). The known answer was
-    /// computed separately from the code (`printf 123456abcd | sha256sum`).
+    /// SHA-256(PIN ‖ salt), held in a buffer that is wiped. The known answer was computed
+    /// separately from the code (`printf 123456abcd | sha256sum`).
     #[test]
     fn the_seal_auth_is_the_modules_and_wiped() {
         let auth: Zeroizing<Vec<u8>> = seal_auth(b"123456", "abcd");
@@ -1214,7 +1213,7 @@ pub(crate) mod tests {
 
     /// Only the TPM's `TPM_RC_HANDLE` means that there is no AK at the handle (and `lock` then
     /// provisions one). Any other failure of `Esys_TR_FromTPMPublic` is unavailable (16), and
-    /// the error names the handle and the failure, never "no AK" (esys.rs F3).
+    /// the error names the handle and the failure, never "no AK".
     #[test]
     fn only_tpm_rc_handle_means_no_attestation_key() {
         use tss_esapi::WrapperErrorKind;
@@ -1283,7 +1282,7 @@ pub(crate) mod tests {
     /// signed Name hashes, and never from the public area of `TPM2_ReadPublic`, which nothing
     /// authenticates. An interposer that answers `ReadPublic` with a victim key's public area
     /// together with the certified object's Names is refused, also when the object's SPKI is
-    /// the victim's SPKI (esys.rs F1).
+    /// the victim's SPKI.
     #[test]
     fn the_material_is_the_attested_blobs_not_read_publics() {
         let ak = p256::ecdsa::SigningKey::from_slice(&[1; 32]).unwrap();
@@ -1314,11 +1313,11 @@ pub(crate) mod tests {
         assert_fires(&verify(&unmarshal_public(&blob).unwrap(), &victim_spki).map(|_| ()), Check::AttestTpmMaterial);
     }
 
-    /// A statement counts as the AK's statement only when the AK signed it under its own name
-    /// (review 2026-11-24 B-12, "the other signer"). The signature check refuses a statement
-    /// that another key signed, whether it names the AK's qualified Name or the other key's own.
-    /// The Name check refuses a statement that the AK's key signed but that names another
-    /// qualified signer. The AK's own statement of the same object verifies.
+    /// A statement counts as the AK's statement only when the AK signed it under its own name. The
+    /// signature check refuses a statement that another key signed, whether it names the AK's
+    /// qualified Name or the other key's own. The Name check refuses a statement that the AK's key
+    /// signed but that names another qualified signer. The AK's own statement of the same object
+    /// verifies.
     #[test]
     fn a_statement_by_another_signer_is_refused() {
         let ak = p256::ecdsa::SigningKey::from_slice(&[1; 32]).unwrap();

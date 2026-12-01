@@ -1,9 +1,8 @@
-//! What checked a probe's `yes` (the `by` field in the profile; docs/archive/REVIEW-2026-11-24
-//! phase2-3-design §3.1): the host, with a check of its own, or nothing outside the module. Only
-//! this file makes a [`Checked`] value. The host's checks make it (a comparison with what the
-//! host knows, or a verification that the host ran), or [`Checked::unverified`] makes it. No
-//! probe family can therefore record that the host checked something that it did not check
-//! (review 2026-11-24 E-3, E-4). The test `checked_is_made_only_here` keeps the constructor in
+//! What checked a probe's `yes` (the `by` field in the profile): the host, with a check of its own,
+//! or nothing outside the module. Only this file makes a [`Checked`] value. The host's checks make
+//! it (a comparison with what the host knows, or a verification that the host ran), or
+//! [`Checked::unverified`] makes it. No probe family can therefore record that the host checked
+//! something that it did not check. The test `checked_is_made_only_here` keeps the constructor in
 //! this file.
 
 use cakeys_profile::By;
@@ -49,8 +48,8 @@ mod tests {
     use super::*;
 
     /// Only this file uses the constructor. Every other source file of the crate makes a
-    /// [`Checked`] with one of the functions above, and never with the struct literal
-    /// (phase2-3-design §3.1, 2: "`Checked` cannot be faked").
+    /// [`Checked`] with one of the functions above, and never with the struct literal, so that a
+    /// `Checked` cannot be faked.
     #[test]
     fn checked_is_made_only_here() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

@@ -66,9 +66,9 @@
   # A universal claim of the documents that say what the tools guarantee (every, never, always,
   # … about a PIN, the lock, a slot, …) names the tests that hold it in docs/claims.toml, or is
   # counted against its max-unregistered, which only goes down (nix/claims.py, its fixture tests
-  # first); each bullet of DESIGN.md §8.1 names a test that holds it. Its own fileset, like
-  # doc-references: the docs, the sources the tests are in, and this file (a bullet may name a
-  # NixOS test of it).
+  # first); each bullet of docs/DESIGN.md §8.1 names a test that holds it. Its own fileset, like
+  # doc-references: the docs, the sources the tests are in, and this file (a bullet may name a NixOS
+  # test of it).
   claims =
     let
       src = pkgs.lib.fileset.toSource {
@@ -93,9 +93,9 @@
   # What was measured on hardware or a cloud and no build repeats (profiles/LEDGER.toml,
   # nix/ledger.py): a file changed, or the code on its path changed since its run, fails until
   # the ledger records it; and a golden file a build regenerates changed without a record of the
-  # rows that moved and why (review 2026-11-24 C-8). Its fixture tests first. Its own fileset,
-  # like doc-references: what the ledger's `code` and `generator` name, lock entries included (a
-  # path it lacks names no file and fails).
+  # rows that moved and why. Its fixture tests first. Its own fileset, like doc-references: what the
+  # ledger's `code` and `generator` name, lock entries included (a path it lacks names no file and
+  # fails).
   ledger =
     let
       src = pkgs.lib.fileset.toSource {
@@ -129,9 +129,9 @@
         python3 -I ${src}/nix/golden-rows-test.py
         python3 -I ${src}/nix/ledger.py ${src} | tee $out
       '';
-  # The software tokens are set up in one place, nix/token-env.sh (review D9): no other script
-  # writes a SoftHSM configuration or initialises a token by hand, but those its header leaves
-  # out (VM tests, old SoftHSM releases, upstream repros, a cloud host, p11-kit's own token).
+  # The software tokens are set up in one place, nix/token-env.sh: no other script writes a SoftHSM
+  # configuration or initialises a token by hand, but those its header leaves out (VM tests, old
+  # SoftHSM releases, upstream repros, a cloud host, p11-kit's own token).
   token-setup =
     let
       src = pkgs.lib.fileset.toSource {
@@ -151,7 +151,7 @@
     '';
   # No test binary has fewer tests in its source than nix/test-count.toml says (nix/test-count.py,
   # its own tests first): a test that goes fails here, on every system, unless the diff lowers
-  # the manifest (review 2026-11-24 F §2.1: 8aaba2e lost 8 and no check saw it).
+  # the manifest (8aaba2e lost 8 tests and no check saw it).
   test-count =
     let
       src = pkgs.lib.fileset.toSource {
@@ -171,8 +171,7 @@
     '';
   # No integration test file asserts on what a tool said more often than nix/oracle-count.toml
   # allows, a number that only goes down (nix/oracle-count.py, its fixture tests first): a
-  # refusal's oracle is its exit, the rule its row names and the state it left, not its prose
-  # (review 2026-11-24 C-9).
+  # refusal's oracle is its exit, the rule its row names and the state it left, not its prose.
   oracle-count =
     let
       src = pkgs.lib.fileset.toSource {
@@ -345,17 +344,16 @@
     expect 15 --profile tpm2-pkcs11 --layer swtpm --bits 4096 CKK_RSA
     # A class listing on a probed module profile: SoftHSM advertises no PQ mechanism.
     expect 15 --class pq --profile softhsm/2.7
-    # A binding without the fix, modelled through --profiles (D11): the layer subtracts.
+    # A binding without the fix, modelled through --profiles: the layer subtracts.
     sim=$TMPDIR/unpatched-binding
     mkdir -p $sim
     printf 'profile = "cryptoki-sim"\nmode = "delta"\n[subtract]\nkey-types = ["CKK_SHA224_HMAC", "CKK_SHA384_HMAC", "CKK_SHA512_HMAC"]\nnote = "a binding without the key-type fix"\n' > $sim/layer.toml
     expect 15 --profile softhsm/2.7 --layer cryptoki-sim --profiles $sim CKK_SHA512_HMAC
-    # The static gate (phase 4): `validate` against the profiles, no token opened. kryoptic
-    # generating secp256k1 and a `kw` commitment through p11-kit are each refused (15), and two
-    # refusals end the run with 20 (tests/validate.rs, review 2026-11-24 §1.4); the fixture
-    # with a recorded SoftHSM lock passes. Each config is read with the lock beside it, as
-    # tests/validate.rs reads it: without one, every verb is refused (17) unless --new-lock
-    # (review 2026-11-23 C-16), which a store copy of the config alone shows.
+    # The static gate: `validate` against the profiles, no token opened. kryoptic generating
+    # secp256k1 and a `kw` commitment through p11-kit are each refused (15), and two refusals end
+    # the run with 20 (tests/validate.rs); the fixture with a recorded SoftHSM lock passes. Each
+    # config is read with the lock beside it, as tests/validate.rs reads it: without one, every verb
+    # is refused (17) unless --new-lock, which a store copy of the config alone shows.
     q() { "${cakeys}/bin/cakeys" --config "$@" validate; }
     expect 17 ${./crates/cli/tests/fixtures/gate.toml}
     cp ${./crates/cli/tests/fixtures/gate.toml} gate.toml
@@ -596,8 +594,8 @@
         services.cakeys.sandbox.pcscd.enable = true;
         services.cakeys.tokens.p.pcscd = true;
       } == [ ];
-    # pcscd serves every reader: two tokens granted it share every card, which is said (review
-    # 2026-11-23 C-9); one token alone is not.
+    # pcscd serves every reader: two tokens granted it share every card, which is said; one token
+    # alone is not.
     assert warns (pcscd [ "p" ]) == [ ];
     assert builtins.any (pkgs.lib.hasInfix "serves every reader") (
       warns (pcscd [

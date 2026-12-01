@@ -1,8 +1,8 @@
 # Open and parked items
 
 This file lists everything that is not built or not decided, in one place. Each item names the
-place where its context lives. "archive" means `docs/archive/`, and git history holds the
-earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
+place where its context lives. Git history holds the earlier plans (PLAN.md, NEXT.md,
+MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
 
 ## Identity coverage: what objects cakeys can take
 
@@ -13,7 +13,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   binding and assurance each object gets, or the reason that it gets none. The goal is that
   keys.toml can declare any sane object, even one with low assurance, and that the matrix states
   what that assurance is. Clean fixtures that cakeys made itself are no evidence of what
-  deployments need. **Built for SoftHSM and kryoptic** (2026-11-15, PLAN.md A4):
+  deployments need. **Built for SoftHSM and kryoptic** (2026-11-15, [PLAN.md A4](PLAN.md#a4-the-object-matrix)):
   `spec-coverage/objects/<token>.toml` holds 1544 objects for each token, and the test adopts
   each object the way a legacy key arrives (crates/cli/tests/object_matrix/). The objects are
   generated keys, imported secret keys, imported private keys (grouped by where their public
@@ -28,13 +28,14 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   - A proof chooses its mechanism within the key's `CKA_ALLOWED_MECHANISMS` (raw `CKM_ECDSA`,
     raw `CKM_RSA_PKCS` over a `DigestInfo`, PKCS #1 v1.5 decryption). Every binding names the
     mechanism that the list lacks (15) instead of failing inside the token. A declared list
-    narrows the commitments that cakeys computes (DESIGN §3.4, §3.6).
+    narrows the commitments that cakeys computes ([DESIGN.md §3.4](DESIGN.md#34-identity-modes),
+    [§3.6](DESIGN.md#36-proof-of-possession-binding)).
   - A list that holds a mechanism without a name can be read (patch
     `cryptoki-allowed-mechanisms-unnamed`).
   - An HMAC-typed key is generated with `CKM_SHA*_KEY_GEN` (on kryoptic; SoftHSM 2.7 refuses
     that generation at validation).
   - An imported EC or Edwards private key whose importer wrote only the certificate beside it
-    takes its public half from the certificate (DESIGN §3.2). Any stand-in must be a key of the
+    takes its public half from the certificate ([DESIGN.md §3.2](DESIGN.md#32-public-keys)). Any stand-in must be a key of the
     private key's own type and curve (13 otherwise).
 - **An imported EC private key with nothing beside it has no identity** (11, object matrix:
   `public=none`). `pkcs11-tool --write-object --type privkey` writes exactly that for an EC key,
@@ -44,12 +45,12 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   from `CKA_VALUE`, but that reads the private key out of the token. This is not done.
 - **Upstream cryptoki: keep an unnamed `CKA_ALLOWED_MECHANISMS` entry.** In 0.12.1,
   `MechanismType::try_from` refuses every value that it has no name for. These values include
-  vendor mechanisms (CloudHSM's EdDSA is `0x80001057`, CLOUD_HSM.md) and some 385 standard ones
+  vendor mechanisms (CloudHSM's EdDSA is `0x80001057`, [CLOUD_HSM.md](CLOUD_HSM.md)) and some 385 standard ones
   (`CKM_DES3_CBC_PAD`), so the read of the whole attribute fails. Upstream main (6cc2278 and
   later), which cakeys builds against, accepts vendor values but not unnamed standard values.
   Our patch keeps the raw value. The patch is a candidate for an upstream PR, and it is not
   filed.
-- **Weaker identity modes for keys cakeys did not create** (DESIGN §3.4). Non-extractable keys
+- **Weaker identity modes for keys cakeys did not create** ([DESIGN.md §3.4](DESIGN.md#34-identity-modes)). Non-extractable keys
   with no usage bit that a commitment can use (keys that may only derive, keys that may only
   unwrap, and keys whose allowed mechanisms all take a random IV) are common, especially among
   existing and legacy keys, and cakeys refuses them today (17). The candidate modes are
@@ -109,7 +110,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
 
 ## To decide
 
-- **The contract with programs** (CAKEYS.md): whether the CLI alone is the binding, or whether a
+- **The contract with programs** ([CAKEYS.md](CAKEYS.md#the-contract-with-programs-that-use-keys)): whether the CLI alone is the binding, or whether a
   C-ABI library is added when a consumer asks for one; a versioned JSON form of `check` (the
   URI, the IDs, the time of the verification); how notes and warnings reach a binding; and
   whether closing the gap between the check and the use is worth tying programs to the
@@ -128,14 +129,14 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   the lock's editor cannot change. Until then, keys.toml and keys.lock live in signed, reviewed
   version control. The signature should reuse an existing format (SSH signatures, minisign,
   DSSE) instead of a new one.
-- **A merge rule for lock fragments** (review S16): updates are serialized, and `gc` collects
+- **A merge rule for lock fragments**: updates are serialized, and `gc` collects
   stale entries, but two fragments edited by hand still need a manual merge.
 - **A published JSON Schema** for keys.toml and keys.lock (`schemars`), for readers in other
   languages and for validation in editors (taplo). The invariants that span several fields stay
   in code.
 - **Remote keystores beyond p11-kit forwarding** (KMIP, cloud KMS), as a backend crate, if ever.
-- **`--no-update-lock`** stays on `create` alone (review 2026-11-23 C-4: `lock` and `delete`
-  take `--dry-run`), because it is how a user sees a first use before cakeys records it.
+- **`--no-update-lock`** stays on `create` alone (`lock` and `delete` take
+  `--dry-run`), because it is how a user sees a first use before cakeys records it.
 - **Keystores with an `idPrefix`**: an opt-in grouping whose prefix marks the managed objects on
   the token (on PIV, perhaps in the labels only), probably outside the spec digest.
 - **One token through two modules** (from the user's TODO.md, which is not in the repository):
@@ -143,7 +144,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   sandbox). The questions are whether the planner and the profiles can express "created through
   A, used through B", and whether `--module` should also switch the token's profile.
 
-## Moving keys (CAMIGRATE.md)
+## Moving keys ([CAMIGRATE.md](CAMIGRATE.md))
 
 - **Phase 6, `tpm-duplicate`**: a duplication blob built on the host for the public key of the
   target's parent, and `TPM2_Import` through tss-esapi.
@@ -164,7 +165,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   profile row that says that the module drops the length of what it imports, as
   `move.secret-unwrap` does for SoftHSM.
 
-## Capability profiles (CAPROBE.md)
+## Capability profiles ([CAPROBE.md](CAPROBE.md))
 
 - **D12, FIPS mode as a match field**: the work is `[match.fields]`, the standard 3.2 fields,
   the provider hook that observes the mode (ykcs11's FIPS mode, a TPM's `TPM_PT_MODES`), and
@@ -172,19 +173,19 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   for a device that is not in FIPS mode, an operation that the device can do.
 - **D4, `CKO_PROFILE` claims**: read and record them, but never trust them. For example,
   native-pkcs11 serves a `CKP_BASELINE_PROVIDER` profile object while it accepts any PIN and
-  reports a constant key policy (PLAN.md A0b).
-- **native-pkcs11 as a Darwin reference token** (PLAN.md A0b), parked. It is the only module
+  reports a constant key policy ([PLAN.md A0b](PLAN.md#a0b-related-projects-reviewed-2026-11-14)).
+- **native-pkcs11 as a Darwin reference token** ([PLAN.md A0b](PLAN.md#a0b-related-projects-reviewed-2026-11-14)), parked. It is the only module
   here over a platform keystore (macOS Keychain, Secure Enclave keys), and it holds keys that
   cakeys did not create, which the object matrix still lacks (the matrix makes its keys on
   software tokens). The reasons against it: it is read-only, so caprobe's write probes and
-  `create` have nothing to do; it reports policy as constants (DESIGN §8.2); its EC private key
+  `create` have nothing to do; it reports policy as constants ([DESIGN.md §8.2](DESIGN.md#82-not-enforced--known-gaps)); its EC private key
   has no `CKA_EC_POINT` or `CKA_PUBLIC_KEY_INFO`, so the key's identity needs a stored public key
   item under the same locator, which Secure Enclave keys usually lack [todo]; and it runs on
   macOS only, it is not in nixpkgs, and the Nix sandbox cannot reach the keychain [todo].
   `pop-sign` should work through the raw `CKM_ECDSA` fallback [src]. Take it up if cakeys is to
   pin keychain keys.
 - **The rest of making the probe test everything it can** (2026-11-15). These are done
-  (CAPROBE.md, write probes): RSA sizes from 512 to 16384 bits, curve families and operation
+  ([CAPROBE.md, "The probe"](CAPROBE.md#the-probe), write probes): RSA sizes from 512 to 16384 bits, curve families and operation
   mechanisms that the module does not list, and proofs at every size and curve. Every secret key
   type's generation at a sweep of lengths is done too (2026-11-19, `probe_secrets`: AES, generic
   secret, Triple DES, and the five hash-bound HMAC types). The probe still tries only the key
@@ -194,9 +195,8 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
 - **Secret keys in the probe** (2026-11-19). When this item was written, only AES keys had
   import, export and unwrap rows (`moves.rs`), at 16, 24 and 32 bytes. The probe decided the
   commitments' operations (`CKM_AES_CMAC`, `CKM_DES3_ECB`, and HMAC over the label with each
-  hash) from the advertised list alone, and no `prove` row existed for a secret key. The coverage
-  plan ([archive/CAPROBE_PROFILE_COVERAGE.md](archive/CAPROBE_PROFILE_COVERAGE.md), Parts 1 and
-  2) has since added both kinds of row. A `commit.<kind>.<key type>.<bytes>` row computes each
+  hash) from the advertised list alone, and no `prove` row existed for a secret key. The probe
+  has since gained both kinds of row. A `commit.<kind>.<key type>.<bytes>` row computes each
   listed commitment on a probe key with the verbs' own `Token::commit`, in place of the `prove`
   rows that an asymmetric key has. Import, export and unwrap rows now exist for a generic secret,
   the five HMAC types and Triple DES, checked by commitment. What remains: the object matrix
@@ -211,8 +211,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   on the same key proves possession. The cause is a module defect or a P-521 limit of swtpm's
   TPM, and the profile records the "no". The next step is to read tpm2-pkcs11's sign path and to
   report the defect upstream.
-- **Every profile is regenerated for the coverage plan** (2026-11-19,
-  [archive/CAPROBE_PROFILE_COVERAGE.md](archive/CAPROBE_PROFILE_COVERAGE.md)): softhsm, kryoptic,
+- **Every profile is regenerated for the secret-key rows above** (2026-11-19): softhsm, kryoptic,
   swtpm, the AMD fTPM (through `nix/ftpm-test-env.sh`, with the handles and the lockout counter
   unchanged), ykcs11 (scratch slot 94 only), `aws-cloudhsm/5.18+hsm2m-*` (both clusters) and
   `kmsp11/1.9+hsm*`. kmsp11's keys are purpose-bound, so the probe goes beyond generation only
@@ -248,7 +247,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   initialization). The probe would import each fixture, reopen the token, check the key by its
   commitment, and record `import.*` rows with `via = "tpm2-ptool"`. On the fTPM, it would run
   only through `nix/ftpm-test-env.sh`.
-- **haskoki as a reference token** (PLAN.md A0b), parked: it implements everything that cakeys
+- **haskoki as a reference token** ([PLAN.md A0b](PLAN.md#a0b-related-projects-reviewed-2026-11-14)), parked: it implements everything that cakeys
   uses, but beside kryoptic it is one more software token backed by OpenSSL, and it is packaged
   for Docker, not for nixpkgs (it is written in Haskell and pins OpenSSL 4). Take it up with the
   post-quantum key types, where a second implementation beside kryoptic is worth having.
@@ -283,13 +282,15 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   binding would remove them.
 - **Forwarding modules do not identify themselves**: pkcs11-proxy and pkcs11-proxy-ng report the
   backend's `C_GetInfo`, so keys.toml must name their layer (`profiles = [...]`). This is worth
-  stating in CAKEYS.md once A6 settles whether pkcs11-proxy-ng needs a layer at all.
+  stating in [CAKEYS.md](CAKEYS.md) once
+  [PLAN.md A6](PLAN.md#a6-cross-tests-against-other-forwarders-and-a-second-opinion) settles whether pkcs11-proxy-ng needs a layer at all.
 
 ## TPM and attestation
 
 - **`tpm-certify` of AES and Triple DES keys, and of secret keys through the vendor mechanism.**
   A secret key's certification is bound to the key because the loaded object computes the key's
-  HMAC commitment again (DESIGN §3.7, review 2026-11-23 B-1), so only HMAC and generic secret
+  HMAC commitment again
+  ([DESIGN.md §3.7](DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)), so only HMAC and generic secret
   keys on the store path are attested. An AES key could be bound in the same way by its
   `kcv-ecb` (`TPM2_EncryptDecrypt2` in ECB mode, where the object's mode allows it). The vendor
   mechanism would need the module to compute the commitment with the object that it certifies.
@@ -336,7 +337,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
 ## Upstream
 
 - **SoftHSM, to reproduce**: the probe's process died in SoftHSM's `C_Sign` after the shim
-  (FAULT_SHIM.md) gave every `C_SignInit` a P-256 private key, whatever the mechanism was. One
+  ([FAULT_SHIM.md](FAULT_SHIM.md)) gave every `C_SignInit` a P-256 private key, whatever the mechanism was. One
   of those initializations accepted a key of a type other than its mechanism's, and the
   signature crashed. This was seen once (2026-11-14), through `use_label` without `call`, and
   the mechanism that caused it is not isolated yet. A direct reproduction (`C_SignInit` with
@@ -374,7 +375,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   `CKM_RSA_PKCS_KEY_PAIR_GEN` (0) in the immutables, on an EC key too. A first pass that asks
   only for the length of every attribute would make the untouched entry a zero-length value,
   which fails to convert, instead of a false value. Reproduce it under the shim first
-  (FAULT_SHIM.md, "untouched"), and then report it.
+  ([FAULT_SHIM.md](FAULT_SHIM.md), "untouched"), and then report it.
 - **tpm2-pkcs11**: the P-521 `CKA_EC_POINT` fix (`upstream/tpm2-pkcs11/`). Another defect is not
   filed yet: a secret key made by `C_CreateObject` is stored without `CKA_VALUE_LEN`, which
   PKCS#11 requires of AES and generic secret keys (the object matrix shows it; it is the same
@@ -392,7 +393,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   crane check phase and the coverage report are. The mutation report runs on one thread against
   shared tokens.
 - **Closing the gaps that the reports show** (`packages.coverage`, `packages.mutants`,
-  DEVELOPMENT.md): `crates/core/tests/refusals.rs`, which a plain `cargo test` runs, pins the
+  [DEVELOPMENT.md](DEVELOPMENT.md)): `crates/core/tests/refusals.rs`, which a plain `cargo test` runs, pins the
   lock's load-time invariants and the transport-key rules. The sealed path with OAEP SHA-256 and
   the host path's occupied-locator and rollback branches run in no test. The YubiKey provider
   and the probe's scratch-slot guard run only in the opt-in hardware tests.
@@ -400,22 +401,22 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   (`crates/cli/tests/reference/`, which every reference binary includes whole). On 2026-11-15,
   the crate had 4.5k lines and 16 unit tests. On 2026-11-26, it had about 10,100 lines and 66
   unit tests.
-- **Design models** (DEVELOPMENT.md, "Verification beyond tests"): a Quint model of the lock
+- **Design models** ([DEVELOPMENT.md, "Verification beyond tests"](DEVELOPMENT.md#verification-beyond-tests)): a Quint model of the lock
   rules is begun (2026-11-18: `crates/core/spec/lock.qnt`, `checks.quint`,
   `crates/core/tests/lock_mbt.rs`). These are left for the model: imports and provenance;
   certificates and public-key objects (pairs, and the certificate exception of the `lock.one-name`
   check); transport keys (`publicKey`); locators and `publicOnly`; recorded commitment labels;
   deprecated schemes; and a spec in keys.toml retargeted to another object (the reconcile rule
-  that the review finding "reconcile F1" fixed, in `reconcile.rs`; the model's keys.toml never
-  retargets a spec; review 2026-11-23 A-16). An inductive invariant is also left, so that
+  that judges a retargeted spec as its new object, in `reconcile.rs`; the model's keys.toml never
+  retargets a spec). An inductive invariant is also left, so that
   Apalache proves the properties for every reachable lock, not only within two steps. After the
-  Quint model come Alloy for the lock's structure and S16, and Tamarin for proof of possession
+  Quint model come Alloy for the lock's structure and for concurrent lock updates, and Tamarin for proof of possession
   and attestation.
 - **Kani and fuzzing**: a property is written once, as a function that panics when the property
   fails (`cakeys_core::fuzzing`, `cakeys_tpm2_pkcs11::fuzzing`, `camigrate::fuzzing`). A
   proptest then checks it on random inputs, a cargo-fuzz target checks it under libFuzzer, and,
   where a proof fits, a Kani proof checks it for every input up to a bound. A proof fits only
-  code without FFI or deep parser stacks. The properties (2026-11-18, DEVELOPMENT.md "Testing")
+  code without FFI or deep parser stacks. The properties (2026-11-18, [DEVELOPMENT.md, "Testing"](DEVELOPMENT.md#testing))
   are these: hex round-trips, and `decode` accepts exactly hex (fuzz target `hex`); the
   length-prefixed encoding of the attestation IDs reads back to its fields (`attest_encoding`);
   `tpm2_pkcs11::fix_ec_point` repairs exactly the malformed short form (`p521_point`); the lock
@@ -439,7 +440,7 @@ earlier plans (PLAN.md, NEXT.md, MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   `Commit::label` stays a proptest: Kani handles `format!` badly, and a proof would need a label
   parser written only for the proof. The other fuzz targets stay with cargo-fuzz, because
   tss-esapi's unmarshalling is C, and the DER, X.509 and TOML parsers are too deep for a bounded
-  proof. Kani's use is minimal so far (review 2026-11-23): there are three proofs, each of a
+  proof. Kani's use is minimal so far: there are three proofs, each of a
   property that a proptest already samples, so for these three alone the proptests would be
   enough. The check stays for the proofs to come. Until then, it adds only exhaustive coverage
   up to each bound.

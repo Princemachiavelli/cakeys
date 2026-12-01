@@ -27,9 +27,9 @@ fn adoption_rules_are_validated() {
     assert!(e.session().labelled("x").is_empty(), "nothing was created");
 }
 
-/// P2-10: declared attribute names must fit the class (PKCS#11 3.2 §4), the extra booleans can be
-/// set, and the refusals apply. `binding = "pop-sign-pin"` is recorded in the lock but never
-/// configured, a `CKA_ALWAYS_AUTHENTICATE` key proves possession only by signing, and a key with
+/// Declared attribute names must fit the class (PKCS#11 3.2 §4), the extra booleans can be set, and
+/// the refusals apply. `binding = "pop-sign-pin"` is recorded in the lock but never configured, a
+/// `CKA_ALWAYS_AUTHENTICATE` key proves possession only by signing, and a key with
 /// `CKA_TRUSTED = true` cannot be generated.
 #[test]
 fn attributes_are_validated_per_class() {
@@ -229,9 +229,8 @@ tokens.ref = { locator = { CKA_LABEL = "addr-k" }, origin = "create" }
         assert_eq!(e.code(args), 17, "{args:?}");
     }
 
-    // When the object is realised twice (the same key under a second token name), the bare
-    // object is ambiguous (12) for every verb, including `delete`, until `--spec` or `--token`
-    // narrows it (review validate.rs F1).
+    // When the object is realised twice (the same key under a second token name), the bare object
+    // is ambiguous (12) for every verb, including `delete`, until `--spec` or `--token` narrows it.
     let text = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap();
     e.write_config(&format!(
         "{text}\n[tokens.ref2]\nmodule = \"{}\"\ntokenLabel = \"kmtest\"\npinFile = \"{}\"\n\n\
@@ -250,8 +249,7 @@ tokens.ref = { locator = { CKA_LABEL = "addr-k" }, origin = "create" }
     assert_eq!(e.code(&["check", "signer", "--spec", "signer-ref"]), 0);
     assert_eq!(e.code(&["check", "signer", "--token", "ref"]), 0);
 
-    // The delete also removes the key, so `check` finds nothing afterward (review validate.rs
-    // F3).
+    // The delete also removes the key, so `check` finds nothing afterward.
     assert_eq!(e.code(&["delete", "signer", "--spec", "signer-ref"]), 22);
     assert_eq!(e.session().labelled("addr-k"), []);
     assert_eq!(e.code(&["check", "signer", "--spec", "signer-ref"]), 11);

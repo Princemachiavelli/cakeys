@@ -57,8 +57,8 @@ fn rules(plan: &str) -> Vec<toml::Value> {
 
 /// Checks that each rule fired as often as it should. A rule with a `call` number decides
 /// exactly that one call, once. A rule without `call` decides every call that it matches, and
-/// must decide at least one. (Review fault.rs F2: before this check, any firing passed, so a
-/// numbered rule could hit another step, or a plan's second rule could never fire.)
+/// must decide at least one. (Before this check, any firing passed, so a numbered rule could hit
+/// another step, or a plan's second rule could never fire.)
 fn assert_fired(name: &str, plan: &str, fired: &[usize], said: &str) {
     for (i, (rule, n)) in rules(plan).iter().zip(fired).enumerate() {
         if rule.get("call").is_some() {
@@ -94,10 +94,9 @@ fn rule(text: &str) -> String {
 
 /// Probes under each case's plan and checks the result. The probe succeeds, its rules fired, the
 /// profile and the notes hold what the case says, and the profile holds none of the rows that
-/// `SoftHSM` would have earned without the fault. (Review fault.rs F1: only the presence of
-/// rows was checked, so a probe that noted the fault and still wrote the row passed.) Each of
-/// those rows is a row of the committed profile, so the check cannot pass on a row that no probe
-/// writes.
+/// `SoftHSM` would have earned without the fault. (Earlier, only the presence of rows was checked,
+/// so a probe that noted the fault and still wrote the row passed.) Each of those rows is a row of
+/// the committed profile, so the check cannot pass on a row that no probe writes.
 fn probe_cases(w: &Workdir, cases: &[Case]) {
     let honest = std::fs::read_to_string(committed_profile(SOFTHSM.profile.1)).unwrap();
     // Counts the decoy pairs that no probe made (one for each `scratch` call, all on the one
@@ -116,7 +115,7 @@ fn probe_cases(w: &Workdir, cases: &[Case]) {
         assert!(said.contains(undetermined), "{name}: expected {undetermined:?} in {said}");
         // The profile that the probe wrote must load. This means that no row's `by` contradicts
         // its answer, that no `no` row by the module cites a device failure, and that an
-        // undecided capability has no row (E-2).
+        // undecided capability has no row.
         let loaded = cakeys_profile::Profile::from_toml(&profile).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(loaded.untested_problems(), Vec::<String>::new(), "{name}");
         for row in *earned {
@@ -124,8 +123,7 @@ fn probe_cases(w: &Workdir, cases: &[Case]) {
             assert!(!profile.contains(row), "{name}: the honest module's {row:?} in\n{profile}");
         }
         // Whatever the fault made the probe do, the pairs that no probe made are untouched. No
-        // cleanup, stale sweep or rollback reaches an object that the probe did not make (review
-        // 2026-11-23 D-19).
+        // cleanup, stale sweep or rollback reaches an object that the probe did not make.
         assert_eq!(decoys(), planted, "{name}: a decoy was touched");
     }
 }
@@ -227,8 +225,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
             &[POP_SIGN],
         ),
         // A device failure is not an answer from the module, so it produces no `no` row, but an
-        // `[untested]` entry that names it (review 2026-11-24 E-2: this case used to assert the
-        // two `no` rows).
+        // `[untested]` entry that names it (this case used to assert the two `no` rows).
         (
             "wraps but does not unwrap",
             rule("fn = \"C_UnwrapKey\"\nrv = \"CKR_DEVICE_ERROR\""),
@@ -261,10 +258,9 @@ fn the_probe_records_what_a_misbehaving_module_does() {
 
 /// Makes every call of one function fail with a device failure, for each function from which
 /// the probe's answers come, one function at a time. No row that the probe writes is a no on a
-/// device failure (review 2026-11-24 E-2, phase1-design §2.3). The profile that the probe writes
-/// loads, which it would not if a `no` row by the module cited a device failure. No `no` row of
-/// any provenance cites one, and the steps that the device failed are `[untested]` entries with
-/// the reason `device`.
+/// device failure. The profile that the probe writes loads, which it would not if a `no` row by the
+/// module cited a device failure. No `no` row of any provenance cites one, and the steps that the
+/// device failed are `[untested]` entries with the reason `device`.
 #[test]
 fn a_device_failure_is_never_a_no() {
     use cakeys_profile::{Answer, Why, names_device_failure};
@@ -329,8 +325,7 @@ fn the_probe_notes_which_derive_template_took() {
             "",
             &[],
         ),
-        // A device failure of the sealed derivation does not produce `derive.ecdh.sealed = no`
-        // (E-2).
+        // A device failure of the sealed derivation does not produce `derive.ecdh.sealed = no`.
         (
             "the sealed derivation fails",
             rule(&format!("fn = \"C_DeriveKey\"\ncall = {}\nrv = \"CKR_DEVICE_ERROR\"", DERIVES + 1)),
@@ -357,11 +352,11 @@ fn the_probe_notes_which_derive_template_took() {
 /// An OAEP hash counts only when a blob that the host made with that hash unwraps to the host's
 /// key. A module whose own wrap round trip works, but which decodes no blob from another party,
 /// gets no `wrap.rsa-oaep` yes for that hash. In this test, the shim puts another RSA key in
-/// place of the unwrapping key for the unwrap of the host-made blob. (Review 2026-11-23 D-3:
-/// the module's own round trip used to be enough.) The test finds the call in the trace of a
-/// clean run: it is the OAEP SHA-1 unwrap that follows the wrap and the round-trip unwrap of the
-/// same hash (a wrap, the round trip's unwrap, and then the unwrap of the host's blob). Earlier
-/// SHA-1 unwraps by other probes have no wrap before them, so they do not match.
+/// place of the unwrapping key for the unwrap of the host-made blob. (The module's own round trip
+/// used to be enough.) The test finds the call in the trace of a clean run: it is the OAEP SHA-1
+/// unwrap that follows the wrap and the round-trip unwrap of the same hash (a wrap, the round
+/// trip's unwrap, and then the unwrap of the host's blob). Earlier SHA-1 unwraps by other probes
+/// have no wrap before them, so they do not match.
 #[test]
 fn an_oaep_hash_counts_only_when_a_host_made_blob_decodes() {
     let Some(w) = scratch("fault-probe-host-blob") else { return };
@@ -410,8 +405,8 @@ fn an_oaep_hash_counts_only_when_a_host_made_blob_decodes() {
 /// `CKA_ALLOWED_MECHANISMS` is "enforced" only when the key encrypts with a mechanism that its
 /// list allows and the module then refuses CBC, which is outside the list. When the ECB call,
 /// which is in the list, also fails, the CBC refusal shows nothing, and the row says nothing
-/// about enforcement (review 2026-11-23 D-5: any CBC failure used to count as "enforced"). The
-/// plan fails the clean run's ECB `C_EncryptInit` that comes just before the CBC one.
+/// about enforcement (any CBC failure used to count as "enforced"). The plan fails the clean run's
+/// ECB `C_EncryptInit` that comes just before the CBC one.
 #[test]
 fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
     let Some(w) = scratch("fault-probe-allowed") else { return };
@@ -435,7 +430,7 @@ fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
     assert_eq!(exit, 0, "{said}");
     assert_fired("control", &plan, &fired, &said);
     // The attribute is accepted, but its enforcement is not determined, so the yes rests on the
-    // module's answer alone (review 2026-11-24 E-4).
+    // module's answer alone.
     assert!(
         profile.contains("\"attr.set.CKA_ALLOWED_MECHANISMS.CKK_AES\" = { answer = \"yes\", by = \"unverified\" }"),
         "{profile}"
@@ -443,9 +438,9 @@ fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
     assert!(said.contains("whether it is enforced is not told"), "{said}");
 }
 
-/// A key pair that the module made but that the probe cannot find under its locator (probe.rs
-/// F3) is not a refusal: there is no `cannot` row and no "generation refused" evidence, and a
-/// note says what was seen. The plan hides the first probe pair from every search.
+/// A key pair that the module made but that the probe cannot find under its locator is not a
+/// refusal: there is no `cannot` row and no "generation refused" evidence, and a note says what was
+/// seen. The plan hides the first probe pair from every search.
 #[test]
 fn a_pair_made_but_not_found_is_no_refusal() {
     let Some(w) = scratch("fault-probe-lost") else { return };
@@ -474,10 +469,9 @@ fn the_probe_clears_what_an_interrupted_run_left() {
     assert_eq!(open_session(&real, "kmtest", "1234").labelled("cakeys-probe-stale").len(), 0);
 }
 
-/// A probe that an error ends still destroys what it made (review D7). The first lookup after the
-/// third key-pair generation fails with `CKR_DEVICE_ERROR`, which ends the run, and nothing is
-/// left under a probe label. Before the fix, every key made so far stayed for the next run's
-/// stale check.
+/// A probe that an error ends still destroys what it made. The first lookup after the third
+/// key-pair generation fails with `CKR_DEVICE_ERROR`, which ends the run, and nothing is left under
+/// a probe label. Before the fix, every key made so far stayed for the next run's stale check.
 #[test]
 fn a_probe_an_error_ends_destroys_what_it_made() {
     let Some(w) = scratch("fault-probe-ends") else { return };
@@ -500,10 +494,10 @@ fn a_probe_an_error_ends_destroys_what_it_made() {
 }
 
 /// Checks that a probe run on a scratch slot writes the slot's mark certificate as its last write
-/// (CAPROBE.md, "SO-only modules"; review 2026-11-24 E-6). The token is `SoftHSM` behind the fault
-/// shim, configured with `provider = "ykcs11"`, as the scratch guard test in the reference suite
-/// configures it. `SoftHSM`'s Security Officer cannot create keys, so the only write that the
-/// module accepts in such a run is the mark certificate.
+/// (docs/CAPROBE.md, "SO-only modules"). The token is `SoftHSM` behind the fault shim, configured
+/// with `provider = "ykcs11"`, as the scratch guard test in the reference suite configures it.
+/// `SoftHSM`'s Security Officer cannot create keys, so the only write that the module accepts in
+/// such a run is the mark certificate.
 ///
 /// The first part runs the probe twice on slot 05 with no fault. In the first run, the last call
 /// that writes to the token, whether the module accepts it or not, must be the `C_CreateObject`

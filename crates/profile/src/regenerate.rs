@@ -2,12 +2,11 @@
 //! and compares with the committed copy: a profile, the object matrix's tables, the coverage file
 //! or the baseline (docs/DEVELOPMENT.md, "Golden files"). The code under test writes these files,
 //! so a regeneration that replaces the committed file would change the expected result together
-//! with the code (review 2026-11-24 C-8). Every writer therefore goes through
-//! [`write`](fn@write). It writes a file that does not exist yet. It replaces an existing file
-//! only when the regeneration is accepted (`caprobe probe --accept`, or [`ACCEPT`] for a
-//! `CAKEYS_UPDATE_*` run). Otherwise it writes the text next to the file, as `<file>.new`, so
-//! that a person can read the changed rows (`nix/golden-rows.py --stub`) and record them in
-//! profiles/LEDGER.toml before accepting the file.
+//! with the code. Every writer therefore goes through [`write`](fn@write). It writes a file that
+//! does not exist yet. It replaces an existing file only when the regeneration is accepted
+//! (`caprobe probe --accept`, or [`ACCEPT`] for a `CAKEYS_UPDATE_*` run). Otherwise it writes the
+//! text next to the file, as `<file>.new`, so that a person can read the changed rows
+//! (`nix/golden-rows.py --stub`) and record them in profiles/LEDGER.toml before accepting the file.
 
 use std::path::{Path, PathBuf};
 
@@ -127,9 +126,8 @@ pub fn write_with<E: From<std::io::Error>>(
 mod tests {
     use super::*;
 
-    /// This tests the rule that every writer of a golden file follows (review 2026-11-24 C-8). A
-    /// regeneration replaces the committed file only when it is accepted. Otherwise, it writes
-    /// the text next to the file.
+    /// This tests the rule that every writer of a golden file follows. A regeneration replaces the
+    /// committed file only when it is accepted. Otherwise, it writes the text next to the file.
     #[test]
     fn regenerate_never_overwrites_without_accept() {
         let dir = tempfile::tempdir().unwrap();
@@ -168,8 +166,8 @@ mod tests {
 
     /// Every test or tool that regenerates a file when a variable is set (`CAKEYS_UPDATE_*`,
     /// `CAKEYS_WRITE_*`) writes through [`write`]. A writer with its own code would again
-    /// overwrite the committed file (review 2026-11-24 C-8). Before this rule, each of the four
-    /// writers rewrote its file in place.
+    /// overwrite the committed file. Before this rule, each of the four writers rewrote its file in
+    /// place.
     #[test]
     fn every_regenerating_writer_goes_through_the_rule() {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

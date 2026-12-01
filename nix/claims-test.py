@@ -15,7 +15,7 @@ import unittest
 HERE = pathlib.Path(__file__).resolve().parent
 SCRIPT = pathlib.Path(sys.argv.pop(1) if len(sys.argv) > 1 else HERE / "claims.py")
 # The repository's register, which may only go down from its seed: the count of unregistered
-# claims at 3a17302, with DESIGN.md §8.1's bullets registered.
+# claims at 3a17302, with docs/DESIGN.md §8.1's bullets registered.
 REGISTER = HERE.parent / "docs/claims.toml"
 SEEDED_MAX = 101
 
@@ -165,7 +165,7 @@ class Entries(Case):
 
 
 class Enforced(Case):
-    """DESIGN.md §8.1 is held to its heading: each bullet names a test that holds it."""
+    """docs/DESIGN.md §8.1 is held to its heading: each bullet names a test that holds it."""
 
     def section(self, text):
         design = (self.root / "docs/DESIGN.md").read_text().split("### 8.1")[0]

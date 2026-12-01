@@ -55,15 +55,13 @@ pub fn parse_lock(text: &str, path: &Path) -> Result<Lock> {
 pub fn save_lock(path: &Path, lock: &Lock) -> Result<()> {
     // The lock is checked here also when the save follows a token write. A lock that fails the
     // check is not written, and the error is `LockUnwritable` (21), whichever check refused it,
-    // because the token may now hold an object that the lock does not record (review 2026-11-23
-    // A-17).
+    // because the token may now hold an object that the lock does not record.
     lock.check(path)
         .map_err(|e| KmError::LockUnwritable(format!("not writing a lock that would not load: {e}").into()))?;
     let text =
         toml::to_string_pretty(lock).map_err(|e| KmError::Io(format!("encoding {}: {e}", path.display()).into()))?;
     // A new lock is created like any new file (0666 under the umask). A lock that exists keeps its
-    // mode, and it keeps its owner and group where this user may set them (review 2026-11-23
-    // A-4).
+    // mode, and it keeps its owner and group where this user may set them.
     write_file(path, text.as_bytes(), 0o666, true).map_err(|e| match e {
         KmError::Io(m) => KmError::LockUnwritable(m),
         other => other,
@@ -127,33 +125,32 @@ pub(super) fn lock_dir(path: &Path) -> &Path {
     path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
-/// Returns the file that `path` names, however it is named (through a symlink or with `..`). A
-/// file that does not exist yet is resolved through its directory, and a path that does not
-/// resolve is returned as given. Writing, checking and guarding a lock all use this file. So a
-/// lock behind a symlink is written through the symlink and never replaced by a copy, and two
-/// names for the same lock share one guard (review D2, config.rs F7).
+/// Returns the file that `path` names, however it is named (through a symlink or with `..`). A file
+/// that does not exist yet is resolved through its directory, and a path that does not resolve is
+/// returned as given. Writing, checking and guarding a lock all use this file. So a lock behind a
+/// symlink is written through the symlink and never replaced by a copy, and two names for the same
+/// lock share one guard.
 fn resolved(path: &Path) -> PathBuf {
     std::fs::canonicalize(path)
         .or_else(|_| std::fs::canonicalize(lock_dir(path)).map(|d| d.join(path.file_name().unwrap_or_default())))
         .unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// The advisory lock that is held while a run reads, changes and writes the lock file (finding
-/// M3). A run that may update the lock takes it before `load_lock` and releases it after
-/// `save_lock`, so two concurrent runs on different tokens cannot lose each other's realisations.
-/// Readers never take it, because the rename of the temporary file makes each read a consistent
-/// snapshot.
+/// The advisory lock that is held while a run reads, changes and writes the lock file. A run that
+/// may update the lock takes it before `load_lock` and releases it after `save_lock`, so two
+/// concurrent runs on different tokens cannot lose each other's realisations. Readers never take
+/// it, because the rename of the temporary file makes each read a consistent snapshot.
 pub struct UpdateGuard(
     #[expect(dead_code, reason = "held, never read: the lock is released when it drops")] std::fs::File,
 );
 
-/// Takes the exclusive advisory lock on `<lock>.lck`, and waits for any other run that updates
-/// the lock. When another run holds the lock, the function first calls `waiting` with the path of
-/// the sidecar file, so that the run can say why it stopped. The sidecar file is created if it
-/// does not exist. A leftover sidecar file does no harm, because the lock is advisory and is
-/// released when its holder exits. An existing sidecar file is opened read-only, because `flock`
-/// needs no write access. So a sidecar file that another user left (0644 under that user's umask)
-/// never refuses a run that [`lock_unwritable`] allowed (review 2026-11-23 A-12).
+/// Takes the exclusive advisory lock on `<lock>.lck`, and waits for any other run that updates the
+/// lock. When another run holds the lock, the function first calls `waiting` with the path of the
+/// sidecar file, so that the run can say why it stopped. The sidecar file is created if it does not
+/// exist. A leftover sidecar file does no harm, because the lock is advisory and is released when
+/// its holder exits. An existing sidecar file is opened read-only, because `flock` needs no write
+/// access. So a sidecar file that another user left (0644 under that user's umask) never refuses a
+/// run that [`lock_unwritable`] allowed.
 ///
 /// # Errors
 ///
@@ -309,8 +306,8 @@ mod tests {
             assert_eq!(e.exit_code(), 21, "{e}");
             assert!(e.to_string().contains("lock cannot be written"), "{e}");
         };
-        // A parent that is a file is refused for root too, so the test never passes without
-        // testing anything (review 2026-11-23 A-16).
+        // A parent that is a file is refused for root too, so the test never passes without testing
+        // anything.
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
         refused(&file.join("keys.lock"));
@@ -325,8 +322,7 @@ mod tests {
     }
 
     /// A lock behind a symlink (a NixOS layout, with the lock in a checked-out repository) is
-    /// written through to its target, and never replaced by a copy that the repository never sees
-    /// (config.rs F7).
+    /// written through to its target, and never replaced by a copy that the repository never sees.
     #[test]
     fn a_symlinked_lock_is_written_through() {
         let dir = tempfile::tempdir().unwrap();
@@ -364,9 +360,9 @@ mod tests {
 
     /// A lock that exists keeps exactly its mode across a save, whatever the umask is. A 0600 lock
     /// stays private, and a group's 0660 lock stays shared with the group. A key file never gets
-    /// wider permissions from the file that it replaces. A sidecar file that this user cannot
-    /// write (another user's, left at 0644) still guards the update, because `flock` needs no
-    /// write access (review 2026-11-23 A-4, A-12).
+    /// wider permissions from the file that it replaces. A sidecar file that this user cannot write
+    /// (another user's, left at 0644) still guards the update, because `flock` needs no write
+    /// access.
     #[test]
     fn a_saved_lock_keeps_its_mode_and_a_read_only_sidecar_guards() {
         use std::os::unix::fs::PermissionsExt as _;

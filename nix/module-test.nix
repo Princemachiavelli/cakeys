@@ -230,7 +230,7 @@ pkgs.testers.runNixOSTest {
             "openssl dgst -sha256 -verify /run/signing.pub -signature /run/signer.sig /etc/km/keys.toml",
         )
         # Key gone: restarting signer runs the check again, which fails and makes no new key.
-        # No hand stop of the check unit: a restart alone must re-check (review D5).
+        # No hand stop of the check unit: a restart alone must re-check.
         expect(f"{km} delete --spec signing-soft --token softhsm", 22)
         machine.fail("systemctl restart signer.service")
         # Refused by the check run again, not only by a signer that could not sign: a check

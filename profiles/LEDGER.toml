@@ -14,17 +14,17 @@
 # - After a run on the hardware: [artifact.probed] and `hash` take the hashes the check prints,
 #   and the hand edits and the acknowledgement go.
 #
-# Review 2026-11-24 E-7: every hardware and cloud profile is stale. The probe fixes of review
-# 2026-11-23 (fce5432, fcaa6aa, 61b7000) came after their probes, and edited them by hand.
-# All of them were probed again on 2026-11-30: the YubiKey and AMD fTPM profiles at 12d491c, the
+# On 2026-11-25, every hardware and cloud profile was stale: the probe fixes of fce5432, fcaa6aa
+# and 61b7000 came after their probes, and edited them by hand. All of them were probed again on
+# 2026-11-30: the YubiKey and AMD fTPM profiles at 12d491c, the
 # cloud profiles and the example lock at e15d86c.
 #
-# p0-follow (2026-11-25) recomputed every `code-hash` once the hash read Rust as tokens and the
-# lock entries joined `code`: the run's at its commit's tree, the acknowledged at the merge's.
+# On 2026-11-25, every `code-hash` was recomputed once the hash read Rust as tokens and the lock
+# entries joined `code`: the run's at its commit's tree, the acknowledged at the merge's.
 # No reason changed, so no `why` did.
 
 # Every regeneration is one command, `caprobe regenerate <profile>`, which holds the flags they
-# share (review 2026-11-24 E-8): the write probes, the profile's name and diff, and RSA up to
+# share: the write probes, the profile's name and diff, and RSA up to
 # this size, which `verb` states (caprobe's own default runs to 16384, over a minute per size on
 # a software token). Each source calls it and passes none of its flags, and no `regen` below
 # names one.
@@ -296,7 +296,7 @@ hash = "sha256:0fe11a07680dbb1cba1975237d2afc008afa33b5632b7355076e193cde44e08d"
 code-hash = "sha256:f052d5ee010a80c81320707d890d28e14ee06ef76188cabe16f99a51169b2c7b"
 
 # The golden files (nix/ledger.py, "golden"): what a build regenerates and compares with, so the
-# code under test writes its own expectation (review 2026-11-24 C-8). Each record names the
+# code under test writes its own expectation. Each record names the
 # rows that moved and why; nix/golden-rows.py checks in CI that they are exactly the rows the
 # diff moved, and `--stub` writes a record to fill in (docs/DEVELOPMENT.md, "Golden files").
 #
@@ -306,7 +306,7 @@ code-hash = "sha256:f052d5ee010a80c81320707d890d28e14ee06ef76188cabe16f99a51169b
 generator = ["@matrix", "nix/softhsm-unwrap-value-len.nix"]
 
 [[golden."spec-coverage/objects/softhsm.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:e336f669bd261b562f8fa7cd48404c17cff813886fdc7b7fd59e84b6d2df63a0"
 code-hash = "sha256:f65b1ef5d548c16fcbbe0bb00f0af4d2e4af053572c165ee576e5862013a92bd"
 why = "the table as fcaa6aa last wrote it, which every build regenerates on SoftHSM and compares (object_matrix_is_the_committed_one)"
@@ -316,7 +316,7 @@ rows = {}
 generator = ["@matrix"]
 
 [[golden."spec-coverage/objects/kryoptic.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:fbd8caa78dfc1791b70518ad1dbd56b3ef0b1e4c98f1bf208184eaa7018d5dbd"
 code-hash = "sha256:613bd6473a1f9e02da0d31908cd2f535e326ce5b45d2323803a543de0e69d996"
 why = "the table as fcaa6aa last wrote it, which every build regenerates on kryoptic and compares (object_matrix_is_the_committed_one)"
@@ -326,24 +326,24 @@ rows = {}
 generator = ["@matrix", "crates/tpm2-pkcs11/src/**/*.rs"]
 
 [[golden."spec-coverage/objects/tpm2-pkcs11+swtpm.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:690ff857a520932b6209c97d4b889403bdfaf80aff93388e7ee1ba150bcfb437"
 code-hash = "sha256:c9b57af710f1eb23a4dce194e44adc65bd4bf382d187dc34436a2f1355a9e1ba"
-why = "the table as fcaa6aa last wrote it, by hand where the darwin gate could not run it (review 2026-11-24 C-8); every Linux build regenerates it on swtpm and compares (tpm2_object_matrix_is_the_committed_one)"
+why = "the table as fcaa6aa last wrote it, by hand where the darwin gate could not run it; every Linux build regenerates it on swtpm and compares (tpm2_object_matrix_is_the_committed_one)"
 rows = {}
 
 [golden."profiles/modules/softhsm/2.7.toml"]
 generator = ["@probe", "crates/caprobe/src/emit.rs", "@nixpkgs", "nix/softhsm-unwrap-value-len.nix"]
 
 [[golden."profiles/modules/softhsm/2.7.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:9be4c9d718d9f9715b9ad767c379b35c12d8f6190ccfd1e516fd0aad41090f19"
 code-hash = "sha256:0865a0180db2a66ef88087019d933448169ec142f6ceb1cd3f3e62e19d8ba08a"
-why = "probed again with provenance in 46d89fd (P3, §9.6); every build probes a fresh token and compares (crates/caprobe/tests/reference.rs)"
+why = "probed again in 46d89fd, the first probe to write who showed each row (`by`); every build probes a fresh token and compares (crates/caprobe/tests/reference.rs)"
 rows = {}
 
 [[golden."profiles/modules/softhsm/2.7.toml".regenerated]]
-by = "review 2026-11-24 L4b, commit 2d8a4d9 (finding E-3). The profile was probed again on aarch64-linux with CAKEYS_ACCEPT=1 from the tree of commit aaacb41, which has the same probe code as this commit."
+by = "commit 2d8a4d9, from which the host decodes the blob of each sealed export and an unwrap counts only blobs the host decoded. The profile was probed again on aarch64-linux with CAKEYS_ACCEPT=1 from the tree of commit aaacb41, which has the same probe code as this commit."
 why = "The probe now wraps the sealed exports and the unwrap probes with the imported rsa-2048 test key, and the host decodes each wrapped blob with the private half of that key. Each export and unwrap that the host verified in this way now has by = host instead of by = unverified. The unwraps of DES3, generic secret and HMAC keys stay unverified, because the probe compares those unwrapped keys only through a commitment that the module computes itself."
 hash = "sha256:1474b40c642ff343976535058190bc2135a8eb64250b5ccb112794a3aee0f702"
 code-hash = "sha256:f48249e96eecd3337dafc1fd084af7df34674a82916b2169c3d18f6a89c8fc56"
@@ -424,29 +424,29 @@ code-hash = "sha256:f48249e96eecd3337dafc1fd084af7df34674a82916b2169c3d18f6a89c8
 "capabilities.unwrap.CKK_RSA.4096" = { was = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1+aes-kwp" }, why = "The module unwrapped a blob that the host had decoded, and the unwrapped key matched the test key in the check for its key type. Before E-3 the probe recorded only that the module unwrapped its own blob." }
 
 [[golden."profiles/modules/softhsm/2.7.toml".hand-edits]]
-by = "review 2026-11-24 P4 (E-8)"
+by = "6d9d53f, whose header names `caprobe regenerate`"
 hash = "sha256:d06b53d1ea2a561b75653d34f269229e07b95228760f159bb3cc63a32481b14f"
 why = "header only: the emitter's second line names `caprobe regenerate`, the one regeneration command (crates/caprobe/src/emit.rs), applied by hand with it; every build regenerates this file and compares it byte for byte, so it is the emitter's or the build fails"
 rows = {}
 
 [[golden."profiles/modules/softhsm/2.7.toml".hand-edits]]
-by = "the merge of review-2026-11-24 (P4) into the L4b branch"
+by = "724cf5c, the merge of 6d9d53f into the branch of 2d8a4d9"
 hash = "sha256:247889b0d71e2f67682b9e766bef971493511e2c77db7d488ee453c23ed50ff0"
-why = "The merge combined two changes to this file. L4b regenerated the rows, and P4 changed only the second header line, which now names `caprobe regenerate`. The merged file has the rows from L4b and the header from P4, and no row differs from the L4b record. Every build probes a fresh token and compares the result with this file (crates/caprobe/tests/reference.rs)."
+why = "The merge combined two changes to this file. 2d8a4d9 regenerated the rows, and 6d9d53f changed only the second header line, which now names `caprobe regenerate`. The merged file has the rows from 2d8a4d9 and the header from 6d9d53f, and no row differs from the record of 2d8a4d9. Every build probes a fresh token and compares the result with this file (crates/caprobe/tests/reference.rs)."
 rows = {}
 
 [golden."profiles/modules/kryoptic/1.5.toml"]
 generator = ["@probe", "crates/caprobe/src/emit.rs", "@nixpkgs"]
 
 [[golden."profiles/modules/kryoptic/1.5.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:ab161ba3f69332bb9ab7d0f1655ae16e3faff8ea36d93be83c456eb1db6e3650"
 code-hash = "sha256:4e07ebf4e25bc6677b78ff4c7e7904962c1bfccae2c2c1fabeaf66b4bf206622"
-why = "probed again with provenance in 46d89fd (P3, §9.6); every build probes a fresh token and compares (crates/caprobe/tests/reference.rs)"
+why = "probed again in 46d89fd, the first probe to write who showed each row (`by`); every build probes a fresh token and compares (crates/caprobe/tests/reference.rs)"
 rows = {}
 
 [[golden."profiles/modules/kryoptic/1.5.toml".regenerated]]
-by = "review 2026-11-24 L4b, commit 2d8a4d9 (finding E-3). The profile was probed again on aarch64-linux with CAKEYS_ACCEPT=1 from the tree of commit aaacb41, which has the same probe code as this commit."
+by = "commit 2d8a4d9, from which the host decodes the blob of each sealed export and an unwrap counts only blobs the host decoded. The profile was probed again on aarch64-linux with CAKEYS_ACCEPT=1 from the tree of commit aaacb41, which has the same probe code as this commit."
 why = "The probe now wraps the sealed exports and the unwrap probes with the imported rsa-2048 test key, and the host decodes each wrapped blob with the private half of that key. Each export and unwrap that the host verified in this way now has by = host instead of by = unverified. The unwraps of DES3, generic secret and HMAC keys stay unverified, because the probe compares those unwrapped keys only through a commitment that the module computes itself."
 hash = "sha256:eb11132dec76aae0a4f8f14179552a62debc7b52976883b50db5752af5fd1c4e"
 code-hash = "sha256:ef1b155632e83a8b0bde5c5bb3bbbb26829ee807a72aa7eb183e67d91bbd166e"
@@ -509,31 +509,31 @@ code-hash = "sha256:ef1b155632e83a8b0bde5c5bb3bbbb26829ee807a72aa7eb183e67d91bbd
 "capabilities.unwrap.CKK_RSA.4096" = { was = { answer = "yes", by = "unverified", via = "rsa-oaep-sha256+aes-kwp" }, why = "The module unwrapped a blob that the host had decoded, and the unwrapped key matched the test key in the check for its key type. Before E-3 the probe recorded only that the module unwrapped its own blob." }
 
 [[golden."profiles/modules/kryoptic/1.5.toml".hand-edits]]
-by = "review 2026-11-24 P4 (E-8)"
+by = "6d9d53f, whose header names `caprobe regenerate`"
 hash = "sha256:188bc0e7f2993e5fe826735cde4e8a78a790e71c2c226d99ba73864e1e87a995"
 why = "header only: the emitter's second line names `caprobe regenerate`, the one regeneration command (crates/caprobe/src/emit.rs), applied by hand with it; every build regenerates this file and compares it byte for byte, so it is the emitter's or the build fails"
 rows = {}
 
 [[golden."profiles/modules/kryoptic/1.5.toml".hand-edits]]
-by = "the merge of review-2026-11-24 (P4) into the L4b branch"
+by = "724cf5c, the merge of 6d9d53f into the branch of 2d8a4d9"
 hash = "sha256:a711505da6489542f9c4f994b6206cbf8ac7b032f80d4b3709ca8141787cbe0c"
-why = "The merge combined two changes to this file. L4b regenerated the rows, and P4 changed only the second header line, which now names `caprobe regenerate`. The merged file has the rows from L4b and the header from P4, and no row differs from the L4b record. Every build probes a fresh token and compares the result with this file (crates/caprobe/tests/reference.rs)."
+why = "The merge combined two changes to this file. 2d8a4d9 regenerated the rows, and 6d9d53f changed only the second header line, which now names `caprobe regenerate`. The merged file has the rows from 2d8a4d9 and the header from 6d9d53f, and no row differs from the record of 2d8a4d9. Every build probes a fresh token and compares the result with this file (crates/caprobe/tests/reference.rs)."
 rows = {}
 
 [golden."profiles/modules/tpm2-pkcs11/1.10+swtpm.toml"]
 generator = ["@probe", "crates/caprobe/src/emit.rs", "@nixpkgs", "crates/tpm2-pkcs11/src/**/*.rs"]
 
 [[golden."profiles/modules/tpm2-pkcs11/1.10+swtpm.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:4b04e5efc5b0f0daf363799623bfca0a6cbb3d20fc87687b89c41bd77a4ee6b8"
 code-hash = "sha256:1f5408fdfadaa20be3f955ebf6f5df999d963710178ac530ecd4782c9f9775ae"
-why = "probed again with provenance in 46d89fd (P3, §9.6); every Linux build probes a fresh swtpm and compares (crates/caprobe/tests/tpm2.rs)"
+why = "probed again in 46d89fd, the first probe to write who showed each row (`by`); every Linux build probes a fresh swtpm and compares (crates/caprobe/tests/tpm2.rs)"
 rows = {}
 
 # Its used rows are the tools' calls in a traced run: every crate's code.
 
 [[golden."profiles/modules/tpm2-pkcs11/1.10+swtpm.toml".hand-edits]]
-by = "review 2026-11-24 P4 (E-8)"
+by = "6d9d53f, whose header names `caprobe regenerate`"
 hash = "sha256:9807697a8049dd553bdc4cf5da0962d198ee5121cea60b44ba5d15d6b7e3b1ca"
 why = "header only: the emitter's second line names `caprobe regenerate`, the one regeneration command (crates/caprobe/src/emit.rs), applied by hand with it; every build regenerates this file and compares it byte for byte, so it is the emitter's or the build fails"
 rows = {}
@@ -542,10 +542,10 @@ rows = {}
 generator = ["crates/*/src/**/*.rs", "spec-coverage/manual.toml", "profiles/baselines/pkcs11-3.2.toml"]
 
 [[golden."spec-coverage/cakeys.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:43ab88e76f2c801e4199d5058925bb171903acebe73d460f582dbf7b6f50147e"
 code-hash = "sha256:364cdc9bb9536932bde1b749c34f51e7751a6cffb0e1604f96e1b5cef1778605"
-why = "as 61b7000 left it; its used rows were last taken from a trace in b0dc980 (2026-11-19), and without one they stand for themselves (review 2026-11-24 E, T-TAUTO)"
+why = "as 61b7000 left it; its used rows were last taken from a trace in b0dc980 (2026-11-19), and without one they stand for themselves"
 rows = {}
 
 [golden."profiles/baselines/pkcs11-3.2.toml"]
@@ -556,7 +556,7 @@ generator = [
 ]
 
 [[golden."profiles/baselines/pkcs11-3.2.toml".regenerated]]
-by = "review 2026-11-24 L6 (the ledger's first record)"
+by = "the ledger's first record (2026-11-25)"
 hash = "sha256:4ffe6a98d3b025beec6455e85bbafb7b7ce26ce4e8393cf757ed66cc951ff4d7"
 code-hash = "sha256:87b9b72a12e2dcc47694b711eb05ba96a392e1007ef124aa8113cf9610d58459"
 why = "generated from the vendored headers in de6a66e; every build generates it again and compares (committed_baseline_is_generated_from_the_vendored_headers)"

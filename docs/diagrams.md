@@ -58,7 +58,7 @@ flowchart TD
     VAL --> FIND["find by locator<br/>(CKA_LABEL, CKA_ID)"]
     FIND -- "several objects match" --> X12(["exit 12 ambiguous"])
     FIND -- "absent, for lock" --> X11(["exit 11 not found"])
-    FIND -- "absent, for create" --> PIN{"does the lock already pin this<br/>object's material? (D1)"}
+    FIND -- "absent, for create" --> PIN{"does the lock already pin this<br/>object's material?"}
     PIN -- "yes: a new generation could<br/>never match" --> X14b(["exit 14: put the same material under<br/>the locator, or give the key a new object name"])
     PIN -- no --> CREATE["create into the empty locator only<br/>(If-None-Match)"]
     FIND -- "found (for create, exit 19 unless the lock pins it),<br/>or just created" --> RESOLVE
@@ -112,7 +112,7 @@ the session's PIN, and the lock records `pop-sign-pin` for it ([DESIGN.md](DESIG
 ## 4. Identity: one object, several schemes
 
 The lock may hold several IDs per object, one per *scheme*, and each ID is an SRI digest. A
-scheme never changes once it is defined (§10 of DESIGN): a changed computation gets a new scheme
+scheme never changes once it is defined ([DESIGN.md §10](DESIGN.md#10-frozen-identifiers-and-what-makes-a-lock-portable)): a changed computation gets a new scheme
 name. `Scheme::DEPRECATED` lists the deprecated schemes, and it is empty today.
 
 ```mermaid
@@ -126,8 +126,8 @@ flowchart LR
     CM -- weaker --> K1["kcv-ecb"]
     K1 -- weaker --> K2["kcv-ecb-dec"]
     K2 -- weaker --> KW["kw"]
-    YK["YubiKey PIV keys<br/>(opt-in, §3.7)"] -. "per realisation,<br/>beside rfc7093m4" .-> PA["piv-attestation<br/>a digest of what the slot's certificate<br/>asserts, verified to the<br/>pinned Yubico root"]
-    TP["tpm2-pkcs11 keys<br/>(opt-in, §3.7)"] -. "per realisation,<br/>beside a portable scheme" .-> TC["tpm-certify<br/>TPM2_Certify over the Name,<br/>with a fresh nonce, verified on the host<br/>against the pinned AK"]
+    YK["YubiKey PIV keys<br/>(opt-in, DESIGN.md §3.7)"] -. "per realisation,<br/>beside rfc7093m4" .-> PA["piv-attestation<br/>a digest of what the slot's certificate<br/>asserts, verified to the<br/>pinned Yubico root"]
+    TP["tpm2-pkcs11 keys<br/>(opt-in, DESIGN.md §3.7)"] -. "per realisation,<br/>beside a portable scheme" .-> TC["tpm-certify<br/>TPM2_Certify over the Name,<br/>with a fresh nonce, verified on the host<br/>against the pinned AK"]
     style CM fill:#dfe
     style KW fill:#fdd
     style PA fill:#fed

@@ -3,8 +3,7 @@
 # a binding with the fix (the Nix patches, or the upstream PRs released) subtracts nothing of
 # that: cakeys detects that at run time (crates/pkcs11/src/binding.rs), so the layer records the
 # fix as soon as the implementation carries it. What no build of the binding names is subtracted
-# either way, and noted: a module that lists it has it recorded advertised and untested
-# (docs/archive/CAPROBE_PROFILE_COVERAGE.md, Part 0).
+# either way, and noted: a module that lists it has it recorded advertised and untested.
 profile = "cryptoki/0.12"
 mode = "delta"
 

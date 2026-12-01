@@ -1,10 +1,10 @@
 # The source files that the mutation gate mutates, in two tiers, and every other source file of
-# the workspace with the reason that no tier mutates it (docs/DEVELOPMENT.md, "Mutation testing";
-# docs/archive/REVIEW-2026-11-24/phase2-3-design.md §5.1). nix/package-crane.nix reads this file
-# as `mutantsScopes`. checks.mutants-scopes (nix/mutants-scopes.py) fails when a source file of a
-# workspace crate is in no scope and not left out, when a pattern here matches no file, and when
-# a part of a `re` matches no function in its scope's files. So a new crate, a new file, a renamed
-# file and a renamed function each fail that check until this file decides them.
+# the workspace with the reason that no tier mutates it (docs/DEVELOPMENT.md, "Mutation testing").
+# nix/package-crane.nix reads this file as `mutantsScopes`. checks.mutants-scopes
+# (nix/mutants-scopes.py) fails when a source file of a workspace crate is in no scope and not left
+# out, when a pattern here matches no file, and when a part of a `re` matches no function in its
+# scope's files. So a new crate, a new file, a renamed file and a renamed function each fail that
+# check until this file decides them.
 #
 # Each [[unit]] and [[tokens]] entry is one scope:
 # - `package` is the Cargo package whose files cargo-mutants mutates (`--package`).
@@ -99,7 +99,7 @@ package = "cakeys-pkcs11"
 name = "cakeys-pkcs11-lookup"
 files = ["crates/pkcs11/src/resolution.rs", "crates/pkcs11/src/token/mod.rs"]
 # Only the functions that decide which profile rows still apply on hardware that no profile was
-# measured on (clear_hardware_rows, and hardware_dependent, which P4 split out of it), and the
+# measured on (clear_hardware_rows, and hardware_dependent, which was split out of it), and the
 # functions that find a token's objects and its slot (Token::find, find_any, find_key, find_slot).
 # select_in and named_in are in registry.rs, which the scope above mutates whole.
 re = "clear_hardware_rows|hardware_dependent|find"
@@ -159,11 +159,11 @@ files = ["crates/tpm2-pkcs11/src/ptool.rs"]
 "crates/caprobe/src/coverage.rs" = "a #[cfg(test)] module that regenerates spec-coverage/cakeys.toml: cargo-mutants mutates no test code"
 "crates/caprobe/src/baseline.rs" = "a #[cfg(test)] module that regenerates the spec baseline: cargo-mutants mutates no test code"
 "crates/caprobe/src/supports.rs" = "report code, which golden files check"
-"crates/cli/src/lib.rs" = "the command line's parsing and dispatch; Phase 1 moved its decisions into the plan and execute steps"
+"crates/cli/src/lib.rs" = "the command line's parsing and dispatch; its decisions moved into the plan and execute steps"
 "crates/caprobe/src/lib.rs" = "the command line's parsing and dispatch, as in crates/cli/src/lib.rs; the probe files hold the decisions"
 "crates/cli/src/main.rs" = "the entry point, which calls the library"
 "crates/camigrate/src/main.rs" = "the entry point, which calls the library"
 "crates/caprobe/src/main.rs" = "the entry point, which calls the library"
-"crates/ykcs11/src/lib.rs" = "only a ykcs11 persona can catch these mutants; the file joins a tier when L9 adds the persona"
+"crates/ykcs11/src/lib.rs" = "only a ykcs11 persona can catch these mutants; the file joins a tier when such a persona is added"
 "crates/p11-fault/src/**/*.rs" = "test infrastructure"
 "crates/p11-names/src/**/*.rs" = "test infrastructure"

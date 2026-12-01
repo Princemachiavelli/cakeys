@@ -1,10 +1,9 @@
-//! The planner's rules that apply after the method is chosen (review 2026-11-23 C-23: they used
-//! to be in lib.rs, as a third layer after `plan::plan` and `tokens::plan_moves`). The rules
-//! decide what keeps an object on its source token, which pair a move lands on, what the landing
-//! token must accept, and what a bundle or a key file can carry. The landing token's rules are
-//! the write's own rules, checked with the same functions that the write calls (review 2026-11-24
-//! D-2, D-3). [`block`] applies all of them to a run's plans in one place, so that the dry run
-//! and the run block the same plans (C-2).
+//! The planner's rules that apply after the method is chosen (they used to be in lib.rs, as a third
+//! layer after `plan::plan` and `tokens::plan_moves`). The rules decide what keeps an object on its
+//! source token, which pair a move lands on, what the landing token must accept, and what a bundle
+//! or a key file can carry. The landing token's rules are the write's own rules, checked with the
+//! same functions that the write calls. [`block`] applies all of them to a run's plans in one
+//! place, so that the dry run and the run block the same plans.
 
 use cakeys_core::config::{Config, KeyOrigin, Lock, SpecCfg, SpecTokenCfg};
 use cakeys_core::migrate::{Exposure, Method};
@@ -80,14 +79,14 @@ pub(crate) fn block(run: &Run, ctx: &MoveCtx, moves: &mut tokens::Moves, target:
 }
 
 /// Reads the source token `source` in a dry run before the dry run reports ready, in the same way
-/// that the run reads it before the move (docs/CAMIGRATE.md D9). Review 2026-11-24 L4b-3 found
-/// that the dry runs planned from the lock alone and never searched the source, so a second
-/// object under a locator was planned as ready, and the run then refused it (12). Nothing is read
-/// when the verdict refuses the plans, because the run then ends before it reads any object.
-/// Otherwise, the object of each ready plan is found under its locator and verified against the
-/// lock by the same function that the run uses to find it: [`public::material`] for a public
-/// object, and [`host::source_key`] for a key, which makes the same calls as the sealed export's
-/// `hold`. A plan whose object fails is blocked, and its reasons say why.
+/// that the run reads it before the move (docs/CAMIGRATE.md D9). The dry runs once planned from the
+/// lock alone and never searched the source, so a second object under a locator was planned as
+/// ready, and the run then refused it (12). Nothing is read when the verdict refuses the plans,
+/// because the run then ends before it reads any object. Otherwise, the object of each ready plan
+/// is found under its locator and verified against the lock by the same function that the run uses
+/// to find it: [`public::material`] for a public object, and [`host::source_key`] for a key, which
+/// makes the same calls as the sealed export's `hold`. A plan whose object fails is blocked, and
+/// its reasons say why.
 ///
 /// # Errors
 ///
@@ -147,16 +146,16 @@ pub(crate) fn import_checks(
 }
 
 /// Checks what a ready plan `p` must still pass on the target side `target` where it lands, and
-/// blocks the plan when the run would refuse it. The target must be able to prove possession of
-/// a private key in the way that its spec says. The providers must accept the templates that the
-/// move sends (`Provider::template`, which refuses before anything is created). The plan must
-/// also pass the static rules that every import checks before its write (`ops::static_rules`,
-/// [`Verb::Import`]): where the module can place the key (a PIV slot by `CKA_ID`, review
-/// 2026-11-24 D-2), the attestation that the spec opts into, and no attestation of an imported
-/// key where the provider attests only keys that the device generated (PIV, docs/CAMIGRATE.md
-/// D8). When the target's provider cannot be resolved (for example, because it is not in this
-/// build), these rules are deferred, and the notes say so. `dst` is the landing pair: the target's
-/// one import pair for the object, or the pair that `--spec` names.
+/// blocks the plan when the run would refuse it. The target must be able to prove possession of a
+/// private key in the way that its spec says. The providers must accept the templates that the move
+/// sends (`Provider::template`, which refuses before anything is created). The plan must also pass
+/// the static rules that every import checks before its write (`ops::static_rules`,
+/// [`Verb::Import`]): where the module can place the key (a PIV slot by `CKA_ID`), the attestation
+/// that the spec opts into, and no attestation of an imported key where the provider attests only
+/// keys that the device generated (PIV, docs/CAMIGRATE.md D8). When the target's provider cannot be
+/// resolved (for example, because it is not in this build), these rules are deferred, and the notes
+/// say so. `dst` is the landing pair: the target's one import pair for the object, or the pair that
+/// `--spec` names.
 fn landing_checks(
     p: &mut plan::Plan,
     dst: &Target,
@@ -180,9 +179,9 @@ fn landing_checks(
     if let (true, Some(target)) = (p.ready, target) {
         static_checks(p, dst, &target.provider, registry);
     }
-    // Some checks need what only the run holds (docs/archive/REVIEW-2026-11-24/phase1-design.md
-    // §1.4): the blob that the target unwraps, and the key that the source hands over, which is
-    // checked against the lock's identity (D-5). The plan lists these checks as deferred.
+    // Some checks need what only the run holds (docs/CAMIGRATE.md, "Command line"): the blob that
+    // the target unwraps, and the key that the source hands over, which is checked against the
+    // lock's identity. The plan lists these checks as deferred.
     if p.ready {
         match p.exposure {
             Some(Exposure::Sealed | Exposure::Enforced) => {
@@ -216,13 +215,13 @@ fn static_checks(p: &mut plan::Plan, dst: &Target, provider: &str, registry: &Re
 }
 
 /// Checks what a ready plan `p` that lands on the open token `to` now (in a move) must pass there.
-/// The write makes the same checks on `to` before it creates anything. The checks are the
-/// import's own checks (`ops::check_import`); a locator with which nothing would collide
-/// ([`public::free_locator`]; review 2026-11-24 D-3 found that only the run checked it, and it
-/// refused with 13 after a ready plan); and, for a public half on the token that the import
-/// reuses, that it holds the spec's `publicAttributes`, which the run's record checks (13; the
-/// exact twin saw a ready plan refused in this way on p11-kit). A pair that the lock already
-/// records on the token is verified by the run and moves nothing, so it is not checked here.
+/// The write makes the same checks on `to` before it creates anything. The checks are the import's
+/// own checks (`ops::check_import`); a locator with which nothing would collide
+/// ([`public::free_locator`]; only the run once checked it, and it refused with 13 after a ready
+/// plan); and, for a public half on the token that the import reuses, that it holds the spec's
+/// `publicAttributes`, which the run's record checks (13; the exact twin saw a ready plan refused
+/// in this way on p11-kit). A pair that the lock already records on the token is verified by the
+/// run and moves nothing, so it is not checked here.
 fn landed_checks(p: &mut plan::Plan, dst: &Target, to: &Token, lock: &Lock) {
     if !p.ready || lock.realisation(dst.spec_name, dst.token_name).is_some() {
         return;
@@ -304,9 +303,9 @@ fn built(method: &Method) -> bool {
     )
 }
 
-/// Blocks each ready plan whose method is not [`built`], because a move onto a token runs only
-/// such a method. The dry run then reports what the run refuses (D9; review 2026-11-23 C-2 found
-/// that only the run refused it).
+/// Blocks each ready plan whose method is not [`built`], because a move onto a token runs only such
+/// a method. The dry run then reports what the run refuses (docs/CAMIGRATE.md D9; only the run once
+/// refused it).
 fn limit_token_plans(plans: &mut [plan::Plan]) {
     for p in plans.iter_mut().filter(|p| p.ready) {
         if !p.method.as_ref().is_some_and(built) {

@@ -1,6 +1,6 @@
 //! The choice of the provider that a token gets. That is the provider that keys.toml names, or
-//! otherwise the provider that detects the token's module, or otherwise the generic provider
-//! (review 2026-11-23 B-5: the registry is not a provider).
+//! otherwise the provider that detects the token's module, or otherwise the generic provider.
+//! The registry is not a provider.
 
 use crate::provider::{Data, Generic, Provider};
 use cakeys_core::config::ModuleInfo;
@@ -9,8 +9,7 @@ use cakeys_profile::Set;
 use std::sync::Arc;
 
 /// The module families whose provider is code (the names of the provider crates). Their
-/// profiles' [`Data`] alone never replaces that code, whatever this build links (review
-/// 2026-11-24 B-7, B-10, phase1-design §3.2.4).
+/// profiles' [`Data`] alone never replaces that code, whatever this build links.
 pub const CODE_FAMILIES: [&str; 4] = ["ykcs11", "tpm2-pkcs11", "kmsp11", "aws-cloudhsm"];
 
 /// The registered providers. The CLI builds a registry from the provider crates that it links,
@@ -109,7 +108,7 @@ impl Registry {
         let mut families = set.module_families(manufacturer);
         // A code family resolves only to its code. When the code is absent, the selection is
         // refused. When the code is present but declines the module, the module does not belong
-        // to that family, whatever its manufacturer (B-10).
+        // to that family, whatever its manufacturer.
         if let Some(family) = families.iter().find(|f| CODE_FAMILIES.contains(f) && !self.names().contains(f)) {
             return Err(unlinked(family));
         }
@@ -188,11 +187,11 @@ mod tests {
         }
     }
 
-    /// A family whose provider is code never resolves to its profiles' data alone (review
-    /// 2026-11-24 B-7, B-10). Whether the family is named or detected, a build without that code
-    /// refuses (exit 17) instead of running its tokens without the code's rules. When the
-    /// family's code has declined a module, the module does not belong to that family by its
-    /// manufacturer (a `YubiHSM` is not a `YubiKey`).
+    /// A family whose provider is code never resolves to its profiles' data alone. Whether the
+    /// family is named or detected, a build without that code refuses (exit 17) instead of
+    /// running its tokens without the code's rules. When the family's code has declined a module,
+    /// the module does not belong to that family by its manufacturer (a `YubiHSM` is not a
+    /// `YubiKey`).
     #[test]
     fn a_code_family_never_resolves_to_its_data() {
         let set: &'static Set = Box::leak(Box::new(Set::embedded().unwrap()));
@@ -239,7 +238,7 @@ mod tests {
         let r = Registry::new().with(Acme);
         assert_eq!(r.select_in(set, None, &module("SoftHSM")).unwrap().name(), "softhsm");
         assert_eq!(r.select_in(set, None, &module("Kryoptic")).unwrap().name(), "kryoptic");
-        // The manufacturer of a code family, without the family's code, is refused (B-7).
+        // The manufacturer of a code family, without the family's code, is refused.
         assert!(r.select_in(set, None, &module("CloudHSM")).is_err());
         // The manufacturer of a layer (p11-kit) names no module.
         assert_eq!(r.select_in(set, None, &module("PKCS#11 Kit")).unwrap().name(), "generic");

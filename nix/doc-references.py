@@ -91,12 +91,11 @@ DOC_TEST = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+){3,}")
 DOC_PATH = re.compile(r"(?<![\w/.-])docs/[A-Za-z0-9_./-]+?\.md\b")
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 # A shell array entry keyed by a failure's exit code: a copy of the exit-code table, which drifted
-# from the tools' when the codes grew (review 2026-11-24 C-13).
+# from the tools' when the codes grew.
 EXIT_TABLE = re.compile(r"\[(?:1\d|2[0-2])\]=")
 # A comparison of a value with 22, the exit code that says the lock was written. A script that
 # accepts that code reads it from the `--help` table of the build it runs, because a copy of the
-# code in the script does not follow the build (review 2026-11-24 F3: scripts/xversion.sh compared
-# with 0 and 22).
+# code in the script does not follow the build (scripts/xversion.sh once compared with 0 and 22).
 LOCK_WRITTEN_COMPARED = re.compile(r"(?:=|-eq|-ne)\s*[\"']?22\b")
 # A Rust source: `crates/core/src/config/mod.rs`, `core/src/config/lock.rs` (under crates/),
 # `fuzz/fuzz_targets/lock.rs`. A split or a rename that leaves the citation behind fails here.

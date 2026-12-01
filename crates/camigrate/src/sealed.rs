@@ -273,9 +273,9 @@ struct Wrapping {
 /// composed key is wrapped by `CKM_RSA_AES_KEY_WRAP` under the trusted transport key. That
 /// mechanism wraps a fresh AES key with OAEP and then wraps the key under that AES key with RFC
 /// 5649, and the output is split at the modulus length into the KEK and the key blob. A sealed
-/// composed key is wrapped under the shared KEK with RFC 5649. When there is no shared KEK, a sealed
-/// composed key is wrapped as an enforced key is, but under the plain transport key. A key of the
-/// direct method is wrapped under the transport key itself.
+/// composed key is wrapped under the shared KEK with RFC 5649. When there is no shared KEK, a
+/// sealed composed key is wrapped as an enforced key is, but under the plain transport key. A key
+/// of the direct method is wrapped under the transport key itself.
 fn wrap(
     from: &Token,
     w: &Wrapping,
@@ -872,8 +872,7 @@ mod tests {
     use cryptoki::error::{Error as CkError, RvError};
 
     /// Checks that a transport key's size is the bit length of its modulus (`id::modulus_bits`),
-    /// not its byte length times eight. A key of 2041 to 2047 bits is under the 2048-bit minimum
-    /// (review 2026-11-23 C-20).
+    /// not its byte length times eight. A key of 2041 to 2047 bits is under the 2048-bit minimum.
     #[test]
     fn a_transport_key_counts_its_bits() {
         let spki = |top: u8| cakeys_core::id::rsa_spki(&[&[top][..], &[0xff; 255]].concat(), &[1, 0, 1]).unwrap();

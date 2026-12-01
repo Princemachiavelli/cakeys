@@ -342,10 +342,9 @@ impl Token {
     }
 
     /// Computes the commitments through a temporary session copy of the key (docs/DESIGN.md
-    /// §3.4; docs/archive/PRIOR-ART.md, "Wrap-and-rebind", gives the reasoning). The function
-    /// generates a session wrapping key on the token, wraps the key, unwraps it as a key of the
-    /// same type that allows every operation that `commits` needs, computes the commitments, and
-    /// destroys the session objects.
+    /// §3.4). The function generates a session wrapping key on the token, wraps the key, unwraps it
+    /// as a key of the same type that allows every operation that `commits` needs, computes the
+    /// commitments, and destroys the session objects.
     fn wrap_rebind(
         &self,
         target: ObjectHandle,

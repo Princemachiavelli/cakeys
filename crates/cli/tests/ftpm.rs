@@ -37,8 +37,8 @@ fn env(name: &str) -> Option<(Suite, String)> {
 
 /// Checks the attestation tests' own opt-in, `CAKEYS_FTPM_ATTEST=1` (these tests make the AK at
 /// 0x81000016). When the variable is unset, test `name` is skipped ([`skip`]) unless
-/// `CAKEYS_FTPM_ATTEST_REQUIRE` is set. Any value other than 1 fails (review 2026-11-24 C-7:
-/// `=true` used to skip without a message, even under `CAKEYS_FTPM_REQUIRE`).
+/// `CAKEYS_FTPM_ATTEST_REQUIRE` is set. Any value other than 1 fails (`=true` used to skip without
+/// a message, even under `CAKEYS_FTPM_REQUIRE`).
 fn attest_asked(name: &str) -> bool {
     match std::env::var("CAKEYS_FTPM_ATTEST").as_deref() {
         Ok("1") => true,
@@ -158,20 +158,19 @@ fn keys_attest_their_residence_on_the_real_tpm() {
     assert_eq!(root("p256"), root("hmac"));
 }
 
-/// `tpm-certify` anchored at the manufacturer (review D5). When `ekCertificate` names this TPM's
-/// EK certificate and its intermediates (`CAKEYS_FTPM_EK_CERTIFICATE`, for example the AMD fTPM
-/// bundle fetched for the development machine,
-/// crates/tpm2-pkcs11/tests/fixtures/amd-ftpm-ek-ecc.pem), every attestation activates a
-/// credential with the EK, and the lock pins the built-in AMD root to which the certificate
-/// verifies, instead of the AK. The test needs `CAKEYS_FTPM_ATTEST=1`, as
+/// `tpm-certify` anchored at the manufacturer. When `ekCertificate` names this TPM's EK certificate
+/// and its intermediates (`CAKEYS_FTPM_EK_CERTIFICATE`, for example the AMD fTPM bundle fetched for
+/// the development machine, crates/tpm2-pkcs11/tests/fixtures/amd-ftpm-ek-ecc.pem), every
+/// attestation activates a credential with the EK, and the lock pins the built-in AMD root to which
+/// the certificate verifies, instead of the AK. The test needs `CAKEYS_FTPM_ATTEST=1`, as
 /// [`keys_attest_their_residence_on_the_real_tpm`] does, because it uses the same AK. The EK is
 /// recreated from the endorsement hierarchy (empty auth) and then flushed, so nothing else
 /// persists.
 #[test]
 fn keys_attest_to_the_manufacturer_on_the_real_tpm() {
     let Some((e, _)) = env("attest-ek") else { return };
-    // A set certificate asks for this test, which needs the AK, so without CAKEYS_FTPM_ATTEST=1
-    // the test fails (C-7: it used to skip).
+    // A set certificate asks for this test, which needs the AK, so without CAKEYS_FTPM_ATTEST=1 the
+    // test fails (it used to skip).
     let certificate = std::env::var("CAKEYS_FTPM_EK_CERTIFICATE").ok();
     let asked = attest_asked("attest-ek");
     assert!(asked || certificate.is_none(), "CAKEYS_FTPM_EK_CERTIFICATE is set, CAKEYS_FTPM_ATTEST=1 is not");

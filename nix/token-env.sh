@@ -1,12 +1,12 @@
 # shellcheck shell=bash
-# The software tokens the harnesses set up, written once (review D9): SoftHSM and kryoptic in a
-# directory of their own, user PIN 1234, SO PIN 5678. Sourced by the check phase
-# (nix/package-common.nix), the per-test runner (nix/test-tokens.sh), scripts/local-tests.sh,
-# scripts/regen-profiles.sh, scripts/pkcs11-check.sh, nix/demo.sh and examples/lib.sh, so a
-# SoftHSM or kryoptic setting changes in one place, and the tokens the profiles are probed on
-# are the ones the check phase re-probes. Not here: the NixOS tests' VMs (nix/test.nix,
-# nix/module-test.nix), scripts/xversion.sh's older SoftHSM releases, the upstream reports'
-# self-contained repros, a cloud host's setup, and p11-kit's own token (nix/p11kit-test-env.sh).
+# The software tokens the harnesses set up, written once: SoftHSM and kryoptic in a directory of
+# their own, user PIN 1234, SO PIN 5678. Sourced by the check phase (nix/package-common.nix), the
+# per-test runner (nix/test-tokens.sh), scripts/local-tests.sh, scripts/regen-profiles.sh,
+# scripts/pkcs11-check.sh, nix/demo.sh and examples/lib.sh, so a SoftHSM or kryoptic setting changes
+# in one place, and the tokens the profiles are probed on are the ones the check phase re-probes.
+# Not here: the NixOS tests' VMs (nix/test.nix, nix/module-test.nix), scripts/xversion.sh's older
+# SoftHSM releases, the upstream reports' self-contained repros, a cloud host's setup, and p11-kit's
+# own token (nix/p11kit-test-env.sh).
 
 # softhsm_conf DIR: SoftHSM keeps its tokens in DIR/softhsm-tokens (SOFTHSM2_CONF, exported).
 softhsm_conf() {
@@ -39,13 +39,13 @@ kryoptic_init() {
 # test_env DIR SOFTHSM KRYOPTIC P11KIT_CLIENT P11KIT_ENV_SH TPM_ENV_SH PROVIDER_DIR [TPM TPM_VENDOR]:
 # the two software tokens set up in DIR, their templates for nix/test-tokens.sh, and every
 # variable the suites read, each module named by its path. The check phase and
-# scripts/local-tests.sh both call it, so a new suite variable is added once (review
-# 2026-11-23 C-19); the TPM modules only where the caller has them.
+# scripts/local-tests.sh both call it, so a new suite variable is added once; the TPM modules only
+# where the caller has them.
 test_env() {
   local dir=$1
   # Every software suite is required, whatever the per-test runner routes where: a skip fails
-  # unless a hardware or cloud suite's (crates/test-skip.rs; review 2026-11-24 C-11). The fault
-  # suites' own require variable is here too, apart from the routing that sets their module.
+  # unless a hardware or cloud suite's (crates/test-skip.rs). The fault suites' own require variable
+  # is here too, apart from the routing that sets their module.
   export CAKEYS_REQUIRE_ALL=1 CAKEYS_FAULT_REQUIRE=1
   # Each skip that may happen, one line each (binary, test, require variable, why): the runner
   # reports them per binary with what ran (nix/test-count.py --skips).
@@ -63,7 +63,7 @@ test_env() {
   mkdir -p "$CAKEYS_TOKEN_TEMPLATE"
   cp -r "$dir/softhsm-tokens" "$dir/kryoptic.sql" "$CAKEYS_TOKEN_TEMPLATE/"
   # p11-kit forwarding and the software TPM: test-tokens.sh starts a server and a swtpm per test
-  # for the suites that use them, and there is no shared one to fall back on (review D9).
+  # for the suites that use them, and there is no shared one to fall back on.
   export CAKEYS_P11KIT_CLIENT=$4 CAKEYS_P11KIT_REQUIRE=1
   export CAKEYS_P11KIT_ENV_SH=$5 CAKEYS_TPM_ENV_SH=$6
   # OpenSSL through pkcs11-provider reads what `check --format pkcs11-provider-pem` writes.

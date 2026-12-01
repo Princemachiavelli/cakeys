@@ -223,11 +223,11 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-paths" }, origin = "adopt", pub
     assert_eq!(e.code(&["check", "r", "--spec", "r-pub"]), 0);
 }
 
-/// A legacy RSA key outside the `rsa` crate's limits (768 bits) has an identity (core id.rs F1).
-/// When it is adopted, it is locked from its private key and from its public key without login,
-/// the two identities agree, and it verifies. It used to be refused as a conflict (13). A proof
-/// of possession needs a verifier for the key's size, so it is refused on policy (15), and the
-/// message names the size.
+/// A legacy RSA key outside the `rsa` crate's limits (768 bits) has an identity. When it is
+/// adopted, it is locked from its private key and from its public key without login, the two
+/// identities agree, and it verifies. It used to be refused as a conflict (13). A proof of
+/// possession needs a verifier for the key's size, so it is refused on policy (15), and the message
+/// names the size.
 #[test]
 fn a_legacy_rsa_key_has_an_identity() {
     let Some(e) = env("rsa_legacy") else { return };
@@ -243,10 +243,9 @@ fn a_legacy_rsa_key_has_an_identity() {
         ],
         &[Attribute::Token(true), label, Attribute::Sign(true), Attribute::Sensitive(true)],
     );
-    // kryoptic makes no RSA key under 1024 bits, so on kryoptic the test asserts that the
-    // creation fails, and then stops (review 2026-11-24 C-11: it used to be a skip). The rest of
-    // the test runs on the other references, and on any of them a failed creation fails the test
-    // (review D9).
+    // kryoptic makes no RSA key under 1024 bits, so on kryoptic the test asserts that the creation
+    // fails, and then stops (it used to be a skip). The rest of the test runs on the other
+    // references, and on any of them a failed creation fails the test.
     if REF.provider == "kryoptic" {
         made.expect_err("kryoptic made an RSA-768 key: let the whole test run there");
         return;

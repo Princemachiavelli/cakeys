@@ -52,12 +52,12 @@ pub struct Origin {
     pub declared: bool,
 }
 
-/// What a realisation saw of its token and of the software that handled the token (review A3).
-/// The lock stores each distinct value once in its `observations` table. A difference in the
-/// module build, the token, the provider, or a mechanism that is gone causes a warning. A
-/// difference in the module file, the cakeys version or the profile causes a note. `lock`
-/// records the current values again. The provider, module and token are absent only in entries
-/// that were recorded before cakeys wrote these fields.
+/// What a realisation saw of its token and of the software that handled the token. The lock stores
+/// each distinct value once in its `observations` table. A difference in the module build, the
+/// token, the provider, or a mechanism that is gone causes a warning. A difference in the module
+/// file, the cakeys version or the profile causes a note. `lock` records the current values again.
+/// The provider, module and token are absent only in entries that were recorded before cakeys wrote
+/// these fields.
 ///
 /// This is the only lock table that accepts keys that this version of cakeys does not know. Such
 /// keys never change a verdict, so a lock that a newer cakeys wrote still loads. The keys are

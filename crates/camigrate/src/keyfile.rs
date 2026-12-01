@@ -115,8 +115,8 @@ pub(crate) type PrivateKey = (Zeroizing<Vec<u8>>, Vec<Vec<u8>>, Method);
 
 /// Returns the one private key that the file content `bytes` holds, as PKCS#8 with the format that
 /// it came in, and the certificates next to it. This is what `import --in` takes from a key file,
-/// in every format that [`read`] reads (review 2026-11-23 C-6). A key file names no object; the
-/// lock finds the object by the key's identity. `pass` opens an encrypted file.
+/// in every format that [`read`] reads. A key file names no object; the lock finds the object by
+/// the key's identity. `pass` opens an encrypted file.
 ///
 /// # Errors
 ///
@@ -629,8 +629,8 @@ mod tests {
     }
 
     /// Checks that the refusal of a PKCS#8 whose key does not decode gives the reason next to the
-    /// type as which the key was read (review keyfile.rs F2). A key that claims RSA but is not a
-    /// valid RSA key is reported with the decoding error, not only as a key "of another type".
+    /// type as which the key was read. A key that claims RSA but is not a valid RSA key is reported
+    /// with the decoding error, not only as a key "of another type".
     #[test]
     fn a_key_that_does_not_decode_says_why() {
         // PrivateKeyInfo { version 0, rsaEncryption, OCTET STRING 01 02 03 }.
@@ -699,7 +699,7 @@ mod tests {
             (&fixture("p256.legacy-enc.pem"), PASS, "openssl pkcs8 -topk8"),
             (&fixture("p256.legacy.p12"), PASS, "openssl pkcs12 -in old.p12 -legacy"),
             // A PKCS#12 file whose key is in a plain keyBag is reported as such, not as a file
-            // without a key (review 2026-11-23 C-22).
+            // without a key.
             (&fixture("p256.nokeypbe.p12"), PASS, "whose key is not encrypted (a keyBag, `-keypbe NONE`)"),
             (&fixture("p256.enc.pem"), None, "no passphrase is given"),
             (&fixture("p256.enc.pem"), Some("other"), "does not open under this passphrase"),
@@ -743,12 +743,12 @@ mod tests {
         }
     }
 
-    /// Checks that the gate (`holds_private_key`) and the reader never disagree (camigrate
-    /// keyfile.rs F1). For every file from which the reader decodes a private key, the gate must
-    /// say that the file holds one. This is checked for every fixture, and for each fixture changed
-    /// in the ways in which real files arrive: a BEGIN after other text on its line, an indented
-    /// BEGIN, CRLF line ends, a certificate before the key, and a block without its END line. A key
-    /// that the gate missed would be decoded without `--allow-host-plaintext`.
+    /// Checks that the gate (`holds_private_key`) and the reader never disagree. For every file
+    /// from which the reader decodes a private key, the gate must say that the file holds one. This
+    /// is checked for every fixture, and for each fixture changed in the ways in which real files
+    /// arrive: a BEGIN after other text on its line, an indented BEGIN, CRLF line ends, a
+    /// certificate before the key, and a block without its END line. A key that the gate missed
+    /// would be decoded without `--allow-host-plaintext`.
     #[test]
     fn the_gate_sees_every_key_the_reader_decodes() {
         let files = [
@@ -791,7 +791,7 @@ mod tests {
                 }
             }
         }
-        // The case the review found: a BEGIN after text on its line.
+        // The case that once slipped through: a BEGIN after text on its line.
         let pasted = String::from_utf8(fixture("p256.pkcs8.pem")).unwrap().replacen("-----BEGIN", "key: -----BEGIN", 1);
         assert!(decodes_a_key(pasted.as_bytes()) && holds_private_key(pasted.as_bytes()));
     }

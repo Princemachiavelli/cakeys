@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Test chains for the walk's certificate rules (crates/core/src/chain.rs, review 2026-11-23 A-3):
+# Test chains for the walk's certificate rules (crates/core/src/chain.rs):
 # each differs from the valid `ok` chain in the one rule its test names. The `piv-` chains are a
 # PIV attestation's shape, root -> device -> slot, for the one link checked outside a walk
-# (`chain::link`, review 2026-11-24 A-7): `piv-slot` is valid, the others differ from it in one
+# (`chain::link`): `piv-slot` is valid, the others differ from it in one
 # rule. No secret: the keys are thrown away, so a run makes new keys for every chain; copy only
 # the chains you add, each whole. From the repository root:
 # `crates/core/tests/fixtures/chain-rules/make.sh crates/core/tests/fixtures/chain-rules`.

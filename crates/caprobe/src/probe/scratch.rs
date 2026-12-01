@@ -120,9 +120,9 @@ pub(super) fn write_probes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     if labels {
         match probed {
             Ok(()) => destroy_all(made, profile),
-            // The probe also destroys what the probes made before the error (review D7). Before
-            // that fix, those objects stayed for the next run's stale check, on a token that
-            // keys.toml offers as scratch.
+            // The probe also destroys what the probes made before the error. Before that fix, those
+            // objects stayed for the next run's stale check, on a token that keys.toml offers as
+            // scratch.
             Err(_) => made.scratch.destroy_after_failure(made.session),
         }
     }
@@ -171,9 +171,8 @@ pub(super) fn probe_writes(made: &mut Made, profile: &mut Draft, labels: bool) -
             // The move probes run after the wrap probes, because a secret key's sealed export uses
             // an OAEP hash that the wrap probes found.
             moves::probe_moves(made, profile, transport)?;
-            // The secret keys' operations (docs/archive/CAPROBE_PROFILE_COVERAGE.md): commitments,
-            // symmetric modes and derivations, and then the attributes and the key types that
-            // cakeys does not manage.
+            // The secret keys' operations: commitments, symmetric modes and derivations, and then
+            // the attributes and the key types that cakeys does not manage.
             secrets::probe_commits(made, profile)?;
             secrets::probe_modes(made, profile)?;
             secrets::probe_kdfs(made, profile);
@@ -235,7 +234,7 @@ pub(super) fn destroy_all(made: &mut Made, profile: &mut Draft) {
 /// Returns the failure of either count, because rows from a count that failed would say
 /// "deleted". Also returns an error when the count before the destroys finds nothing although the
 /// probes made objects (`made` is true; the fTPM run). No row can be written then, and the run
-/// says so instead of saying nothing (review 2026-11-23 D-14).
+/// says so instead of saying nothing.
 pub(super) fn delete_rows(
     made: bool,
     before: std::result::Result<BTreeMap<String, usize>, String>,

@@ -1,7 +1,6 @@
 //! A token's capabilities for moving keys (docs/CAMIGRATE.md D10): what it accepts, what its
 //! profile probed, and the mechanisms it offers. [`crate::tokens::side`] builds them from the
-//! token's capability profile. Only camigrate uses these types, so they are not in core (review
-//! 2026-11-23 A-6).
+//! token's capability profile. Only camigrate uses these types, so they are not in core.
 
 use cakeys_core::config::ObjectCfg;
 use cakeys_core::migrate::OaepHash;
@@ -52,8 +51,8 @@ impl Accept {
     }
 }
 
-/// The answer that a probed row (`docs/archive/CAPROBE_MIGRATION.md`) gives for the objects that it
-/// covers, and how the operation succeeded when it has more than one way to succeed.
+/// The answer that a probed row (docs/CAPROBE.md, "What the probe measures") gives for the objects
+/// that it covers, and how the operation succeeded when it has more than one way to succeed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Probed {
     /// The objects that the row is about: one key type with one curve, size or length.
@@ -67,23 +66,22 @@ pub(crate) struct Probed {
     /// still needed. Such a "no" is not the module's own answer.
     pub(crate) unknown: Option<String>,
     /// Whether the row's "yes" rests only on the module's claim (`by = "unverified"`). The plan may
-    /// use the row, and it defers the capability check to the run, which shows the result (review
-    /// 2026-11-24 E-3, the part of P2 that was left over).
+    /// use the row, and it defers the capability check to the run, which shows the result.
     pub(crate) unverified: bool,
 }
 
 impl Probed {
-    /// Returns why a "no" of this row (`row`, such as `unwrap.*`) refuses, as a plan's reason.
-    /// When the probe could not decide the row, the reason says that the answer is unknown and
-    /// names the re-probe that is needed (phase1-design §9.1).
+    /// Returns why a "no" of this row (`row`, such as `unwrap.*`) refuses, as a plan's reason. When
+    /// the probe could not decide the row, the reason says that the answer is unknown and names the
+    /// re-probe that is needed (docs/CAPROBE.md, "What the probe measures").
     pub(crate) fn said(&self, row: &str) -> String {
         self.unknown.clone().unwrap_or_else(|| format!("its {row} row says no"))
     }
 }
 
-/// A token's probed rows, grouped by the way of moving (`docs/archive/CAPROBE_MIGRATION.md`, M1).
-/// When a row covers an object's type, the row decides, before the module's claims and before the
-/// spec-compliant default.
+/// A token's probed rows, grouped by the way of moving (docs/CAPROBE.md, "What the probe
+/// measures"). When a row covers an object's type, the row decides, before the module's claims and
+/// before the spec-compliant default.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ProbedWays {
     /// `import.*`: a plaintext key that is brought in.

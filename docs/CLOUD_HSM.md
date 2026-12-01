@@ -5,8 +5,8 @@ HSMs of the three big clouds that expose PKCS#11, by probing real instances prov
 demand and torn down afterwards. This file is research and plan; nothing here is built yet.
 
 Naming: this tree is the `a11e92d` state of `main`, where the probe is still `cakeys probe`.
-WORKPLAN D2 moves it to `caprobe`, "the only tool that creates and destroys scratch objects".
-This plan is written against `caprobe`; read `cakeys probe` until stage 2 lands.
+A planned split moves it to `caprobe`, the only tool that creates and destroys scratch objects.
+This plan is written against `caprobe`; read `cakeys probe` until that split lands.
 
 Evidence tags, extending CAPROBE.md's: **[doc]** a vendor page read on 2026-11-13, not yet
 reproduced here; **[api]** a vendor's public price API queried on 2026-11-13; **[inf]** my
@@ -63,7 +63,7 @@ network".
 |---|---|
 | **Runner VM in the same VPC/VNet; `nix copy` the `caprobe` closure to it; run; copy the profile back.** | **Chosen.** No inbound path from the internet, and no long-lived credentials on the box: an instance profile (AWS) or managed identity (Azure) carries cloud API access. The runner is disposable and costs cents per hour. |
 | VPN from this machine into the VPC/VNet | Rejected. AWS Client VPN or Site-to-Site and an Azure VPN gateway add a billed resource of their own; Microsoft documents site-to-site and point-to-site VPN as the only outside route [doc]; home NAT adds a failure mode; the vendor daemons would run on this machine. It would keep the HSM's IPs, so any certificate binding would hold, but it costs more than a VM for the same result. |
-| SSH/SSM port-forward to `127.0.0.1`, vendor config pointed at the tunnel | Not a design dependency. Whether the AWS or Azure client validates the HSM's certificate against its IP or hostname is **not stated anywhere I could read** [todo]. An optional one-hour spike on AWS only (§Phase 2) settles it: if validation does not bind to the address, a bastion plus `-L` is the cheapest runner. The runner VM still stands as the fallback. |
+| SSH/SSM port-forward to `127.0.0.1`, vendor config pointed at the tunnel | Not a design dependency. Whether the AWS or Azure client validates the HSM's certificate against its IP or hostname is **not stated anywhere I could read** [todo]. An optional one-hour spike on AWS only ([Phases](#phases), phase 2) settles it: if validation does not bind to the address, a bastion plus `-L` is the cheapest runner. The runner VM still stands as the fallback. |
 
 **One runner pattern for both:** stock Ubuntu LTS from the cloud's marketplace, cloud-init
 installs Nix (multi-user), and `nix copy --to ssh-ng://runner <caprobe + vendor modules>`. No
@@ -146,7 +146,7 @@ HSM key create costs 50,000 of 3,000,000 HSM tokens per minute, so about 60 crea
 reads are 600 per minute and the module reads the whole ring at every `C_Initialize` [doc,
 quotas page, in effect since 2026-02-16]. The probe needs a throttle and a back-off on
 `RESOURCE_EXHAUSTED` (HTTP 429), and must not re-initialise per check. Write-probe keys per run
-should be counted before the run (§Safety).
+should be counted before the run ([Safety](#safety-against-a-leaked-bill)).
 
 **What the profile will say, expected.** Expect these gaps; the probe must record each as
 `CKR_FUNCTION_NOT_SUPPORTED` or `CKR_MECHANISM_INVALID` cleanly, not as errors [doc]:
@@ -333,7 +333,7 @@ the source.
   (`CKO_VALIDATION`, `CKF_ERROR_STATE`, `C_GetSessionValidationFlags`), by name where it does not.
 - A cloud token's `keys.toml` entry sets `probe.scratch = true`, `pinFile` pointing at a runtime file,
   and a `module` path from the Nix store. Credentials are file paths read at run time, never
-  committed (the same rule as the YubiKey's, WORKPLAN "Hardware rules").
+  committed (the same rule as the YubiKey's, [DEVELOPMENT.md](DEVELOPMENT.md#hardware-rules), "Hardware rules").
 - The committed profile TOML is embedded like the others (`crates/profile/src/embedded.rs`).
 
 ### Conformance and the Nix build
@@ -398,8 +398,8 @@ here, for GCP), and copies the generated TOML back.
 | 3 | **Azure.** Gate: user sets a ceiling. Reuse the runner module. Spikes: create time, restore-replaces-activation, driver need. Profile | as Phase 2 | ~$15 per attempt |
 | 4 | **Close-out.** Move the conclusions into CAPROBE.md; record the cloud tokens in CONFIG.md; add what each cloud needs to DEVELOPMENT.md's hardware rules (the cloud credentials, the ceiling) | docs consistent | $0 |
 
-Dependencies: phases 1–3 need the Nix-built `caprobe`, so they come after WORKPLAN stage 2 (the
-split from `cakeys`) and should be built on that branch. In this tree's current state they would
+Dependencies: phases 1–3 need the Nix-built `caprobe`, so they come after the split of
+`caprobe` from `cakeys` and should be built on that branch. In this tree's current state they would
 be written against `cakeys probe` and renamed later.
 
 ### Spikes, in one list
@@ -424,7 +424,7 @@ Each turns a **[todo]** into **[run]**. Their order is by cost.
 2. Azure at $4.80/h per cluster of three: do it, or stop at AWS and GCP? The Azure profile
    is the only one that needs an expensive resource and the manual activation path.
 3. AWS: FIPS first, NON_FIPS later (assumed above)?
-4. Build base: these phases need the `caprobe` split (WORKPLAN stage 2, committed) and the
+4. Build base: these phases need the `caprobe` split (committed) and the
    stage-3 working tree. The worktree here is `main` at `a11e92d` with neither. Branch the work
    from `stage3-2026-11-13` once it is committed, or do the research doc here and rebase?
 

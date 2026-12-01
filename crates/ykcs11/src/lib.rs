@@ -108,7 +108,7 @@ impl Provider for Ykcs11 {
 
     /// Recognizes Yubico's PIV module by its `C_GetInfo` description as well as by its
     /// manufacturer, because `yubihsm_pkcs11` (`YubiHSM` 2) reports the same manufacturer,
-    /// "Yubico (www.yubico.com)" \[run\], and is not a PIV token (ykcs11 lib.rs F1).
+    /// "Yubico (www.yubico.com)" \[run\], and is not a PIV token.
     fn matches(&self, m: &ModuleInfo) -> bool {
         m.manufacturer == "Yubico (www.yubico.com)" && m.description.starts_with("PKCS#11 PIV Library")
     }
@@ -131,8 +131,7 @@ impl Provider for Ykcs11 {
     }
 
     /// A key is never reported as deleted, because ykcs11 keeps it (the advice names `ykman`).
-    /// Any other object is removed. The core code asks this before any SO login (review
-    /// 2026-11-24 B-2).
+    /// Any other object is removed. The core code asks this before any SO login.
     fn deletion(&self, class: Class, loc: &Locator) -> Result<()> {
         if class.is_key() {
             return Err(KmError::Unsupported(Self::keeps_destroyed_keys(loc).into()));
@@ -160,7 +159,7 @@ impl Provider for Ykcs11 {
     /// \[run\]. ykcs11's placeholder (`CN=YubiKey PIV Slot <slot>`, serial 0, self-issued) is not a
     /// companion, because ykcs11 writes it for every key that it generates
     /// (`token_generate_key`, ykcs11/token.c) \[src\]. So a real key that `cakeys create` made has
-    /// the placeholder just as a probe's key does (review 2026-11-23 D-1).
+    /// the placeholder just as a probe's key does.
     fn scratch_companion(&self, id: &[u8], cert: &[u8]) -> bool {
         use x509_cert::der::Decode;
         let [id] = id else { return false };
@@ -298,8 +297,7 @@ mod tests {
         let module = |manufacturer: &str, description: &str| ModuleInfo {
             path: String::new(),
             hash: None,
-            // The strings are unpadded, as `token::module_info` passes them (review 2026-11-23
-            // B-26).
+            // The strings are unpadded, as `token::module_info` passes them.
             description: description.into(),
             manufacturer: manufacturer.into(),
             version: String::new(),
@@ -327,8 +325,8 @@ mod tests {
         assert!(Ykcs11::check_create(&loc(None, Some("01"))).is_ok());
         assert!(matches!(Ykcs11::check_create(&loc(Some("x"), Some("01"))), Err(KmError::Validation(_))));
         assert!(matches!(Ykcs11::check_create(&loc(None, Some("19"))), Err(KmError::Validation(_))));
-        // The same rule is the provider's static placement, which the gate and imports check
-        // (review 2026-11-23 B-3): never slot f9 (19), and never by label.
+        // The same rule is the provider's static placement, which the gate and imports check:
+        // never slot f9 (19), and never by label.
         assert!(Ykcs11.placement(&loc(None, Some("18"))).is_ok());
         for bad in [loc(None, Some("19")), loc(Some("k"), None), loc(Some("k"), Some("05")), loc(None, None)] {
             assert!(matches!(Ykcs11.placement(&bad), Err(KmError::Validation(_))), "{bad:?}");
@@ -344,9 +342,9 @@ mod tests {
     /// Next to the probe's own certificate in its scratch slot, only the device's attestation of
     /// that slot may be present (the fixture was exported from slot 95 of the `YubiKey` here).
     /// ykcs11's placeholder is never a companion, because every key that ykcs11 generates has
-    /// one, including a real key (review 2026-11-23 D-1: the placeholder used to mark a slot as
-    /// scratch). A real certificate, another slot's attestation, and an ID that is not a PIV slot
-    /// (f9's `CKA_ID`, or a two-byte ID) are not companions either.
+    /// one, including a real key (the placeholder used to mark a slot as scratch). A real
+    /// certificate, another slot's attestation, and an ID that is not a PIV slot (f9's `CKA_ID`,
+    /// or a two-byte ID) are not companions either.
     #[test]
     fn only_the_slots_attestation_sits_beside_the_probes_certificate() {
         let placeholder = der(include_str!("../tests/fixtures/placeholder95.pem"));

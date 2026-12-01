@@ -56,13 +56,12 @@ fn ec_lifecycle() {
     let del = ["delete", "--spec", "signing-soft", "--token", "ref"];
     e.refused(&[&del[..], &["--if-match", "sha256-AAAA"]].concat(), 14, "if-match");
     assert_eq!(e.code(&["check", "--spec", "signing-soft", "--token", "ref"]), 0);
-    // The correct identity deletes the key (review delete.rs F1: only a wrong identity was
-    // tested).
+    // The correct identity deletes the key (only a wrong identity was tested before).
     let right = e.km(&[&del[..], &["--if-match", &got]].concat());
     assert_eq!(code(&right), 22, "{}", stderr(&right));
     assert_eq!(e.code(&del), 0, "delete of an absent object succeeds, and changes nothing");
     assert_eq!(e.code(&["check", "--spec", "signing-soft", "--token", "ref"]), 11);
-    // Both halves are gone from the token, and not only unfound (review delete.rs F3).
+    // Both halves are gone from the token, and not only unfound.
     assert_eq!(e.session().labelled("ec-lifecycle"), []);
     assert!(e.lock().get("realisations").and_then(|r| r.get("signing-soft")).is_none());
 
@@ -95,14 +94,14 @@ fn ec_lifecycle() {
     .unwrap();
 
     // A re-created key would be new material. The lock pins the old identity, so `create` is
-    // refused before it starts (D1), because a newly generated key can never match that identity.
+    // refused before it starts, because a newly generated key can never match that identity.
     e.refused(&c, 14, "pinned-lost");
     assert_eq!(e.code(&r), 11);
     assert_eq!(e.code(&del), 0, "nothing was created, so absent is success again");
 }
 
-/// D3: `gc --dry-run` prints lock entries whose spec or token is gone from keys.toml, and `gc`
-/// removes exactly what it printed. Live objects keep their ids.
+/// `gc --dry-run` prints lock entries whose spec or token is gone from keys.toml, and `gc` removes
+/// exactly what it printed. Live objects keep their ids.
 #[test]
 fn gc_prints_then_removes_stale_entries() {
     let Some(e) = env("gc") else { return };

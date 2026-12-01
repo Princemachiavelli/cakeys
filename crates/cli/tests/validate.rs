@@ -17,15 +17,14 @@ fn validate(config: &str) -> Output {
 /// The two static-gate cases of docs/CAPROBE.md are each refused (15), and the message names the
 /// profile that decided: kryoptic asked to generate secp256k1 (`origin = "create"`), and a `kw`
 /// commitment through p11-kit. Two refusals end the run with 20, and each one is listed with its
-/// own code (review 2026-11-24 §1.4; it was 15). A token about which nothing is known is skipped
-/// with a note.
+/// own code (it was 15). A token about which nothing is known is skipped with a note.
 #[test]
 fn a_profile_no_refuses_and_names_its_profile() {
     let out = validate("gate.toml");
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(code(&out), 20, "{err}");
     // The test checks which pair was refused and which profile decided, not the sentence around
-    // them (review validate.rs F2).
+    // them.
     let line = |start: &str| err.lines().find(|l| l.contains(start)).unwrap_or_else(|| panic!("{start}: {err}"));
     let k1 = line("'k1' (spec 'k1-kry') on token 'kry': token 'kry' cannot");
     assert!(k1.starts_with("exit 15: ") && k1.contains("kryoptic/1.5"), "{err}");
@@ -121,7 +120,7 @@ fn a_secret_key_to_create_is_decided_by_its_recorded_lengths() {
     assert!(err.contains("probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only"), "{err}");
     // SoftHSM computes the HMAC commitment at 32 and 64 bytes and refuses 16 bytes. 48 bytes lies
     // between two lengths that worked. 8 bytes lies below a refused length, so it is unknown, and
-    // never a yes (review 2026-11-23 A-1).
+    // never a yes.
     assert!(!noted("mac", "commitments"), "{err}");
     assert!(noted("short", "commitments"), "{err}");
     assert!(err.contains("probed hmac-sha256 at 16, 32, 64 bytes only"), "{err}");
@@ -165,8 +164,8 @@ fn the_gate_refuses_what_it_can_decide_and_says_what_it_cannot() {
         spec("p-gen", "gen", "gen", ""),
         spec("aes-yk", "aes", "yk", ", origin = \"adopt\", attestation = true"),
         // A key that ykcs11 would place under a label, whether created or imported. ykcs11 places
-        // keys in PIV slots by CKA_ID alone (review 2026-11-23 B-3: before, only `create` itself
-        // said so, with the token open).
+        // keys in PIV slots by CKA_ID alone (before, only `create` itself said so, with the token
+        // open).
         spec("p-yk", "yk", "yk", ""),
         spec("in-yk", "yk-in", "yk", ", origin = \"import\""),
     ]
@@ -212,15 +211,14 @@ fn the_gate_refuses_what_it_can_decide_and_says_what_it_cannot() {
     }
 }
 
-/// For a token whose provider is known only when the token opens (no `provider`, and nothing in
-/// the lock, for example a ykcs11 module), the provider's rules are still asked. `validate` and
-/// `create --dry-run` defer each rule by name (where a key may go, the module's own generation,
-/// the templates, and what the token can do), and they never pass the rules without a message
-/// (review 2026-11-24 B-1). The run that opens the token decides the rules. For a pair that the
-/// run would refuse (ykcs11: a key under a label, 17), the run differs from the dry run only by a
-/// rule that the dry run named. `create --dry-run` also opens the token (review 2026-11-24 C-4).
-/// A token that does not open is unavailable (16), as it is for the run, and the dry run still
-/// prints its rows.
+/// For a token whose provider is known only when the token opens (no `provider`, and nothing in the
+/// lock, for example a ykcs11 module), the provider's rules are still asked. `validate` and
+/// `create --dry-run` defer each rule by name (where a key may go, the module's own generation, the
+/// templates, and what the token can do), and they never pass the rules without a message. The run
+/// that opens the token decides the rules. For a pair that the run would refuse (ykcs11: a key
+/// under a label, 17), the run differs from the dry run only by a rule that the dry run named.
+/// `create --dry-run` also opens the token. A token that does not open is unavailable (16), as it
+/// is for the run, and the dry run still prints its rows.
 #[test]
 fn a_provider_known_only_at_open_defers_its_rules_by_name() {
     let w = Workdir::new("validate-unresolved-provider");

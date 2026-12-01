@@ -1,5 +1,5 @@
 //! The mapping of the core crate's object classes and key types to the classes and key types of
-//! `cryptoki` (review 2026-11-23 B-5).
+//! `cryptoki`.
 
 #[allow(
     clippy::wildcard_imports,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Cross-version check (docs/archive/REFACTOR-2026-11-12.md, R0): a lock recorded by one cakeys build must
-# verify, compare and re-record byte-identically with another. The integration tests write their
-# locks with the code under test, so they cannot see format drift; this can.
+# Cross-version check: a lock recorded by one cakeys build must verify, compare and re-record
+# byte-identically with another. The integration tests write their locks with the code under test,
+# so they cannot see format drift; this can.
 #
 #   scripts/xversion.sh record <old-cakeys> <dir>   # fresh SoftHSM token, objects of every class, lock
 #   scripts/xversion.sh check  <new-cakeys> <dir>   # check, compare-only lock, re-record, diff
@@ -30,8 +30,7 @@ km() { "$bin" --config "$dir/keys.toml" --lock "$dir/keys.lock" "$@"; }
 
 # The exit code that the table at the end of `$bin --help` lists with a meaning that starts with
 # $1. The script reads the codes from the build under test, as nix/demo.sh reads them from
-# cakeys, so that it keeps no copy of the table (review 2026-11-24 C-13). It fails when the help
-# lists no such code.
+# cakeys, so that it keeps no copy of the table. It fails when the help lists no such code.
 code_of() {
   local code
   code=$("$bin" --help | sed -n '/^Exit codes/,$ s/^ *\([0-9][0-9]*\)  \(.*\)$/\1 \2/p' |

@@ -1,7 +1,6 @@
-//! Secrets from the environment or from a file. This module is the only reader of the PIN, the
-//! SO credential and camigrate's passphrases for key files (review D8: before, camigrate read the
-//! first line of a file and exited with 1 or 17, where the PIN's reader took the whole file and
-//! exited with 16).
+//! Secrets from the environment or from a file. This module is the only reader of the PIN, the SO
+//! credential and camigrate's passphrases for key files. Before, camigrate read the first line of a
+//! file and exited with 1 or 17, where the PIN's reader took the whole file and exited with 16.
 
 use crate::{KmError, Result};
 use std::path::Path;
@@ -61,7 +60,7 @@ mod tests {
     use super::*;
 
     /// For a variable that is set but is not UTF-8, the error says so (17), never "not set" (16),
-    /// and it does not show the bytes (review token/mod.rs F6).
+    /// and it does not show the bytes.
     #[test]
     fn a_non_utf8_variable_is_not_unset() {
         use std::os::unix::ffi::OsStringExt as _;
@@ -73,9 +72,9 @@ mod tests {
         assert_eq!(from_var("PIN", "V", Ok("1234".into())).unwrap().as_str(), "1234");
     }
 
-    /// No secret is read from the Nix store, which everyone can read, including through a link
-    /// into the store. The read is refused (17) before the file is opened, whether the file
-    /// exists or not (review config.rs F4).
+    /// No secret is read from the Nix store, which everyone can read, including through a link into
+    /// the store. The read is refused (17) before the file is opened, whether the file exists or
+    /// not.
     #[test]
     fn a_secret_in_the_nix_store_is_refused() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,7 +1,6 @@
 //! A user-named certificate file (`options.ekCertificate`, `ekRoots`) as `chain::certs_of`
 //! reads it: PEM blocks split by hand, or one DER certificate. Never a panic; and every
-//! certificate it yields walks to an anchor among the file's own, or is refused (review
-//! 2026-11-23 A-18).
+//! certificate it yields walks to an anchor among the file's own, or is refused.
 #![no_main]
 
 use cakeys_core::chain::{self, Start};

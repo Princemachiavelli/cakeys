@@ -125,14 +125,13 @@ pub struct SpecTokenCfg {
     /// sign anything that the host can verify. The lock records it, and `publicOnly` implies it.
     #[serde(default)]
     pub binding: Option<Binding>,
-    /// Opts in to the attestation commitment (§3.7 of docs/DESIGN.md). The run computes the
-    /// provider's attestation scheme for this key on this token (a `YubiKey` PIV attestation that
-    /// is verified to the pinned Yubico root, or a native `TPM2_Certify` for tpm2-pkcs11) and
-    /// requires it from then on. A realisation that no longer computes it is a scheme downgrade
-    /// (exit 14). The attestation ID never replaces the portable ID. It is recorded only next to
-    /// `rfc7093m4` (for keys) or a commitment scheme (for secret keys), because the portable ID
-    /// is what verifies the same material when it is copied to another token, where no
-    /// attestation can exist.
+    /// Opts in to the attestation commitment (docs/DESIGN.md §3.7). The run computes the provider's
+    /// attestation scheme for this key on this token (a `YubiKey` PIV attestation that is verified
+    /// to the pinned Yubico root, or a native `TPM2_Certify` for tpm2-pkcs11) and requires it from
+    /// then on. A realisation that no longer computes it is a scheme downgrade (exit 14). The
+    /// attestation ID never replaces the portable ID. It is recorded only next to `rfc7093m4` (for
+    /// keys) or a commitment scheme (for secret keys), because the portable ID is what verifies the
+    /// same material when it is copied to another token, where no attestation can exist.
     #[serde(default)]
     pub attestation: bool,
 }

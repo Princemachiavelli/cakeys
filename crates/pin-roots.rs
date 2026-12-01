@@ -1,5 +1,5 @@
-// The root-pinning check both providers' build.rs `include!` (review 2026-11-23 B-24): each
-// keeps its own `PINNED` list and calls `pin_roots` from `main`.
+// The root-pinning check both providers' build.rs `include!`: each keeps its own `PINNED` list and
+// calls `pin_roots` from `main`.
 
 use sha2::{Digest, Sha256};
 

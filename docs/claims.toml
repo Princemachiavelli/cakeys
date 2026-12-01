@@ -16,7 +16,7 @@
 
 max-unregistered = 0
 
-# CAMIGRATE.md D5: a bundle's transport key is the target's own (review 2026-11-24 D-8).
+# CAMIGRATE.md D5: a bundle's transport key is the target's own.
 
 [[claim]]
 doc = "docs/CAMIGRATE.md"
@@ -104,8 +104,8 @@ says = "every refusal cell of the liar matrix asserts the lock and the token as 
 kind = "descriptive"
 why = "says what the liar runner asserts (crates/cli/tests/common/liars.rs), not what the tools do"
 
-# Phase 1 P1 (review 2026-11-24 B-4, B-13, C-1, and the login lie): each claim it added is held
-# by the tests that were run red before its fix.
+# Destroys that are verified, rows of one shape, `needs-login`, and a login the session does not
+# show: each claim is held by the tests that were run red before its fix.
 
 [[claim]]
 doc = "docs/DESIGN.md"
@@ -143,7 +143,7 @@ says = "`every_pair_has_a_row_of_one_shape`)"
 kind = "enforced"
 tests = ["every_pair_has_a_row_of_one_shape", "a_failure_row_says_its_code_rule_and_device"]
 
-# CAKEYS.md "Rules and checks" (L2): an error of 12, 13 or 14 takes a Reason, which only
+# CAKEYS.md "Rules and checks": an error of 12, 13 or 14 takes a Reason, which only
 # Reason::check, Reason::rule and Reason::malformed make, and a HashMismatch (10) has a check;
 # malformed_only_in_parsers fails when Reason::malformed is used outside the parser modules, and
 # a_refusal_row_names_its_check when a row does not print the check's name.
@@ -185,7 +185,7 @@ says = "and `resolve` never write and are unaffected"
 kind = "enforced"
 tests = ["lock_is_written_by_default_and_refused_where_it_cannot_be", "liars_ok"]
 
-# Review 2026-11-24 L5: a run that wrote the lock exits 22, whatever failed after the write
+# A run that wrote the lock exits 22, whatever failed after the write
 # (each run seen exiting the failure's code before its fix).
 
 [[claim]]
@@ -201,7 +201,7 @@ kind = "enforced"
 tests = ["a_failed_move_leaves_the_others_moving", "a_run_exits_22_exactly_when_it_wrote_the_lock"]
 paths = ["migrate"]
 
-# CAKEYS.md (Phase 2 L7b, the triage of review 2026-11-24 §4.2's inventory).
+# CAKEYS.md: the rest of its universal lines, each triaged on its own.
 
 [[claim]]
 doc = "docs/CAKEYS.md"
@@ -326,7 +326,7 @@ says = "- **Never** allowed: a token database, because SoftHSM files allow"
 kind = "descriptive"
 why = "advice on what a deployment may grant: the module grants the paths its configuration names, and cannot tell a token database from a socket"
 
-# CAMIGRATE.md (Phase 2 L7b).
+# CAMIGRATE.md.
 
 [[claim]]
 doc = "docs/CAMIGRATE.md"
@@ -475,7 +475,7 @@ says = "exit code: non-extractable keys, a source that never"
 kind = "descriptive"
 why = "says what camigrate's tests cover (Testing); each refusal's own claim is registered where it is made"
 
-# CAPROBE.md (Phase 2 L7b).
+# CAPROBE.md.
 
 [[claim]]
 doc = "docs/CAPROBE.md"
@@ -589,7 +589,7 @@ says = "On 2026-11-25, every hardware and cloud profile and the lock were stale"
 kind = "descriptive"
 why = "the ledger's state on two dates, which `checks.ledger` printed"
 
-# The scratch slot's mark (review 2026-11-24 E-6, Phase 2 L4b). a_slot_run_writes_its_mark_last
+# The scratch slot's mark, issued over the key in the slot. a_slot_run_writes_its_mark_last
 # checks that the mark certificate is the last write of a slot run, and that a run whose mark
 # fails leaves a slot that the next run refuses with exit code 17. The two scratch guard tests
 # check that each mark is issued over the key in the slot.
@@ -604,9 +604,9 @@ tests = [
   "kryoptic_the_scratch_guard_names_one_slot",
 ]
 
-# The commitment gate (L7b's gap list, closed by F3). The test gives the gate module profiles
-# that differ only in one commitment's rows: it refuses (15) when both declared commitments are
-# measured no, and defers or passes when one of them is unknown or yes.
+# The commitment gate, a claim with no test until c7c4eb8 added one. The test gives the gate module
+# profiles that differ only in one commitment's rows: it refuses (15) when both declared commitments
+# are measured no, and defers or passes when one of them is unknown or yes.
 
 [[claim]]
 doc = "docs/CAPROBE.md"
@@ -614,7 +614,7 @@ says = "refuses only when every commitment that a spec declares is measured as *
 kind = "enforced"
 tests = ["the_gate_refuses_commitments_only_when_every_one_is_no"]
 
-# DESIGN.md, beyond §8.1 (Phase 2 L7b).
+# DESIGN.md, beyond §8.1.
 
 [[claim]]
 doc = "docs/DESIGN.md"
@@ -682,7 +682,7 @@ tests = [
 
 [[claim]]
 doc = "docs/DESIGN.md"
-says = "mistyped `--lock` never starts a second lock (review"
+says = "mistyped `--lock` never starts a second lock."
 kind = "enforced"
 tests = [
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
@@ -808,7 +808,7 @@ tests = ["tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire", "the_se
 
 [[claim]]
 doc = "docs/DESIGN.md"
-says = "is created, because generated material could never match (D1)"
+says = "is created, because generated material could never match"
 kind = "enforced"
 tests = ["create_never_fights_a_locked_identity"]
 
@@ -850,7 +850,7 @@ why = "what the author's declaration means: nothing can tell a random value from
 
 [[claim]]
 doc = "docs/DESIGN.md"
-says = "(H1 is fixed for every `pop-*` proof:"
+says = "(Under every `pop-*` proof, a private key's identity never comes from an unbound public object:"
 kind = "enforced"
 tests = [
   "h1_a_private_key_beside_an_unbound_public_object_is_a_conflict",
@@ -861,7 +861,7 @@ tests = [
 doc = "docs/DESIGN.md"
 says = "`CKA_SENSITIVE`, and \"never more than one object\" holds"
 kind = "descriptive"
-why = "states the limit of a guarantee (a known gap, §8.2): what holds only if the module answers truly"
+why = "states the limit of a guarantee (a known gap, DESIGN.md §8.2): what holds only if the module answers truly"
 
 [[claim]]
 doc = "docs/DESIGN.md"
@@ -885,10 +885,10 @@ tests = [
   "commitment_label_comes_from_the_lock",
 ]
 
-# Two claims of L7b's gap list, closed by F3. The reconcile test marks a scheme deprecated on its
-# own thread, since Scheme::DEPRECATED is empty, and checks that two writes leave it out of the
-# object's IDs and the realisation's schemes. The lock test adds a binding to a realisation of
-# each class that is not a private key, and removes it from a private key's, and expects 17.
+# Two claims with no test until c7c4eb8 added them. The reconcile test marks a scheme deprecated on
+# its own thread, since Scheme::DEPRECATED is empty, and checks that two writes leave it out of the
+# object's IDs and the realisation's schemes. The lock test adds a binding to a realisation of each
+# class that is not a private key, and removes it from a private key's, and expects 17.
 
 [[claim]]
 doc = "docs/DESIGN.md"
@@ -902,10 +902,10 @@ says = "a private-key realisation records its `binding`, and no other class has 
 kind = "enforced"
 tests = ["a_binding_is_recorded_for_private_keys_and_no_other_class"]
 
-# camigrate's rows and dry runs, closed by F3 (review 2026-11-24 L4b-1 and L4b-3). The liar
-# cells of other.find (12) and of ok.login, dev.find, dev.open and the flag lies (15, 16) check
-# them on the source and on the target. The file import test checks the imports from files, and
-# the dry-run test checks the search without the fault shim, after a refused verdict too.
+# camigrate's rows and plans for a run that ends early, and dry runs that search the source. The
+# liar cells of other.find (12) and of ok.login, dev.find, dev.open and the flag lies (15, 16) check
+# them on the source and on the target. The file import test checks the imports from files, and the
+# dry-run test checks the search without the fault shim, after a refused verdict too.
 
 [[claim]]
 doc = "docs/CAMIGRATE.md"

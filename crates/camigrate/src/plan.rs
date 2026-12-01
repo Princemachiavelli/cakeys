@@ -44,8 +44,7 @@ pub(crate) struct Material<'a> {
 
 impl Material<'_> {
     /// Returns the boolean attribute `name` as the source's lock recorded it, or `Unrecorded` when
-    /// the lock did not record it. Before review 2026-11-24 D-7, an unrecorded attribute was read
-    /// as `false`.
+    /// the lock did not record it. An unrecorded attribute was once read as `false`.
     fn known(&self, name: &str) -> Known<bool> {
         Known::or(
             match self.policy.get(name) {
@@ -90,15 +89,15 @@ pub(crate) struct Plan {
     pub reasons: Vec<String>,
     /// What changes during the move (for example, attestation or a declared vendor level).
     pub notes: Vec<String>,
-    /// The names of the rules that only the run decides (`ops::Deferred`). When the plan was
-    /// ready, the run may end with one of these rules, and with no other refusal
-    /// (docs/archive/REVIEW-2026-11-24/phase1-design.md §1.4). The notes give the reasons.
+    /// The names of the rules that only the run decides (`ops::Deferred`). When the plan was ready,
+    /// the run may end with one of these rules, and with no other refusal (docs/CAMIGRATE.md,
+    /// "Command line"). The notes give the reasons.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deferred: Vec<&'static str>,
-    /// The refusal that blocked the plan, when a rule that the write asks blocked it (for
-    /// example, a placement with 17, or an occupied locator with 13). The run would end with this
-    /// refusal, so the plan ends with it too ([`Refused::error`]; review 2026-11-24 D-2, D-3).
-    /// `None` when the plan is ready, or when it was blocked for a reason of its own (15).
+    /// The refusal that blocked the plan, when a rule that the write asks blocked it (for example,
+    /// a placement with 17, or an occupied locator with 13). The run would end with this refusal,
+    /// so the plan ends with it too ([`Refused::error`]). `None` when the plan is ready, or when it
+    /// was blocked for a reason of its own (15).
     #[serde(skip)]
     pub refused: Option<Refused>,
 }
@@ -147,8 +146,8 @@ fn method_name<S: serde::Serializer>(m: &Option<Method>, s: S) -> Result<S::Ok, 
 }
 
 impl Plan {
-    /// Blocks the plan, because the run would refuse it for the reason `why`. Before review
-    /// 2026-11-23 C-23, each rule cleared `ready` and added its reason itself.
+    /// Blocks the plan, because the run would refuse it for the reason `why`. Each rule once
+    /// cleared `ready` and added its reason itself.
     pub(crate) fn block(&mut self, why: impl Into<String>) {
         self.ready = false;
         self.reasons.push(why.into());
@@ -175,7 +174,7 @@ impl Plan {
 
     /// Returns the plan of `object` when the run could not plan it, with `why` as the reason. The
     /// plan has no method, and it is blocked. A run that fails before its plans exist still shows
-    /// one plan for each object. Before review 2026-11-24 L4b-1, such a dry run printed no plan.
+    /// one plan for each object. Such a dry run once printed no plan.
     pub(crate) fn unplanned(object: &str, why: String) -> Plan {
         Plan {
             object: object.into(),
@@ -231,8 +230,7 @@ pub(crate) fn plan(m: &Material, from: &Side, to: &To, allow: Allow) -> Plan {
     let ty = m.ty;
     // A private data object's value is a secret. The public method would write the value into a
     // bundle and recreate the object with whatever `CKA_PRIVATE` value the target uses by default
-    // (docs/OPEN.md). A data object that the lock does not record as public is treated as
-    // private (D-7).
+    // (docs/OPEN.md). A data object that the lock does not record as public is treated as private.
     if ty.class == ObjectClass::Data && m.restricted(Restriction::Private) {
         return Plan::impossible(
             m,
@@ -259,7 +257,7 @@ pub(crate) fn plan(m: &Material, from: &Side, to: &To, allow: Allow) -> Plan {
         );
     }
     // An unrecorded `CKA_WRAP_WITH_TRUSTED` counts as true, so that only a trusted transport key
-    // may wrap the key (D-7).
+    // may wrap the key.
     let trusted_only = m.restricted(Restriction::WrapWithTrusted);
     let mut ways = Ways::default();
     match to {
@@ -272,7 +270,7 @@ pub(crate) fn plan(m: &Material, from: &Side, to: &To, allow: Allow) -> Plan {
             describe(ty)
         )),
         // No profile or provider declares a method of its own (D10, `Method::Vendor`) yet, so no
-        // vendor method is offered here (review 2026-11-23 C-17).
+        // vendor method is offered here.
         To::Token(dst) => {
             sealed(m, from, dst, trusted_only, allow, &mut ways);
             if trusted_only {
@@ -410,8 +408,7 @@ fn describe(ty: &ObjectCfg) -> String {
 /// cannot move the object.
 fn sealed(m: &Material, from: &Side, dst: &Side, trusted_only: bool, allow: Allow, ways: &mut Ways) {
     // A yes that only the module reported (`by = "unverified"`: its own round trip, with no blob
-    // decoded on the host) is accepted, and the capability is deferred to the run (review
-    // 2026-11-24 E-3).
+    // decoded on the host) is accepted, and the capability is deferred to the run.
     let unverified = [ProbedWays::of(&dst.probed.unwrap, m.ty), ProbedWays::of(&from.probed.export_sealed, m.ty)]
         .into_iter()
         .flatten()
@@ -564,8 +561,8 @@ fn host(m: &Material, from: &Side, dst: &Side, ways: &mut Ways) {
             return;
         }
     };
-    // A yes that only the module reported (for example, a secret key checked by its own
-    // commitment) is accepted, and the capability is deferred to the run (review 2026-11-24 E-3).
+    // A yes that only the module reported (for example, a secret key checked by its own commitment)
+    // is accepted, and the capability is deferred to the run.
     let unverified =
         [probed, ProbedWays::of(&from.probed.export_host, ty)].into_iter().flatten().any(|r| r.yes && r.unverified);
     ways.offer_unless(method, Exposure::Host, unverified);
@@ -709,11 +706,11 @@ mod tests {
         assert!(!p.ready && p.reasons[0].contains("not extractable"));
     }
 
-    /// Checks that an attribute that the source's lock does not record counts as a restriction
-    /// (review 2026-11-24 D-7). A data object whose `CKA_PRIVATE` the lock does not record is never
-    /// planned as public, whatever is allowed. A key whose `CKA_WRAP_WITH_TRUSTED` the lock does
-    /// not record leaves only under a trusted transport key, and never through the host or into a
-    /// file. When each attribute is recorded as false, the object moves.
+    /// Checks that an attribute that the source's lock does not record counts as a restriction. A
+    /// data object whose `CKA_PRIVATE` the lock does not record is never planned as public,
+    /// whatever is allowed. A key whose `CKA_WRAP_WITH_TRUSTED` the lock does not record leaves
+    /// only under a trusted transport key, and never through the host or into a file. When each
+    /// attribute is recorded as false, the object moves.
     #[test]
     fn unrecorded_restrictions_restrict() {
         let everything = Allow { host_plaintext: true, trusted_transport: false };
@@ -757,8 +754,8 @@ mod tests {
     }
 
     /// Checks the plans from p11-kit, which has no AES key wrap. A small secret key moves directly
-    /// under OAEP. A private key has no sealed path, and the host path also needs an AES key wrap on
-    /// the source.
+    /// under OAEP. A private key has no sealed path, and the host path also needs an AES key wrap
+    /// on the source.
     #[test]
     fn without_aes_key_wrap_only_small_secrets_are_sealed() {
         let p11kit = Side::pkcs11("p11kit", "p11-kit", ["CKM_RSA_PKCS_OAEP".to_owned()]);
@@ -851,11 +848,11 @@ mod tests {
         assert!(!p.ready && p.reasons.iter().any(|r| r.contains("move.trusted-wrap row says no")), "{p:?}");
     }
 
-    /// Checks that a side whose only RFC 5649 is inside `CKM_RSA_AES_KEY_WRAP` (`CloudHSM`) uses the
-    /// composed method through that mechanism, as a source and as a target, when this build names
-    /// the mechanism (the `kwp` feature). Without the feature, a source with an RFC 5649 key wrap of
-    /// its own still reaches the host path, which needs its flag. A source without one has no way
-    /// to move the key, and the plan says why.
+    /// Checks that a side whose only RFC 5649 is inside `CKM_RSA_AES_KEY_WRAP` (`CloudHSM`) uses
+    /// the composed method through that mechanism, as a source and as a target, when this build
+    /// names the mechanism (the `kwp` feature). Without the feature, a source with an RFC 5649 key
+    /// wrap of its own still reaches the host path, which needs its flag. A source without one has
+    /// no way to move the key, and the plan says why.
     #[test]
     fn rsa_aes_key_wrap_stands_in_for_rfc_5649() {
         let ext = [("CKA_EXTRACTABLE", true)];
@@ -873,8 +870,8 @@ mod tests {
     }
 
     /// Checks that a move to a target whose profile refuses a key kind (`migration.refuses`, such
-    /// as `CloudHSM`'s Ed25519 \[run\]) is blocked with that reason, whatever wrap both sides share.
-    /// Other keys still move.
+    /// as `CloudHSM`'s Ed25519 \[run\]) is blocked with that reason, whatever wrap both sides
+    /// share. Other keys still move.
     #[test]
     fn a_refused_key_kind_is_blocked_at_the_target() {
         let ext = [("CKA_EXTRACTABLE", true)];
@@ -992,8 +989,7 @@ mod tests {
     }
 
     /// Checks that the plan of a key on the host path says why no sealed way would carry it,
-    /// because the fix may be a profile or a mechanism instead of --allow-host-plaintext (review
-    /// plan.rs F2).
+    /// because the fix may be a profile or a mechanism instead of --allow-host-plaintext.
     #[test]
     fn a_host_plan_says_why_it_is_not_sealed() {
         let ext = [("CKA_EXTRACTABLE", true)];
@@ -1019,7 +1015,7 @@ mod tests {
     }
 
     /// Checks that a probed row decides for the type that it covers, before the module's claims
-    /// (`docs/archive/CAPROBE_MIGRATION.md`, M4), and only for that type.
+    /// (docs/CAPROBE.md, "What the probe measures"), and only for that type.
     #[test]
     fn probed_rows_decide_before_the_claims_for_their_type() {
         use crate::side::{Probed, ProbedWays};
@@ -1102,11 +1098,10 @@ mod tests {
         assert!(!p.ready && p.reasons.iter().any(|r| r.contains("its create.* row says no")), "{p:?}");
     }
 
-    /// Checks that a way that depends on a probed yes that only the module reported
-    /// (`by = "unverified"`) plans as ready and defers the capability to the run. This applies to
-    /// the sealed export of the source, the unwrap of the target, and the target's import on the
-    /// host path. A yes that the host checked defers nothing (review 2026-11-24 E-3, P2's
-    /// leftover).
+    /// Checks that a way that depends on a probed yes that only the module reported (`by =
+    /// "unverified"`) plans as ready and defers the capability to the run. This applies to the
+    /// sealed export of the source, the unwrap of the target, and the target's import on the host
+    /// path. A yes that the host checked defers nothing.
     #[test]
     fn an_unverified_probed_yes_defers_the_capability() {
         use crate::side::{Probed, ProbedWays};

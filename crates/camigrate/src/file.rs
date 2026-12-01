@@ -222,7 +222,7 @@ pub(crate) fn read(bytes: &[u8], pass: &str) -> Result<Read> {
             );
             if bag.bag_id == ID_KEY_BAG {
                 // The message names the unencrypted key bag, instead of reporting a file without a
-                // key (review 2026-11-23 C-22).
+                // key.
                 return Err(bad(
                     "a PKCS#12 whose key is not encrypted (a keyBag, `-keypbe NONE`); re-export it with a key \
                      encryption: `openssl pkcs12 -in old.p12 -nodes | openssl pkcs12 -export -out new.p12`",
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(read(&chain, "pass").unwrap().certificates, [b"leaf".to_vec(), b"issuer".to_vec()]);
 
         // A certificate bag of a type other than X.509 (an SDSI certificate) is refused with a
-        // message that names the type, and it is not read as DER (review file.rs F3).
+        // message that names the type, and it is not read as DER.
         let sdsi = SafeBag {
             bag_value: CertBag {
                 cert_id: ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.22.2"),
@@ -486,7 +486,7 @@ mod tests {
         assert!(got.contains("not an X.509 certificate"), "{got}");
 
         // Every encrypted container runs a KDF, so a file with more than MAX_ENCRYPTED_CONTAINERS
-        // is refused before any KDF runs (review file.rs F2).
+        // is refused before any KDF runs.
         let encrypted = ContentInfo { content_type: ID_ENCRYPTED_DATA, ..data(vec![]) };
         let many = vec![encrypted; MAX_ENCRYPTED_CONTAINERS + 1];
         let got = refusal(&pfx(data(many.to_der().unwrap()), sha256));
@@ -494,8 +494,8 @@ mod tests {
     }
 
     /// Checks that an encrypted PKCS#8 PEM is read wherever its block starts: after a byte-order
-    /// mark, a blank line or OpenSSL's `Bag Attributes` text (review file.rs F4). Another kind of
-    /// PEM, or several blocks, is refused with a message that names it.
+    /// mark, a blank line or OpenSSL's `Bag Attributes` text. Another kind of PEM, or several
+    /// blocks, is refused with a message that names it.
     #[test]
     fn an_encrypted_pem_reads_wherever_its_block_starts() {
         let key = p256_pkcs8();

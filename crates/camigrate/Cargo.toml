@@ -20,7 +20,7 @@ path = "src/main.rs"
 
 [features]
 default = ["tpm2", "ykcs11"]
-# The fuzz targets' entry points (fuzz/): never in the product (review D8).
+# The fuzz targets' entry points (fuzz/): never in the product.
 fuzzing = []
 tpm2 = ["cakeys-cli-common/tpm2"]
 ykcs11 = ["cakeys-cli-common/ykcs11"]
@@ -29,8 +29,8 @@ ykcs11 = ["cakeys-cli-common/ykcs11"]
 # the mechanism: a plain cargo build has no such constant, and plans without it (the unpatched
 # binding layer subtracts it).
 kwp = []
-# Everything the patched cryptoki of the Nix build (nix/patches) makes possible, together: the
-# build that links it names this one feature, never the parts by hand (review D3).
+# Everything the patched cryptoki of the Nix build (nix/patches) makes possible, together: the build
+# that links it names this one feature, never the parts by hand.
 patched-cryptoki = ["kwp"]
 
 [dependencies]

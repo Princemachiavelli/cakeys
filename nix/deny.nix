@@ -6,7 +6,7 @@
 #   is fetched at build time, so the check is reproducible with the flake.lock.
 #
 # - `online`: what the sandbox cannot see, against the network as it is now. The advisories
-#   published since the advisory-db pin (review D10: the check never sees them), and yanked
+#   published since the advisory-db pin (the check never sees them), and yanked
 #   releases (crates.io registry metadata, not a RustSec advisory, which cargo-deny reads from
 #   cargo's index cache, filled only by `cargo fetch`). The app (apps.deny-online) runs on the
 #   host: a throwaway CARGO_HOME, `cargo fetch --locked` for the live index, cargo-deny's own

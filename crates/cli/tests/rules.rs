@@ -1,11 +1,10 @@
 //! Tests of each rule that a plan asks before a write (`cakeys_pkcs11::ops::Rule`), on every entry
-//! path that can meet the rule (docs/archive/REVIEW-2026-11-24/phase1-design.md §1.4, T-4). The
-//! paths are the static gate (`validate`, `create`'s plan), the live checks before a write
-//! (`create`, `lock`, an import's `check_import`) and the token's own creation. Each path must
-//! refuse with the same exit code and name the rule (`KmError::rule`). A provider's rules are
-//! tested with a provider that the test defines, on `SoftHSM`, through the library, because the
-//! binary links only the default providers. The tests are skipped without `CAKEYS_TEST_MODULE`,
-//! unless `CAKEYS_TEST_REQUIRE=1` is set.
+//! path that can meet the rule. The paths are the static gate (`validate`, `create`'s plan), the
+//! live checks before a write (`create`, `lock`, an import's `check_import`) and the token's own
+//! creation. Each path must refuse with the same exit code and name the rule (`KmError::rule`). A
+//! provider's rules are tested with a provider that the test defines, on `SoftHSM`, through the
+//! library, because the binary links only the default providers. The tests are skipped without
+//! `CAKEYS_TEST_MODULE`, unless `CAKEYS_TEST_REQUIRE=1` is set.
 
 mod common;
 
@@ -19,7 +18,7 @@ use cryptoki::session::SessionState;
 use std::sync::{Arc, Mutex};
 
 /// A provider that places a key nowhere ([`Provider::placement`]) and overrides nothing else, so
-/// that no `create` override of its own asks the rule (review 2026-11-24 B-2).
+/// that no `create` override of its own asks the rule.
 struct PlacesNothing;
 
 impl Provider for PlacesNothing {
@@ -38,8 +37,7 @@ impl Provider for PlacesNothing {
 
 /// A provider whose module creates and destroys objects only as Security Officer
 /// ([`Provider::manages_as_so`]), with `create` and `destroy` overrides that never enter that
-/// session themselves (review 2026-11-24 B-2). Each override records the session state in which
-/// it ran, and writes nothing.
+/// session themselves. Each override records the session state in which it ran, and writes nothing.
 struct SoOnly(Arc<Mutex<Vec<SessionState>>>);
 
 impl SoOnly {
@@ -73,7 +71,7 @@ impl Provider for SoOnly {
 }
 
 /// A provider whose `destroy` reports every handle as destroyed but destroys none. It acts like a
-/// module whose `C_DestroyObject` returns `CKR_OK` and leaves the object (review 2026-11-24 B-13).
+/// module whose `C_DestroyObject` returns `CKR_OK` and leaves the object.
 struct KeepsAll;
 
 impl Provider for KeepsAll {
@@ -175,10 +173,10 @@ fn placement_holds_on_every_path() {
     assert!(tok.find_any(&t.on_token.locator).unwrap().is_empty(), "Token::create made a key it may not place");
 }
 
-/// A module that writes only as SO: `Token::create` and the destroys run the provider's
-/// overrides in the SO session, whether or not an override enters that session, and the user's
-/// session is restored after each. The session's state is read after each login, the SO login and
-/// the user's login again (review 2026-11-24, lead-found through the Phase 2 design).
+/// A module that writes only as SO: `Token::create` and the destroys run the provider's overrides
+/// in the SO session, whether or not an override enters that session, and the user's session is
+/// restored after each. The session's state is read after each login, the SO login and the user's
+/// login again.
 #[test]
 fn a_provider_override_runs_as_so_where_the_module_needs_it() {
     let label = "rules-so";
@@ -197,8 +195,7 @@ fn a_provider_override_runs_as_so_where_the_module_needs_it() {
     let generic = open(&cfg, "plain", &Registry::new());
     generic.create(t.object, t.spec, &t.on_token.locator, None).unwrap();
     let handles = generic.find_any(&t.on_token.locator).unwrap();
-    // The override destroys nothing, and the search after it reports that (review 2026-11-24
-    // B-13).
+    // The override destroys nothing, and the search after it reports that.
     let kept = tok.destroy_handles(&cfg.objects["k"], &t.on_token.locator, &handles).err();
     assert_eq!(kept.map(|e| e.rule()), Some(Some(Rule::DeleteKept)));
     assert_eq!(user(), SessionState::RwUser, "the user's session is back after the destroy");
@@ -234,8 +231,8 @@ fn a_delete_the_module_did_not_do_keeps_the_lock() {
 /// A module profile that measured that `C_DestroyObject` leaves private keys behind
 /// (`delete.<class> = no`, as tpm2-pkcs11's profile on swtpm does) refuses the delete before
 /// anything is destroyed. A dry run refuses in the same way as the delete (`delete-refused`, 15),
-/// and the key and the lock stay (review 2026-11-24 B-13). This test gives `SoftHSM`'s profile the
-/// row, and tests/tpm2.rs tests the rule with tpm2-pkcs11's own profile.
+/// and the key and the lock stay. This test gives `SoftHSM`'s profile the row, and tests/tpm2.rs
+/// tests the rule with tpm2-pkcs11's own profile.
 #[test]
 fn a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete() {
     use cakeys_profile::{Answer, By, Capability, Row};
@@ -265,11 +262,10 @@ fn a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete() {
     open(&cfg, "plain", &Registry::new()).destroy(&t.object, &t.on_token.locator).unwrap();
 }
 
-/// Returns the tests that check each rule on the entry paths that meet it
-/// (docs/archive/REVIEW-2026-11-24/phase1-design.md §1.4, T-4), as `<file> <test>`. It is a
-/// `match` with no wildcard, so a rule that is added without its tests fails to compile here.
-/// Each test refuses with the rule's exit code and name, or defers the rule by name, on its
-/// paths. camigrate's paths belong to Phase 2 and are tested in a rules suite of their own.
+/// Returns the tests that check each rule on the entry paths that meet it, as `<file> <test>`. It
+/// is a `match` with no wildcard, so a rule that is added without its tests fails to compile here.
+/// Each test refuses with the rule's exit code and name, or defers the rule by name, on its paths.
+/// camigrate's paths are tested in a rules suite of their own (crates/camigrate/tests/rules.rs).
 fn held(rule: Rule) -> &'static [&'static str] {
     match rule {
         Rule::Placement => &["rules.rs placement_holds_on_every_path"],

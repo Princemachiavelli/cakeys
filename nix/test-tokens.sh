@@ -16,7 +16,7 @@
 set -euo pipefail
 
 # The tools take their keys.toml and lock from these when no flag names them: a developer's own
-# would have the suites write their real lock (review common/mod.rs F1). Every test, any binary.
+# would have the suites write their real lock. Every test, any binary.
 unset CAKEYS_CONFIG CAKEYS_LOCK
 
 case " $* " in *" --list "*) exec "$@" ;; esac
@@ -80,9 +80,8 @@ if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
 fi
 # tests/fault.rs runs the reference suite again, and tests/liars.rs its liar matrix, through
 # p11-fault in front of this test's own SoftHSM token. CAKEYS_FAULT_REQUIRE is test_env's, not
-# this arm's: a fault suite this name match misses fails rather than skipping (review 2026-11-24
-# C-11).
-# cli-common's tests/provider_contract.rs (K-5) loads it in-process, under a plan it writes
+# this arm's: a fault suite this name match misses fails rather than skipping.
+# cli-common's tests/provider_contract.rs loads it in-process, under a plan it writes
 # before the shim reads it: a file of this test's own directory.
 case $suite in
 fault | liars) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE ;;

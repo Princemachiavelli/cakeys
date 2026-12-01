@@ -49,10 +49,10 @@ pub fn attest_encoding_reads_back(a: &[u8], b: &[u8], c: &[u8]) {
     assert_eq!(unframe(&attest_encoding(tag, &fields), tag, 6).as_deref(), Some(&fields[..]));
 }
 
-/// Checks that keys.lock text that cakeys reads is written back in a form that cakeys reads as
-/// the same lock, and that a second write gives the same text (review D9). So the next run loads
-/// what `save_lock` writes without a change. Text that does not load is refused as invalid (17),
-/// and never causes a panic.
+/// Checks that keys.lock text that cakeys reads is written back in a form that cakeys reads as the
+/// same lock, and that a second write gives the same text. So the next run loads what `save_lock`
+/// writes without a change. Text that does not load is refused as invalid (17), and never causes a
+/// panic.
 ///
 /// # Panics
 ///

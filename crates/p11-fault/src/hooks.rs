@@ -465,7 +465,7 @@ unsafe fn substitute(
         unsafe {
             // A label with no object is an error in the plan, as for `from_label`. If the caller's
             // own key were used under a rule that the trace reports as fired, a test would pass
-            // for the wrong reason (hooks.rs F1).
+            // for the wrong reason.
             let class = class_of(shim, session, handle);
             let other = named(shim, session, &label, class)?.first().copied().ok_or_else(|| {
                 Fatal(format!("{what}: no object labelled {} of the key's class", String::from_utf8_lossy(&label)))
@@ -680,8 +680,7 @@ unsafe fn named(
         let open = real!(shim, C_OpenSession);
         let mut rv = open(info.slotID, CKF_SERIAL_SESSION, std::ptr::null_mut(), None, &raw mut own);
         // A read-only session is refused while the caller holds an SO session (PKCS #11,
-        // C_OpenSession), and a read-write session reads the same objects (review 2026-11-23
-        // B-17).
+        // C_OpenSession), and a read-write session reads the same objects.
         if rv == CKR_SESSION_READ_WRITE_SO_EXISTS {
             rv = open(info.slotID, CKF_SERIAL_SESSION | CKF_RW_SESSION, std::ptr::null_mut(), None, &raw mut own);
         }
@@ -702,8 +701,7 @@ unsafe fn named(
                     break;
                 }
                 // A count beyond the batch is the module's fault. It is reported by name, and it
-                // never causes a panic that the guard would turn into a bare CKR_GENERAL_ERROR
-                // (review 2026-11-23 B-16).
+                // never causes a panic that the guard would turn into a bare CKR_GENERAL_ERROR.
                 let Some(got) = usize::try_from(n).ok().and_then(|n| batch.get(..n)) else {
                     overrun = Some(n);
                     break;
@@ -930,8 +928,7 @@ mod tests {
     }
 
     /// A module that reports more handles than the shim's batch holds produces a fault that
-    /// names the count, never a panic that the guard answers as a bare `CKR_GENERAL_ERROR`
-    /// (review 2026-11-23 B-16).
+    /// names the count, never a panic that the guard answers as a bare `CKR_GENERAL_ERROR`.
     #[test]
     fn a_count_past_the_batch_is_named() {
         let shim = fake(&module(), "[[rule]]\nfn = \"C_FindObjects\"\nhide_label = \"decoy\"\n", None);
@@ -946,7 +943,7 @@ mod tests {
     }
 
     /// A label resolves while the caller holds an SO session, when the module refuses the shim a
-    /// read-only session: the shim reads through a read-write session (review 2026-11-23 B-17).
+    /// read-only session: the shim reads through a read-write session.
     #[test]
     fn a_label_resolves_beside_an_so_session() {
         let shim = fake(&module(), "[[rule]]\nfn = \"C_FindObjects\"\nadd_label = \"decoy\"\n", None);

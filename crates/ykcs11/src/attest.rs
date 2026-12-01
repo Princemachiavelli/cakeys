@@ -67,10 +67,10 @@ pub(crate) fn verify_piv_attestation(
     // must have signed the slot certificate. Real chains have one link (f9 ← classic root) or
     // three links (f9 ← PIV intermediate ← attestation intermediate ← root, on firmware 5.7.4
     // and later). A longer chain is not a PIV attestation chain.
-    // The slot link follows every rule that the walk applies to its links (review 2026-11-24
-    // A-7): the device certificate may issue certificates (CA, keyCertSign), neither certificate
-    // has a critical extension that cakeys does not process, both are valid at `at`, and the
-    // device's key signed the slot's certificate.
+    // The slot link follows every rule that the walk applies to its links: the device
+    // certificate may issue certificates (CA, keyCertSign), neither certificate has a critical
+    // extension that cakeys does not process, both are valid at `at`, and the device's key
+    // signed the slot's certificate.
     let anchor = chain_to_anchor(&device, Start::Intermediate, anchors, pool, at, 3)?;
     link(&slot, Start::EndEntity, &device, at).map_err(|e| {
         KmError::Conflict(Reason::check(
@@ -244,11 +244,11 @@ mod tests {
         assert!(err.to_string().contains("signed by no pinned root"), "{err}");
     }
 
-    /// The slot link follows the chain's rules (review 2026-11-24 A-7). A device certificate whose
-    /// keyUsage lacks keyCertSign cannot sign a slot certificate, and a slot certificate with a
-    /// critical extension that cakeys does not process is refused, as each one is anywhere in the
-    /// walk. The test uses core's chain-rules fixtures, in which each `piv-` chain differs from
-    /// the `piv-slot` chain in one rule (openssl refuses both).
+    /// The slot link follows the chain's rules. A device certificate whose keyUsage lacks
+    /// keyCertSign cannot sign a slot certificate, and a slot certificate with a critical extension
+    /// that cakeys does not process is refused, as each one is anywhere in the walk. The test uses
+    /// core's chain-rules fixtures, in which each `piv-` chain differs from the `piv-slot` chain in
+    /// one rule (openssl refuses both).
     #[test]
     fn the_slot_link_keeps_the_chain_rules() {
         let rule = |name: &str| {
@@ -269,7 +269,7 @@ mod tests {
         assert!(e.to_string().contains("its keyUsage lacks keyCertSign"), "{e}");
         let e = verify("piv-slot-critical", "piv-device").unwrap_err();
         assert!(e.to_string().contains("the critical extension 1.2.3.4"), "{e}");
-        // A slot certificate that another key signed (the case of review 2026-11-24 B-11).
+        // A slot certificate that another key signed.
         let e = verify("piv-slot-no-certsign", "piv-device").unwrap_err();
         assert!(e.to_string().contains("signature does not verify"), "{e}");
     }
@@ -290,13 +290,13 @@ mod tests {
         verify_piv_attestation(slot.der(), forged(device).der(), &[forged("root")], &pool, &slot.spki().unwrap(), None)
     }
 
-    /// A slot attestation comes from the device only when the device's key signed it (review
-    /// 2026-11-24 B-11). f9 certificates are public, so the fact that an f9 certificate chains to
-    /// a pinned root says nothing about a slot certificate that another key signed. Next to a
-    /// genuine device three links below the root, each forgery is a valid certificate of the key
-    /// that it names: `slot-self` is signed by its own key, `slot-forged` has an issuer that takes
-    /// the device's name, and `slot-b` is another device's genuine attestation of its own key. The
-    /// link to the device refuses each forgery, while the genuine pairs verify.
+    /// A slot attestation comes from the device only when the device's key signed it. f9
+    /// certificates are public, so the fact that an f9 certificate chains to a pinned root says
+    /// nothing about a slot certificate that another key signed. Next to a genuine device three
+    /// links below the root, each forgery is a valid certificate of the key that it names:
+    /// `slot-self` is signed by its own key, `slot-forged` has an issuer that takes the device's
+    /// name, and `slot-b` is another device's genuine attestation of its own key. The link to the
+    /// device refuses each forgery, while the genuine pairs verify.
     #[test]
     fn a_slot_certificate_signed_by_another_key_is_refused() {
         verify_forged("slot", "f9", &[]).unwrap();

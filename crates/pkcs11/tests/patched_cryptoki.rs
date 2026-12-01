@@ -1,5 +1,5 @@
 //! Each tool's `patched-cryptoki` feature must name every part that the patched binding makes
-//! possible (review D3). The tests that link the patched binding see the workspace's unified
+//! possible. The tests that link the patched binding see the workspace's unified
 //! features. So if one manifest lacked a part, those tests would still pass, and that tool, when
 //! built alone, would lack the part.
 

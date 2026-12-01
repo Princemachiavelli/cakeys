@@ -1,8 +1,7 @@
-//! The secret-key operation probes (`docs/archive/CAPROBE_PROFILE_COVERAGE.md`, Parts 1, 4 and
-//! 5): the commitments that cakeys computes (`commit.*`), the symmetric modes (`crypt.*`) and the
-//! key derivations (`derive.CKM_*.*`). Each probe writes a row, yes or no, for each key type that
-//! it tried. A mechanism that the module does not list is not tried, so it is left to the
-//! `[untested]` table.
+//! The secret-key operation probes: the commitments that cakeys computes (`commit.*`), the
+//! symmetric modes (`crypt.*`) and the key derivations (`derive.CKM_*.*`). Each probe writes a row,
+//! yes or no, for each key type that it tried. A mechanism that the module does not list is not
+//! tried, so it is left to the `[untested]` table.
 
 use super::{Checked, Draft, Made, ck_said, evidence, refused, spec};
 use cakeys_core::config::ObjectCfg;
@@ -99,8 +98,7 @@ pub(super) fn probe_commits(made: &mut Made, profile: &mut Draft) -> Result<()> 
         }
     }
     // There is no `CKM_DES3_CMAC` probe. cryptoki has no `MechanismType` for the value 0x138, so
-    // it can neither call the mechanism nor keep it in the module's list (review 2026-11-23 D-10,
-    // docs/OPEN.md).
+    // it can neither call the mechanism nor keep it in the module's list (docs/OPEN.md).
     Ok(())
 }
 
@@ -148,7 +146,7 @@ fn commit_row(made: &mut Made, profile: &mut Draft, kt: Kt, c: Commit, bytes: u3
         }
     }
     // The commitment is stable and distinct, but it was never compared with a value that the
-    // host computed (review 2026-11-24 E-3), so the yes is unverified.
+    // host computed, so the yes is unverified.
     profile.yes(cap, Checked::unverified(), None);
     Ok(())
 }
@@ -238,11 +236,10 @@ fn ctr_variants<'a>(iv: [u8; 16]) -> Variants<'a> {
 
 /// Writes one `crypt.*` row from a round trip on `key` with the first of `variants` that the
 /// module accepts. The row is a yes when the plaintext comes back (unverified, because only this
-/// module ran: review 2026-11-24 E-3). It is a no with the module's `CKR_*` value when the module
-/// refuses every choice, and a no by the host's finding when what came back is wrong. Only
-/// `CKR_MECHANISM_PARAM_INVALID` moves on to the next choice, and a yes on a choice other than
-/// the first gets a note that names the choice that worked. [`Draft::refused`] classifies any
-/// other failure.
+/// module ran). It is a no with the module's `CKR_*` value when the module refuses every choice,
+/// and a no by the host's finding when what came back is wrong. Only `CKR_MECHANISM_PARAM_INVALID`
+/// moves on to the next choice, and a yes on a choice other than the first gets a note that names
+/// the choice that worked. [`Draft::refused`] classifies any other failure.
 fn crypt_row(
     made: &mut Made,
     profile: &mut Draft,

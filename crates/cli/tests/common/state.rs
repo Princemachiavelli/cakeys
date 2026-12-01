@@ -1,10 +1,10 @@
-//! Checks that nothing changed (review 2026-11-24 C-9: the only such check was private to the
-//! dry-run twin). A [`Snapshot`] records the files and the tokens that a run must leave as they
-//! were, and [`assert_unchanged`] names what changed. The dry-run twin ([`super::xref`]) takes its
-//! snapshots here, and so does the refusal check ([`Workdir::refused`]), which asserts the exit
-//! code, the rule that the refused row names, and that the lock and the token are as they were.
-//! The refusal check takes only one more argument than an assertion of an exit code and a phrase
-//! of stderr, so the strongest assertion is also the easiest one to write.
+//! Checks that nothing changed (the only such check was once private to the dry-run twin). A
+//! [`Snapshot`] records the files and the tokens that a run must leave as they were, and
+//! [`assert_unchanged`] names what changed. The dry-run twin ([`super::xref`]) takes its snapshots
+//! here, and so does the refusal check ([`Workdir::refused`]), which asserts the exit code, the
+//! rule that the refused row names, and that the lock and the token are as they were. The refusal
+//! check takes only one more argument than an assertion of an exit code and a phrase of stderr, so
+//! the strongest assertion is also the easiest one to write.
 
 use super::{Suite, Workdir, code, stderr, stdout};
 use std::path::{Path, PathBuf};
@@ -183,8 +183,8 @@ pub fn objects(t: &TokenView) -> String {
 /// the kryoptic reference (`module` is `$CAKEYS_KRYOPTIC_MODULE`) has them: every `dbargs` of its
 /// `KRYOPTIC_CONF`, which is the one that `env` sets for its runs, or else the process's
 /// (nix/package-common.nix). It returns the files of every slot, because the configuration does not
-/// say which slot holds the token's label. Review 2026-11-24 L3: for a reference with a
-/// configuration of its own, the process's database was compared instead of its own.
+/// say which slot holds the token's label. For a reference with a configuration of its own, the
+/// process's database was once compared instead of its own.
 pub fn database(module: &str, env: &[(&str, &str)]) -> Vec<PathBuf> {
     if std::env::var_os("CAKEYS_KRYOPTIC_MODULE").is_none_or(|k| k != module) {
         return vec![];

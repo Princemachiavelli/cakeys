@@ -1,19 +1,19 @@
 //! The write probes make their scratch secret keys through `Provider::template`, as the verbs
-//! make theirs (ISSUES.md §4(c)), so the probe measures what a provider changes or refuses there.
-//! The test runs in-process on `SoftHSM` with a provider that refuses every secret-key generation
-//! template. The probe then has no AES key, and so no wrap rows. `SoftHSM`'s own provider leaves
-//! the template unchanged, and the module wraps (`wrap.rsa-oaep.SHA-1` in
-//! profiles/modules/softhsm/2.7.toml, which tests/reference.rs compares with a new probe). The
-//! same probe with the default providers, run beside it, is the control. The templates of the
-//! move probes (`Import`, `PublicHalf`, `Object`) also go through the provider.
+//! make theirs (ISSUES.md, "The probe calls the verbs' operations"), so the probe measures what a
+//! provider changes or refuses there. The test runs in-process on `SoftHSM` with a provider that
+//! refuses every secret-key generation template. The probe then has no AES key, and so no wrap
+//! rows. `SoftHSM`'s own provider leaves the template unchanged, and the module wraps
+//! (`wrap.rsa-oaep.SHA-1` in profiles/modules/softhsm/2.7.toml, which tests/reference.rs compares
+//! with a new probe). The same probe with the default providers, run beside it, is the control. The
+//! templates of the move probes (`Import`, `PublicHalf`, `Object`) also go through the provider.
 //!
 //! The test needs the reference suite's `CAKEYS_TEST_MODULE`, and it is skipped without it.
 //!
 //! The control is a run of the binary, not a second in-process `caprobe::main_from` call. The
 //! profile set is built once per process, and a later call reuses it only for the same profile
 //! directories (caprobe's lib.rs), so the control has its own process and stays independent of
-//! the run under test. (Review `template_hook.rs` F2 required this when a second activation was
-//! refused. Now that `main_from` reuses the set, it is a choice.)
+//! the run under test. (This was required when a second activation was refused. Now that
+//! `main_from` reuses the set, it is a choice.)
 
 #[path = "../../cli/tests/common/mod.rs"]
 mod common;
@@ -62,8 +62,8 @@ impl Provider for RefusesSecrets {
             Template::Generate(d, Half::Key) if d.object.curve.as_deref() == Some("secp256k1") => {
                 Err(KmError::Unsupported("the test provider refuses secp256k1".into()))
             }
-            // Each kind of move template is refused for one input (review 2026-11-24 E-2: these
-            // refusals used to be written as the module's no).
+            // Each kind of move template is refused for one input (these refusals used to be
+            // written as the module's no).
             Template::Import(d, Via::CreateObject) if d.object.curve.as_deref() == Some("secp384r1") => {
                 Err(KmError::Unsupported("the test provider refuses the secp384r1 import".into()))
             }
@@ -99,8 +99,7 @@ fn the_write_probes_make_their_secret_keys_through_the_provider() {
     // But the probe made no AES key to wrap.
     assert!(!profile.contains("wrap.rsa-oaep."), "{profile}");
     // A key pair that the provider refused was never requested from the module, so it has no
-    // row: neither a yes nor the module's no (review 2026-11-23 D-4: it used to be written as the
-    // module's refusal).
+    // row: neither a yes nor the module's no (it used to be written as the module's refusal).
     assert!(!profile.contains("\"generate.CKK_EC.secp256k1\" = {"), "{profile}");
     assert!(profile.contains("\"generate.CKK_EC.secp256r1\" = { answer = \"yes\", by = \"host\" }"), "{profile}");
     // A move that the provider refused also has no row. Each one is an `[untested]` entry with
@@ -113,21 +112,20 @@ fn the_write_probes_make_their_secret_keys_through_the_provider() {
     assert!(!profile.contains("answer = \"no\", by = \"module\", evidence = \"the test provider"), "{profile}");
     let loaded = cakeys_profile::Profile::from_toml(&profile).unwrap();
     assert_eq!(loaded.untested_problems(), Vec::<String>::new());
-    // The move probes also asked the provider (review pkcs11 templates.rs F3: no test reached
-    // these hooks with a provider of its own).
+    // The move probes also asked the provider (before this check, no test reached these hooks with
+    // a provider of its own).
     let asked = ASKED.lock().unwrap().clone();
     for kind in ["generate", "import create-object", "import unwrap", "public half", "object"] {
         assert!(asked.iter().any(|a| a == kind), "no {kind} template asked: {asked:?}");
     }
 
     // The control: the same probe with the default providers wraps, so the missing rows come
-    // from the provider's refusal and not from these arguments (review `template_hook.rs` F1: a
-    // check of the absence alone passed whatever else stopped the wrap probes).
+    // from the provider's refusal and not from these arguments (a check of the absence alone once
+    // passed whatever else stopped the wrap probes).
     w.write_config(&tokens);
     // The control writes onto a copy of the committed softhsm/2.7 profile, from which this probe
     // (RSA up to 2048 bits) differs. The result goes beside the file as `.new` until it is
-    // accepted (review 2026-11-24 C-8: a regeneration replaced the file that it was then
-    // compared with).
+    // accepted (a regeneration once replaced the file that it was then compared with).
     let committed =
         cakeys_profile::embedded::PROFILE_FILES.iter().find(|(p, _)| p.ends_with("softhsm/2.7.toml")).unwrap().1;
     let target = w.dir.join("control.toml");

@@ -26,8 +26,7 @@ let
 
   # Host GIDs builds run with: the nixbld group, or with auto-allocate-uids one GID per 65536-ID
   # slot (Nix's Linux sandbox always uses a user namespace there and sets gid = the slot's first
-  # uid; supplementary groups are dropped). docs/CAKEYS.md, "NixOS module"; the reasoning:
-  # docs/archive/PRIOR-ART.md, "Build identities".
+  # uid; supplementary groups are dropped). docs/CAKEYS.md, "NixOS module".
   slotSize = 65536;
   buildGids =
     if autoUids then
@@ -326,7 +325,7 @@ in
         assertion = t.pcscd -> cfg.sandbox.pcscd.enable;
         message = "services.cakeys.tokens.${n}.pcscd needs services.cakeys.sandbox.pcscd.enable";
       }) cfg.tokens;
-      # pcscd serves every reader: tokens that share it share every card (review 2026-11-23 C-9).
+      # pcscd serves every reader: tokens that share it share every card.
       warnings =
         let
           shared = lib.attrNames (lib.filterAttrs (_: t: t.pcscd) cfg.tokens);
@@ -359,12 +358,12 @@ in
           before = c.requiredBy;
           wants = lib.optional cfg.sandbox.pcscd.enable "pcscd.socket";
           # After the clock is set, never pulling it in (systemd.special(7)): `check` judges
-          # certificate dates by it (review D5).
+          # certificate dates by it.
           after = [ "time-sync.target" ] ++ lib.optional cfg.sandbox.pcscd.enable "pcscd.socket";
           serviceConfig = {
             Type = "oneshot";
             # Inactive once it has passed, so each start of a unit in requiredBy runs it again;
-            # a finished oneshot is not a stopped dependency, so that unit keeps running (review D5).
+            # a finished oneshot is not a stopped dependency, so that unit keeps running.
             RemainAfterExit = false;
             # Global options, then `check <object>[.id.<scheme>]` and its options; nulls and
             # false drop out. With an output file, through writeOutput.

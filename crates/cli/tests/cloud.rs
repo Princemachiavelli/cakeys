@@ -76,7 +76,7 @@ fn run_id() -> String {
 
 /// Returns the value of `var`, which says what the test run asks for. It returns `None` (the test
 /// is skipped) when the variable is unset, and always inside a Nix build, which cannot reach any
-/// cloud (review 2026-11-24 C-7: inside a Nix build, it used to return without a message).
+/// cloud (inside a Nix build, it used to return without a message).
 fn asked(var: &str) -> Option<String> {
     // A Nix build sets NIX_BUILD_TOP. `nix develop` sets it too, but it also sets IN_NIX_SHELL.
     if std::env::var_os("NIX_BUILD_TOP").is_some() && std::env::var_os("IN_NIX_SHELL").is_none() {
@@ -170,8 +170,8 @@ fn aws_cluster(mode: &str) {
     with_cleanup(
         || {
             // Each key is added to the cleanup list before its run, because a run that fails part
-            // way may still have made (and billed) a key (review cloud.rs F2). A delete of a key
-            // that was never made exits 0.
+            // way may still have made (and billed) a key. A delete of a key that was never made
+            // exits 0.
             for (spec, token) in &keys {
                 created.borrow_mut().push((*spec, *token));
                 // The run's lock is its own new lock, which the run's first writing command starts.

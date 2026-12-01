@@ -1,7 +1,6 @@
 //! Tests for logins that a token cannot check again. A refused SO login is not tried a second
-//! time (review 2026-11-23 B-11), and an "already logged in" answer validates a PIN only when
-//! this process logged in with that PIN (B-12). The tests are skipped without
-//! `CAKEYS_TEST_MODULE`.
+//! time, and an "already logged in" answer validates a PIN only when this process logged in with
+//! that PIN. The tests are skipped without `CAKEYS_TEST_MODULE`.
 
 #[path = "../../test-skip.rs"]
 mod test_skip;

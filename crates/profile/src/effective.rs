@@ -445,8 +445,7 @@ enum Size {
     /// `n` was tried and refused. A size with both a working row and a refused row counts as
     /// refused.
     No,
-    /// Any other case. An untried size never takes the no that the tried sizes gave (review
-    /// 2026-11-24 A-9).
+    /// Any other case. An untried size never takes the no that the tried sizes gave.
     Unknown,
 }
 
@@ -471,7 +470,7 @@ fn decide_size(tried: &[(u32, bool)], n: u32, free: bool) -> Size {
 /// length), or if no size was tried on one side, `n` stays unknown. A size with both a working
 /// row and a refused row counts as refused. This is the single rule by which a size is
 /// interpolated, in bits for [`Effective::generate`] and in bytes for
-/// [`Effective::generate_secret`] and [`Effective::commit`] (review 2026-11-23 A-1).
+/// [`Effective::generate_secret`] and [`Effective::commit`].
 fn between_working(tried: &[(u32, bool)], n: u32) -> bool {
     let worked = |size: u32| tried.iter().filter(|(s, _)| *s == size).all(|(_, ok)| *ok);
     let below = tried.iter().map(|(s, _)| *s).filter(|s| *s < n).max();
@@ -602,7 +601,7 @@ mod tests {
     }
 
     /// A mechanism that a partial profile's `add` records as usable is yes, without an advertised
-    /// list. Every other mechanism stays unknown (review effective.rs F3).
+    /// list. Every other mechanism stays unknown.
     #[test]
     fn a_partial_module_profile_answers_its_add() {
         let b = baseline();
@@ -615,8 +614,7 @@ mod tests {
     }
 
     /// A curve that a layer refuses is no even when no module profile is selected, as a
-    /// generation that a layer refuses is (review effective.rs F4). A curve that no layer refuses
-    /// stays unknown.
+    /// generation that a layer refuses is. A curve that no layer refuses stays unknown.
     #[test]
     fn a_layer_refuses_a_curve_without_a_module() {
         let b = baseline();
@@ -769,7 +767,7 @@ mod tests {
     /// nearest two tried lengths and both of them worked. This holds for a commitment and for a
     /// generation. A length below a refused length, beyond the last tried length, or across a
     /// refused length is unknown, and never a guess. Before the fix, `SoftHSM`'s rows (16 bytes
-    /// refused, 32 and 64 bytes computed) made 8 bytes a yes (review 2026-11-23 A-1).
+    /// refused, 32 and 64 bytes computed) made 8 bytes a yes.
     #[test]
     fn secret_lengths_interpolate_only_between_two_that_worked() {
         let b = baseline();
@@ -810,10 +808,10 @@ mod tests {
         assert!(matches!(generate(48), Verdict::Yes { .. }));
     }
 
-    /// One rule decides a size for every query (review 2026-11-24 A-9). A length that the probe
-    /// did not try is unknown, whatever the answers for the tried lengths were. It never takes
-    /// the no that every tried length gave. A tried length is decided by its own row. The test
-    /// covers generation in bits, generation in bytes and the commitments.
+    /// One rule decides a size for every query. A length that the probe did not try is unknown,
+    /// whatever the answers for the tried lengths were. It never takes the no that every tried
+    /// length gave. A tried length is decided by its own row. The test covers generation in bits,
+    /// generation in bytes and the commitments.
     #[test]
     fn an_untried_size_is_unknown_whatever_the_tried_ones_said() {
         type Ask<'a> = Box<dyn Fn(u32) -> Verdict + 'a>;

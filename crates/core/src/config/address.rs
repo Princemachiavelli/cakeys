@@ -1,5 +1,5 @@
 //! The resolution of a verb's address (`[<object>] [--spec] [--token]`, docs/CAKEYS.md) against
-//! keys.toml (review 2026-11-23 A-7).
+//! keys.toml.
 
 use super::Config;
 use crate::Check;

@@ -26,7 +26,7 @@ fn committed_profile_is_what_the_probe_observes(r: &Reference, test: &str) {
     let scratch = w.dir.join("profile.toml");
     assert_profile_conforms(|args| w.km(args), "ref", name, path, &scratch);
     // `regenerate` takes a full profile name. A family name is refused before any token is
-    // touched, with or without --accept, and nothing is written (review 2026-11-24 E-8; caprobe's
+    // touched, with or without --accept, and nothing is written (caprobe's
     // `regenerating_is_the_one_probe_every_regeneration_runs` explains why).
     let family = name.split('/').next().unwrap();
     let before = std::fs::read(&scratch).unwrap();
@@ -158,10 +158,9 @@ fn a_module_override_replaces_the_tokens_module() {
 /// A slot is probed only when it is empty, or when it holds the probe's own certificate over the
 /// key in the slot, which every slot run leaves there. The guard refuses a slot with a real
 /// certificate, a slot with a key and no certificate, and a slot with ykcs11's placeholder
-/// certificate, which every key that ykcs11 generates has, including a real key (review
-/// 2026-11-23 D-1: that placeholder used to pass). It also refuses a marked slot that holds
-/// another key (review 2026-11-24 E-6: a key put into a probed slot kept the mark, because the
-/// mark named a certificate, not the key).
+/// certificate, which every key that ykcs11 generates has, including a real key (that placeholder
+/// used to pass). It also refuses a marked slot that holds another key (a key put into a probed
+/// slot once kept the mark, because the mark named a certificate, not the key).
 fn the_scratch_guard_names_one_slot(r: &Reference, test: &str) {
     use cryptoki::object::Attribute as A;
     let Some(module) = suite_var(r.module_var, r.require_var, test) else { return };
@@ -235,9 +234,8 @@ fn the_scratch_guard_names_one_slot(r: &Reference, test: &str) {
     for (name, id) in [("taken", "06"), ("key-only", "16"), ("old-mark", "17"), ("placeholder", "18")] {
         refused(name, &format!("scratchId {id} holds objects caprobe did not leave there"));
     }
-    // The slot was never overwritten: it holds its one certificate, as before (review
-    // reference.rs F1: a check of the exit code alone passed a probe that cleared the slot and
-    // then refused).
+    // The slot was never overwritten: it holds its one certificate, as before (a check of the exit
+    // code alone once passed a probe that cleared the slot and then refused).
     let s = open_session(&module, "kmtest", "1234");
     let held: Vec<Vec<u8>> = s
         .find_objects(&[cryptoki::object::Attribute::Id(vec![0x06])])
@@ -259,8 +257,8 @@ fn a_mark_vouches_for_its_key(w: &Workdir, module: &str) {
     use cryptoki::object::Attribute as A;
     // Two write probes run on one slot. These modules destroy what the probe makes, so the
     // second probe finds only what the first one left there, its key and its mark, and the guard
-    // accepts the slot (review reference.rs F3). `assert_profile_conforms` runs only one probe,
-    // because tpm2-pkcs11 cannot destroy everything that it makes.
+    // accepts the slot. `assert_profile_conforms` runs only one probe, because tpm2-pkcs11 cannot
+    // destroy everything that it makes.
     for _ in 0..2 {
         let o = w.km(&["probe", "--token", "empty", "--write-probes", "--rsa-max-bits", "4096"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));

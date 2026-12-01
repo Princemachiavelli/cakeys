@@ -2,8 +2,7 @@
 //! credential carries a secret that only the TPM that holds the endorsement key can recover, and
 //! only for the object whose Name the credential is bound to. `TPM2_ActivateCredential` with the
 //! AK and the EK returns the secret (`esys::activate`), which proves that the AK resides in the
-//! TPM that the EK certificate names. This proof removes the need to trust the AK on first use
-//! (review D5).
+//! TPM that the EK certificate names. This proof removes the need to trust the AK on first use.
 //!
 //! The host makes the credential, never the TPM under test, because a TPM that made the
 //! credential knows the secret and could return it without holding the EK.

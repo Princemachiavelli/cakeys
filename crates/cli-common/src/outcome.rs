@@ -1,8 +1,7 @@
 //! The row that every per-object verb prints, one for each (spec, token) pair, whether the pair
-//! passed or failed (review 2026-11-24 C-1: before, a passing `lock` row had no `outcome` or
-//! `exit`, a `delete` row had no `exit`, and `create` printed no row for a failure). This module
-//! also defines what the row of a dry run and the row of its real run must agree on
-//! (docs/archive/REVIEW-2026-11-24/phase1-design.md §1.4).
+//! passed or failed. Before, a passing `lock` row had no `outcome` or `exit`, a `delete` row had no
+//! `exit`, and `create` printed no row for a failure. This module also defines what the row of a
+//! dry run and the row of its real run must agree on.
 
 use cakeys_core::{Check, KmError, Rule};
 use serde::{Deserialize, Serialize};
@@ -118,9 +117,9 @@ impl Outcome {
         Ok(self)
     }
 
-    /// Returns whether `real` matches what its dry run's row `dry` predicted (§1.4): the same exit
-    /// code and rule, or a rule that the dry run named as deferred, or a failure of the device,
-    /// which no dry run can predict. A dry run allows a difference only by naming the rule.
+    /// Returns whether `real` matches what its dry run's row `dry` predicted: the same exit code
+    /// and rule, or a rule that the dry run named as deferred, or a failure of the device, which no
+    /// dry run can predict. A dry run allows a difference only by naming the rule.
     #[must_use]
     pub fn twin(dry: &Outcome, real: &Outcome) -> bool {
         (real.exit == dry.exit && real.rule == dry.rule)
@@ -187,10 +186,10 @@ mod tests {
         }
     }
 
-    /// `Outcome::twin` on the rows that the design names (§1.4, T-1). A run that a rule refused
-    /// after its dry run passed that rule fails the comparison. A run that a deferred rule or the
-    /// device refused passes it. A dry run refused by one rule and a real run refused by another
-    /// rule fail it, whether the exit codes are the same or not.
+    /// `Outcome::twin` on pairs of a dry run's row and its real run's row. A run that a rule
+    /// refused after its dry run passed that rule fails the comparison. A run that a deferred rule
+    /// or the device refused passes it. A dry run refused by one rule and a real run refused by
+    /// another rule fail it, whether the exit codes are the same or not.
     #[test]
     fn the_twin_oracle_admits_only_a_deferred_rule_or_the_device() {
         let ready = row("create", 0, None, false, &[]);

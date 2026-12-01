@@ -80,13 +80,13 @@ impl<'a> Target<'a> {
 }
 
 impl Target<'_> {
-    /// Returns whether the object is visible only after a login (review 2026-11-24 B-4). Every
-    /// verb that looks for the object asks this before it reports that the object is not there.
-    /// The answer comes first from the lock's record of what the token reported (the
-    /// `CKA_PRIVATE` of this realisation), then from what the spec declares, and then from the
-    /// class. A public key or a certificate is public, and every other class is private,
-    /// including a data object (§9.2: an unknown value is treated as the more restrictive one).
-    /// A `publicOnly` adoption is looked for through its public key, so it needs no login.
+    /// Returns whether the object is visible only after a login. Every verb that looks for the
+    /// object asks this before it reports that the object is not there. The answer comes first from
+    /// the lock's record of what the token reported (the `CKA_PRIVATE` of this realisation), then
+    /// from what the spec declares, and then from the class. A public key or a certificate is
+    /// public, and every other class is private, including a data object (an unknown value is
+    /// treated as the more restrictive one). A `publicOnly` adoption is looked for through its
+    /// public key, so it needs no login.
     #[must_use]
     pub fn needs_login(&self, lock: &crate::config::Lock) -> bool {
         if self.on_token.public_only {
@@ -138,10 +138,9 @@ pub fn expected_binding(t: &Target) -> Option<Binding> {
     }
 }
 
-/// What the check of a realisation establishes when the module or the token may return false data
-/// (the replay analysis in docs/archive/REVIEW-2026-11-13.md). It is derived from the class, the
-/// recorded binding and the attestation kind, and it is never stored, because the lock already
-/// holds all three.
+/// What the check of a realisation establishes when the module or the token may return false data.
+/// It is derived from the class, the recorded binding and the attestation kind, and it is never
+/// stored, because the lock already holds all three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Assurance {
@@ -255,8 +254,7 @@ fn check_binding(t: &Target, kind: ObjectKind) -> Result<()> {
         _ => Ok(()),
     }?;
     // When the declared allowed list forbids every mechanism of the proof, the token would refuse
-    // each proof (15). So the spec is refused here, as a spec that forbids every commitment is
-    // (review 2026-11-23 A-10).
+    // each proof (15). So the spec is refused here, as a spec that forbids every commitment is.
     if let (Some(b), Some(allowed)) = (binding(t), t.spec.allowed_mechanisms()) {
         let needs = proof_mechanisms(b, kind);
         if !needs.is_empty() && !needs.iter().any(|m| allowed.iter().any(|a| a == m)) {
@@ -451,8 +449,8 @@ pub const DES3_COMMITS: [Commit; 2] = [Commit::KcvEcb(BlockCipher::Des3), Commit
 mod tests {
     use super::*;
 
-    /// The replay table (docs/archive/REVIEW-2026-11-13.md): only a fresh answer that the host
-    /// verifies is a proof, a secret key's commitment is a fingerprint, and public bytes are
+    /// What a check establishes when the token may replay old answers: only a fresh answer that the
+    /// host verifies is a proof, a secret key's commitment is a fingerprint, and public bytes are
     /// public.
     #[test]
     fn assurance_follows_the_replay_table() {
@@ -481,9 +479,9 @@ mod tests {
         assert_eq!([Proof, Fingerprint, Public].map(Assurance::name), ["proof", "fingerprint", "public"]);
     }
 
-    /// The order of strength of the AES commitments (docs/DESIGN.md §3.1, finding S15): CMAC,
-    /// then the KCVs, then KW. `declared_commits` pairs the usage attributes with this list, so
-    /// the order matters: the first enabled scheme is the primary identity.
+    /// The order of strength of the AES commitments (docs/DESIGN.md §3.1): CMAC, then the KCVs,
+    /// then KW. `declared_commits` pairs the usage attributes with this list, so the order matters:
+    /// the first enabled scheme is the primary identity.
     #[test]
     fn aes_commit_strength_order_is_pinned() {
         assert_eq!(
@@ -508,10 +506,9 @@ mod tests {
         assert!(matches!(&e, KmError::Validation(m) if m.contains("unknown object 'gone'")), "{e}");
     }
 
-    /// Whether an object is visible only after a login (review 2026-11-24 B-4). The lock's record
-    /// decides first, then the spec's declaration, then the class. A data object for which neither
-    /// the lock nor the spec says anything is private (§9.2). A `publicOnly` adoption is looked
-    /// for through its public key.
+    /// Whether an object is visible only after a login. The lock's record decides first, then the
+    /// spec's declaration, then the class. A data object for which neither the lock nor the spec
+    /// says anything is private. A `publicOnly` adoption is looked for through its public key.
     #[test]
     fn needs_login_asks_the_lock_then_the_spec_then_the_class() {
         let needs = |class: &str, attrs: &str, on: &str, recorded: Option<bool>| {
@@ -571,8 +568,8 @@ mod tests {
     const RSA: &str = "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"";
 
     /// `publicOnly` implies `token-asserted`. Every proof that is configured with it is refused
-    /// (17), and the run never records `token-asserted` in its place (review plan.rs F1). The
-    /// plan succeeds with `token-asserted` itself or with no binding.
+    /// (17), and the run never records `token-asserted` in its place. The plan succeeds with
+    /// `token-asserted` itself or with no binding.
     #[test]
     fn public_only_refuses_every_configured_proof() {
         for (ty, b) in [(EC, "pop-sign"), (EC, "pop-ecdh"), (RSA, "pop-decrypt"), (RSA, "pop-unwrap")] {
@@ -589,8 +586,7 @@ mod tests {
     }
 
     /// A proof that the declared `CKA_ALLOWED_MECHANISMS` forbids is refused at load (17), as a
-    /// commitment that it forbids is, and not at every proof on the token (15) (review 2026-11-23
-    /// A-10).
+    /// commitment that it forbids is, and not at every proof on the token (15).
     #[test]
     fn a_proof_the_allowed_mechanisms_forbid_is_refused_at_load() {
         let allow = |attrs: &str, ms: &str| format!("{attrs}, CKA_ALLOWED_MECHANISMS = [{ms}]");
@@ -617,8 +613,8 @@ mod tests {
         assert!(planned(p384, &allow("CKA_SIGN = true", "\"CKM_ECDSA_SHA384\""), "").is_ok());
     }
 
-    /// Ed448 has no verifier, whichever of its names keys.toml uses (review plan.rs F2: the check
-    /// uses the parsed curve, not a string).
+    /// Ed448 has no verifier, whichever of its names keys.toml uses. The check uses the parsed
+    /// curve, not a string.
     #[test]
     fn ed448_cannot_prove_by_signing() {
         for curve in ["edwards448", "Ed448"] {
@@ -632,7 +628,7 @@ mod tests {
     }
 
     /// The error for an object type that the load would refuse names its target, whether the type
-    /// is invalid (17) or unsupported (15) (review plan.rs F3).
+    /// is invalid (17) or unsupported (15).
     #[test]
     fn a_refused_object_type_names_its_target() {
         let unsupported = planned("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_RSA\"", "", "").unwrap_err();

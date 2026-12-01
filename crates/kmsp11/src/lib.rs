@@ -25,8 +25,7 @@ pub const CKA_KMS_ALGORITHM: u64 = 0x8001_E101;
 
 /// The prefix of every bound key's label. It is not the probe's `cakeys-probe-` prefix, because
 /// these labels are the `CryptoKey` IDs that `scripts/cloud/gcp/main.tf` has already created.
-/// Cloud KMS never deletes a key, so a rename would leave the old set of keys behind (review
-/// 2026-11-23 D-17).
+/// Cloud KMS never deletes a key, so a rename would leave the old set of keys behind.
 pub const LABEL_PREFIX: &str = "caprobe-";
 
 /// The mechanisms that the table names, which are looked up by their PKCS#11 names.
@@ -184,7 +183,7 @@ fn reported(row: &Row, public: bool) -> Vec<(&'static str, bool)> {
 /// Refuses a declared attribute that libkmsp11 would report with another value or would not
 /// report at all. A key's `CKA_ALLOWED_MECHANISMS` is its algorithm's set of mechanisms. On the
 /// private key, the declared set has already chosen the row ([`algorithm_for`]). On the public
-/// key, the declared set must be that same set (kmsp11 lib.rs F2), and it is never skipped.
+/// key, the declared set must be that same set, and it is never skipped.
 fn check_reported(row: &Row, declared: &std::collections::BTreeMap<String, AttrValue>, public: bool) -> Result<()> {
     let reported = reported(row, public);
     for (name, value) in declared {
@@ -432,7 +431,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     /// The note about destruction concerns the creation of a key, so only a refused generation or
-    /// creation carries it, and a missing mechanism never does (review 2026-11-23 B-9).
+    /// creation carries it, and a missing mechanism never does.
     #[test]
     fn the_hint_goes_only_where_it_applies() {
         assert!(Kmsp11.hint(Topic::Generate).is_some_and(|h| h.contains("30 days")));
@@ -513,8 +512,7 @@ mod tests {
             version: String::new(),
             cryptoki: String::new(),
         };
-        // `token::module_info` removes the padding (review 2026-11-23 B-26), so the manufacturer
-        // is compared exactly.
+        // `token::module_info` removes the padding, so the manufacturer is compared exactly.
         assert!(Kmsp11.matches(&module("Google")));
         assert!(!Kmsp11.matches(&module("Google LLC")));
         assert!(!Kmsp11.matches(&module("SoftHSM")));
@@ -599,7 +597,7 @@ mod tests {
         refused(&ec, &spec(&[yes("CKA_SIGN"), yes("CKA_EXTRACTABLE")], &[]), None, "CKA_EXTRACTABLE = false");
         refused(&ec, &spec(&[yes("CKA_SIGN")], &[yes("CKA_PRIVATE")]), None, "on the public key");
         // The public key's allowed mechanisms are its algorithm's mechanisms, as the private
-        // key's are (kmsp11 lib.rs F2). Another set is refused and is not skipped.
+        // key's are. Another set is refused and is not skipped.
         let allowed =
             |names: &[&str]| ("CKA_ALLOWED_MECHANISMS", AttrValue::mechanisms(names.iter().map(|n| (*n).into())));
         let public = |names: &[&str]| spec(&[yes("CKA_SIGN")], &[allowed(names)]);

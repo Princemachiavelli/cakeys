@@ -1,11 +1,10 @@
-//! Checks of the rules for the liar tables (docs/archive/REVIEW-2026-11-24/phase2-3-design.md
-//! §1.6). Every rule of the plan (`cakeys_core::Rule`) must have a cell that fires it, a unit test
-//! that fires it, or an exemption that says why nothing can fire it. Every name in a table must be
-//! a rule or a check (`cakeys_core::Check`). Every check that a table `covers` must be named by
-//! one of the table's cells. Every (fault class, verb, object class) of a table must be covered by
-//! a cell or decided with a reason. Every table must have the form that its runner
-//! (`tests/common/liars.rs`) reads. The tests use no token, so plain `cargo test` runs them on
-//! every system.
+//! Checks of the rules for the liar tables. Every rule of the plan (`cakeys_core::Rule`) must have
+//! a cell that fires it, a unit test that fires it, or an exemption that says why nothing can fire
+//! it. Every name in a table must be a rule or a check (`cakeys_core::Check`). Every check that a
+//! table `covers` must be named by one of the table's cells. Every (fault class, verb, object
+//! class) of a table must be covered by a cell or decided with a reason. Every table must have the
+//! form that its runner (`tests/common/liars.rs`) reads. The tests use no token, so plain
+//! `cargo test` runs them on every system.
 
 mod common;
 
@@ -19,9 +18,8 @@ fn tables() -> Vec<Table> {
 }
 
 /// Every rule by which a plan can refuse is named by a cell of some table (its `rule`, or a dry
-/// run's `deferred`), by a unit row whose test fires the rule, or by an exemption with its
-/// reason, within the table's `exempt.max`. A check that no injected fault fires is a finding
-/// (review 2026-11-24 C-6).
+/// run's `deferred`), by a unit row whose test fires the rule, or by an exemption with its reason,
+/// within the table's `exempt.max`. A check that no injected fault fires is a finding.
 #[test]
 fn every_rule_has_a_liar_that_fires_it() {
     let names: Vec<&str> = Rule::ALL.iter().map(|r| r.name()).collect();
@@ -80,11 +78,11 @@ fn every_unit_row_names_a_test_that_fires_its_rule() {
 }
 
 /// Every (fault class, verb, object class) of each table belongs to a cell, or an `na` row decides
-/// it with a reason. (This fixes the class of C-6: a fault class that was never injected into a
-/// verb's run went unnoticed.) Each table also has the form that its runner reads: every fault,
-/// verb and object that a block names exists, every fault is injected by some cell, no cell is in
-/// two blocks, a rule appears only where a row can name it, a change appears only with its
-/// reason, and the number of exemptions is at most `exempt.max`.
+/// it with a reason. (Before, a fault class that was never injected into a verb's run went
+/// unnoticed.) Each table also has the form that its runner reads: every fault, verb and object
+/// that a block names exists, every fault is injected by some cell, no cell is in two blocks, a
+/// rule appears only where a row can name it, a change appears only with its reason, and the number
+/// of exemptions is at most `exempt.max`.
 #[test]
 fn every_point_of_the_grid_is_a_cell_or_decided() {
     for t in tables() {

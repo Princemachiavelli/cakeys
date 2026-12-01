@@ -184,11 +184,10 @@ impl Token {
         // the extractable form also names `why`.
         let extractable_after =
             |why: String| self.prove_ecdh_extractable(h, spki, &ch).map_err(|e| after_sealed(e, &why));
-        // An unknown answer means that the run tries (review 2026-11-15 §4). When the module
-        // refuses to derive into a sealed secret, the proof uses the extractable secret. Only a
-        // refusal of the template causes this fallback. A key that may not derive, or a
-        // derivation that failed, is the result of the proof, and the proof does not derive again
-        // (review 2026-11-23 B-8).
+        // An unknown answer means that the run tries. When the module refuses to derive into a
+        // sealed secret, the proof uses the extractable secret. Only a refusal of the template
+        // causes this fallback. A key that may not derive, or a derivation that failed, is the
+        // result of the proof, and the proof does not derive again.
         let failed = self.proof_failed(Check::PopEcdh, "C_DeriveKey", "derive", "CKA_DERIVE");
         let sealed = self.proof_secret(Binding::PopEcdh, true)?;
         let (derived, rw) = match self.derive_for_proof(h, &ch.peer, &sealed, ch.secret.len())? {
@@ -240,8 +239,8 @@ impl Token {
         let derived = SessionObject::new(session, derived);
         let value = session.get_attributes(derived.handle(), &[AttributeType::Value]);
         drop(derived);
-        // The value is zeroized, as the host's copy of the same secret is (B16), although it
-        // reveals nothing.
+        // The value is zeroized, as the host's copy of the same secret is (ISSUES.md B16),
+        // although it reveals nothing.
         let value = match value.map(|v| v.into_iter().next()) {
             Ok(Some(Attribute::Value(v))) => Zeroizing::new(v),
             Ok(_) => {
@@ -303,7 +302,7 @@ impl Token {
     /// that the token does not refuse before it decrypts.
     fn prove_decrypt(&self, h: ObjectHandle, spki: &[u8]) -> Result<()> {
         // The secret is 32 bytes and not the 78-byte challenge, because OAEP with SHA-256 cannot
-        // carry 78 bytes in a 1024-bit key (review 2026-11-23 B-7).
+        // carry 78 bytes in a 1024-bit key.
         let secret = pop::secret()?;
         let msg = secret.as_slice();
         let permits = self.proof_permits(h)?;
@@ -867,8 +866,8 @@ fn permitted(allowed: Option<&[MechanismType]>, m: MechanismType) -> bool {
 
 /// Adds `why`, the reason why the sealed `pop-ecdh` proof failed, to the failure `e` of the
 /// extractable proof that ran after it. An `Unavailable` or `Unsupported` error then names both
-/// failures and keeps the return value of the module call that failed (Q3). Every other error is
-/// returned unchanged.
+/// failures and keeps the return value of the module call that failed (ISSUES.md Q3). Every
+/// other error is returned unchanged.
 fn after_sealed(e: KmError, why: &str) -> KmError {
     match e {
         KmError::Unavailable(m) => {
@@ -890,8 +889,7 @@ mod tests {
     use pop::RsaSignature::{Pkcs1v15, Pss};
 
     /// The mechanisms that a proof runs on the private key are the ones that core's load check
-    /// names (review 2026-11-23 A-10). So every allowed list that the load accepts fits at least
-    /// one proof mechanism.
+    /// names. So every allowed list that the load accepts fits at least one proof mechanism.
     #[test]
     fn the_proofs_mechanisms_are_the_ones_load_checks() {
         let ec =
@@ -923,8 +921,7 @@ mod tests {
     }
 
     /// The refusal of the extractable ECDH proof after the sealed proof names both failures and
-    /// keeps the module's return value (possession.rs F1). A failed proof (a conflict) is
-    /// returned unchanged.
+    /// keeps the module's return value. A failed proof (a conflict) is returned unchanged.
     #[test]
     fn the_extractable_proofs_refusal_keeps_its_return_value() {
         let rv = Some(0x8000_0001);

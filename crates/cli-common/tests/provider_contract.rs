@@ -1,12 +1,11 @@
-//! The provider contract (review 2026-11-24, phase1-design.md §3.3): the properties that every
-//! provider that this build registers must have, whatever its module. The providers are the code
-//! providers of [`default_registry`], `generic`, and the data provider of each module profile
-//! family. Each provider is named on the `SoftHSM` reference token, so that its overrides run
-//! without its hardware, and p11-fault simulates a module that returns false answers (K-5, Linux).
-//! There is one test for each case of the design's table (K-1 to K-7), and [`Hook`] is the table
-//! of every `Provider` method with the case that checks it, so a hook that is added to the trait
-//! fails here until it has a case. The `SoftHSM` tests skip without `CAKEYS_TEST_MODULE`, and K-5
-//! skips without `P11_FAULT_MODULE` (nix/test-tokens.sh sets both).
+//! The provider contract: the properties that every provider that this build registers must have,
+//! whatever its module. The providers are the code providers of [`default_registry`], `generic`,
+//! and the data provider of each module profile family. Each provider is named on the `SoftHSM`
+//! reference token, so that its overrides run without its hardware, and p11-fault simulates a
+//! module that returns false answers (K-5, Linux). There is one test for each case, K-1 to K-7, and
+//! [`Hook`] is the table of every `Provider` method with the case that checks it, so a hook that is
+//! added to the trait fails here until it has a case. The `SoftHSM` tests skip without
+//! `CAKEYS_TEST_MODULE`, and K-5 skips without `P11_FAULT_MODULE` (nix/test-tokens.sh sets both).
 
 #[path = "../../test-skip.rs"]
 mod test_skip;
@@ -110,26 +109,24 @@ impl Hook {
     /// Returns the test of this file that checks the hook for every registered provider.
     fn case(self) -> &'static str {
         match self {
-            // Each provider has its own name, and only a provider's own code claims its family
-            // (B-7, B-10).
+            // Each provider has its own name, and only a provider's own code claims its family.
             Hook::Name | Hook::Matches => "k4_a_code_family_is_its_codes_alone",
             // Each provider opens the token, in the session in which it manages objects, through
             // its own check of the options.
             Hook::CheckOptions | Hook::ManagesAsSo => "k2_session_keys_read_back_as_built",
-            // The repairs of a read are declared and idempotent, and they do not change a
-            // compliant answer (B-3).
+            // The repairs of a read are declared and idempotent, and they do not change a compliant
+            // answer.
             Hook::EcPoint | Hook::KeyType | Hook::Repairs | Hook::PolicyFlag | Hook::StandIn => {
                 "k3_repairs_are_declared_and_idempotent"
             }
-            // The templates, including a module's own templates, change no security attribute
-            // (B-3, B-8).
+            // The templates, including a module's own templates, change no security attribute.
             Hook::Template | Hook::Generation | Hook::BoundKeys => "k2_templates_keep_their_security_attributes",
-            // Placement comes before creation on every path that creates an object (B-1, B-2).
+            // Placement comes before creation on every path that creates an object.
             Hook::Placement | Hook::Create | Hook::PlaintextImport => "k1_placement_comes_before_create_on_every_path",
-            // A destroy that the module reported as done but did not do is detected (B-13).
+            // A destroy that the module reported as done but did not do is detected.
             Hook::Destroy => "k5_a_destroy_the_module_did_not_do_keeps_the_lock",
             // A profile's "no" answer refuses the delete before the provider is asked to destroy
-            // the object (B-13).
+            // the object.
             Hook::Deletion => "k6_a_profile_no_refuses_the_delete_before_any_destroy",
             // Hints and reported facts change no outcome.
             Hook::Hint | Hook::Attestation | Hook::ScratchCompanion => "what_a_provider_only_says_changes_no_outcome",
@@ -352,11 +349,10 @@ fn refused<T>(what: &str, r: cakeys_core::Result<T>) -> (u8, Option<Rule>) {
 
 // ── K-1 ──────────────────────────────────────────────────────────────────────────────────────
 
-/// K-1 (B-1, B-2): every path that puts a key on the token calls placement before the provider
-/// creates anything. The static gate, `create`, an import's check and `Token::create` all refuse
-/// (17, with the rule named) when placement refuses, whatever else the provider overrides, and
-/// the provider's `create` is never called. With the provider's own placement, `create` is called
-/// after placement.
+/// K-1: every path that puts a key on the token calls placement before the provider creates
+/// anything. The static gate, `create`, an import's check and `Token::create` all refuse (17, with
+/// the rule named) when placement refuses, whatever else the provider overrides, and the provider's
+/// `create` is never called. With the provider's own placement, `create` is called after placement.
 #[test]
 fn k1_placement_comes_before_create_on_every_path() {
     let Some((module, _token)) = softhsm("k1_placement_comes_before_create_on_every_path") else { return };
@@ -488,13 +484,13 @@ fn security(attrs: &[Attribute]) -> Vec<Option<&Attribute>> {
     SECURITY.iter().map(|(t, _, _)| attrs.iter().find(|a| a.attribute_type() == *t)).collect()
 }
 
-/// K-2 (B-3, B-8): every template that a provider is asked about (each `Template` variant, every
-/// session key, and the copy of wrap-rebind) comes back from the provider with the security
-/// attributes with which it was built. The provider does not even make them stricter, because no
-/// provider in this repository needs to. Otherwise, the provider itself refuses the template, and
-/// the check of what the provider changed never refuses it. A module's own generation template
-/// (`generation`, kmsp11) and the probe's bound keys set no security attribute except the
-/// locator, and they name a generation mechanism that cakeys runs.
+/// K-2: every template that a provider is asked about (each `Template` variant, every session key,
+/// and the copy of wrap-rebind) comes back from the provider with the security attributes with
+/// which it was built. The provider does not even make them stricter, because no provider in this
+/// repository needs to. Otherwise, the provider itself refuses the template, and the check of what
+/// the provider changed never refuses it. A module's own generation template (`generation`, kmsp11)
+/// and the probe's bound keys set no security attribute except the locator, and they name a
+/// generation mechanism that cakeys runs.
 #[test]
 fn k2_templates_keep_their_security_attributes() {
     let cfg: Config = toml::from_str(OBJECTS).unwrap();
@@ -548,12 +544,11 @@ fn k2_templates_keep_their_security_attributes() {
     }
 }
 
-/// The token half of K-2 (B-8): each session key, made on the token from the template that the
-/// provider returned, reads back as cakeys built it, with `CKA_TOKEN`, `CKA_SENSITIVE` and
-/// `CKA_EXTRACTABLE` as `SessionTemplate::sealing` specifies. So neither the provider nor the
-/// attributes that cakeys adds after the provider make a key readable that the host may not read.
-/// Opening the token runs each provider's `check_options` and opens the session in which the
-/// provider manages objects.
+/// The token half of K-2: each session key, made on the token from the template that the provider
+/// returned, reads back as cakeys built it, with `CKA_TOKEN`, `CKA_SENSITIVE` and `CKA_EXTRACTABLE`
+/// as `SessionTemplate::sealing` specifies. So neither the provider nor the attributes that cakeys
+/// adds after the provider make a key readable that the host may not read. Opening the token runs
+/// each provider's `check_options` and opens the session in which the provider manages objects.
 #[test]
 fn k2_session_keys_read_back_as_built() {
     let Some((module, _token)) = softhsm("k2_session_keys_read_back_as_built") else { return };
@@ -639,11 +634,11 @@ const KEY_TYPES: [KeyType; 7] = [
     KeyType::DES3,
 ];
 
-/// K-3 (B-3): a repair of a read is declared and idempotent, and it changes nothing that a module
-/// that follows the specification reports. `policy_flag` differs from the reported value only for
-/// a pair that `repairs` declares (cakeys-core asks about no other pair, so an undeclared repair
-/// would never apply), and a repair applied twice gives the same result as one repair. `ec_point`
-/// and `key_type` leave a compliant answer unchanged and are idempotent on the encodings that the
+/// K-3: a repair of a read is declared and idempotent, and it changes nothing that a module that
+/// follows the specification reports. `policy_flag` differs from the reported value only for a pair
+/// that `repairs` declares (cakeys-core asks about no other pair, so an undeclared repair would
+/// never apply), and a repair applied twice gives the same result as one repair. `ec_point` and
+/// `key_type` leave a compliant answer unchanged and are idempotent on the encodings that the
 /// modules use. A stand-in has no stand-in of its own.
 #[test]
 fn k3_repairs_are_declared_and_idempotent() {
@@ -725,11 +720,11 @@ fn k3_repairs_are_declared_and_idempotent() {
 
 // ── K-4 ──────────────────────────────────────────────────────────────────────────────────────
 
-/// K-4 (B-7, B-10): only the family's own code provides a code family. A registry without the
-/// code refuses (17) every family of `CODE_FAMILIES`. This build's registry returns each family
-/// that it links under the family's own name and refuses the others. A Yubico module that is not
-/// a `YubiKey` (a `YubiHSM`) belongs to no family, so it gets `generic`. Every provider is the
-/// provider that its name selects.
+/// K-4: only the family's own code provides a code family. A registry without the code refuses (17)
+/// every family of `CODE_FAMILIES`. This build's registry returns each family that it links under
+/// the family's own name and refuses the others. A Yubico module that is not a `YubiKey` (a
+/// `YubiHSM`) belongs to no family, so it gets `generic`. Every provider is the provider that its
+/// name selects.
 #[test]
 fn k4_a_code_family_is_its_codes_alone() {
     Set::activate_embedded().unwrap();
@@ -765,10 +760,10 @@ fn k4_a_code_family_is_its_codes_alone() {
 
 // ── K-5, K-6 ─────────────────────────────────────────────────────────────────────────────────
 
-/// K-5 (B-13): when a module's `C_DestroyObject` returns `CKR_OK` and destroys nothing (p11-fault,
-/// for every destroy), `delete` ends with 16 (`delete-kept`) and the lock stays unchanged, under
-/// every provider that does not refuse the delete first. A provider that does refuse it refuses
-/// before its `destroy` is called. The key is made with plain PKCS#11 under the provider's name.
+/// K-5: when a module's `C_DestroyObject` returns `CKR_OK` and destroys nothing (p11-fault, for
+/// every destroy), `delete` ends with 16 (`delete-kept`) and the lock stays unchanged, under every
+/// provider that does not refuse the delete first. A provider that does refuse it refuses before
+/// its `destroy` is called. The key is made with plain PKCS#11 under the provider's name.
 #[test]
 fn k5_a_destroy_the_module_did_not_do_keeps_the_lock() {
     let Some((_module, _token)) = softhsm("k5_a_destroy_the_module_did_not_do_keeps_the_lock") else { return };
@@ -815,8 +810,8 @@ fn fault_shim() -> String {
     path.to_str().unwrap().to_owned()
 }
 
-/// K-6 (B-13): a module profile that answers `delete.CKO_PRIVATE_KEY = no` (the committed profile
-/// of tpm2-pkcs11 on swtpm) refuses the delete (15) under every provider, before the provider's
+/// K-6: a module profile that answers `delete.CKO_PRIVATE_KEY = no` (the committed profile of
+/// tpm2-pkcs11 on swtpm) refuses the delete (15) under every provider, before the provider's
 /// `destroy` is called, and the key and the lock stay unchanged.
 #[test]
 fn k6_a_profile_no_refuses_the_delete_before_any_destroy() {
