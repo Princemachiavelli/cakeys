@@ -25,7 +25,7 @@ mkdir -p "$work"
 
 # The modules and tools the check phase uses: the flake's own packages and nixpkgs.
 mapfile -t paths < <(nix build --no-link --print-out-paths --inputs-from . .#softhsm-unwrap-value-len .#tpm2-pkcs11-vendor.out \
-  nixpkgs#kryoptic nixpkgs#p11-kit.out nixpkgs#tpm2-pkcs11.out nixpkgs#cargo-nextest nixpkgs#rsync nixpkgs#gnupatch nixpkgs#jq \
+  nixpkgs#kryoptic nixpkgs#p11-kit.out nixpkgs#p11-kit.bin nixpkgs#tpm2-pkcs11.out nixpkgs#cargo-nextest nixpkgs#rsync nixpkgs#gnupatch nixpkgs#jq \
   nixpkgs#openssl.bin nixpkgs#pkcs11-provider)
 path_of() {
   local p
@@ -38,6 +38,9 @@ path_of() {
 softhsm=$(path_of softhsm-unwrap-value-len)
 kryoptic=$(path_of kryoptic)
 p11kit=$(path_of p11-kit)
+# p11-kit's command (nix/p11kit-test-env.sh runs `p11-kit server`) is in its `bin` output, which
+# the check phase has from nativeCheckInputs; the host need not have it.
+p11kit_bin=$(path_of "${p11kit#/nix/store/*-}-bin")
 tpm2=$(path_of tpm2-pkcs11-1)
 tpm2_vendor=$(path_of tpm2-pkcs11-vendor)
 nextest=$(path_of cargo-nextest)
@@ -46,7 +49,7 @@ gnupatch=$(path_of patch)
 jq=$(path_of jq)
 openssl=$(path_of openssl)
 provider=$(path_of pkcs11-provider)
-export PATH=$softhsm/bin:$nextest/bin:$rsync/bin:$gnupatch/bin:$jq/bin:$openssl/bin:$PATH
+export PATH=$softhsm/bin:$p11kit_bin/bin:$nextest/bin:$rsync/bin:$gnupatch/bin:$jq/bin:$openssl/bin:$PATH
 
 # The cryptoki the Nix build patches (its version and patches, as store paths) and the features
 # it enables with them, as the build itself has them (nix/package-crane.nix `patchedCryptoki`,
@@ -133,7 +136,9 @@ if [ -n "${CAKEYS_LOCAL_TESTS_THEN:-}" ]; then
   bash "$CAKEYS_LOCAL_TESTS_THEN" "$features" "$@"
   exit
 fi
-junit=$CARGO_TARGET_DIR/nextest/default/junit.xml
+# nextest's store is target/nextest under the workspace (the tree copy), whatever
+# CARGO_TARGET_DIR says; the check phase's target is that directory, so it never saw the difference.
+junit=$tree/target/nextest/default/junit.xml
 rm -f "$junit"
 code=0
 cargo nextest run --workspace --features "$features" --no-fail-fast --no-tests=fail "$@" || code=$?
