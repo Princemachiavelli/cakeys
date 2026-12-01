@@ -1773,12 +1773,12 @@
   CKK_ACTI: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_ACTI generation
   CKK_AES: no — tpm2-pkcs11/1.10+amd-ftpm: refused 8, 16, 24, 32, 48, 64 bytes
   CKK_AES 1 bytes: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm probed 8, 16, 24, 32, 48, 64 bytes only
-  CKK_AES 8 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 8: CKR_FUNCTION_NOT_SUPPORTED (a legacy row: provenance unknown)
-  CKK_AES 16 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 16: CKR_FUNCTION_NOT_SUPPORTED (a legacy row: provenance unknown)
-  CKK_AES 24 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 24: CKR_FUNCTION_NOT_SUPPORTED (a legacy row: provenance unknown)
-  CKK_AES 32 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 32: CKR_FUNCTION_NOT_SUPPORTED (a legacy row: provenance unknown)
-  CKK_AES 48 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 48: CKR_FUNCTION_NOT_SUPPORTED (a legacy row: provenance unknown)
-  CKK_AES 64 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 64: CKR_FUNCTION_NOT_SUPPORTED (a legacy row: provenance unknown)
+  CKK_AES 8 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 8: CKR_FUNCTION_NOT_SUPPORTED
+  CKK_AES 16 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 16: CKR_FUNCTION_NOT_SUPPORTED
+  CKK_AES 24 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 24: CKR_FUNCTION_NOT_SUPPORTED
+  CKK_AES 32 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 32: CKR_FUNCTION_NOT_SUPPORTED
+  CKK_AES 48 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 48: CKR_FUNCTION_NOT_SUPPORTED
+  CKK_AES 64 bytes: no — tpm2-pkcs11/1.10+amd-ftpm: valueLen = 64: CKR_FUNCTION_NOT_SUPPORTED
   CKK_AES 128 bytes: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 1024 bytes: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 4096 bytes: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm probed 8, 16, 24, 32, 48, 64 bytes only
@@ -1803,16 +1803,16 @@
   CKK_DH: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_DH generation
   CKK_DSA: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_DSA generation
   CKK_EC: yes (tpm2-pkcs11/1.10+amd-ftpm)
-  CKK_EC brainpoolP256r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED (a legacy row: provenance unknown)
-  CKK_EC brainpoolP384r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED (a legacy row: provenance unknown)
+  CKK_EC brainpoolP256r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED
+  CKK_EC brainpoolP384r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED
   CKK_EC curve25519: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC curve448: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC edwards25519: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC edwards448: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
-  CKK_EC secp256k1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED (a legacy row: provenance unknown)
-  CKK_EC secp256r1: yes (tpm2-pkcs11/1.10+amd-ftpm): a legacy row: provenance unknown
-  CKK_EC secp384r1: yes (tpm2-pkcs11/1.10+amd-ftpm): a legacy row: provenance unknown
-  CKK_EC secp521r1: no — tpm2-pkcs11/1.10+amd-ftpm: unknown, not the module's no: CKR_GENERAL_ERROR is the device failing (a legacy row: generation refused: CKR_GENERAL_ERROR); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC secp256k1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED
+  CKK_EC secp256r1: yes (tpm2-pkcs11/1.10+amd-ftpm)
+  CKK_EC secp384r1: yes (tpm2-pkcs11/1.10+amd-ftpm)
+  CKK_EC secp521r1: no — tpm2-pkcs11/1.10+amd-ftpm: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC 512: yes (tpm2-pkcs11/1.10+amd-ftpm)
   CKK_EC 1024: yes (tpm2-pkcs11/1.10+amd-ftpm)
   CKK_EC 2048: yes (tpm2-pkcs11/1.10+amd-ftpm)
@@ -1827,8 +1827,8 @@
   CKK_EC_EDWARDS brainpoolP384r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve25519: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve448: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
-  CKK_EC_EDWARDS edwards25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_EDWARDS edwards448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_EDWARDS edwards25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
+  CKK_EC_EDWARDS edwards448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
   CKK_EC_EDWARDS secp256k1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp256r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp384r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
@@ -1844,8 +1844,8 @@
   CKK_EC_MONTGOMERY: no — tpm2-pkcs11/1.10+amd-ftpm: refused curve25519, curve448
   CKK_EC_MONTGOMERY brainpoolP256r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY brainpoolP384r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
-  CKK_EC_MONTGOMERY curve25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_MONTGOMERY curve448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_MONTGOMERY curve25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
+  CKK_EC_MONTGOMERY curve448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
   CKK_EC_MONTGOMERY edwards25519: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY edwards448: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY secp256k1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
@@ -1890,11 +1890,11 @@
   CKK_RSA secp256r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_RSA secp384r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
   CKK_RSA secp521r1: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records neither can nor cannot for it (partial)
-  CKK_RSA 512: no — tpm2-pkcs11/1.10+amd-ftpm: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 512: no — tpm2-pkcs11/1.10+amd-ftpm: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_RSA 1024: yes (tpm2-pkcs11/1.10+amd-ftpm)
   CKK_RSA 2048: yes (tpm2-pkcs11/1.10+amd-ftpm)
-  CKK_RSA 3072: no — tpm2-pkcs11/1.10+amd-ftpm: modulusBits = 3072: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_RSA 4096: no — tpm2-pkcs11/1.10+amd-ftpm: modulusBits = 4096: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 3072: no — tpm2-pkcs11/1.10+amd-ftpm: modulusBits = 3072: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_RSA 4096: no — tpm2-pkcs11/1.10+amd-ftpm: modulusBits = 4096: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_RSA 8192: no — tpm2-pkcs11/1.10+amd-ftpm
   CKK_RSA 15360: no — tpm2-pkcs11/1.10+amd-ftpm
   CKK_RSA 16384: no — tpm2-pkcs11/1.10+amd-ftpm
@@ -1920,16 +1920,16 @@
   CKK_X9_42_DH: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_X9_42_DH generation
   CKK_XMSS: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_XMSS generation
   CKK_XMSSMT: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_XMSSMT generation
-  curve brainpoolP256r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED (a legacy row: provenance unknown)
-  curve brainpoolP384r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED (a legacy row: provenance unknown)
-  curve curve25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve curve448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve secp256k1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED (a legacy row: provenance unknown)
-  curve secp256r1: yes (tpm2-pkcs11/1.10+amd-ftpm): a legacy row: provenance unknown
-  curve secp384r1: yes (tpm2-pkcs11/1.10+amd-ftpm): a legacy row: provenance unknown
-  curve secp521r1: no — tpm2-pkcs11/1.10+amd-ftpm: unknown, not the module's no: CKR_GENERAL_ERROR is the device failing (a legacy row: generation refused: CKR_GENERAL_ERROR); re-probe it (T2, profiles/LEDGER.toml)
+  curve brainpoolP256r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED
+  curve brainpoolP384r1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED
+  curve curve25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
+  curve curve448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
+  curve edwards25519: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
+  curve edwards448: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_MECHANISM_INVALID
+  curve secp256k1: no — tpm2-pkcs11/1.10+amd-ftpm: generation refused: CKR_CURVE_NOT_SUPPORTED
+  curve secp256r1: yes (tpm2-pkcs11/1.10+amd-ftpm)
+  curve secp384r1: yes (tpm2-pkcs11/1.10+amd-ftpm)
+  curve secp521r1: no — tpm2-pkcs11/1.10+amd-ftpm: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it (T2, profiles/LEDGER.toml)
   oaep OAEP: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no OAEP probe
 # tpm2-pkcs11/1.10+swtpm
   wrap.oaep None
@@ -2142,16 +2142,16 @@
   CKK_DH: unknown — module profile ykcs11/2.7 records no CKK_DH generation
   CKK_DSA: unknown — module profile ykcs11/2.7 records no CKK_DSA generation
   CKK_EC: yes (ykcs11/2.7)
-  CKK_EC brainpoolP256r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_EC brainpoolP384r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC brainpoolP256r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_EC brainpoolP384r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC curve25519: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC curve448: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC edwards25519: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC edwards448: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
-  CKK_EC secp256k1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_EC secp256r1: yes (ykcs11/2.7): a legacy row: provenance unknown
-  CKK_EC secp384r1: yes (ykcs11/2.7): a legacy row: provenance unknown
-  CKK_EC secp521r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC secp256k1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_EC secp256r1: yes (ykcs11/2.7)
+  CKK_EC secp384r1: yes (ykcs11/2.7)
+  CKK_EC secp521r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC 512: yes (ykcs11/2.7)
   CKK_EC 1024: yes (ykcs11/2.7)
   CKK_EC 2048: yes (ykcs11/2.7)
@@ -2166,8 +2166,8 @@
   CKK_EC_EDWARDS brainpoolP384r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve25519: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve448: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
-  CKK_EC_EDWARDS edwards25519: yes (ykcs11/2.7): a legacy row: provenance unknown
-  CKK_EC_EDWARDS edwards448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC_EDWARDS edwards25519: yes (ykcs11/2.7)
+  CKK_EC_EDWARDS edwards448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC_EDWARDS secp256k1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp256r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp384r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
@@ -2183,8 +2183,8 @@
   CKK_EC_MONTGOMERY: no — ykcs11/2.7: refused curve25519, curve448
   CKK_EC_MONTGOMERY brainpoolP256r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY brainpoolP384r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
-  CKK_EC_MONTGOMERY curve25519: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_EC_MONTGOMERY curve448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC_MONTGOMERY curve25519: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_EC_MONTGOMERY curve448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC_MONTGOMERY edwards25519: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY edwards448: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY secp256k1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
@@ -2229,8 +2229,8 @@
   CKK_RSA secp256r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_RSA secp384r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
   CKK_RSA secp521r1: unknown — module profile ykcs11/2.7 records neither can nor cannot for it (partial)
-  CKK_RSA 512: no — ykcs11/2.7: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_RSA 1024: no — ykcs11/2.7: modulusBits = 1024: CKR_ARGUMENTS_BAD (a legacy row: provenance unknown)
+  CKK_RSA 512: no — ykcs11/2.7: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_RSA 1024: no — ykcs11/2.7: modulusBits = 1024: CKR_ARGUMENTS_BAD
   CKK_RSA 2048: yes (ykcs11/2.7)
   CKK_RSA 3072: yes (ykcs11/2.7)
   CKK_RSA 4096: yes (ykcs11/2.7)
@@ -2259,14 +2259,14 @@
   CKK_X9_42_DH: unknown — module profile ykcs11/2.7 records no CKK_X9_42_DH generation
   CKK_XMSS: unknown — module profile ykcs11/2.7 records no CKK_XMSS generation
   CKK_XMSSMT: unknown — module profile ykcs11/2.7 records no CKK_XMSSMT generation
-  curve brainpoolP256r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve brainpoolP384r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve curve25519: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve curve448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve edwards25519: yes (ykcs11/2.7): a legacy row: provenance unknown
-  curve edwards448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve secp256k1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve secp256r1: yes (ykcs11/2.7): a legacy row: provenance unknown
-  curve secp384r1: yes (ykcs11/2.7): a legacy row: provenance unknown
-  curve secp521r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  curve brainpoolP256r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve brainpoolP384r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve curve25519: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve curve448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve edwards25519: yes (ykcs11/2.7)
+  curve edwards448: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve secp256k1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve secp256r1: yes (ykcs11/2.7)
+  curve secp384r1: yes (ykcs11/2.7)
+  curve secp521r1: no — ykcs11/2.7: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   oaep OAEP: unknown — module profile ykcs11/2.7 records no OAEP probe

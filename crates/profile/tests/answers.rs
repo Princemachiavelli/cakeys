@@ -301,6 +301,14 @@ fn every_regenerated_yes_says_by_whom() {
     );
     assert_ne!(stripped, softhsm.1);
     assert_eq!(yes_provenance(softhsm.0, &stripped, &regenerated, &hardware).len(), 1);
+    // ykcs11/2.7, probed with provenance, has no legacy yes, so one is made in a copy.
     let ykcs11 = cakeys_profile::embedded::PROFILE_FILES.iter().find(|(p, _)| p.ends_with("ykcs11/2.7.toml")).unwrap();
-    assert!(!yes_provenance(ykcs11.0, ykcs11.1, &[], &[]).is_empty(), "ykcs11/2.7 holds no legacy yes to refuse");
+    let legacy = ykcs11.1.replacen(
+        "\"generate.CKK_EC.secp256r1\" = { answer = \"yes\", by = \"host\" }",
+        "\"generate.CKK_EC.secp256r1\" = { answer = \"yes\" }",
+        1,
+    );
+    assert_ne!(legacy, ykcs11.1);
+    assert!(yes_provenance(ykcs11.0, ykcs11.1, &[], &[]).is_empty(), "ykcs11/2.7: every yes says by whom");
+    assert_eq!(yes_provenance(ykcs11.0, &legacy, &[], &[]).len(), 1, "a legacy yes the ledger does not record");
 }

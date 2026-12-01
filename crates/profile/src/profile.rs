@@ -831,10 +831,11 @@ mod tests {
         assert_eq!(wrong("\"CKM_X\" = { why = \"cakeys\" }").len(), 1);
     }
 
-    /// This test lists the committed rows that load as unknown. They are the legacy device
-    /// failures of the hardware profiles, for which the probe cannot run again here
-    /// (phase1-design §2.4), and no others. A new such row fails this test until it is added to
-    /// the list. The cloud profiles have none.
+    /// No committed row loads as unknown. Such a row is a legacy device failure: a `no` that a probe
+    /// without provenance wrote from a failure of the device (phase1-design §2.4). The software
+    /// profiles were probed again with provenance (phase1-design §9.6), and the YubiKey and AMD fTPM
+    /// profiles on 2026-11-30, so each device failure is an `[untested]` entry. The cloud profiles
+    /// have none. A legacy row that comes back fails this test.
     #[test]
     fn the_committed_device_failures_are_these() {
         let mut found: Vec<String> = Vec::new();
@@ -843,33 +844,7 @@ mod tests {
                 found.push(format!("{} {c}", p.profile));
             }
         }
-        let ykcs11 = [
-            "import.CKK_EC.brainpoolP256r1",
-            "import.CKK_EC.brainpoolP384r1",
-            "import.CKK_EC.secp256k1",
-            "import.CKK_EC.secp521r1",
-            "import.CKK_EC_EDWARDS.edwards25519",
-            "import.CKK_RSA.1024",
-            "import.CKK_RSA.1536",
-            "import.CKK_RSA.2048",
-            "import.CKK_RSA.3072",
-            "import.CKK_RSA.4096",
-        ];
-        // The software profiles were probed again with provenance (phase1-design §9.6), so they
-        // have none. Their device failures are `[untested]` entries.
-        let mut expected: Vec<String> = [
-            "tpm2-pkcs11/1.10+amd-ftpm derive.ecdh.sealed",
-            "tpm2-pkcs11/1.10+amd-ftpm generate.CKK_EC.secp521r1",
-            "tpm2-pkcs11/1.10+amd-ftpm generate.CKK_RSA.1536",
-            "tpm2-pkcs11/1.10+amd-ftpm prove.pop-sign.CKK_EC.secp384r1",
-        ]
-        .into_iter()
-        .map(str::to_owned)
-        .chain(ykcs11.iter().map(|c| format!("ykcs11/2.7 {c}")))
-        .collect();
-        expected.sort();
-        found.sort();
-        assert_eq!(found, expected);
+        assert_eq!(found, Vec::<String>::new());
     }
 
     /// Every row that `set_generation` writes is read back from its key as the same row, for any
