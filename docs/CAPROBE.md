@@ -528,7 +528,8 @@ reason, and the check reports the file as `STALE` until the next run. After a ru
 hardware, set `by` and `date` in `[artifact.probed]`, remove the hand edits and the
 acknowledgement, and copy the file's hash (`hash`, `probed.hash`) and the code's hash
 (`probed.code-hash`) from what the check then prints. On 2026-11-25, every hardware and cloud
-profile and the lock are stale, and each of them is acknowledged.
+profile and the lock were stale, and each of them was acknowledged. On 2026-11-30, all of them were
+probed again, and none is stale.
 
 The files that a build regenerates and compares with the committed copy are golden files: the
 `verified-by` profiles, the tables of the object matrix, `spec-coverage/cakeys.toml` and the

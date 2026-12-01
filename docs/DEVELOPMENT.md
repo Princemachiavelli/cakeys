@@ -158,7 +158,9 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 
 - Slots 82, 83 and 84 hold the user's keys. Never write to them, never generate, import or delete a
   key there, and do not run a proof of possession on them. `examples/yubikey-secureboot.*`
-  describes those keys, so do not run `lock` with that configuration against the device.
+  describes those keys. Its specs adopt them `publicOnly` and its token has no PIN, so `check` and
+  `lock` with that configuration only read the public keys and certificates (the user allowed it
+  on 2026-11-30). Never add a PIN, a proof or `create` to it.
 - Test keys go only in the retired slots 90–95 (`CKA_ID` 13–18). The scratch slot for write probes
   is `probe.scratchId = "17"`, which is slot 94. camigrate's import test uses slot 95; ask before
   running it. The probe accepts the scratch slot only when the slot is empty, or when it holds the

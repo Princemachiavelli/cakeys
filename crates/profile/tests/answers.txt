@@ -76,17 +76,17 @@
   generate CKK_EC_EDWARDS: can [] cannot ["edwards25519", "edwards448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_MONTGOMERY: can [] cannot ["curve25519", "curve448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_GENERIC_SECRET: can [] cannot [] bits None..None can [] cannot [] by-name [] bytes can [16, 32, 64, 128, 256, 512] cannot [1, 1024]
-  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536, 6144, 8192, 12288, 16384] by-name [] bytes can [] cannot []
+  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536] by-name [] bytes can [] cannot []
 
   CKK_ACTI: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_ACTI generation
   CKK_AES: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 8, 16, 24, 32, 48, 64 bytes only
-  CKK_AES 8 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 8: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_AES 8 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 8: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  CKK_AES 48 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 48: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_AES 64 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 64: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_AES 48 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 48: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_AES 64 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 64: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 8, 16, 24, 32, 48, 64 bytes only
@@ -111,7 +111,7 @@
   CKK_DES3 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 24 bytes only
   CKK_DES3 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 24 bytes only
   CKK_DES3 16 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 24 bytes only
-  CKK_DES3 24 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 24: CKR_FUNCTION_FAILED (a legacy row: provenance unknown)
+  CKK_DES3 24 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 24: CKR_FUNCTION_FAILED
   CKK_DES3 32 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 24 bytes only
   CKK_DES3 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 24 bytes only
   CKK_DES3 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 24 bytes only
@@ -121,16 +121,16 @@
   CKK_DH: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_DH generation
   CKK_DSA: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_DSA generation
   CKK_EC: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  CKK_EC brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_EC brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_EC brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC curve25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC curve448: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC edwards25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC edwards448: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
-  CKK_EC secp256k1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  CKK_EC secp256r1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  CKK_EC secp384r1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  CKK_EC secp521r1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  CKK_EC secp256k1: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  CKK_EC secp256r1: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  CKK_EC secp384r1: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  CKK_EC secp521r1: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_EC 512: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_EC 1024: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_EC 2048: yes (aws-cloudhsm/5.18+hsm2m-fips)
@@ -145,8 +145,8 @@
   CKK_EC_EDWARDS brainpoolP384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve448: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
-  CKK_EC_EDWARDS edwards25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_EC_EDWARDS edwards448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC_EDWARDS edwards25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_EC_EDWARDS edwards448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC_EDWARDS secp256k1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp256r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
@@ -162,8 +162,8 @@
   CKK_EC_MONTGOMERY: no — aws-cloudhsm/5.18+hsm2m-fips: refused curve25519, curve448
   CKK_EC_MONTGOMERY brainpoolP256r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY brainpoolP384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
-  CKK_EC_MONTGOMERY curve25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_MONTGOMERY curve448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_MONTGOMERY curve25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID
+  CKK_EC_MONTGOMERY curve448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID
   CKK_EC_MONTGOMERY edwards25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY edwards448: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY secp256k1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
@@ -179,7 +179,7 @@
   CKK_EC_MONTGOMERY 15360: no — aws-cloudhsm/5.18+hsm2m-fips: refused curve25519, curve448
   CKK_EC_MONTGOMERY 16384: no — aws-cloudhsm/5.18+hsm2m-fips: refused curve25519, curve448
   CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  CKK_GENERIC_SECRET 1 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 1: CKR_FUNCTION_FAILED (a legacy row: provenance unknown)
+  CKK_GENERIC_SECRET 1 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 1: CKR_FUNCTION_FAILED
   CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only
   CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
@@ -187,7 +187,7 @@
   CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_GENERIC_SECRET 128 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  CKK_GENERIC_SECRET 1024 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 1024: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_GENERIC_SECRET 1024 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: valueLen = 1024: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only
   CKK_GOST28147: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_GOST28147 generation
   CKK_GOSTR3410: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_GOSTR3410 generation
@@ -218,14 +218,14 @@
   CKK_RSA secp256r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_RSA secp384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
   CKK_RSA secp521r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records neither can nor cannot for it (partial)
-  CKK_RSA 512: no — aws-cloudhsm/5.18+hsm2m-fips: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_RSA 1024: no — aws-cloudhsm/5.18+hsm2m-fips: modulusBits = 1024: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 512: no — aws-cloudhsm/5.18+hsm2m-fips: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_RSA 1024: no — aws-cloudhsm/5.18+hsm2m-fips: modulusBits = 1024: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_RSA 2048: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_RSA 3072: yes (aws-cloudhsm/5.18+hsm2m-fips)
   CKK_RSA 4096: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  CKK_RSA 8192: no — aws-cloudhsm/5.18+hsm2m-fips: modulusBits = 8192: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 8192: no — aws-cloudhsm/5.18+hsm2m-fips
   CKK_RSA 15360: no — aws-cloudhsm/5.18+hsm2m-fips
-  CKK_RSA 16384: no — aws-cloudhsm/5.18+hsm2m-fips: modulusBits = 16384: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 16384: no — aws-cloudhsm/5.18+hsm2m-fips
   CKK_SALSA20: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_SALSA20 generation
   CKK_SECURID: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_SECURID generation
   CKK_SEED: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_SEED generation
@@ -248,24 +248,24 @@
   CKK_X9_42_DH: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_X9_42_DH generation
   CKK_XMSS: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_XMSS generation
   CKK_XMSSMT: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips records no CKK_XMSSMT generation
-  curve brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve curve25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve curve448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve edwards448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve secp256k1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  curve secp256r1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  curve secp384r1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  curve secp521r1: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  curve brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve curve25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID
+  curve curve448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_MECHANISM_INVALID
+  curve edwards25519: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve edwards448: no — aws-cloudhsm/5.18+hsm2m-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve secp256k1: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  curve secp256r1: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  curve secp384r1: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  curve secp521r1: yes (aws-cloudhsm/5.18+hsm2m-fips)
   oaep SHA-1: yes (aws-cloudhsm/5.18+hsm2m-fips)
   oaep SHA-256: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit cmac CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit cmac CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
@@ -274,64 +274,64 @@
   commit hmac-sha1 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
@@ -340,20 +340,20 @@
   commit kcv-ecb-dec CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): a legacy row: provenance unknown
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kw CKK_AES: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
+  commit kw CKK_AES: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
   commit kw CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kw at 16, 24, 32 bytes only
-  commit kw CKK_AES 16 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
-  commit kw CKK_AES 24 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
-  commit kw CKK_AES 32 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
+  commit kw CKK_AES 16 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
+  commit kw CKK_AES 24 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
+  commit kw CKK_AES 32 bytes: no — aws-cloudhsm/5.18+hsm2m-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
   commit kw CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kw at 16, 24, 32 bytes only
@@ -373,17 +373,17 @@
   generate CKK_EC_EDWARDS: can ["edwards25519"] cannot ["edwards448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_MONTGOMERY: can [] cannot ["curve25519", "curve448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_GENERIC_SECRET: can [] cannot [] bits None..None can [] cannot [] by-name [] bytes can [1, 16, 32, 64, 128, 256, 512] cannot [1024]
-  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536, 6144, 8192, 12288, 16384] by-name [] bytes can [] cannot []
+  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536] by-name [] bytes can [] cannot []
 
   CKK_ACTI: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_ACTI generation
   CKK_AES: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed 8, 16, 24, 32, 48, 64 bytes only
-  CKK_AES 8 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 8: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_AES 8 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 8: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  CKK_AES 48 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 48: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_AES 64 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 64: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_AES 48 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 48: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_AES 64 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 64: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed 8, 16, 24, 32, 48, 64 bytes only
@@ -418,16 +418,16 @@
   CKK_DH: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_DH generation
   CKK_DSA: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_DSA generation
   CKK_EC: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  CKK_EC brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_EC brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_EC brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC curve25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC curve448: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC edwards25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC edwards448: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
-  CKK_EC secp256k1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  CKK_EC secp256r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  CKK_EC secp384r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  CKK_EC secp521r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  CKK_EC secp256k1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  CKK_EC secp256r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  CKK_EC secp384r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  CKK_EC secp521r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_EC 512: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_EC 1024: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_EC 2048: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
@@ -442,8 +442,8 @@
   CKK_EC_EDWARDS brainpoolP384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve448: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
-  CKK_EC_EDWARDS edwards25519: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  CKK_EC_EDWARDS edwards448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_EC_EDWARDS edwards25519: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  CKK_EC_EDWARDS edwards448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_EC_EDWARDS secp256k1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp256r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
@@ -459,8 +459,8 @@
   CKK_EC_MONTGOMERY: no — aws-cloudhsm/5.18+hsm2m-non-fips: refused curve25519, curve448
   CKK_EC_MONTGOMERY brainpoolP256r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY brainpoolP384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
-  CKK_EC_MONTGOMERY curve25519: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_MONTGOMERY curve448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_MONTGOMERY curve25519: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID
+  CKK_EC_MONTGOMERY curve448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID
   CKK_EC_MONTGOMERY edwards25519: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY edwards448: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY secp256k1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
@@ -484,7 +484,7 @@
   CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_GENERIC_SECRET 128 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  CKK_GENERIC_SECRET 1024 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 1024: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_GENERIC_SECRET 1024 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: valueLen = 1024: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only
   CKK_GOST28147: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_GOST28147 generation
   CKK_GOSTR3410: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_GOSTR3410 generation
@@ -515,14 +515,14 @@
   CKK_RSA secp256r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_RSA secp384r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
   CKK_RSA secp521r1: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records neither can nor cannot for it (partial)
-  CKK_RSA 512: no — aws-cloudhsm/5.18+hsm2m-non-fips: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  CKK_RSA 1024: no — aws-cloudhsm/5.18+hsm2m-non-fips: modulusBits = 1024: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 512: no — aws-cloudhsm/5.18+hsm2m-non-fips: modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID
+  CKK_RSA 1024: no — aws-cloudhsm/5.18+hsm2m-non-fips: modulusBits = 1024: CKR_ATTRIBUTE_VALUE_INVALID
   CKK_RSA 2048: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_RSA 3072: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   CKK_RSA 4096: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  CKK_RSA 8192: no — aws-cloudhsm/5.18+hsm2m-non-fips: modulusBits = 8192: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 8192: no — aws-cloudhsm/5.18+hsm2m-non-fips
   CKK_RSA 15360: no — aws-cloudhsm/5.18+hsm2m-non-fips
-  CKK_RSA 16384: no — aws-cloudhsm/5.18+hsm2m-non-fips: modulusBits = 16384: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
+  CKK_RSA 16384: no — aws-cloudhsm/5.18+hsm2m-non-fips
   CKK_SALSA20: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_SALSA20 generation
   CKK_SECURID: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_SECURID generation
   CKK_SEED: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_SEED generation
@@ -545,24 +545,24 @@
   CKK_X9_42_DH: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_X9_42_DH generation
   CKK_XMSS: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_XMSS generation
   CKK_XMSSMT: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips records no CKK_XMSSMT generation
-  curve brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve curve25519: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve curve448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards25519: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  curve edwards448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID (a legacy row: provenance unknown)
-  curve secp256k1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  curve secp256r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  curve secp384r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  curve secp521r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  curve brainpoolP256r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve brainpoolP384r1: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve curve25519: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID
+  curve curve448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_MECHANISM_INVALID
+  curve edwards25519: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  curve edwards448: no — aws-cloudhsm/5.18+hsm2m-non-fips: generation refused: CKR_ATTRIBUTE_VALUE_INVALID
+  curve secp256k1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  curve secp256r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  curve secp384r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  curve secp521r1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   oaep SHA-1: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   oaep SHA-256: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit cmac CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit cmac CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
@@ -571,64 +571,64 @@
   commit hmac-sha1 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
@@ -638,7 +638,7 @@
   commit kcv-ecb CKK_DES3 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 16 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
-  commit kcv-ecb CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit kcv-ecb CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit kcv-ecb CKK_DES3 32 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
@@ -648,9 +648,9 @@
   commit kcv-ecb-dec CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
@@ -660,19 +660,19 @@
   commit kcv-ecb-dec CKK_DES3 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 16 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
-  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): a legacy row: provenance unknown
+  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
   commit kcv-ecb-dec CKK_DES3 32 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
-  commit kw CKK_AES: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
+  commit kw CKK_AES: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
   commit kw CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kw at 16, 24, 32 bytes only
-  commit kw CKK_AES 16 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
-  commit kw CKK_AES 24 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
-  commit kw CKK_AES 32 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject (a legacy row: provenance unknown)
+  commit kw CKK_AES 16 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
+  commit kw CKK_AES 24 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
+  commit kw CKK_AES 32 bytes: no — aws-cloudhsm/5.18+hsm2m-non-fips: the commitment: unsupported: kw commitment (CKM_AES_KEY_WRAP): CKR_ATTRIBUTE_VALUE_INVALID: Function::CreateObject
   commit kw CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kw at 16, 24, 32 bytes only
@@ -690,7 +690,7 @@
   generate CKK_EC: can ["secp256r1", "secp384r1"] cannot ["brainpoolP256r1", "brainpoolP384r1", "secp256k1", "secp521r1"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_EDWARDS: can [] cannot ["edwards25519", "edwards448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_MONTGOMERY: can [] cannot ["curve25519", "curve448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
-  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536, 6144, 8192, 12288, 16384] by-name [] bytes can [] cannot []
+  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536] by-name [] bytes can [] cannot []
 
   CKK_ACTI: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_ACTI generation
   CKK_AES: yes (kmsp11/1.9+hsm-fips)
@@ -725,16 +725,16 @@
   CKK_DH: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_DH generation
   CKK_DSA: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_DSA generation
   CKK_EC: yes (kmsp11/1.9+hsm-fips)
-  CKK_EC brainpoolP256r1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  CKK_EC brainpoolP384r1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_EC brainpoolP256r1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC brainpoolP384r1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC curve25519: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC curve448: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC edwards25519: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC edwards448: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
-  CKK_EC secp256k1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  CKK_EC secp256r1: yes (kmsp11/1.9+hsm-fips): a legacy row: provenance unknown
-  CKK_EC secp384r1: yes (kmsp11/1.9+hsm-fips): a legacy row: provenance unknown
-  CKK_EC secp521r1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_EC secp256k1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC secp256r1: yes (kmsp11/1.9+hsm-fips)
+  CKK_EC secp384r1: yes (kmsp11/1.9+hsm-fips)
+  CKK_EC secp521r1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC 512: yes (kmsp11/1.9+hsm-fips)
   CKK_EC 1024: yes (kmsp11/1.9+hsm-fips)
   CKK_EC 2048: yes (kmsp11/1.9+hsm-fips)
@@ -749,8 +749,8 @@
   CKK_EC_EDWARDS brainpoolP384r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve25519: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve448: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
-  CKK_EC_EDWARDS edwards25519: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_EDWARDS edwards448: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_EDWARDS edwards25519: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC_EDWARDS edwards448: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC_EDWARDS secp256k1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp256r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp384r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
@@ -766,8 +766,8 @@
   CKK_EC_MONTGOMERY: no — kmsp11/1.9+hsm-fips: refused curve25519, curve448
   CKK_EC_MONTGOMERY brainpoolP256r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY brainpoolP384r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
-  CKK_EC_MONTGOMERY curve25519: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_MONTGOMERY curve448: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_MONTGOMERY curve25519: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC_MONTGOMERY curve448: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC_MONTGOMERY edwards25519: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY edwards448: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY secp256k1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
@@ -812,14 +812,14 @@
   CKK_RSA secp256r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_RSA secp384r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
   CKK_RSA secp521r1: unknown — module profile kmsp11/1.9+hsm-fips records neither can nor cannot for it (partial)
-  CKK_RSA 512: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  CKK_RSA 1024: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_RSA 512: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_RSA 1024: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   CKK_RSA 2048: yes (kmsp11/1.9+hsm-fips)
   CKK_RSA 3072: yes (kmsp11/1.9+hsm-fips)
   CKK_RSA 4096: yes (kmsp11/1.9+hsm-fips)
-  CKK_RSA 8192: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_RSA 8192: no — kmsp11/1.9+hsm-fips
   CKK_RSA 15360: no — kmsp11/1.9+hsm-fips
-  CKK_RSA 16384: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_RSA 16384: no — kmsp11/1.9+hsm-fips
   CKK_SALSA20: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_SALSA20 generation
   CKK_SECURID: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_SECURID generation
   CKK_SEED: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_SEED generation
@@ -842,16 +842,16 @@
   CKK_X9_42_DH: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_X9_42_DH generation
   CKK_XMSS: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_XMSS generation
   CKK_XMSSMT: unknown — module profile kmsp11/1.9+hsm-fips records no CKK_XMSSMT generation
-  curve brainpoolP256r1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  curve brainpoolP384r1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  curve curve25519: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve curve448: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards25519: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards448: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve secp256k1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  curve secp256r1: yes (kmsp11/1.9+hsm-fips): a legacy row: provenance unknown
-  curve secp384r1: yes (kmsp11/1.9+hsm-fips): a legacy row: provenance unknown
-  curve secp521r1: no — kmsp11/1.9+hsm-fips: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  curve brainpoolP256r1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  curve brainpoolP384r1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  curve curve25519: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve curve448: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve edwards25519: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve edwards448: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve secp256k1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  curve secp256r1: yes (kmsp11/1.9+hsm-fips)
+  curve secp384r1: yes (kmsp11/1.9+hsm-fips)
+  curve secp521r1: no — kmsp11/1.9+hsm-fips: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   oaep OAEP: unknown — module profile kmsp11/1.9+hsm-fips records no OAEP probe
 # kmsp11/1.9+hsm
   wrap.oaep None
@@ -865,7 +865,7 @@
   generate CKK_EC: can ["secp256r1", "secp384r1"] cannot ["brainpoolP256r1", "brainpoolP384r1", "secp256k1", "secp521r1"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_EDWARDS: can [] cannot ["edwards25519", "edwards448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_MONTGOMERY: can [] cannot ["curve25519", "curve448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
-  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536, 6144, 8192, 12288, 16384] by-name [] bytes can [] cannot []
+  generate CKK_RSA: can [] cannot [] bits Some(2048)..Some(4096) can [2048, 3072, 4096] cannot [512, 1024, 1536] by-name [] bytes can [] cannot []
 
   CKK_ACTI: unknown — module profile kmsp11/1.9+hsm records no CKK_ACTI generation
   CKK_AES: yes (kmsp11/1.9+hsm)
@@ -900,16 +900,16 @@
   CKK_DH: unknown — module profile kmsp11/1.9+hsm records no CKK_DH generation
   CKK_DSA: unknown — module profile kmsp11/1.9+hsm records no CKK_DSA generation
   CKK_EC: yes (kmsp11/1.9+hsm)
-  CKK_EC brainpoolP256r1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  CKK_EC brainpoolP384r1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_EC brainpoolP256r1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC brainpoolP384r1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC curve25519: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC curve448: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC edwards25519: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC edwards448: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
-  CKK_EC secp256k1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  CKK_EC secp256r1: yes (kmsp11/1.9+hsm): a legacy row: provenance unknown
-  CKK_EC secp384r1: yes (kmsp11/1.9+hsm): a legacy row: provenance unknown
-  CKK_EC secp521r1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_EC secp256k1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC secp256r1: yes (kmsp11/1.9+hsm)
+  CKK_EC secp384r1: yes (kmsp11/1.9+hsm)
+  CKK_EC secp521r1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC 512: yes (kmsp11/1.9+hsm)
   CKK_EC 1024: yes (kmsp11/1.9+hsm)
   CKK_EC 2048: yes (kmsp11/1.9+hsm)
@@ -924,8 +924,8 @@
   CKK_EC_EDWARDS brainpoolP384r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve25519: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS curve448: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
-  CKK_EC_EDWARDS edwards25519: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_EDWARDS edwards448: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_EDWARDS edwards25519: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC_EDWARDS edwards448: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC_EDWARDS secp256k1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp256r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC_EDWARDS secp384r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
@@ -941,8 +941,8 @@
   CKK_EC_MONTGOMERY: no — kmsp11/1.9+hsm: refused curve25519, curve448
   CKK_EC_MONTGOMERY brainpoolP256r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY brainpoolP384r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
-  CKK_EC_MONTGOMERY curve25519: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  CKK_EC_MONTGOMERY curve448: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
+  CKK_EC_MONTGOMERY curve25519: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_EC_MONTGOMERY curve448: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
   CKK_EC_MONTGOMERY edwards25519: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY edwards448: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_EC_MONTGOMERY secp256k1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
@@ -987,14 +987,14 @@
   CKK_RSA secp256r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_RSA secp384r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
   CKK_RSA secp521r1: unknown — module profile kmsp11/1.9+hsm records neither can nor cannot for it (partial)
-  CKK_RSA 512: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  CKK_RSA 1024: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_RSA 512: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  CKK_RSA 1024: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   CKK_RSA 2048: yes (kmsp11/1.9+hsm)
   CKK_RSA 3072: yes (kmsp11/1.9+hsm)
   CKK_RSA 4096: yes (kmsp11/1.9+hsm)
-  CKK_RSA 8192: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_RSA 8192: no — kmsp11/1.9+hsm
   CKK_RSA 15360: no — kmsp11/1.9+hsm
-  CKK_RSA 16384: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  CKK_RSA 16384: no — kmsp11/1.9+hsm
   CKK_SALSA20: unknown — module profile kmsp11/1.9+hsm records no CKK_SALSA20 generation
   CKK_SECURID: unknown — module profile kmsp11/1.9+hsm records no CKK_SECURID generation
   CKK_SEED: unknown — module profile kmsp11/1.9+hsm records no CKK_SEED generation
@@ -1017,16 +1017,16 @@
   CKK_X9_42_DH: unknown — module profile kmsp11/1.9+hsm records no CKK_X9_42_DH generation
   CKK_XMSS: unknown — module profile kmsp11/1.9+hsm records no CKK_XMSS generation
   CKK_XMSSMT: unknown — module profile kmsp11/1.9+hsm records no CKK_XMSSMT generation
-  curve brainpoolP256r1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  curve brainpoolP384r1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  curve curve25519: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve curve448: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards25519: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve edwards448: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_MECHANISM_INVALID (a legacy row: provenance unknown)
-  curve secp256k1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
-  curve secp256r1: yes (kmsp11/1.9+hsm): a legacy row: provenance unknown
-  curve secp384r1: yes (kmsp11/1.9+hsm): a legacy row: provenance unknown
-  curve secp521r1: no — kmsp11/1.9+hsm: no binding for it; without one: CKR_TEMPLATE_INCOMPLETE (a legacy row: provenance unknown)
+  curve brainpoolP256r1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  curve brainpoolP384r1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  curve curve25519: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve curve448: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve edwards25519: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve edwards448: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_MECHANISM_INVALID); re-probe it (T2, profiles/LEDGER.toml)
+  curve secp256k1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
+  curve secp256r1: yes (kmsp11/1.9+hsm)
+  curve secp384r1: yes (kmsp11/1.9+hsm)
+  curve secp521r1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it (T2, profiles/LEDGER.toml)
   oaep OAEP: unknown — module profile kmsp11/1.9+hsm records no OAEP probe
 # kryoptic/1.5
   wrap.oaep Some("[\"SHA-1\", \"SHA-256\"]")

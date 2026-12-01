@@ -74,7 +74,7 @@ schemes = [
     "certhash",
     "rfc7093m4",
 ]
-observation = "sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is="
+observation = "sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg="
 
 [realisations.whonix-db-cert-piv.yubikey.locator]
 CKA_LABEL = "X.509 Certificate for Retired Key 3"
@@ -98,7 +98,7 @@ mode = "direct"
 schemes = ["rfc7093m4"]
 publicOnly = true
 binding = "token-asserted"
-observation = "sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is="
+observation = "sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg="
 
 [realisations.whonix-db-piv.yubikey.locator]
 CKA_ID = "07"
@@ -133,7 +133,7 @@ schemes = [
     "certhash",
     "rfc7093m4",
 ]
-observation = "sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is="
+observation = "sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg="
 
 [realisations.whonix-kek-cert-piv.yubikey.locator]
 CKA_LABEL = "X.509 Certificate for Retired Key 2"
@@ -157,7 +157,7 @@ mode = "direct"
 schemes = ["rfc7093m4"]
 publicOnly = true
 binding = "token-asserted"
-observation = "sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is="
+observation = "sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg="
 
 [realisations.whonix-kek-piv.yubikey.locator]
 CKA_ID = "06"
@@ -192,7 +192,7 @@ schemes = [
     "certhash",
     "rfc7093m4",
 ]
-observation = "sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is="
+observation = "sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg="
 
 [realisations.whonix-pk-cert-piv.yubikey.locator]
 CKA_LABEL = "X.509 Certificate for Retired Key 1"
@@ -216,7 +216,7 @@ mode = "direct"
 schemes = ["rfc7093m4"]
 publicOnly = true
 binding = "token-asserted"
-observation = "sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is="
+observation = "sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg="
 
 [realisations.whonix-pk-piv.yubikey.locator]
 CKA_ID = "05"
@@ -243,9 +243,10 @@ CKA_ALWAYS_SENSITIVE = false
 uri = "pkcs11:token=YubiKey%20PIV%20%2339189318;serial=39189318;id=%05;type=private"
 session = "public"
 
-[observations."sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is="]
+[observations."sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg="]
 provider = "ykcs11"
 cakeysVersion = "0.1.0"
+profile = "ykcs11/2.7"
 mechanisms = [
     "CKM_ECDH1_DERIVE",
     "CKM_ECDSA",
@@ -276,14 +277,15 @@ mechanisms = [
     "CKM_SHA_1",
 ]
 
-[observations."sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is=".module]
-path = "/nix/store/famzvhbdr3hj1biyj0jjx0b7kh8chp5l-yubico-piv-tool-2.7.3/lib/libykcs11.so"
+[observations."sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg=".module]
+path = "/nix/store/iffdlp93r9zlbg2xvlk43xjs5wvdb3sq-yubico-piv-tool-2.7.3/lib/libykcs11.so.2.7.3"
+hash = "sha256-m+wg3/rFQckPKLdyomCHQAgEiCfpMYmlRaC//PwwHzg="
 description = "PKCS#11 PIV Library (SP-800-73)"
 manufacturer = "Yubico (www.yubico.com)"
 version = "2.73"
 cryptoki = "3.0"
 
-[observations."sha256-qZIAHjkFzAn8e7Cg4KVg4X0hSoFf97JHOpyG+Qd+9is=".token]
+[observations."sha256-jr4Y/65qaLPx3gEBA8wnPgVKrE4+wp5h/1OwZ40hxEg=".token]
 model = "YubiKey YK5"
 serial = "39189318"
 firmware = "5.74"
