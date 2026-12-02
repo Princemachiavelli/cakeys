@@ -697,6 +697,13 @@ pub fn snapshot_settings() -> insta::Settings {
     s.add_filter(&literal(Path::new(BIN).parent().unwrap().as_os_str()), "[BINS]");
     // Where cargo put p11-fault depends on the build: beside the binaries or in deps/.
     s.add_filter(r"\[BINS\]/deps/libp11_fault", "[BINS]/libp11_fault");
+    // A shared library's suffix and dlopen's words for a missing file depend on the host: the
+    // snapshots hold Linux's. macOS's dlopen lists every path it tried, each `(no such file)`.
+    s.add_filter(r"\.dylib\b", ".so");
+    s.add_filter(
+        r"dlopen\(([^,]+), 0x[0-9a-f]+\): tried: (?:'[^']*' \(no such file\)(?:, )?)+",
+        "$1: cannot open shared object file: No such file or directory",
+    );
     // The source tree: the fixtures a test names.
     s.add_filter(
         &literal(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap().as_os_str()),
