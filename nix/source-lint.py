@@ -11,8 +11,9 @@ and each one fails when it finds nothing to check, so a renamed subject cannot m
   test of any crate checks the patched cryptoki's HMAC key type itself (`SHA384_HMAC` against
   `0x2c`), or reads an opt-in variable of a hardware suite (`OptIn { vars }` in common/mod.rs)
   instead of going through `opted_in`.
-- `untraced`: a test that puts its own p11-fault in front of a module (it calls `fault_shim()`)
-  is named in nix/test-tokens.sh's untraced case, unless its whole suite is (`fault/*`).
+- `untraced`: a test that puts its own p11-fault in front of a module (it calls `fault_shim()`, or
+  a function of its file that does) is named in nix/test-tokens.sh's untraced case, unless its
+  whole suite is (`fault/*`).
   Otherwise the shim's calls to the module count as the tool's in the coverage trace.
 - `units`: each `[[unit]]` row of a liar table (crates/*/tests/liars/*.toml) names a `fn` in
   crates/ whose body names the row's rule (`Rule::<Variant>`, or the rule's name in quotes), or
@@ -357,8 +358,12 @@ def untraced(tree):
         suite = parts[3].removesuffix(".rs")
         if f"{suite}/*" in listed:
             continue
+        # A test calls the shim itself, or through a helper of its own file.
+        shims = {"fault_shim"} | {
+            fn.name for fn in s.fns() if not is_test(fn) and calls(s.toks[fn.open : fn.close], "fault_shim")
+        }
         for fn in s.fns():
-            if is_test(fn) and calls(s.toks[fn.open : fn.close], "fault_shim"):
+            if is_test(fn) and any(calls(s.toks[fn.open : fn.close], name) for name in shims):
                 shimmed += 1
                 if f"{suite}/{fn.name}" not in listed:
                     failures.append(
