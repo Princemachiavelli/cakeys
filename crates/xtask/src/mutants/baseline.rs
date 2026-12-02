@@ -209,12 +209,23 @@ fn load_reports(reports: &[PathBuf]) -> Result<Run, Unreadable> {
             if !scope.join("missed.txt").is_file() {
                 return Err(bad(format!("{at}: no missed.txt")));
             }
+            // A scope's `re` (re.txt, nix/package-crane.nix), applied again: cargo-mutants 27.1
+            // adds its "delete field" mutants without `--re`, so a scope of one function would
+            // gate the struct expressions of every other function in its files.
+            let re = match std::fs::read_to_string(scope.join("re.txt")) {
+                Ok(text) => Some(regex::Regex::new(text.trim()).map_err(|e| bad(format!("{at}: re.txt: {e}")))?),
+                Err(_) => None,
+            };
+            let kept = |name: &str| re.as_ref().is_none_or(|r| r.is_match(name));
             if scope.join("outcomes.json").is_file() {
                 let outcomes: Outcomes = json(&scope.join("outcomes.json"))?;
                 for row in outcomes.outcomes {
                     let Some(m) = row.scenario.get("Mutant") else { continue };
                     let m: Mutant =
                         serde_json::from_value(m.clone()).map_err(|e| bad(format!("{at}: outcomes.json: {e}")))?;
+                    if !kept(&m.name) {
+                        continue;
+                    }
                     let status = Status::parse(&row.summary)
                         .ok_or_else(|| bad(format!("{at}: outcome {:?} for {}", row.summary, m.name)))?;
                     let better = run.outcome.get(&m.name).is_none_or(|o| status.rank() > o.rank());
@@ -231,12 +242,12 @@ fn load_reports(reports: &[PathBuf]) -> Result<Run, Unreadable> {
             }
             if scope.join("all-mutants.json").is_file() {
                 let all: Vec<Mutant> = json(&scope.join("all-mutants.json"))?;
-                for m in all {
+                for m in all.into_iter().filter(|m| kept(&m.name)) {
                     run.known.entry(m.name.clone()).or_insert(m);
                 }
             }
             if let Ok(text) = std::fs::read_to_string(scope.join("previously_caught.txt")) {
-                run.earlier.extend(text.lines().filter(|l| !l.is_empty()).map(str::to_owned));
+                run.earlier.extend(text.lines().filter(|l| !l.is_empty() && kept(l)).map(str::to_owned));
             }
         }
     }
@@ -835,6 +846,19 @@ mod tests {
         let first = c.report(&[("same==", "MissedMutant"), ("small==1", "CaughtMutant")]);
         let tokens = c.report(&[("same==", "CaughtMutant")]);
         assert!(c.gate(Mode::Diff, &[&first, &tokens], &[]).unwrap());
+    }
+
+    /// A scope's `re` holds even for the mutants cargo-mutants lets past it: a survivor of
+    /// another function is not gated, and does not count for the `#k` of the scope's own.
+    #[test]
+    fn a_scope_re_keeps_only_its_functions() {
+        let mut c = Case::new();
+        c.baseline(&[], None, true);
+        let r = c.report(&[("same==", "MissedMutant"), ("small==2", "MissedMutant")]);
+        std::fs::write(r.join("x/re.txt"), "small\n").unwrap();
+        assert_eq!(names(&c.findings(Mode::Diff, &[&r], &[])), [format!("{SMALL_EQ} #2")]);
+        std::fs::write(r.join("x/re.txt"), "(").unwrap();
+        assert!(c.run(Mode::Diff, &[&r], &[]).is_err());
     }
 
     #[test]
