@@ -25,11 +25,14 @@ names in backticks a test that holds it, a `fn` marked `#[test]` (or a runtime's
 `#[tokio::test]`) in crates/ or fuzz/, or a check of checks.nix as `checks.<name>` (a NixOS
 test). A bullet no test holds goes to §8.2, the known gaps.
 
-Usage: python3 -I nix/claims.py ROOT [--list]. --list prints the unregistered claims. Exits 1
-on a failure. Its tests are nix/claims-test.py.
+Usage: python3 -I nix/claims.py ROOT --checks FILE [--list]. FILE is a JSON list of the names
+of the flake's checks, which checks.claims writes from the flake's `checks` attribute set.
+--list prints the unregistered claims. Exits 1 on a failure. Its tests are nix/claims-test.py.
 """
 
+import argparse
 import importlib.util
+import json
 import pathlib
 import re
 import sys
@@ -51,9 +54,7 @@ ENFORCED = ("docs/DESIGN.md", "### 8.1 Enforced (with tests)")
 QUALIFIERS = ("const", "async", "unsafe")
 WORD = re.compile(r"\w+")
 NAMED = re.compile(r"`([A-Za-z_]\w*)(?:\(\))?`")
-# The flake's checks, and a bullet's name of one.
-CHECKS = "checks.nix"
-CHECK = re.compile(r"(?m)^  (?:([A-Za-z][\w-]*) =|inherit (?:\([^)]*\) )?([\w\s-]+);)")
+# A bullet's name of one of the flake's checks.
 NAMED_CHECK = re.compile(r"`checks\.([A-Za-z][\w-]*)`")
 # What each kind of entry needs, and may have.
 KINDS = {"enforced": ({"tests"}, {"paths"}), "descriptive": ({"why"}, set())}
@@ -114,13 +115,16 @@ def tests(root):
     }
 
 
-def checks(root):
-    """The names of the checks checks.nix defines or inherits, at its top level."""
+def checks(path):
+    """The names of the flake's checks: the JSON list of names at `path`, which checks.claims
+    writes from the flake's `checks` attribute set."""
     try:
-        text = (root / CHECKS).read_text()
-    except OSError:
-        return set()
-    return {name for one, many in CHECK.findall(text) for name in ([one] if one else many.split())}
+        names = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"claims: --checks {path}: {e}") from None
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise SystemExit(f"claims: --checks {path}: not a JSON list of names")
+    return set(names)
 
 
 def bullets(text, heading):
@@ -144,13 +148,14 @@ def bullets(text, heading):
     return out
 
 
-def unheld(root, text):
-    """ENFORCED's failures in its document's `text`: each bullet that names no test."""
+def unheld(root, text, nixos):
+    """ENFORCED's failures in its document's `text`: each bullet that names no test, neither a
+    `fn` nor one of the checks `nixos`."""
     doc, heading = ENFORCED
     found = bullets(text, heading)
     if not found:
         return [f"{doc} has no bullets under {heading!r}: claims.py's ENFORCED names it"]
-    known, nixos = tests(root), checks(root)
+    known = tests(root)
     return [
         f"{doc}:{n}: a bullet of {heading!r} names no test in backticks (a `#[test]` fn, or `checks.<name>`): "
         f"name the one that holds it, or move it to the known gaps ({bullet[:60]}…)"
@@ -160,14 +165,14 @@ def unheld(root, text):
     ]
 
 
-def check(root):
+def check(root, nixos):
     """(failures, unregistered claims, registered entries)."""
     failures = []
     try:
         register = tomllib.loads((root / REGISTER).read_text())
     except (OSError, tomllib.TOMLDecodeError) as e:
         return [f"{REGISTER}: {e}"], [], 0
-    fns = doc_references.index(root)[1] | {f"checks.{name}" for name in checks(root)}
+    fns = doc_references.index(root)[1] | {f"checks.{name}" for name in nixos}
     texts = {}
     registered = set()  # (doc, line)
     entries = register.get("claim", [])
@@ -206,7 +211,7 @@ def check(root):
         registered |= lines
         for test in entry.get("tests", []):
             if test not in fns:
-                failures.append(f"{where}: `{test}` is no fn in crates/ or fuzz/, nor a check of {CHECKS}")
+                failures.append(f"{where}: `{test}` is no fn in crates/ or fuzz/, nor a check of the flake")
 
     unregistered = []
     for doc in DOCUMENTS:
@@ -217,7 +222,7 @@ def check(root):
             continue
         unregistered += [f"{doc}:{n}: {line}" for n, line in claims(text) if (doc, n) not in registered]
         if doc == ENFORCED[0]:
-            failures += unheld(root, text)
+            failures += unheld(root, text, nixos)
     most = register.get("max-unregistered")
     if not isinstance(most, int) or isinstance(most, bool) or most < 0:
         failures.append(f"{REGISTER}: max-unregistered is {most!r}, not a count")
@@ -232,9 +237,13 @@ def check(root):
 
 
 if __name__ == "__main__":
-    root = pathlib.Path(sys.argv[1])
-    failures, unregistered, entries = check(root)
-    if "--list" in sys.argv[2:]:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("root", type=pathlib.Path)
+    ap.add_argument("--checks", required=True, type=pathlib.Path)
+    ap.add_argument("--list", action="store_true")
+    a = ap.parse_args()
+    failures, unregistered, entries = check(a.root, checks(a.checks))
+    if a.list:
         print("\n".join(unregistered))
     for f in failures:
         print(f"claims: {f}", file=sys.stderr)
