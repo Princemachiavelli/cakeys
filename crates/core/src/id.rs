@@ -993,6 +993,32 @@ mod tests {
         assert_eq!(sri(b""), "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");
     }
 
+    /// A digest equals its text, as a `&str` or a `String`, and no other text. A map keyed by
+    /// digests finds an entry by its text, and a digest's debug form is its quoted text.
+    #[test]
+    fn a_digest_is_its_text() {
+        let (empty, other) = ("sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=", sri(b"x"));
+        let d = sri(b"");
+        assert_eq!(d, empty);
+        assert_ne!(d, other.as_str());
+        assert_eq!(d, empty.to_owned());
+        assert_ne!(d, other.as_str().to_owned());
+        let map = BTreeMap::from([(d.clone(), 1), (other.clone(), 2)]);
+        assert_eq!((map.get(empty), map.get(other.as_str())), (Some(&1), Some(&2)));
+        assert_eq!(format!("{d:?}"), format!("{empty:?}"));
+    }
+
+    /// Scheme keys order by their names, as the lock writes them, and not by the order of
+    /// [`Scheme::ALL`]. A scheme that this version does not know orders among them by its name.
+    /// A key's debug form is its quoted name.
+    #[test]
+    fn scheme_keys_order_by_name() {
+        let (certhash, rfc) = (SchemeKey::from(Scheme::Certhash), SchemeKey::from(Scheme::Rfc7093m4));
+        let future = SchemeKey::from("future");
+        assert!(certhash < future && future < rfc);
+        assert_eq!(format!("{future:?} {rfc:?}"), "\"future\" \"rfc7093m4\"");
+    }
+
     #[test]
     fn spec_digest_ignores_attribute_order_but_not_values() {
         let obj = ObjectCfg { curve: Some("secp256r1".into()), ..cfg("CKO_PRIVATE_KEY", "CKK_EC") };

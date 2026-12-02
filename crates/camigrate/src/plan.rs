@@ -754,6 +754,23 @@ mod tests {
         assert_eq!(p.method().cloned(), Some(Method::RsaOaepAesKwp(OaepHash::Sha256)));
     }
 
+    /// Checks the order of a blocked plan's reasons. A reason that keeps the object on its token
+    /// comes first ([`Plan::block_first`]), and any other reason comes after the reasons that the
+    /// plan already has. A ready plan that is blocked is no longer ready, and it keeps the method
+    /// and the exposure that it would use.
+    #[test]
+    fn a_reason_that_keeps_the_object_comes_first() {
+        let sealed = (&Method::RsaOaepAesKwp(OaepHash::Sha1), Exposure::Sealed);
+        let mut p =
+            plan_of(&p256(), &[("CKA_EXTRACTABLE", true)], &softhsm(), &To::Token(&kryoptic()), Allow::default());
+        assert_eq!((p.ready(), p.reasons()), (Some(sealed), &[][..]), "{p:?}");
+        p.block("second");
+        p.block("third");
+        p.block_first("first");
+        assert_eq!(p.reasons(), ["first", "second", "third"], "{p:?}");
+        assert_eq!((p.ready(), p.way()), (None, Some(sealed)), "{p:?}");
+    }
+
     #[test]
     fn exportability_is_fixed_at_creation() {
         for flags in [&[("CKA_EXTRACTABLE", false)][..], &[]] {
@@ -1163,11 +1180,12 @@ mod tests {
         );
         // For a public object, the create row decides before the claimed classes.
         let cert = obj(ObjectClass::Certificate, None);
-        let no_certs = Side {
+        let creates = |yes, public_import| Side {
+            public_import,
             probed: ProbedWays {
                 create: vec![Probed {
                     covers: Accept::class(ObjectClass::Certificate),
-                    yes: false,
+                    yes,
                     via: None,
                     unknown: None,
                     unverified: false,
@@ -1176,8 +1194,20 @@ mod tests {
             },
             ..softhsm()
         };
+        let no_certs = creates(false, softhsm().public_import);
         let p = plan_of(&cert, &[], &softhsm(), &To::Token(&no_certs), host);
         assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("its create.* row says no")), "{p:?}");
+        // A create row that says yes plans the object as public, also on a target that claims to
+        // import no class.
+        let p = plan_of(&cert, &[], &softhsm(), &To::Token(&creates(true, vec![])), Allow::default());
+        assert_eq!(p.ready(), Some((&Method::Public, Exposure::Public)), "{p:?}");
+        // Without a row, the claimed classes decide: a target that claims to import no class
+        // creates no certificate.
+        let p = plan_of(&cert, &[], &softhsm(), &To::Token(&Side { public_import: vec![], ..softhsm() }), host);
+        assert!(
+            !p.is_ready() && p.reasons().iter().any(|r| r.contains("accepts no CKO_CERTIFICATE by import")),
+            "{p:?}"
+        );
     }
 
     /// Checks that a way that depends on a probed yes that only the module reported (`by =
