@@ -3,7 +3,8 @@
 //! crates: `cakeys::main(&cakeys::default_registry().with(MyProvider))`.
 
 use cakeys_cli_common::{
-    DeferredRow, DryPlan, Opener, Outcome, Realisation, RefusalRow, print, read_lock, refused, save_changed, token_cfg,
+    DeferredRow, DryPlan, Opener, Outcome, Ran, Realisation, RefusalRow, print, read_lock, refused, save_changed,
+    token_cfg,
 };
 use cakeys_core::KmError;
 use cakeys_core::config::{Config, Lock, gc, save_lock};
@@ -338,8 +339,23 @@ pub fn main(registry: &Registry) -> ExitCode {
 /// Parses the arguments, loads keys.toml and the lock, and runs the verb. Before any token is
 /// opened, it refuses a run that would write a lock that it cannot write, and it refuses a
 /// missing lock file unless --new-lock is given.
-fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
+fn dispatch(registry: &Registry, notes: &mut Notes) -> Ran {
     let cli: Cli = cakeys_cli_common::parse(command());
+    let (mut run, _update_guard) = match start(&cli, registry, notes) {
+        Ok(started) => started,
+        Err(e) => return Err(e).into(),
+    };
+    let result = run.verb(&cli.cmd, notes);
+    Ran { wrote_lock: run.wrote_lock, result }
+}
+
+/// Loads keys.toml and the lock for `cli`'s verb. It also returns the guard that holds the lock
+/// file for a verb that writes it, which the run keeps until its end.
+fn start<'a>(
+    cli: &Cli,
+    registry: &'a Registry,
+    notes: &mut Notes,
+) -> anyhow::Result<(Run<'a>, Option<cakeys_core::config::UpdateGuard>)> {
     let mut opener = Opener::load(&cli.config, &cli.modules, registry, notes)?;
     let lock_path = cli.lock.clone().unwrap_or_else(|| cli.config.with_extension("lock"));
     let (writes, instead) = match &cli.cmd {
@@ -351,15 +367,14 @@ fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
         }
         _ => (false, ""),
     };
-    // The update guard is held until the end of the run.
-    let (lock, _update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
+    let (lock, update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
     // `create`'s gate and its generation decide by what earlier runs on the token itself
     // demonstrated (the observations in the lock), as `validate` does. No other verb's verdict
     // uses an observation (docs/LOCK.md).
     if matches!(cli.cmd, Cmd::Create { .. }) {
         opener.recall(&lock);
     }
-    Run { opener, lock, lock_path, json: cli.json }.verb(&cli.cmd, notes)
+    Ok((Run { opener, lock, lock_path, json: cli.json, wrote_lock: false }, update_guard))
 }
 
 /// The state that a verb works with after the arguments are parsed: keys.toml, the lock, the path
@@ -370,6 +385,8 @@ struct Run<'a> {
     lock_path: PathBuf,
     /// `--json`: print the reports as JSON.
     json: bool,
+    /// Whether the run has written the lock.
+    wrote_lock: bool,
 }
 
 impl Run<'_> {
@@ -542,8 +559,9 @@ impl Run<'_> {
     }
 
     /// Save the lock if the verb changed it.
-    fn save(&self, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
-        save_changed(&self.lock_path, &self.lock, changed, notes)
+    fn save(&mut self, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
+        self.wrote_lock |= save_changed(&self.lock_path, &self.lock, changed, notes)?;
+        Ok(())
     }
 
     /// Runs `verb` on each pair that `at` names, in order. For each pair, it pushes the pair's row
@@ -560,11 +578,11 @@ impl Run<'_> {
         notes: &mut Notes,
         mut verb: impl FnMut(&Opener<'_>, &mut Lock, &Target, &mut Notes) -> anyhow::Result<(Outcome<X>, bool)>,
     ) -> anyhow::Result<()> {
-        let Run { opener, lock, lock_path, .. } = self;
+        let Run { opener, lock, lock_path, wrote_lock, .. } = self;
         for (spec, token) in at.pairs(&opener.cfg)? {
             let t = Target::new(&opener.cfg, &spec, &token)?;
             let done = verb(opener, lock, &t, notes).and_then(|(v, changed)| {
-                save_changed(lock_path, lock, changed, notes)?;
+                *wrote_lock |= save_changed(lock_path, lock, changed, notes)?;
                 Ok(v)
             });
             match done {
@@ -725,7 +743,8 @@ impl Run<'_> {
         let mut persist = |lock: &Lock| save_lock(lock_path, lock).map_err(cakeys_cli_common::lock_rule);
         let done = ops::create_selected(cfg, &ready, &open, &mut self.lock, how.write, &mut persist, notes);
         if done.changed {
-            notes.lock_written(lock_path);
+            self.wrote_lock = true;
+            cakeys_cli_common::updated(lock_path, notes);
         }
         // One row for each pair that the run reached, including the pair that failed.
         let (mut rows, mut failure) = (Vec::new(), None);

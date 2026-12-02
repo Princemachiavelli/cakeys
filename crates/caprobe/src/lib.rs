@@ -312,7 +312,7 @@ where
             return ExitCode::from(u8::try_from(e.exit_code()).unwrap_or(2));
         }
     };
-    cakeys_cli_common::main(|notes| dispatch(registry, &cli, notes))
+    cakeys_cli_common::main(|notes| dispatch(registry, &cli, notes).into())
 }
 
 impl Cli {

@@ -74,21 +74,39 @@ fn embedded_count() -> usize {
     cakeys_profile::embedded::PROFILE_FILES.len()
 }
 
+/// How a run ended: its result, and whether it wrote (created or changed) the lock before that
+/// result. A run can write the lock and then fail on a later pair.
+#[derive(Debug)]
+pub struct Ran {
+    /// Whether the run wrote the lock.
+    pub wrote_lock: bool,
+    /// The run's result.
+    pub result: anyhow::Result<()>,
+}
+
+/// A run that ended with `result` and did not write the lock.
+impl From<anyhow::Result<()>> for Ran {
+    fn from(result: anyhow::Result<()>) -> Ran {
+        Ran { wrote_lock: false, result }
+    }
+}
+
 /// Runs a command line's `dispatch`, with its notes written to stderr as they are made, and maps
-/// the result to the documented exit code. The code is [`LOCK_WRITTEN`] (22) if the run wrote the
-/// lock, even if a later pair failed. Otherwise, it is the error's own code, or 0 if there was no
-/// error. A failure after a write exits with 22 because a script that reviews the lock only on exit
-/// 22 would otherwise miss the written lock. The failed pair's row and a note on stderr still give
-/// the failure's code.
-pub fn main(dispatch: impl FnOnce(&mut Notes) -> anyhow::Result<()>) -> ExitCode {
+/// how it ended to the documented exit code. The code is [`LOCK_WRITTEN`] (22) if the run wrote
+/// the lock, even if a later pair failed. Otherwise, it is the error's own code, or 0 if there was
+/// no error. A failure after a write exits with 22 because a script that reviews the lock only on
+/// exit 22 would otherwise miss the written lock. The failed pair's row and a note on stderr still
+/// give the failure's code.
+pub fn main(dispatch: impl FnOnce(&mut Notes) -> Ran) -> ExitCode {
     let mut notes = Notes::streaming();
-    match dispatch(&mut notes) {
-        Ok(()) if notes.wrote_lock() => ExitCode::from(LOCK_WRITTEN),
+    let Ran { wrote_lock, result } = dispatch(&mut notes);
+    match result {
+        Ok(()) if wrote_lock => ExitCode::from(LOCK_WRITTEN),
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e:#}");
             let code = e.downcast_ref::<KmError>().map_or(1, KmError::exit_code);
-            if !notes.wrote_lock() {
+            if !wrote_lock {
                 return ExitCode::from(code);
             }
             eprintln!(
@@ -319,18 +337,23 @@ pub fn lock_rule(e: KmError) -> KmError {
     if e.exit_code() == 21 { e.with_rule(cakeys_pkcs11::ops::Rule::LockWritable) } else { e }
 }
 
-/// Saves `lock` to `path` if the verb `changed` it, and records that it did
-/// ([`Notes::lock_written`]: the run then exits with [`LOCK_WRITTEN`]).
+/// Saves `lock` to `path` if the verb `changed` it. Returns whether it wrote the lock, which the
+/// run reports in its [`Ran`] (the run then exits with [`LOCK_WRITTEN`]).
 ///
 /// # Errors
 ///
 /// Returns every error of [`save_lock`].
-pub fn save_changed(path: &Path, lock: &Lock, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
+pub fn save_changed(path: &Path, lock: &Lock, changed: bool, notes: &mut Notes) -> anyhow::Result<bool> {
     if changed {
         save_lock(path, lock).map_err(lock_rule)?;
-        notes.lock_written(path);
+        updated(path, notes);
     }
-    Ok(())
+    Ok(changed)
+}
+
+/// Says that the run wrote the lock at `path` (`updated <path>`).
+pub fn updated(path: &Path, notes: &mut Notes) {
+    notes.say(format!("updated {}", path.display()));
 }
 
 /// Prints `v` as pretty JSON on stdout.
@@ -388,12 +411,9 @@ mod tests {
 
     /// This test checks that `main` returns exit 22 exactly when the run wrote the lock. A run that
     /// wrote the lock and then failed must exit 22, not 0 and not the failure's code, and a run
-    /// that wrote nothing must exit 0 or with the failure's code. Before this rule, a `lock`,
-    /// `create`, `delete` or camigrate run of several pairs that failed after a write exited with
-    /// the failure's code although the lock had changed.
+    /// that wrote nothing must exit 0 or with the failure's code.
     #[test]
     fn a_run_exits_22_exactly_when_it_wrote_the_lock() {
-        let path = Path::new("keys.lock");
         let failure = |code: u8| match code {
             13 => Some(anyhow::Error::from(KmError::Conflict(Reason::rule(Rule::LocatorFree, "pair 2")))),
             21 => Some(KmError::LockUnwritable("pair 2".into()).into()),
@@ -410,12 +430,7 @@ mod tests {
             (false, 1, 1),
             (true, 1, LOCK_WRITTEN),
         ] {
-            let code = main(|notes| {
-                if wrote {
-                    notes.lock_written(path);
-                }
-                failure(failed).map_or(Ok(()), Err)
-            });
+            let code = main(|_| Ran { wrote_lock: wrote, result: failure(failed).map_or(Ok(()), Err) });
             let want = format!("{:?}", ExitCode::from(want));
             assert_eq!(format!("{code:?}"), want, "wrote the lock: {wrote}, failed with {failed}");
         }
@@ -441,15 +456,9 @@ mod tests {
         let (lock, guard) = read_lock(&path, true, true, "").unwrap();
         assert!(lock.realisations.is_empty() && guard.is_some());
         let mut notes = Notes::default();
-        save_changed(&path, &lock, false, &mut notes).unwrap();
-        assert!(!notes.wrote_lock() && !path.exists());
-        save_changed(&path, &lock, true, &mut notes).unwrap();
-        assert!(notes.wrote_lock() && path.exists());
-        let code = main(|notes| {
-            notes.lock_written(&path);
-            Ok(())
-        });
-        assert_eq!(format!("{code:?}"), format!("{:?}", ExitCode::from(LOCK_WRITTEN)));
+        assert!(!save_changed(&path, &lock, false, &mut notes).unwrap() && !path.exists());
+        assert!(save_changed(&path, &lock, true, &mut notes).unwrap() && path.exists());
+        assert_eq!(notes.lines(), [format!("updated {}", path.display())]);
     }
 
     /// `activate_profiles` finds the profiles that `profileDirs` added by their position after
