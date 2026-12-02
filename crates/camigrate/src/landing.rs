@@ -57,16 +57,15 @@ pub(crate) fn block(run: &Run, ctx: &MoveCtx, moves: &mut tokens::Moves, target:
                 // landing pairs when no `--spec` names one, so the plan refuses it too. (An
                 // object with no landing pair is already blocked by `no_import_pair`.) A bundle
                 // lands later, under the pair that its import picks.
-                Err(e) if p.ready && !bundle => p.block(e.to_string()),
+                Err(e) if p.is_ready() && !bundle => p.block(e.to_string()),
                 Err(_) => {}
             },
             // Nothing lands on a token here, so the run only makes the source's export.
             None => {
-                if let (true, Some(method)) = (p.ready, &p.method) {
-                    let exposure = p.exposure.unwrap_or(Exposure::Sealed);
-                    if let Err(why) = tokens::source_refusal(method, exposure, &moves.source, registry) {
-                        p.block(why);
-                    }
+                if let Some((method, exposure)) = p.ready()
+                    && let Err(why) = tokens::source_refusal(method, exposure, &moves.source, registry)
+                {
+                    p.block(why);
                 }
             }
         }
@@ -103,9 +102,9 @@ pub(crate) fn search(
     }
     let (cfg, lock) = (&run.opener.cfg, &run.lock);
     let mut first = None;
-    for p in moves.plans.iter_mut().filter(|p| p.ready) {
+    for p in moves.plans.iter_mut().filter(|p| p.is_ready()) {
         let found = source_target(cfg, lock, &p.object, ctx.from).and_then(|src| {
-            if p.method == Some(Method::Public) {
+            if p.method() == Some(&Method::Public) {
                 public::material(&src, source, lock, notes).map(drop)
             } else {
                 host::source_key(&src, source, lock, notes).map(drop)
@@ -163,33 +162,30 @@ fn landing_checks(
     target: Option<&crate::side::Side>,
     registry: &Registry,
 ) {
-    if let (true, Some(target)) = (p.ready, target)
+    if let (true, Some(target)) = (p.is_ready(), target)
         && let Some(why) = unprovable(dst, target)
     {
         p.block(why);
     }
-    if let (true, Some(method), Some(target)) = (p.ready, p.method.clone(), target) {
-        let exposure = p.exposure.unwrap_or(Exposure::Sealed);
-        match tokens::template_refusal(dst, &method, exposure, source, target, registry) {
+    if let (Some((method, exposure)), Some(target)) = (p.ready(), target) {
+        match tokens::template_refusal(dst, method, exposure, source, target, registry) {
             Ok(None) => {}
             Ok(Some(note)) => p.notes.push(note),
             Err(why) => p.block(why),
         }
     }
-    if let (true, Some(target)) = (p.ready, target) {
+    if let (true, Some(target)) = (p.is_ready(), target) {
         static_checks(p, dst, &target.provider, registry);
     }
     // Some checks need what only the run holds (docs/CAMIGRATE.md, "Command line"): the blob that
     // the target unwraps, and the key that the source hands over, which is checked against the
     // lock's identity. The plan lists these checks as deferred.
-    if p.ready {
-        match p.exposure {
-            Some(Exposure::Sealed | Exposure::Enforced) => {
-                p.deferred.extend([crate::sealed::UNWRAPS.name(), crate::sealed::IDENTITY.name()]);
-            }
-            Some(Exposure::Host | Exposure::File) => p.deferred.push(crate::sealed::IDENTITY.name()),
-            Some(Exposure::Public) | None => {}
+    match p.ready().map(|(_, exposure)| exposure) {
+        Some(Exposure::Sealed | Exposure::Enforced) => {
+            p.deferred.extend([crate::sealed::UNWRAPS.name(), crate::sealed::IDENTITY.name()]);
         }
+        Some(Exposure::Host | Exposure::File) => p.deferred.push(crate::sealed::IDENTITY.name()),
+        Some(Exposure::Public) | None => {}
     }
 }
 
@@ -223,7 +219,7 @@ fn static_checks(p: &mut plan::Plan, dst: &Target, provider: &str, registry: &Re
 /// in this way on p11-kit). A pair that the lock already records on the token is verified by the
 /// run and moves nothing, so it is not checked here.
 fn landed_checks(p: &mut plan::Plan, dst: &Target, to: &Token, lock: &Lock) {
-    if !p.ready || lock.realisation(dst.spec_name, dst.token_name).is_some() {
+    if !p.is_ready() || lock.realisation(dst.spec_name, dst.token_name).is_some() {
         return;
     }
     if let Err(e) = ops::check_import(dst, to) {
@@ -237,7 +233,7 @@ fn landed_checks(p: &mut plan::Plan, dst: &Target, to: &Token, lock: &Lock) {
         if let Some(h) = occupied.public_half {
             to.check_public_half(h, dst.spec, &dst.on_token.locator, true)?;
         }
-        if p.method == Some(Method::Tpm2Ptool) { host::ptool_free(dst, &occupied) } else { Ok(()) }
+        if p.method() == Some(&Method::Tpm2Ptool) { host::ptool_free(dst, &occupied) } else { Ok(()) }
     });
     if let Err(e) = landed {
         p.refuse(e);
@@ -277,11 +273,10 @@ pub(crate) fn in_bundle(method: &Method) -> bool {
 /// provider's own method) must use `migrate`. The plan says so, because the export would refuse
 /// it.
 fn limit_bundle_plans(plans: &mut [plan::Plan]) {
-    for p in plans.iter_mut().filter(|p| p.ready) {
-        if let Some(method) = p.method.as_ref().filter(|m| !in_bundle(m)) {
+    for p in plans.iter_mut() {
+        if let Some(method) = p.ready().map(|(m, _)| m).filter(|m| !in_bundle(m)).map(Method::name) {
             p.block(format!(
-                "a bundle carries sealed keys and public objects, not {}: move it with `camigrate migrate`",
-                method.name()
+                "a bundle carries sealed keys and public objects, not {method}: move it with `camigrate migrate`"
             ));
         }
     }
@@ -307,9 +302,8 @@ fn built(method: &Method) -> bool {
 /// a method. The dry run then reports what the run refuses (docs/CAMIGRATE.md D9; only the run once
 /// refused it).
 fn limit_token_plans(plans: &mut [plan::Plan]) {
-    for p in plans.iter_mut().filter(|p| p.ready) {
-        if !p.method.as_ref().is_some_and(built) {
-            let method = p.method.as_ref().map_or_else(|| "-".to_owned(), Method::name);
+    for p in plans.iter_mut() {
+        if let Some(method) = p.ready().map(|(m, _)| m).filter(|m| !built(m)).map(Method::name) {
             p.block(format!(
                 "moving by {method} is a later docs/CAMIGRATE.md phase; public objects, sealed keys and the host \
                  path into PKCS#11 tokens move"
@@ -524,7 +518,7 @@ pub(crate) fn realised_target<'a>(
 /// that key on the source.
 fn limit_file_plans(run: &Run, plans: &mut [plan::Plan], format: FileFormat, from: &str) {
     let several = plans.len();
-    for p in plans.iter_mut().filter(|p| p.ready) {
+    for p in plans.iter_mut().filter(|p| p.is_ready()) {
         if several > 1 {
             p.block(format!("a key file holds one key, and {several} are planned: name the one to export"));
         } else if format == FileFormat::Pkcs12 && run.paired_certificate_target(&p.object, from).is_none() {
