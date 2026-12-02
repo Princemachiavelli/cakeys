@@ -58,13 +58,9 @@ impl Set {
     /// with the file's path. An embedded profile that no longer parses is a bug in the commit,
     /// not a condition that can arise at run time.
     pub fn embedded() -> Result<Set, String> {
-        let mut set = Set { baseline: None, profiles: Vec::new() };
-        for (path, text) in embedded::BASELINE_FILES {
-            let b = Baseline::from_toml(text).map_err(|e| format!("{path}: {e}"))?;
-            if set.baseline.replace(b).is_some() {
-                return Err(format!("{path}: only one baseline is used"));
-            }
-        }
+        let (path, text) = embedded::BASELINE_FILE;
+        let baseline = Baseline::from_toml(text).map_err(|e| format!("{path}: {e}"))?;
+        let mut set = Set { baseline: Some(baseline), profiles: Vec::new() };
         for (path, text) in embedded::PROFILE_FILES {
             let p = Profile::from_toml(text).map_err(|e| format!("{path}: {e}"))?;
             set.add(p);
@@ -529,7 +525,7 @@ mod tests {
     fn a_directory_baseline_is_used_or_refused() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("baseline.toml");
-        let committed = embedded::BASELINE_FILES[0].1;
+        let committed = embedded::BASELINE_FILE.1;
         let newer = committed.replacen("[mechanisms]\n", "[mechanisms]\nCKM_FROM_A_DIRECTORY = 0x80000001\n", 1);
         assert_ne!(newer, committed);
         std::fs::write(&file, &newer).unwrap();
@@ -549,7 +545,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cakeys-profile-dir-{}", std::process::id()));
         let nested = dir.join("modules");
         std::fs::create_dir_all(&nested).unwrap();
-        std::fs::write(dir.join("baseline.toml"), embedded::BASELINE_FILES[0].1).unwrap();
+        std::fs::write(dir.join("baseline.toml"), embedded::BASELINE_FILE.1).unwrap();
         std::fs::write(dir.join("softhsm.toml"), "profile = \"softhsm/2.7\"\nmode = \"observed\"\npartial = true\n")
             .unwrap();
         std::fs::write(nested.join("m.toml"), "profile = \"m/1\"\nmode = \"observed\"\n").unwrap();
@@ -586,7 +582,7 @@ mod tests {
         assert!(e.contains("already loaded"), "{e}");
         let e = try_with("l.toml", "profile = \"proxy/1\"\nmode = \"delta\"\n").err().unwrap();
         assert!(e.contains("not a module profile"), "{e}");
-        let e = try_with("b.toml", embedded::BASELINE_FILES[0].1).err().unwrap();
+        let e = try_with("b.toml", embedded::BASELINE_FILE.1).err().unwrap();
         assert!(e.contains("a baseline"), "{e}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
