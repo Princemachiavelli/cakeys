@@ -50,8 +50,8 @@ pub use login::has_admin;
 use login::{Pin, PinState, read_pin, session};
 pub use policy::bool_attr;
 pub use possession::{
-    Derived, OAEP, ProofSide, derive_any, digest_info, is_policy_default, oaep_of, oaep_params, proof_refusal, show,
-    template_refusal,
+    Derived, Fallback, OAEP, ProofSide, derive_any, digest_info, is_policy_default, oaep_of, oaep_params,
+    proof_refusal, show, template_refusal,
 };
 pub use public::{public_key_attrs, public_object_attrs};
 pub use rv::{
@@ -273,7 +273,7 @@ impl Token {
         // From here on, every return releases the library, including the return of a failed
         // open. The library is finalized with its last token.
         let module_guard = library(&module)?;
-        let ctx = &module_guard.0;
+        let ctx = &module_guard.ctx;
         let module = module_info(ctx, module)?;
         let provider = registry.select(cfg.named_provider(), &module)?;
         provider.check_options(name, &cfg.options)?;
@@ -293,7 +293,7 @@ impl Token {
             .flatten()
             .map(|i| (i.min_key_size() as u64, i.max_key_size() as u64));
         let mechanisms = usable_mechanisms(&advertised, &profiles)?;
-        let (session, pin) = session(ctx, &module_guard.2, slot, name, cfg, access, write_protected, pins)?;
+        let (session, pin) = session(ctx, &module_guard.logins, slot, name, cfg, access, write_protected, pins)?;
         Ok(Token {
             name: name.to_owned(),
             label: cfg.token_label.clone(),
@@ -368,7 +368,7 @@ impl Token {
     ///
     /// `Unavailable` when the module refuses another session (`C_OpenSession`).
     pub fn extra_session(&self, access: Access) -> Result<Session> {
-        let ctx = &self.library.0;
+        let ctx = &self.library.ctx;
         match access {
             Access::Read | Access::DryWrite => ctx.open_ro_session(self.slot).map_err(ck("C_OpenSession (read-only)")),
             Access::Scratch if ctx.get_token_info(self.slot).is_ok_and(|i| i.write_protected()) => {
@@ -458,7 +458,7 @@ impl Token {
         commitments: &[crate::provider::Commitment],
         provision: bool,
     ) -> Result<Attested> {
-        let has_mechanism = |m: MechanismType| self.library.0.get_mechanism_info(self.slot, m).is_ok();
+        let has_mechanism = |m: MechanismType| self.library.ctx.get_mechanism_info(self.slot, m).is_ok();
         let ctx = AttestCtx {
             session: &self.session,
             cfg: &self.cfg,
