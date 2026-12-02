@@ -141,8 +141,10 @@ pub mod fuzzing {
         }
     }
 
-    /// [`ec_point_fix`], with `octets` as the DER reader.
-    fn check(raw: &[u8], octets: fn(&[u8]) -> Option<&[u8]>) {
+    /// [`ec_point_fix`], with `octets` as the DER reader. It is generic, not a function pointer,
+    /// so that the Kani proof's code holds only the reader that it passes: CBMC resolves a call
+    /// through a function pointer to every function of that type, `der`'s reader included.
+    fn check<F: for<'a> Fn(&'a [u8]) -> Option<&'a [u8]>>(raw: &[u8], octets: F) {
         // tpm2-pkcs11's encoding: a length of 0x80 or more written in one byte, as the short form.
         let short = matches!(raw, [0x04, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
         let malformed = short && octets(raw).is_none();
