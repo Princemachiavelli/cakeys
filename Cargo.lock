@@ -390,6 +390,7 @@ dependencies = [
  "cakeys-core",
  "cakeys-pkcs11",
  "cryptoki",
+ "der",
  "elliptic-curve",
  "getrandom 0.4.3",
  "hmac",
