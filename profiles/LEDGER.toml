@@ -143,8 +143,8 @@ code-hash = "sha256:6fa9836a3c510f395127ced4b387825729553f3210412e6e39f69b1cbb73
 
 [artifact.acknowledged]
 code-hash = "sha256:6abd388ae3d3efe42c62a103444a99f319b7dfeeb64e6e3b78bffc4a04852739"
-by = "the 2026-12-01 slop-review fixes (branch worktree-slop-fixes)"
-why = "the 2026-12-01 slop-review fixes changed watched files without changing what is measured or recorded: kmsp11 reads keys.json into typed rows (the same rows, mechanisms and messages); caprobe's probe_bound drops two dedup calls that Profile::set_generation already made redundant (the same rows); Profile::unknown's advice reads 're-probe it on the device (profiles/LEDGER.toml names the command)' in place of a tier code; #[allow] reasons in pkcs11's token/ and ops/ drop an archived refactor's ID; camigrate's Plan carries its readiness as a Status enum and the rows' extra fields are typed (Outcome<X>), with the printed JSON byte for byte the same. No probe row or lock value can change."
+by = "an agent's fixes of 2026-12-01 (bc8c20d, 3b9b44e, 9ec169b), awaiting the owner's sign-off"
+why = "caprobe's probe_bound drops two dedup() calls whose result Profile::set_generation already gave (3b9b44e); probe_bound runs only for a provider with bound keys, which ykcs11 is not; the #[allow] reasons of pkcs11's token/ files drop an archived refactor's ID (9ec169b), a token change of attribute text only. No probe row or lock value can change."
 reprobe = "none for these changes; the next scheduled run of the regen command"
 [[artifact]]
 path = "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml"
@@ -161,8 +161,8 @@ code-hash = "sha256:6725076fd5bd611de312e75ad7f0993c6c400c86014d96cfd2eb554af724
 
 [artifact.acknowledged]
 code-hash = "sha256:a10c49453582357519cf43633149cf7fbcbed1087451efdb80f65d780ae0cf78"
-by = "the 2026-12-01 slop-review fixes (branch worktree-slop-fixes)"
-why = "the 2026-12-01 slop-review fixes changed watched files without changing what is measured or recorded: kmsp11 reads keys.json into typed rows (the same rows, mechanisms and messages); caprobe's probe_bound drops two dedup calls that Profile::set_generation already made redundant (the same rows); Profile::unknown's advice reads 're-probe it on the device (profiles/LEDGER.toml names the command)' in place of a tier code; #[allow] reasons in pkcs11's token/ and ops/ drop an archived refactor's ID; camigrate's Plan carries its readiness as a Status enum and the rows' extra fields are typed (Outcome<X>), with the printed JSON byte for byte the same. No probe row or lock value can change."
+by = "an agent's fixes of 2026-12-01 (bc8c20d, 3b9b44e, 9ec169b), awaiting the owner's sign-off"
+why = "caprobe's probe_bound drops two dedup() calls whose result Profile::set_generation already gave (3b9b44e); probe_bound runs only for a provider with bound keys, which tpm2-pkcs11 is not; the #[allow] reasons of pkcs11's token/ files drop an archived refactor's ID (9ec169b), a token change of attribute text only. No probe row or lock value can change."
 reprobe = "none for these changes; the next scheduled run of the regen command"
 [[artifact]]
 path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml"
@@ -185,8 +185,8 @@ code-hash = "sha256:c0d62134ed1c47ec9de8cac9e1896c1fc7dd599d02e43435f1c2f5d1328b
 
 [artifact.acknowledged]
 code-hash = "sha256:8c5b8aa2bac0918074132fac9d39de8792feabad4cde82fddf08df44a7aa2566"
-by = "the 2026-12-01 slop-review fixes (branch worktree-slop-fixes)"
-why = "the 2026-12-01 slop-review fixes changed watched files without changing what is measured or recorded: kmsp11 reads keys.json into typed rows (the same rows, mechanisms and messages); caprobe's probe_bound drops two dedup calls that Profile::set_generation already made redundant (the same rows); Profile::unknown's advice reads 're-probe it on the device (profiles/LEDGER.toml names the command)' in place of a tier code; #[allow] reasons in pkcs11's token/ and ops/ drop an archived refactor's ID; camigrate's Plan carries its readiness as a Status enum and the rows' extra fields are typed (Outcome<X>), with the printed JSON byte for byte the same. No probe row or lock value can change."
+by = "an agent's fixes of 2026-12-01 (bc8c20d, 3b9b44e, 9ec169b), awaiting the owner's sign-off"
+why = "caprobe's probe_bound drops two dedup() calls whose result Profile::set_generation already gave (3b9b44e); probe_bound runs only for a provider with bound keys, which CloudHSM is not; the #[allow] reasons of pkcs11's token/ files drop an archived refactor's ID (9ec169b), a token change of attribute text only. No probe row or lock value can change."
 reprobe = "none for these changes; the next scheduled run of the regen command"
 [[artifact]]
 path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-non-fips.toml"
@@ -209,8 +209,8 @@ code-hash = "sha256:c0d62134ed1c47ec9de8cac9e1896c1fc7dd599d02e43435f1c2f5d1328b
 
 [artifact.acknowledged]
 code-hash = "sha256:8c5b8aa2bac0918074132fac9d39de8792feabad4cde82fddf08df44a7aa2566"
-by = "the 2026-12-01 slop-review fixes (branch worktree-slop-fixes)"
-why = "the 2026-12-01 slop-review fixes changed watched files without changing what is measured or recorded: kmsp11 reads keys.json into typed rows (the same rows, mechanisms and messages); caprobe's probe_bound drops two dedup calls that Profile::set_generation already made redundant (the same rows); Profile::unknown's advice reads 're-probe it on the device (profiles/LEDGER.toml names the command)' in place of a tier code; #[allow] reasons in pkcs11's token/ and ops/ drop an archived refactor's ID; camigrate's Plan carries its readiness as a Status enum and the rows' extra fields are typed (Outcome<X>), with the printed JSON byte for byte the same. No probe row or lock value can change."
+by = "an agent's fixes of 2026-12-01 (bc8c20d, 3b9b44e, 9ec169b), awaiting the owner's sign-off"
+why = "caprobe's probe_bound drops two dedup() calls whose result Profile::set_generation already gave (3b9b44e); probe_bound runs only for a provider with bound keys, which CloudHSM is not; the #[allow] reasons of pkcs11's token/ files drop an archived refactor's ID (9ec169b), a token change of attribute text only. No probe row or lock value can change."
 reprobe = "none for these changes; the next scheduled run of the regen command"
 [[artifact]]
 path = "profiles/modules/kmsp11/1.9+hsm.toml"
@@ -227,8 +227,8 @@ code-hash = "sha256:4e8c5c5d21dd9fdf90e984573c136d3f2c7760d1aa724a5aab0c85c3e651
 
 [artifact.acknowledged]
 code-hash = "sha256:05d329e9cc1bd971dcec73afb3fb1b242cf2bd894f0928faa4a587d873531347"
-by = "the 2026-12-01 slop-review fixes (branch worktree-slop-fixes)"
-why = "the 2026-12-01 slop-review fixes changed watched files without changing what is measured or recorded: kmsp11 reads keys.json into typed rows (the same rows, mechanisms and messages); caprobe's probe_bound drops two dedup calls that Profile::set_generation already made redundant (the same rows); Profile::unknown's advice reads 're-probe it on the device (profiles/LEDGER.toml names the command)' in place of a tier code; #[allow] reasons in pkcs11's token/ and ops/ drop an archived refactor's ID; camigrate's Plan carries its readiness as a Status enum and the rows' extra fields are typed (Outcome<X>), with the printed JSON byte for byte the same. No probe row or lock value can change."
+by = "an agent's fixes of 2026-12-01 (bc8c20d, 3b9b44e, 9ec169b), awaiting the owner's sign-off"
+why = "kmsp11 reads keys.json into typed rows (bc8c20d): the same 28 rows, mechanisms, defaults and messages, checked by its unit tests; the bound-key path is not driven by any test, so only a Cloud KMS run confirms it; caprobe's probe_bound drops two dedup() calls whose result Profile::set_generation already gave (3b9b44e); probe_bound runs only for a provider with bound keys, which kmsp11 is: the rows it writes are the same; the #[allow] reasons of pkcs11's token/ files drop an archived refactor's ID (9ec169b), a token change of attribute text only. No probe row or lock value can change."
 reprobe = "none for these changes; the next scheduled run of the regen command"
 [[artifact]]
 path = "profiles/modules/kmsp11/1.9+hsm-fips.toml"
@@ -247,8 +247,8 @@ code-hash = "sha256:4e8c5c5d21dd9fdf90e984573c136d3f2c7760d1aa724a5aab0c85c3e651
 
 [artifact.acknowledged]
 code-hash = "sha256:05d329e9cc1bd971dcec73afb3fb1b242cf2bd894f0928faa4a587d873531347"
-by = "the 2026-12-01 slop-review fixes (branch worktree-slop-fixes)"
-why = "the 2026-12-01 slop-review fixes changed watched files without changing what is measured or recorded: kmsp11 reads keys.json into typed rows (the same rows, mechanisms and messages); caprobe's probe_bound drops two dedup calls that Profile::set_generation already made redundant (the same rows); Profile::unknown's advice reads 're-probe it on the device (profiles/LEDGER.toml names the command)' in place of a tier code; #[allow] reasons in pkcs11's token/ and ops/ drop an archived refactor's ID; camigrate's Plan carries its readiness as a Status enum and the rows' extra fields are typed (Outcome<X>), with the printed JSON byte for byte the same. No probe row or lock value can change."
+by = "an agent's fixes of 2026-12-01 (bc8c20d, 3b9b44e, 9ec169b), awaiting the owner's sign-off"
+why = "kmsp11 reads keys.json into typed rows (bc8c20d): the same 28 rows, mechanisms, defaults and messages, checked by its unit tests; the bound-key path is not driven by any test, so only a Cloud KMS run confirms it; caprobe's probe_bound drops two dedup() calls whose result Profile::set_generation already gave (3b9b44e); probe_bound runs only for a provider with bound keys, which kmsp11 is: the rows it writes are the same; the #[allow] reasons of pkcs11's token/ files drop an archived refactor's ID (9ec169b), a token change of attribute text only. No probe row or lock value can change."
 reprobe = "none for these changes; the next scheduled run of the regen command"
 [[artifact]]
 path = "crates/ykcs11/tests/fixtures/attest95.pem"
@@ -335,8 +335,8 @@ code-hash = "sha256:f052d5ee010a80c81320707d890d28e14ee06ef76188cabe16f99a51169b
 
 [artifact.acknowledged]
 code-hash = "sha256:5b9fa4dd1100eb238dd3961edb044fe78e1f47945f9dd1e851e8fb95217c0e2a"
-by = "the 2026-12-01 slop-review fixes (branch worktree-slop-fixes)"
-why = "the 2026-12-01 slop-review fixes changed watched files without changing what is measured or recorded: kmsp11 reads keys.json into typed rows (the same rows, mechanisms and messages); caprobe's probe_bound drops two dedup calls that Profile::set_generation already made redundant (the same rows); Profile::unknown's advice reads 're-probe it on the device (profiles/LEDGER.toml names the command)' in place of a tier code; #[allow] reasons in pkcs11's token/ and ops/ drop an archived refactor's ID; camigrate's Plan carries its readiness as a Status enum and the rows' extra fields are typed (Outcome<X>), with the printed JSON byte for byte the same. No probe row or lock value can change."
+by = "an agent's fixes of 2026-12-01 (bc8c20d, 3b9b44e, 9ec169b), awaiting the owner's sign-off"
+why = "the #[allow] reasons of pkcs11's token/ files drop an archived refactor's ID (9ec169b), a token change of attribute text only. No probe row or lock value can change."
 reprobe = "none for these changes; the next scheduled run of the command above"
 [golden."spec-coverage/objects/softhsm.toml"]
 generator = ["@matrix", "nix/softhsm-unwrap-value-len.nix"]
