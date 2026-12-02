@@ -123,7 +123,7 @@
           echo "provenance: $*" >&2
           status=1
         }
-        owed=$(rg -o -r '$1' '^path = "(.*)"$' profiles/REPROBE.toml)
+        owed=$(rg -o -r '$1' '^path = "(.*)"$' profiles/REPROBE.toml || true)
         for path in $owed; do
           [ -e "$path" ] || fail "$path: in profiles/REPROBE.toml, but no such file"
           [ -e "$path.provenance.json" ] || fail "$path: in profiles/REPROBE.toml, but no $path.provenance.json"
