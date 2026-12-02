@@ -1407,7 +1407,7 @@ objects = "*"
 why = "validate opens no token: no lie reaches it"
 
 # ── Rules of the plan no lie can fire here, each with the test of its own that does
-# (liar_lint.rs: the test exists, and names the rule).
+# (checks.source-lint, nix/source-lint.py: the test exists, and names the rule).
 
 [[unit]]
 rule = "placement"

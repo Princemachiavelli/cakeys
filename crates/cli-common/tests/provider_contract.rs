@@ -33,7 +33,8 @@ use std::sync::{Arc, Mutex};
 /// the test of this file that checks it ([`Hook::case`]). `name` is not recorded, because every
 /// lookup asks it: `k4_a_code_family_is_its_codes_alone` checks it. The spy overrides every method
 /// of the trait (`clippy::missing_trait_methods`), so a method added to the trait fails clippy
-/// until the spy records it here, and the `match` does not compile until the hook has its case.
+/// until the spy overrides it; the override records its hook here, and the `match` does not compile
+/// until the hook has its case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hook {
     Matches,

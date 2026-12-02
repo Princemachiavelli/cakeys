@@ -54,8 +54,7 @@ pub fn tool(bin: impl AsRef<OsStr>) -> Command {
 
 /// A run of a tool on a keys.toml: [`tool`] with `--config`, plus the environment that a test gives
 /// it (variables set and removed). The run's output is logged in the test's output. Every helper
-/// that runs a tool against a keys.toml builds a `Run` (each helper once had its own copy, and the
-/// copies removed different variables).
+/// that runs a tool against a keys.toml builds a `Run`, so every run removes the same variables.
 pub struct Run {
     command: Command,
     /// The name of the run in the log: the binary, and a note (the reference, for xref).
@@ -742,7 +741,7 @@ impl Workdir {
     }
 }
 
-/// A token suite's test (each suite once had its own copy): its [`Workdir`], the module that its
+/// A token suite's test: its [`Workdir`], the module that its
 /// tokens load, and the token tables at the start of every keys.toml that it writes. A suite's gate
 /// makes one after the module is known ([`suite_var`], [`opted_in`]). What only one suite does with
 /// it is in an `impl Suite` in that suite.
@@ -942,9 +941,8 @@ pub const ED25519: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x70];
 pub const ED448: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x71];
 
 /// Replaces the private key under `label` with another key of the same kind, as a token that
-/// swapped the key would hold (this code was once written five times). The function generates a
-/// pair with `mechanism` from `public` (the curve or modulus) and `private` (usage and policy). The
-/// new public half is a session object, so the public key object under the label is still the
+/// swapped the key would hold. The function generates a pair with `mechanism` from `public` (the
+/// curve or modulus) and `private` (usage and policy). The new public half is a session object, so the public key object under the label is still the
 /// original's. The original private key is destroyed, and the new private key takes the label,
 /// together with `extra` (for example, a forged `CKA_PUBLIC_KEY_INFO`).
 pub fn swap_private_key(
@@ -1214,8 +1212,7 @@ impl xref::Env {
     }
 
     /// Returns the references `names`, in that order, or `None` when the test is skipped
-    /// ([`skip`]), with a message that names all of them (each test once had its own copy of the
-    /// same lookup and skip). When the run requires a missing reference ([`xref::require_var_of`],
+    /// ([`skip`]), with a message that names all of them. When the run requires a missing reference ([`xref::require_var_of`],
     /// [`required`]), the function fails instead, as [`suite_var`] does. [`xref::env`] already
     /// fails in that case, but [`Self::over`] or a test's own set of references does not.
     ///
