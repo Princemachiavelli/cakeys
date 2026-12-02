@@ -62,8 +62,8 @@ features=$(jq -r '.features | join(",")' <<<"$build")
   echo "local-tests: .#cakeys.patchedCryptoki has no cryptoki version, patches or features: $build" >&2
   exit 1
 }
-locked=$(cargo metadata --format-version 1 --locked |
-  jq -r '.packages[] | select(.name == "cryptoki" and .source != null) | "\(.version) \(.manifest_path)"')
+metadata=$(cargo metadata --format-version 1 --locked)
+locked=$(jq -r '.packages[] | select(.name == "cryptoki" and .source != null) | "\(.version) \(.manifest_path)"' <<<"$metadata")
 [ "${locked%% *}" = "$version" ] || {
   echo "local-tests: Cargo.lock has cryptoki ${locked%% *}, nix/package-common.nix patches $version" >&2
   exit 1
@@ -85,8 +85,10 @@ if [ ! -f "$patched/.patched" ]; then
   done
   touch "$patched/.patched"
 fi
-# The URL the workspace names the source by, to patch it (Cargo.toml).
-git_url=$(sed -n 's|^cryptoki = { git = "\([^"]*\)".*|\1|p' Cargo.toml)
+# The URL the workspace names the source by, to patch it: cargo's source of cryptoki is
+# `git+<url>?rev=<rev>#<commit>`.
+git_url=$(jq -r '.packages[] | select(.name == "cryptoki") | .source // "" | select(startswith("git+"))
+  | ltrimstr("git+") | split("?")[0] | split("#")[0]' <<<"$metadata")
 [ -n "$git_url" ] || {
   echo "local-tests: no git source for cryptoki in Cargo.toml" >&2
   exit 1
