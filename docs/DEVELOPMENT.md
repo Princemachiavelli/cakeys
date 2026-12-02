@@ -61,7 +61,8 @@ so run the repository's scripts through `nix develop -c`.
   examples (`examples/lib.sh`) all source it. Because each test has tokens of its own, the tests
   run in parallel, and no test depends on what another test left on a token. On 2026-11-14, the
   268 tests of that time ran in about 40 s, where the camigrate suite alone had taken 130 s on one
-  thread. `checks.test-count` prints each test binary's count from cargo-nextest's list.
+  thread. `checks.test-count` prints each test binary's count from cargo-nextest's list, and
+  `nix/test-count.toml` holds the counts that it requires.
   `nix build .#cakeys-crane` runs this test run alone.
 - `scripts/local-tests.sh [nextest arguments]` runs the same test run outside Nix, in seconds per
   test. It is the quickest way to test a change to how cakeys uses a token. The script builds
@@ -376,9 +377,9 @@ because each token says it differently. A snapshot holds the whole output, so a 
 it shows in review. What a refusal means is still asserted by its exit code, the rule that its row
 names and the state that it left (`Workdir::refused`, `crates/cli/tests/common/state.rs`).
 
-A committed file that a test regenerates and that must stay a plain file, the profiles of the
-software tokens and the baseline, is compared with [expect-test](https://docs.rs/expect-test)'s
-`expect_file!`.
+A committed file that a test regenerates and that must stay a plain file (the golden files below:
+the object matrix's tables, the profiles of the software tokens, `spec-coverage/cakeys.toml` and
+the baseline) is compared with [expect-test](https://docs.rs/expect-test)'s `expect_file!`.
 
 One command updates both after a change of what a tool says or of a regenerated file:
 
@@ -404,14 +405,15 @@ protect them:
 
 - **The pull request shows each change.** A golden file is committed text, so the diff of the
   pull request names each row that moved; its description says why the new value is right.
-- **A regeneration is reviewed before it replaces the file.** The tests that compare the software
-  tokens' profiles and the baseline do it with expect-test, and rewrite the file only under
-  `UPDATE_EXPECT=1` ("Snapshots", below); git shows the diff. The other writers
-  (`caprobe probe --out`, the `CAKEYS_UPDATE_OBJECTS` and `CAKEYS_UPDATE_COVERAGE` runs, the
-  regeneration scripts) go through `cakeys_profile::regenerate`: a file that differs from the new
-  text is replaced only when the regeneration is accepted, by `caprobe probe --accept` or by
-  `CAKEYS_ACCEPT=1` (for a test or a script). Otherwise, the text is written beside the file as
-  `<file>.new`, which git ignores, to be compared with the file before it is accepted.
+- **A regeneration is reviewed before it replaces the file.** Every test that compares a golden
+  file does it with expect-test, and rewrites the file only under `UPDATE_EXPECT=1`
+  (`scripts/local-tests.sh --update-snapshots`, "Snapshots", above); git shows the diff.
+  `scripts/coverage-file.sh` and `nix build .#spec-coverage` rewrite `spec-coverage/cakeys.toml`
+  in the same way from a traced run. caprobe, which also writes the profiles of hardware and cloud
+  tokens, goes through `cakeys_profile::regenerate`: `caprobe probe --out` replaces a file that
+  differs from the new text only with `--accept`, which the regeneration scripts pass when
+  `CAKEYS_ACCEPT=1` is set. Otherwise, the text is written beside the file as `<file>.new`, which
+  git ignores, to be compared with the file before it is accepted.
 - **Properties check the tables and the profiles.** A property states what a golden file must say
   whatever the code produces. It is derived from PKCS #11, from DESIGN.md or from the module's own
   documentation, and never from the file. The properties are in

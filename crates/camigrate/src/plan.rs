@@ -44,7 +44,7 @@ pub(crate) struct Material<'a> {
 
 impl Material<'_> {
     /// Returns the boolean attribute `name` as the source's lock recorded it, or `Unrecorded` when
-    /// the lock did not record it. An unrecorded attribute was once read as `false`.
+    /// the lock did not record it. An unrecorded attribute is never read as `false`.
     fn known(&self, name: &str) -> Known<bool> {
         Known::or(
             match self.policy.get(name) {
@@ -262,7 +262,7 @@ impl Plan {
 
     /// Returns the plan of `object` when the run could not plan it, with `why` as the reason. The
     /// plan has no method, and it is blocked. A run that fails before its plans exist still shows
-    /// one plan for each object. Such a dry run once printed no plan.
+    /// one plan for each object.
     pub(crate) fn unplanned(object: &str, why: String) -> Plan {
         Plan {
             object: object.into(),
@@ -680,7 +680,7 @@ mod tests {
     /// Parses the command line that a refusal tells its reader to run, as camigrate parses its own
     /// command line. The command is the first span in backticks, with the angle brackets of its
     /// `<placeholders>` removed. A refusal must never name a verb or a flag that the tool does not
-    /// have; the renames of 2026-11-23 left `--trusted` in two refusals.
+    /// have.
     fn suggested(reason: &str) -> clap::ArgMatches {
         let line = reason.split('`').nth(1).unwrap_or_else(|| panic!("no command in {reason:?}"));
         let mut words: Vec<&str> = line.split_whitespace().map(|w| w.trim_matches(['<', '>'])).collect();

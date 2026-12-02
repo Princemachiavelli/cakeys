@@ -47,7 +47,7 @@ fn toml_array<'a>(key: &str, items: impl IntoIterator<Item = &'a String>) -> Str
 }
 
 /// Writes one `[[migration.*]]` row for [`profile`], with every field that the parser reads,
-/// including the bit bounds (a `public-accepts` row once lost its bounds).
+/// including the bit bounds of a `public-accepts` row.
 fn accept_toml(s: &mut String, what: &str, row: &AcceptRow) {
     use std::fmt::Write as _;
     let _ = writeln!(s, "\n[[migration.{what}]]");
@@ -176,8 +176,8 @@ pub(crate) fn profile(p: &Profile) -> String {
             Mode::Delta => "delta",
         }
     );
-    if p.requires_provider {
-        let _ = writeln!(s, "requires-provider = true");
+    if let Some(why) = &p.requires_provider {
+        let _ = writeln!(s, "requires-provider = \"{}\"", toml_str(why));
     }
     if p.partial {
         let _ = writeln!(s, "partial = true");
@@ -367,8 +367,8 @@ mod tests {
         let mut profile = Profile::from_toml("profile = \"t\"\nmode = \"observed\"\n").unwrap();
         // This text has every kind of character that a module's fixed-width fields or error
         // messages can carry: the NUL padding of a C string, embedded quotes, a backslash, and a
-        // control byte. None of them may corrupt the committed TOML (the NUL-padded token model
-        // of tpm2-pkcs11 once made the embedded set unparsable [run]).
+        // control byte (tpm2-pkcs11's token model is NUL-padded [run]). None of them may corrupt
+        // the committed TOML.
         let nasty = "SW\u{0}\u{0}\u{0}TPM \"model's\" \\ \u{1}firm\u{0}ware \u{7f}";
         profile.notes.insert("token".into(), nasty.to_owned());
         let text = super::profile(&profile);
@@ -412,7 +412,7 @@ mod tests {
     /// restrictions.
     #[test]
     fn layers_flags_and_restrictions_round_trip() {
-        let layer = "profile = \"l/1\"\nmode = \"delta\"\nrequires-provider = true\n\n\
+        let layer = "profile = \"l/1\"\nmode = \"delta\"\nrequires-provider = \"hides m\"\n\n\
                      [subtract]\nmechanisms = [\"CKM_EDDSA\"]\nkey-types = [\"CKK_SHA512_HMAC\"]\nnote = \"dropped by the layer\"\n";
         let layer = Profile::from_toml(layer).unwrap();
         assert_eq!(Profile::from_toml(&super::profile(&layer)).unwrap(), layer);
@@ -466,7 +466,7 @@ mod tests {
         };
         let mut bodies: Vec<String> = [
             "partial = true\n",
-            "requires-provider = true\n",
+            "requires-provider = \"hides m\"\n",
             "advertise = [\"CKM_EC_KEY_PAIR_GEN\"]\n",
             "add = [\"CKM_EDDSA\"]\n",
             "[match]\nmanufacturer = \"m\"\n",

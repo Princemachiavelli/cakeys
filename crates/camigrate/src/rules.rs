@@ -1,9 +1,9 @@
-//! The planner's rules that apply after the method is chosen (they used to be in lib.rs, as a third
-//! layer after `plan::plan` and `tokens::plan_moves`). The rules decide what keeps an object on its
-//! source token, which pair a move lands on, what the landing token must accept, and what a bundle
-//! or a key file can carry. The landing token's rules are the write's own rules, checked with the
-//! same functions that the write calls. [`block`] applies all of them to a run's plans in one
-//! place, so that the dry run and the run block the same plans.
+//! The planner's rules that apply after the method is chosen, after `plan::plan` and
+//! `tokens::plan_moves`. The rules decide what keeps an object on its source token, which pair a
+//! move lands on, what the landing token must accept, and what a bundle or a key file can carry.
+//! The landing token's rules are the write's own rules, checked with the same functions that the
+//! write calls. [`block`] applies all of them to a run's plans in one place, so that the dry run and
+//! the run block the same plans.
 
 use cakeys_core::config::{Config, KeyOrigin, Lock, SpecCfg, SpecTokenCfg};
 use cakeys_core::migrate::{Exposure, Method};
@@ -78,9 +78,8 @@ pub(crate) fn block(run: &Run, ctx: &MoveCtx, moves: &mut tokens::Moves, target:
 }
 
 /// Reads the source token `source` in a dry run before the dry run reports ready, in the same way
-/// that the run reads it before the move (docs/CAMIGRATE.md D9). The dry runs once planned from the
-/// lock alone and never searched the source, so a second object under a locator was planned as
-/// ready, and the run then refused it (12). Nothing is read when the verdict refuses the plans,
+/// that the run reads it before the move (docs/CAMIGRATE.md D9), so a second object under a locator
+/// fails the dry run (12) as it fails the run. Nothing is read when the verdict refuses the plans,
 /// because the run then ends before it reads any object. Otherwise, the object of each ready plan
 /// is found under its locator and verified against the lock by the same function that the run uses
 /// to find it: [`public::material`] for a public object, and [`host::source_key`] for a key, which
@@ -213,11 +212,10 @@ fn static_checks(p: &mut plan::Plan, dst: &Target, provider: &str, registry: &Re
 /// Checks what a ready plan `p` that lands on the open token `to` now (in a move) must pass there.
 /// The write makes the same checks on `to` before it creates anything. The checks are the import's
 /// own checks (`ops::check_import`); a locator with which nothing would collide
-/// ([`public::free_locator`]; only the run once checked it, and it refused with 13 after a ready
-/// plan); and, for a public half on the token that the import reuses, that it holds the spec's
-/// `publicAttributes`, which the run's record checks (13; the dry-run check saw a ready plan refused
-/// in this way on p11-kit). A pair that the lock already records on the token is verified by the
-/// run and moves nothing, so it is not checked here.
+/// ([`public::free_locator`], 13); and, for a public half on the token that the import reuses,
+/// that it holds the spec's `publicAttributes`, which the run's record checks (13; the dry-run
+/// check saw a ready plan refused in this way on p11-kit). A pair that the lock already records on
+/// the token is verified by the run and moves nothing, so it is not checked here.
 fn landed_checks(p: &mut plan::Plan, dst: &Target, to: &Token, lock: &Lock) {
     if !p.is_ready() || lock.realisation(dst.spec_name, dst.token_name).is_some() {
         return;
@@ -299,8 +297,7 @@ fn built(method: &Method) -> bool {
 }
 
 /// Blocks each ready plan whose method is not [`built`], because a move onto a token runs only such
-/// a method. The dry run then reports what the run refuses (docs/CAMIGRATE.md D9; only the run once
-/// refused it).
+/// a method. The dry run then reports what the run refuses (docs/CAMIGRATE.md D9).
 fn limit_token_plans(plans: &mut [plan::Plan]) {
     for p in plans.iter_mut() {
         if let Some(method) = p.ready().map(|(m, _)| m).filter(|m| !built(m)).map(Method::name) {

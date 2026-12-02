@@ -46,32 +46,20 @@ pub fn default_registry() -> Registry {
 /// Returns `Validation` (17) for a directory that cannot be read, or for a file that the
 /// directory may not add.
 pub fn activate_profiles(cfg: &Config, replacing: Option<&Path>, notes: &mut Notes) -> Result<(), KmError> {
-    let activate = || {
-        cakeys_profile::Set::activate_replacing(cfg.profile_dirs(), replacing).map_err(|e| {
-            let from = replacing.map(|d| format!(" (or --profiles {})", d.display())).unwrap_or_default();
-            KmError::Validation(format!("profileDirs{from}: {e}").into())
-        })
-    };
-    let set = activate()?;
+    let set = cakeys_profile::Set::activate_replacing(cfg.profile_dirs(), replacing).map_err(|e| {
+        let from = replacing.map(|d| format!(" (or --profiles {})", d.display())).unwrap_or_default();
+        KmError::Validation(format!("profileDirs{from}: {e}").into())
+    })?;
     if cfg.profile_dirs().is_empty() {
         return Ok(());
     }
-    let added: Vec<&str> = set.all().iter().skip(embedded_count()).map(|p| p.profile.as_str()).collect();
+    let added: Vec<&str> = set.added().iter().map(|p| p.profile.as_str()).collect();
     notes.say(format!(
         "profiles added from profileDirs ({}): {}",
         cfg.profile_dirs().iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", "),
         if added.is_empty() { "none".to_owned() } else { added.join(", ") }
     ));
     Ok(())
-}
-
-/// Returns how many profiles the embedded set holds, without parsing the set a second time. The
-/// set keeps the embedded profiles first, in file order, one profile per file
-/// (`embedded_profiles_are_one_per_file`). A profile directory only appends
-/// ([`cakeys_profile::Set::adding_dir`] refuses a name that is already loaded), so the profiles
-/// after them are the profiles that the directories (and any `--profiles`) added.
-fn embedded_count() -> usize {
-    cakeys_profile::embedded::PROFILE_FILES.len()
 }
 
 /// How a run ended: its result, and whether it wrote (created or changed) the lock before that
@@ -459,13 +447,5 @@ mod tests {
         assert!(!save_changed(&path, &lock, false, &mut notes).unwrap() && !path.exists());
         assert!(save_changed(&path, &lock, true, &mut notes).unwrap() && path.exists());
         assert_eq!(notes.lines(), [format!("updated {}", path.display())]);
-    }
-
-    /// `activate_profiles` finds the profiles that `profileDirs` added by their position after
-    /// the embedded profiles. That works only while every embedded file adds exactly one profile
-    /// with its own name.
-    #[test]
-    fn embedded_profiles_are_one_per_file() {
-        assert_eq!(cakeys_profile::Set::embedded().unwrap().all().len(), embedded_count());
     }
 }

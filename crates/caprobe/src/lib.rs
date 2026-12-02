@@ -39,7 +39,7 @@ pub mod fuzzing {
     /// Before the round trip, every quoted string in `text` that parses as a row key must be
     /// written back by its capability as the same key. The round trip compares parsed profiles,
     /// so it cannot detect a key parser that maps two spellings to one row
-    /// (`generate.CKK_RSA.02048` was once read as `…2048`). This check detects that on the input's
+    /// (such as `generate.CKK_RSA.02048` read as `…2048`). This check detects that on the input's
     /// own keys. A string that is not a row key is skipped, so the check holds whatever the
     /// surrounding TOML is.
     ///

@@ -5,8 +5,8 @@
 //! Tests nearly always name every verb (`"lock"`, `"check"`), so the check matters mostly for the
 //! flags. A flag that only one verb defines counts for that verb wherever a test spells it. A flag
 //! that several verbs define is checked per verb, as `verb --flag`, and it counts as used only
-//! where one function names both the verb and the flag (`supports --profiles` once covered
-//! `probe --profiles`).
+//! where one function names both the verb and the flag, so a test of `supports --profiles` does
+//! not cover `probe --profiles`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -84,7 +84,7 @@ fn sources(dir: &Path, out: &mut String) {
 /// Fails when a verb or flag of `cmd` appears as a string literal in no integration test under
 /// `tests` (this tool's `tests/`). The shared harness (cli/tests/common) does not count, because a
 /// flag that the harness spells is not a test of any tool: cakeys' own `--module`, which the
-/// harness spells, once counted as a test of caprobe's `--module`. `untested` lists the verbs and
+/// harness spells, is not a test of caprobe's `--module`. `untested` lists the verbs and
 /// flags that are knowingly left out, each with its reason. An entry that is tested after all, or
 /// that clap no longer defines, also fails, so the list cannot become stale.
 ///

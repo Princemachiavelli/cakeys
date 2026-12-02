@@ -187,12 +187,12 @@ mechanism that signs, but whose signatures the host cannot verify (SHA-1, raw RS
 
 A row without `by` is a legacy row. Either it was probed before provenance existed (the hardware
 and cloud profiles, until they are probed again), or it was written by hand (`move.*`). A legacy
-row decides as it did before, with one exception: a legacy `no` whose `rv`, or without `rv` whose
-evidence, names a device failure reads as unknown and is refused (15) with the same note. The committed profiles have such
-rows in two places: 4 rows of tpm2-pkcs11 on amd-ftpm, and 10 import rows of ykcs11
-(`the_committed_device_failures_are_these`). A cakeys from before provenance cannot load a profile
-that has `by` fields, because it refuses an unknown field (17). Therefore a profile in
-`profileDirs` that this caprobe regenerated needs this version of cakeys.
+row decides as it did before, with one exception: a legacy `no` that names a device failure, in
+its `rv` or, for a row without `rv`, in its evidence, reads as unknown and is refused (15) with the
+same note. The committed profiles have no such row, because the probe records a device failure as
+an `[untested]` entry (`the_committed_device_failures_are_these`). A cakeys from before
+provenance cannot load a profile that has `by` fields, because it refuses an unknown field (17).
+Therefore a profile in `profileDirs` that this caprobe regenerated needs this version of cakeys.
 
 A shipped profile describes a kind of token. The lock records what each deployment's own token
 answered, in an observation's `capabilities` (docs/LOCK.md): the proofs that `lock` performed and
@@ -224,8 +224,8 @@ lists what is built and what is still open.
 except what they subtract:
 
 - `p11-kit/0.26`: its RPC protocol drops AES key wrap, `CKM_RSA_AES_KEY_WRAP`, Edwards generation
-  and `CKM_EDDSA`, among other mechanisms [run]. The layer is marked `requires-provider = true`,
-  because it hides the module behind it. No profile of that module applies until keys.toml names
+  and `CKM_EDDSA`, among other mechanisms [run]. Its `requires-provider` says that it hides
+  the module behind it, and why. No profile of that module applies until keys.toml names
   the module's `provider`, and plans print a warning until it does.
 - `cryptoki/0.12` is the layer of the Rust binding, and every stack includes it. What it
   subtracts is decided at run time. A binding with the fix for the HMAC key types (the Nix

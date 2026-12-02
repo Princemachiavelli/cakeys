@@ -82,8 +82,7 @@ pub enum Access {
     /// The dry run of a write (`create --dry-run`, `delete --dry-run`, and camigrate's dry run
     /// into a token). The session is read-only, so the dry run writes nothing. The dry run opens
     /// only a token that [`Access::Write`] would open, so it refuses a write-protected token as
-    /// the real run does (exit 15; the dry runs once opened with [`Access::Read`] and passed such
-    /// a token).
+    /// the real run does (exit 15), where [`Access::Read`] would pass such a token.
     DryWrite,
 }
 
@@ -180,7 +179,7 @@ fn usable_mechanisms(
         return Ok(usable);
     }
     let baseline =
-        cakeys_profile::Set::active().and_then(|s| s.baseline()).map_err(|e| KmError::Validation(e.into()))?;
+        cakeys_profile::Set::active().map(cakeys_profile::Set::baseline).map_err(|e| KmError::Validation(e.into()))?;
     for name in added {
         let id = baseline.mechanisms.get(name).and_then(|id| MechanismType::try_from(*id).ok());
         if let Some(m) = id.filter(|m| !usable.contains(m)) {

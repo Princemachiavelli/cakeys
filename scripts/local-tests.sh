@@ -169,6 +169,7 @@ if [ -n "$update" ]; then
   rsync -a --update --checksum --prune-empty-dirs --include '*/' --include '*.pending-snap' --include '*.snap.new' \
     --exclude '*' "$tree/crates/" "$repo/crates/"
   rsync -a --update --checksum "$tree/profiles/" "$repo/profiles/"
+  rsync -a --update --checksum "$tree/spec-coverage/" "$repo/spec-coverage/"
   echo "local-tests: review the pending snapshots with: nix shell nixpkgs#cargo-insta -c cargo insta review" >&2
 fi
 # What ran and what skipped, per test binary, as the check phase reports it (`cargo xtask

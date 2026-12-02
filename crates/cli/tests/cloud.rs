@@ -76,7 +76,7 @@ fn run_id() -> String {
 
 /// Returns the value of `var`, which says what the test run asks for. It returns `None` (the test
 /// is skipped) when the variable is unset, and always inside a Nix build, which cannot reach any
-/// cloud (inside a Nix build, it used to return without a message).
+/// cloud.
 fn asked(var: &str) -> Option<String> {
     // A Nix build sets NIX_BUILD_TOP. `nix develop` sets it too, but it also sets IN_NIX_SHELL.
     if std::env::var_os("NIX_BUILD_TOP").is_some() && std::env::var_os("IN_NIX_SHELL").is_none() {

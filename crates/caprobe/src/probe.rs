@@ -1256,7 +1256,7 @@ pub(crate) struct Request<'a> {
 /// - a build without the `kwp` feature does not probe the key wraps that only the patched binding
 ///   names.
 ///
-/// A failure's `CK_RV` is no longer in this list, because every build carries it.
+/// A failure's `CK_RV` is not in this list, because every build carries it.
 fn build_lacks(patched: bool, kwp: bool) -> Vec<&'static str> {
     let mut lacks = Vec::new();
     if !patched {
@@ -1489,8 +1489,8 @@ mod tests {
     /// An unlisted mechanism becomes an `add` row only when the host verified one of its
     /// signatures. A mechanism that signed only where the host has no verifier (SHA-1 here)
     /// becomes a note. A mechanism whose signature the host verified once is added, even if it
-    /// also signed where the host could not check (before the fix, any returned bytes produced an
-    /// `add` row).
+    /// also signed where the host could not check. Returned bytes alone never produce an `add`
+    /// row.
     #[test]
     fn only_a_verified_signature_adds_a_mechanism() {
         let mut ops = Ops::default();

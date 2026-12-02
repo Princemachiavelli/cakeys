@@ -357,11 +357,11 @@ pub struct Profile {
     /// about whether the module has a mechanism then answers unknown instead of guessing.
     #[serde(default)]
     pub partial: bool,
-    /// True for a passthrough (p11-kit) that hides the module behind it. No claim about that
-    /// module applies until keys.toml names its `provider`, so a plan through the passthrough
-    /// warns. `notes."requires-provider"` says what the passthrough does forward.
+    /// Set for a passthrough (p11-kit) that hides the module behind it, to what the passthrough
+    /// forwards and why that hides the module. No claim about that module applies until keys.toml
+    /// names its `provider`, so a plan through the passthrough warns with this text.
     #[serde(default, rename = "requires-provider")]
-    pub requires_provider: bool,
+    pub requires_provider: Option<String>,
     /// How the profile is matched to a token (`[match]`).
     #[serde(default)]
     pub r#match: MatchInfo,
@@ -420,7 +420,7 @@ impl Profile {
             profile,
             mode,
             partial: false,
-            requires_provider: false,
+            requires_provider: None,
             r#match: MatchInfo::default(),
             advertise: Vec::new(),
             untested: UntestedTable::default(),
@@ -908,10 +908,9 @@ mod tests {
         assert_eq!(wrong("\"CKM_X\" = { why = \"cakeys\" }").len(), 1);
     }
 
-    /// No committed row loads as unknown. Such a row is a legacy device failure: a `no` that an
-    /// older probe wrote from a failure of the device, before each row said who showed it (`by`).
-    /// Every committed profile has been probed again since, and the probe now writes a device
-    /// failure as an `[untested]` entry. A legacy row that comes back fails this test.
+    /// No committed row loads as unknown. Such a row is a legacy device failure: a `no` without
+    /// `by` that a failure of the device showed. The probe writes a device failure as an
+    /// `[untested]` entry, so a legacy row in a committed profile fails this test.
     #[test]
     fn the_committed_device_failures_are_these() {
         let mut found: Vec<String> = Vec::new();

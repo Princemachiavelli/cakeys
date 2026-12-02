@@ -334,7 +334,7 @@ mod tests {
     /// Next to the probe's own certificate in its scratch slot, only the device's attestation of
     /// that slot may be present (the fixture was exported from slot 95 of the `YubiKey` here).
     /// ykcs11's placeholder is never a companion, because every key that ykcs11 generates has
-    /// one, including a real key (the placeholder used to mark a slot as scratch). A real
+    /// one, including a real key, so it cannot mark a slot as scratch. A real
     /// certificate, another slot's attestation, and an ID that is not a PIV slot (f9's `CKA_ID`,
     /// or a two-byte ID) are not companions either.
     #[test]

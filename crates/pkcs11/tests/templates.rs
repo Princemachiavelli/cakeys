@@ -277,7 +277,7 @@ impl Provider for Loosens {
 
 /// A provider's adjustment is checked when the hook returns. A session key that its provider
 /// loosened is refused (exit 17) before it is made, so the host never takes a key out under an
-/// extractable KEK. Before the fix, the loosened key was made and used.
+/// extractable KEK.
 #[test]
 fn a_provider_cannot_loosen_a_session_key() {
     cakeys_profile::Set::activate_embedded().unwrap();
@@ -328,8 +328,7 @@ impl Provider for Derives {
 
 /// A repair applies only where the provider declares it. `CKA_DERIVE` reads as the module reports
 /// it (false here) for a provider that repairs it without declaring the repair, and reads as
-/// repaired for a provider that declares (`CKA_DERIVE`, EC). Before the fix, the undeclared
-/// repair was applied.
+/// repaired for a provider that declares (`CKA_DERIVE`, EC).
 #[test]
 fn a_repair_applies_only_where_it_is_declared() {
     cakeys_profile::Set::activate_embedded().unwrap();

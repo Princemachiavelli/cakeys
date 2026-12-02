@@ -79,8 +79,8 @@ pub(super) fn check_reported_ranges(profile: &mut Draft) {
 
 /// Generates a new 32-byte AES session key with the probe's own template (not the provider's),
 /// with `CKA_EXTRACTABLE` false and with `extra` added. Returns `None` when the generation fails.
-/// The template used to leave `CKA_EXTRACTABLE` to the module, so the `CKA_NEVER_EXTRACTABLE` row
-/// could not be no on a module that makes keys extractable by default.
+/// The template sets `CKA_EXTRACTABLE` itself rather than leaving it to the module, so the
+/// `CKA_NEVER_EXTRACTABLE` row can be no on a module that makes keys extractable by default.
 fn aes_key(s: &Session, extra: &[Attribute]) -> Option<ObjectHandle> {
     let mut template = vec![
         Attribute::Token(false),

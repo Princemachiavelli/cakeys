@@ -246,8 +246,7 @@ proptest! {
 
         // A compare refuses a change before it compares the hashes. A downgrade, a replaced object
         // or a drift is 14 whatever the material is, and only after that is different material 10.
-        // Before, a compare that returned 14 for a pure mismatch, or 10 for a downgrade, passed
-        // this test.
+        // A compare that returned 14 for a pure mismatch, or 10 for a downgrade, fails this test.
         let compared = compare(&t, &r, &lock, &facts(), LockWrite::Compare, &mut Notes::default());
         let want = if downgrade || replaced || drift { 14 } else if mismatch { 10 } else { 0 };
         prop_assert_eq!(exit(&compared), want, "compare: {:?}", compared);
@@ -359,7 +358,7 @@ proptest! {
     /// a fixed point. The input is valid material in the form that a token returns it
     /// (`valid_material`: a certificate, an SPKI, or a raw or wrapped point, of every curve),
     /// unchanged or with bytes changed, or arbitrary bytes. Random bytes alone almost never parse,
-    /// so before, the fixed point was not checked for the Weierstrass curves. Unchanged material
+    /// so they would leave the fixed point of the Weierstrass curves unchecked. Unchanged material
     /// must parse.
     #[test]
     fn key_parsers_never_panic(input in key_material(), exponent in proptest::collection::vec(any::<u8>(), 0..8)) {

@@ -1,18 +1,14 @@
-//! The writing of a regenerated golden file. A golden file is a file that a build regenerates
-//! and compares with the committed copy: a profile, the object matrix's tables or the coverage
-//! file (docs/DEVELOPMENT.md, "Golden files"). The code under test writes these files,
-//! so a regeneration that replaces the committed file would change the expected result together
-//! with the code. Every writer therefore goes through [`write`](fn@write). It writes a file that
-//! does not exist yet. It replaces an existing file only when the regeneration is accepted
-//! (`caprobe probe --accept`, or [`ACCEPT`] for a `CAKEYS_UPDATE_*` run). Otherwise it writes the
-//! text next to the file, as `<file>.new`, so that a person can review the changed rows before
-//! accepting the file.
+//! The writing of a regenerated profile by caprobe (`probe --out`, `regenerate`). A profile is a
+//! golden file: a file that a build regenerates and compares with the committed copy
+//! (docs/DEVELOPMENT.md, "Golden files"). The code under test writes it, so a regeneration that
+//! replaces the committed file would change the expected result together with the code. caprobe
+//! therefore writes through [`write`](fn@write). It writes a file that does not exist yet. It
+//! replaces an existing file only when the regeneration is accepted (`caprobe probe --accept`).
+//! Otherwise it writes the text next to the file, as `<file>.new`, so that a person can review the
+//! changed rows before accepting the file. The tests that regenerate a golden file compare it
+//! with expect-test instead, which rewrites it only under `UPDATE_EXPECT=1`.
 
 use std::path::{Path, PathBuf};
-
-/// The environment variable that accepts the regeneration of a `CAKEYS_UPDATE_*` run. When it is
-/// set, the regeneration replaces the committed file.
-pub const ACCEPT: &str = "CAKEYS_ACCEPT";
 
 /// What [`write`](fn@write) did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,18 +41,11 @@ impl std::fmt::Display for Written {
             Written::Pending(p) => write!(
                 f,
                 "wrote {}, beside the file it would replace: review what moved (`diff` the two), then \
-                 regenerate with --accept, or {ACCEPT}=1 for a CAKEYS_UPDATE_* run",
+                 regenerate with --accept",
                 p.display()
             ),
         }
     }
-}
-
-/// Returns whether [`ACCEPT`] is set. For the `CAKEYS_UPDATE_*` runs, this variable does what
-/// `--accept` does for caprobe.
-#[must_use]
-pub fn accepted() -> bool {
-    std::env::var_os(ACCEPT).is_some()
 }
 
 /// Returns the path at which a regeneration of `path` is kept until it is accepted:
@@ -161,36 +150,5 @@ mod tests {
         let file = dir.path().join("golden.toml");
         std::fs::create_dir(&file).unwrap();
         assert!(write(&file, "one\n", false).is_err());
-    }
-
-    /// Every test or tool that regenerates a file when a variable is set (`CAKEYS_UPDATE_*`,
-    /// `CAKEYS_WRITE_*`) writes through [`write`]. A writer with its own code would again
-    /// overwrite the committed file.
-    #[test]
-    fn every_regenerating_writer_goes_through_the_rule() {
-        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let mut files = vec![crates];
-        let (mut readers, mut bypass) = (0, Vec::new());
-        while let Some(p) = files.pop() {
-            if p.is_dir() {
-                files.extend(std::fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
-                continue;
-            }
-            if p.extension().is_none_or(|e| e != "rs") || p.ends_with("profile/src/regenerate.rs") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&p).unwrap();
-            let reads =
-                ["var_os(\"CAKEYS_UPDATE_", "var_os(\"CAKEYS_WRITE_", "var(\"CAKEYS_UPDATE_", "var(\"CAKEYS_WRITE_"];
-            if !reads.iter().any(|r| text.contains(r)) {
-                continue;
-            }
-            readers += 1;
-            if !text.contains("regenerate::write") {
-                bypass.push(p.display().to_string());
-            }
-        }
-        assert!(readers >= 2, "the regenerating writers were not found: {readers}");
-        assert_eq!(bypass, Vec::<String>::new(), "regenerating writers that do not go through regenerate::write");
     }
 }
