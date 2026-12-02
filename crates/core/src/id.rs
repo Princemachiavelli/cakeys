@@ -69,12 +69,6 @@ impl std::borrow::Borrow<str> for Sri {
     }
 }
 
-impl PartialEq<str> for Sri {
-    fn eq(&self, other: &str) -> bool {
-        self.0 == other
-    }
-}
-
 impl PartialEq<&str> for Sri {
     fn eq(&self, other: &&str) -> bool {
         self.0 == *other
@@ -84,12 +78,6 @@ impl PartialEq<&str> for Sri {
 impl PartialEq<String> for Sri {
     fn eq(&self, other: &String) -> bool {
         &self.0 == other
-    }
-}
-
-impl From<Sri> for String {
-    fn from(s: Sri) -> String {
-        s.0
     }
 }
 
@@ -168,12 +156,6 @@ impl Ord for SchemeKey {
 impl PartialOrd for SchemeKey {
     fn partial_cmp(&self, other: &SchemeKey) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
-    }
-}
-
-impl std::hash::Hash for SchemeKey {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.name().hash(state);
     }
 }
 

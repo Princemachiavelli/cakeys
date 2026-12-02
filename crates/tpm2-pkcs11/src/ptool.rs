@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 ///
 /// # Errors
 ///
-/// Returns `Validation` for a locator with neither `CKA_LABEL` nor `CKA_ID`. Returns
+/// Returns `Validation` for a `CKA_ID` that is not the text that `tpm2_ptool` takes. Returns
 /// `Unsupported` for a key type that the tool cannot import, or when `tpm2_ptool` is not on
 /// `PATH`. Returns `Unavailable` without a user PIN, or when the tool fails (with the tool's
 /// message, from which the PIN is removed).

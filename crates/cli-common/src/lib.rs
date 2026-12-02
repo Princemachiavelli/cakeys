@@ -436,8 +436,8 @@ mod tests {
         }
     }
 
-    /// A missing lock is refused (17) unless `--new-lock` is given, which reads it as empty. A run
-    /// that writes then reports that it wrote the lock, and exits with 22.
+    /// A missing lock is refused (17) unless `--new-lock` is given, which reads it as empty. A save
+    /// then reports whether it wrote the lock, and says so.
     #[test]
     fn a_missing_lock_is_refused_unless_a_new_one_is_asked_for() {
         let dir = tempfile::tempdir().unwrap();
