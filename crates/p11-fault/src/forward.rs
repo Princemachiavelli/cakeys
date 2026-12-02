@@ -23,6 +23,46 @@ use cryptoki_sys::{
 };
 use std::os::raw::c_void;
 
+/// A hook that a forwarder runs (`=> hook` in the table below): the function of `hooks.rs` with
+/// the same name. The table names each hook both as the function and as the variant, so a hook
+/// without its variant does not compile, and a variant that no forwarder runs is dead code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(non_camel_case_types, reason = "the names of the hooks' functions")]
+pub(crate) enum Hook {
+    slot_info,
+    token_info,
+    mechanism_list,
+    attribute_value,
+    find_objects_init,
+    find_objects,
+    find_objects_final,
+    substitute_key,
+    corrupt_output,
+    wrap_key,
+    unwrap_key,
+}
+
+/// What a forwarder reads from its arguments (`[kind(args), ...]` in the table below): the
+/// method of `trace::Detail` with the same name. As with [`Hook`], the table names each kind
+/// both as the method and as the variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(non_camel_case_types, reason = "the names of the readers' methods")]
+pub(crate) enum Reads {
+    initialize,
+    slot_info,
+    token_info,
+    mechanism_type,
+    mechanism_info,
+    flags,
+    user,
+    template,
+    filled_template,
+    session,
+    object,
+    mechanism,
+    signed,
+}
+
 macro_rules! forward {
     (@real $shim:ident, $name:ident) => {
         $shim.real.$name.ok_or_else(|| Fatal(format!("{} has no function", stringify!($name))))?
@@ -59,7 +99,7 @@ macro_rules! forward {
         None
     };
     (@hook $hook:ident) => {
-        Some(stringify!($hook))
+        Some(Hook::$hook)
     };
     ($($name:ident($($arg:ident: $ty:ty),* $(,)?) $(=> $hook:ident)? $([$($kind:ident($($oarg:ident),*)),+])?;)*) => {
         /// A forwarded function, which a plan names, and the index of its call counter.
@@ -82,20 +122,20 @@ macro_rules! forward {
             }
 
             /// Returns what is read from the function's arguments (`[kind(args), ...]` in the
-            /// table), which is what a rule's matchers can see of its calls. The list comes from
-            /// the table and is not kept in a separate list.
+            /// table), which is what a rule's matchers can see of its calls. Which function reads
+            /// what comes from the table; [`Reads`] only names the kinds.
             #[must_use]
-            pub fn reads(self) -> &'static [&'static str] {
+            pub(crate) fn reads(self) -> &'static [Reads] {
                 match self {
-                    $(Fn::$name => &[$($(stringify!($kind)),+)?]),*
+                    $(Fn::$name => &[$($(Reads::$kind),+)?]),*
                 }
             }
 
             /// Returns the hook that the function's forwarder runs (`=> hook` in the table), if
-            /// any, which decides what the plan parser lets a rule ask of the function. The value
-            /// comes from the table and is not kept in a separate list.
+            /// any, which decides what the plan parser lets a rule ask of the function. Which
+            /// function runs which hook comes from the table; [`Hook`] only names the hooks.
             #[must_use]
-            pub fn hook(self) -> Option<&'static str> {
+            pub(crate) fn hook(self) -> Option<Hook> {
                 match self {
                     $(Fn::$name => forward!(@hook $($hook)?)),*
                 }

@@ -2,7 +2,7 @@
 //! do at that call. The shim reads it once per process. Calls are counted for each function, for
 //! each rule, and over all functions from the process's first call.
 
-use crate::forward::Fn;
+use crate::forward::{Fn, Hook, Reads};
 use crate::trace::Detail;
 use crate::{Fatal, names};
 use cryptoki_sys::{
@@ -391,65 +391,92 @@ impl Plan {
 /// argument is the key that they use (the key that `use_label` substitutes). The hooks
 /// `corrupt_output` and `wrap_key` belong to the functions that return bytes through a buffer and
 /// its length (the bytes that `corrupt` and `replay_output` change).
-fn hooked(hooks: &[&str]) -> Vec<Fn> {
+fn hooked(hooks: &[Hook]) -> Vec<Fn> {
     Fn::ALL.iter().copied().filter(|f| f.hook().is_some_and(|h| hooks.contains(&h))).collect()
 }
 
-/// Returns what an attribute rule says about its attribute: `drop`, `value`, `from_label`,
-/// `length` and `truncate`, each taken out of `r`.
-fn attribute_changes(r: &mut RuleText) -> Result<Vec<AttributeChange>, String> {
-    let mut changes = Vec::new();
+/// What a rule may give only once: its action, or what an attribute rule says about its
+/// attribute. A second value is refused with the error `twice`.
+struct One<T> {
+    value: Option<T>,
+    twice: &'static str,
+}
+
+impl<T> One<T> {
+    fn new(twice: &'static str) -> One<T> {
+        One { value: None, twice }
+    }
+
+    /// Takes `value`, or refuses it when the rule gave one already.
+    fn give(&mut self, value: T) -> Result<(), String> {
+        if self.value.is_some() {
+            return Err(self.twice.into());
+        }
+        self.value = Some(value);
+        Ok(())
+    }
+}
+
+/// The error for an attribute rule that says nothing or two things about its attribute.
+const ONE_CHANGE: &str = "an attribute rule gives one of drop, value, from_label, length, truncate";
+/// The error for what only an attribute rule says, given without `attribute`.
+const WITH_ATTRIBUTE: &str = "drop, value, from_label, length and truncate go with attribute";
+
+/// Returns what an attribute rule says about its attribute: one of `drop`, `value`,
+/// `from_label`, `length` and `truncate`, taken out of `r`.
+fn attribute_change(r: &mut RuleText) -> Result<Option<AttributeChange>, String> {
+    let mut change = One::new(if r.attribute.is_some() { ONE_CHANGE } else { WITH_ATTRIBUTE });
     if r.drop {
-        changes.push(AttributeChange::Drop);
+        change.give(AttributeChange::Drop)?;
     }
     if let Some(hex) = &r.value {
-        changes.push(AttributeChange::Value(unhex(hex).ok_or("value is hex")?));
+        change.give(AttributeChange::Value(unhex(hex).ok_or("value is hex")?))?;
     }
     if let Some(label) = r.from_label.take() {
-        changes.push(AttributeChange::FromLabel(label.into_bytes()));
+        change.give(AttributeChange::FromLabel(label.into_bytes()))?;
     }
     match r.length.as_deref() {
-        Some("unavailable") => changes.push(AttributeChange::Unavailable),
+        Some("unavailable") => change.give(AttributeChange::Unavailable)?,
         Some(other) => return Err(format!("length = \"{other}\": only \"unavailable\"")),
         None => {}
     }
     if let Some(n) = r.truncate {
-        changes.push(AttributeChange::Truncate(n));
+        change.give(AttributeChange::Truncate(n))?;
     }
-    Ok(changes)
+    Ok(change.value)
 }
 
 /// The `mechanism`, `class` and `key_type` that a rule matches.
 type Arguments = (Option<CK_MECHANISM_TYPE>, Option<CK_OBJECT_CLASS>, Option<CK_KEY_TYPE>);
 
-/// Returns what a rule does to the bytes that a function returns (its `corrupt`,
-/// `replay_output` and `transcode`), checked by `only` against the functions that return bytes.
+/// Gives `action` what a rule does to the bytes that a function returns (its `corrupt`,
+/// `replay_output` or `transcode`), checked by `only` against the functions that return bytes.
 /// `narrowed` is true when the rule gives a matcher besides its function.
-fn output_actions(
+fn output_action(
     (corrupt, replay, transcode): (bool, Option<usize>, bool),
     narrowed: bool,
     only: impl std::ops::Fn(&[Fn], &str) -> Result<(), String>,
-) -> Result<Vec<Action>, String> {
-    let mut actions = Vec::new();
+    action: &mut One<Action>,
+) -> Result<(), String> {
     if corrupt {
-        only(&hooked(&["corrupt_output", "wrap_key"]), "corrupt")?;
-        actions.push(Action::Corrupt);
+        only(&hooked(&[Hook::corrupt_output, Hook::wrap_key]), "corrupt")?;
+        action.give(Action::Corrupt)?;
     }
     if let Some(k) = replay {
-        only(&hooked(&["corrupt_output", "wrap_key"]), "replay_output")?;
+        only(&hooked(&[Hook::corrupt_output, Hook::wrap_key]), "replay_output")?;
         if k == 0 {
             return Err("replay_output = 0: the latest earlier output is 1".into());
         }
-        actions.push(Action::ReplayOutput(k));
+        action.give(Action::ReplayOutput(k))?;
     }
     if transcode {
         only(&[Fn::C_WrapKey], "transcode")?;
         if narrowed {
             return Err("transcode takes no matcher: every C_UnwrapKey undoes it".into());
         }
-        actions.push(Action::Transcode);
+        action.give(Action::Transcode)?;
     }
-    Ok(actions)
+    Ok(())
 }
 
 /// Checks whether `function` is one of `functions`. If it is not, the error says that `what` is
@@ -481,21 +508,21 @@ fn matchers(function: Option<Fn>, r: &mut RuleText) -> Result<Arguments, String>
     // A matcher on the arguments is allowed only where the function's arguments are read before
     // the call (in the table of forward.rs). On another function, the matcher would never match,
     // and the rule would never fire.
-    let reading = |kinds: &[&str], what: &str| {
+    let reading = |kinds: &[Reads], what: &str| {
         let functions: Vec<Fn> =
             Fn::ALL.iter().copied().filter(|f| f.reads().iter().any(|k| kinds.contains(k))).collect();
         only(function, &functions, what)
     };
     if r.of_label.is_some() {
-        reading(&["object"], "of_label")?;
+        reading(&[Reads::object], "of_label")?;
     }
-    let matcher = |value: Option<Value>, kinds: &[&str], what: &str, by_name: fn(&str) -> Option<u64>| {
+    let matcher = |value: Option<Value>, kinds: &[Reads], what: &str, by_name: fn(&str) -> Option<u64>| {
         value.map(|v| reading(kinds, what).and_then(|()| v.resolve(what, by_name))).transpose()
     };
     Ok((
-        matcher(r.mechanism.take(), &["mechanism", "mechanism_type"], "mechanism", names::mechanism)?,
-        matcher(r.class.take(), &["template"], "class", names::class)?,
-        matcher(r.key_type.take(), &["template"], "key_type", names::key_type)?,
+        matcher(r.mechanism.take(), &[Reads::mechanism, Reads::mechanism_type], "mechanism", names::mechanism)?,
+        matcher(r.class.take(), &[Reads::template], "class", names::class)?,
+        matcher(r.key_type.take(), &[Reads::template], "key_type", names::key_type)?,
     ))
 }
 
@@ -527,69 +554,63 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
     let flags = |values: Vec<Value>| -> Result<CK_FLAGS, String> {
         values.into_iter().try_fold(0, |all, v| Ok(all | v.resolve(word, by_name)?))
     };
-    let mut changes = attribute_changes(&mut r)?;
-    let mut actions = Vec::new();
+    let change = attribute_change(&mut r)?;
+    let mut action = One::new("one thing per rule");
     if let Some(rv) = r.rv {
-        actions.push(Action::Rv { rv: rv.resolve("return value", names::rv)?, when: r.when.unwrap_or_default() });
+        action.give(Action::Rv { rv: rv.resolve("return value", names::rv)?, when: r.when.unwrap_or_default() })?;
     } else if r.when.is_some() {
         return Err("when goes with rv".into());
     }
     if !r.set_flags.is_empty() || !r.clear_flags.is_empty() {
         only(&[Fn::C_GetTokenInfo, Fn::C_GetSlotInfo], "set_flags/clear_flags")?;
-        actions.push(Action::Flags { set: flags(r.set_flags)?, clear: flags(r.clear_flags)? });
+        action.give(Action::Flags { set: flags(r.set_flags)?, clear: flags(r.clear_flags)? })?;
     }
-    match (r.attribute, changes.len()) {
-        (Some(attribute), 1) => {
+    match (r.attribute, change) {
+        (Some(attribute), Some(change)) => {
             only(&[Fn::C_GetAttributeValue], "attribute")?;
             let attribute = attribute.resolve("attribute", names::attribute)?;
-            actions.push(Action::Attribute { attribute, change: changes.remove(0) });
+            action.give(Action::Attribute { attribute, change })?;
         }
-        (None, 0) => {}
-        (Some(_), _) => return Err("an attribute rule gives one of drop, value, from_label, length, truncate".into()),
-        (None, _) => return Err("drop, value, from_label, length and truncate go with attribute".into()),
+        (None, None) => {}
+        (Some(_), None) => return Err(ONE_CHANGE.into()),
+        (None, Some(_)) => return Err(WITH_ATTRIBUTE.into()),
     }
     if let Some(label) = r.add_label {
         only(&[Fn::C_FindObjects], "add_label")?;
-        actions.push(Action::AddLabel(label.into_bytes()));
+        action.give(Action::AddLabel(label.into_bytes()))?;
     }
     if let Some(label) = r.use_label {
-        only(&hooked(&["substitute_key", "wrap_key", "unwrap_key"]), "use_label")?;
-        actions.push(Action::UseLabel(label.into_bytes()));
+        only(&hooked(&[Hook::substitute_key, Hook::wrap_key, Hook::unwrap_key]), "use_label")?;
+        action.give(Action::UseLabel(label.into_bytes()))?;
     }
     if let Some(label) = r.wrap_label {
         only(&[Fn::C_WrapKey], "wrap_label")?;
-        actions.push(Action::WrapLabel(label.into_bytes()));
+        action.give(Action::WrapLabel(label.into_bytes()))?;
     }
     if let Some(label) = r.hide_label {
         only(&[Fn::C_FindObjects], "hide_label")?;
-        actions.push(Action::HideLabel(label.into_bytes()));
+        action.give(Action::HideLabel(label.into_bytes()))?;
     }
     if let Some((of, by)) = replace {
         only(&[Fn::C_FindObjects], "replace_label")?;
         let of = of.ok_or("replace_label goes with of_label, the label of the objects it replaces")?;
-        actions.push(Action::ReplaceLabel { of: of.into_bytes(), by: by.into_bytes() });
+        action.give(Action::ReplaceLabel { of: of.into_bytes(), by: by.into_bytes() })?;
     }
     let narrowed = [r.call, r.nth, r.from, r.from_seq, mechanism, class, key_type].iter().any(Option::is_some);
     let output = (r.corrupt, r.replay_output, r.transcode);
-    actions.extend(output_actions(output, narrowed || r.of_label.is_some(), only)?);
+    output_action(output, narrowed || r.of_label.is_some(), only, &mut action)?;
     if !r.hide_mechanisms.is_empty() {
         only(&[Fn::C_GetMechanismList], "hide_mechanisms")?;
         let hidden = r.hide_mechanisms.into_iter().map(|m| m.resolve("mechanism", names::mechanism));
-        actions.push(Action::HideMechanisms(hidden.collect::<Result<_, _>>()?));
+        action.give(Action::HideMechanisms(hidden.collect::<Result<_, _>>()?))?;
     }
     if r.abort {
-        actions.push(Action::Abort);
+        action.give(Action::Abort)?;
     }
-    let action = match actions.len() {
-        1 => actions.remove(0),
-        0 => {
-            return Err("nothing to do: give rv, set_flags, clear_flags, attribute, add_label, hide_label, \
-                        replace_label, use_label, wrap_label, corrupt, replay_output, transcode, \
-                        hide_mechanisms or abort"
-                .into());
-        }
-        _ => return Err("one thing per rule".into()),
-    };
+    let action = action.value.ok_or(
+        "nothing to do: give rv, set_flags, clear_flags, attribute, add_label, hide_label, replace_label, \
+         use_label, wrap_label, corrupt, replay_output, transcode, hide_mechanisms or abort",
+    )?;
     if function.is_none() && !matches!(action, Action::Rv { .. } | Action::Abort) {
         return Err("fn = \"*\" gives rv or abort".into());
     }
@@ -796,6 +817,7 @@ mod tests {
                 "gives one of",
             ),
             ("[[rule]]\nfn = \"C_GetAttributeValue\"\ndrop = true\n", "go with attribute"),
+            ("[[rule]]\nfn = \"C_GetAttributeValue\"\ndrop = true\ntruncate = 1\n", "go with attribute"),
             ("[[rule]]\nfn = \"C_GetAttributeValue\"\nattribute = \"CKA_ID\"\nvalue = \"0g\"\n", "value is hex"),
             (
                 "[[rule]]\nfn = \"C_GetAttributeValue\"\nattribute = \"CKA_ID\"\nlength = \"long\"\n",
