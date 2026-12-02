@@ -198,6 +198,29 @@
       python3 -I ${src}/nix/oracle-count-tests.py
       python3 -I ${src}/nix/oracle-count.py ${src} | tee $out
     '';
+  # The policies over the Rust sources that no type, visibility or clippy lint holds, read by
+  # token (nix/source-lint.py, its fixture tests first): one skip helper, the harness helpers
+  # written once, the fault-shim tests untraced, the tests that the liar tables' unit rows and the
+  # rule tables name, `Reason::malformed` only in parsers, reconcile's lock checks, the fuzzing
+  # gate, and the documented exit codes.
+  source-lint =
+    let
+      src = pkgs.lib.fileset.toSource {
+        root = ./.;
+        fileset = pkgs.lib.fileset.unions [
+          ./crates
+          ./nix/rust-lexer.py
+          ./nix/source-lint.py
+          ./nix/source-lint-tests.py
+          ./nix/test-tokens.sh
+        ];
+      };
+    in
+    pkgs.runCommand "cakeys-source-lint" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      set -o pipefail
+      python3 -I ${src}/nix/source-lint-tests.py
+      python3 -I ${src}/nix/source-lint.py ${src} | tee $out
+    '';
   # Every source file of a workspace crate is in a scope of the mutation gate's tiers or is left
   # out with a reason, every pattern in nix/mutants-scopes.toml matches a file, and every part of
   # a scope's `re` matches a function (nix/mutants-scopes.py, its fixture tests first). So a new
