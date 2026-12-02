@@ -756,7 +756,7 @@ mod tests {
     fn the_binding_layer_subtracts_without_a_module_profile() {
         cakeys_profile::Set::activate_embedded().unwrap();
         let mut layer = cakeys_profile::Profile::new("binding".into(), cakeys_profile::Mode::Delta);
-        layer.subtract.mechanisms = vec!["CKM_SHA_1".into(), "CKM_SHA256".into()];
+        layer.subtract.mechanisms = ["CKM_SHA_1".into(), "CKM_SHA256".into()].into();
         let profiles = crate::resolution::Resolved { layers: vec![layer], ..Default::default() };
         let advertised = [MechanismType::AES_KEY_WRAP, MechanismType::SHA256, MechanismType::SHA1];
         assert_eq!(usable_mechanisms(&advertised, &profiles).unwrap(), [MechanismType::AES_KEY_WRAP]);

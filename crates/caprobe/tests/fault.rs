@@ -233,7 +233,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
                 "\"wrap.rsa-oaep.SHA-1\" = { why = \"device\", note = \"wraps but does not unwrap: CKR_DEVICE_ERROR\" }",
                 // SoftHSM itself refuses the SHA-256 wrap before any unwrap, so that row is still
                 // the module's no.
-                "\"wrap.rsa-oaep.SHA-256\" = { answer = \"no\", by = \"module\", evidence = \"wrapping fails: CKR_ARGUMENTS_BAD\" }",
+                "\"wrap.rsa-oaep.SHA-256\" = { answer = \"no\", by = \"module\", rv = \"CKR_ARGUMENTS_BAD\", evidence = \"wrapping fails: CKR_ARGUMENTS_BAD\" }",
             ],
             "no wrap.rsa-oaep.SHA-1 row: wraps but does not unwrap: CKR_DEVICE_ERROR (the device failed",
             &[OAEP_SHA1],
@@ -242,7 +242,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
             "a module refusal of the unwrap is its no",
             rule("fn = \"C_UnwrapKey\"\nrv = \"CKR_MECHANISM_PARAM_INVALID\""),
             &[
-                "\"wrap.rsa-oaep.SHA-1\" = { answer = \"no\", by = \"module\", evidence = \"wraps but does not unwrap: CKR_MECHANISM_PARAM_INVALID\" }",
+                "\"wrap.rsa-oaep.SHA-1\" = { answer = \"no\", by = \"module\", rv = \"CKR_MECHANISM_PARAM_INVALID\", evidence = \"wraps but does not unwrap: CKR_MECHANISM_PARAM_INVALID\" }",
             ],
             "",
             &[OAEP_SHA1],
@@ -287,7 +287,7 @@ fn a_device_failure_is_never_a_no() {
             .map(|(c, _)| c.to_string())
             .collect();
         assert_eq!(cited, Vec::<String>::new(), "{f}: a no on a device failure");
-        assert!(loaded.untested.values().any(|u| u.why == Why::Device), "{f}: no step left undecided");
+        assert!(loaded.untested.capabilities.values().any(|u| u.why == Why::Device), "{f}: no step left undecided");
     }
 }
 

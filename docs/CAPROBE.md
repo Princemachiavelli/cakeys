@@ -107,7 +107,7 @@ firmware = "2.7"
 "generate.CKK_EC.secp256r1" = { answer = "yes", by = "host" }
 "generate.CKK_EC_EDWARDS.edwards25519" = { answer = "yes", by = "host", via = "by-name" }
 "generate.CKK_RSA.2048" = { answer = "yes", by = "host" }
-"wrap.rsa-oaep.SHA-256" = { answer = "no", by = "module", evidence = "CKR_ARGUMENTS_BAD" }
+"wrap.rsa-oaep.SHA-256" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD" }
 "decrypt.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "unwrap.template.CKA_VALUE_LEN" = { answer = "no", by = "module" }   # refused in an unwrap template
 "derive.ecdh.sealed" = { answer = "yes", by = "host" }   # also derive.ecdh.read-only
@@ -121,9 +121,10 @@ plaintext-import = "create-object"
 [manual."secret-unwraps"]                  # findings a person made: `finding` and `evidence`
 ```
 
-A capability row has the form `"<capability>" = { answer, by, evidence, via }`. `answer` is `yes`
-or `no`. `by` says who showed the answer, `evidence` says what shows it, and `via` says how the
-operation succeeded when there is more than one way. The capabilities name cakeys' operations
+A capability row has the form `"<capability>" = { answer, by, rv, via, evidence }`. `answer` is
+`yes` or `no`. `by` says who showed the answer, `rv` names the `CKR_*` value with which the module
+refused, `evidence` says what shows the answer, and `via` says how the operation succeeded when
+there is more than one way. The capabilities name cakeys' operations
 (`crates/profile/src/capability.rs`):
 
 - a generation per key type and per curve or size;
@@ -169,8 +170,10 @@ when the host decodes the blob back to the key: first with RFC 8017 OAEP, and th
 under the key-encryption key (KEK). When the host cannot decode a blob, the row is a `host` no,
 because another token reads only that encoding. camigrate accepts an
 `unverified` yes when it plans, and it defers the rule `capability` to the run. A `yes` is never
-`module`, and a `no` is never `unverified`. A profile with a `module` no whose evidence is a
-device failure is refused when it loads (`Row::problem`).
+`module`, and a `no` is never `unverified`. A profile with a `module` no whose `rv` is a device
+failure is refused when it loads (`Row::problem`), and so is a row with `rv` that answers yes. A
+row without `rv` was written before the probe recorded it, and for such a row the loader reads
+the device failure from the evidence instead.
 
 A step can fail with a return value that reports a fault of the device, the token or the session
 (`DEVICE_FAILED_RV`: `CKR_DEVICE_ERROR`, `CKR_GENERAL_ERROR`, `CKR_HOST_MEMORY`, ...). Such a
@@ -185,8 +188,8 @@ mechanism that signs, but whose signatures the host cannot verify (SHA-1, raw RS
 
 A row without `by` is a legacy row. Either it was probed before provenance existed (the hardware
 and cloud profiles, until they are probed again), or it was written by hand (`move.*`). A legacy
-row decides as it did before, with one exception: a legacy `no` whose evidence names a device
-failure reads as unknown and is refused (15) with the same note. The committed profiles have such
+row decides as it did before, with one exception: a legacy `no` whose `rv`, or without `rv` whose
+evidence, names a device failure reads as unknown and is refused (15) with the same note. The committed profiles have such
 rows in two places: 4 rows of tpm2-pkcs11 on amd-ftpm, and 10 import rows of ykcs11
 (`the_committed_device_failures_are_these`). A cakeys from before provenance cannot load a profile
 that has `by` fields, because it refuses an unknown field (17). Therefore a profile in
@@ -255,10 +258,11 @@ This section lists what the probe measures. The work that is still open is in
   probe could not decide, with the reason `device` or `cakeys` (see Provenance, above). An entry
   reads as *unknown*, never as *yes*. The exception is `scope`, which covers the digests that the
   tools compute on the host: such a mechanism keeps the answer that the module's advertisement
-  gives. `Profile::untested_problems` and an emitter test keep the entries consistent. The limits
-  of cryptoki itself (`CKM_AES_CFB128`, `CKM_XEDDSA`, `CKM_AES_KEY_WRAP_KWP`) are notes and
-  subtractions in `profiles/layers/cryptoki.toml`, and the layer of the patched binding is in
-  `binding.rs`.
+  gives. The loader refuses a profile whose entries are inconsistent
+  (`Profile::untested_problems`), so a profile from a `--profiles` or `profileDirs` directory is
+  checked as the committed ones are. The limits of cryptoki itself (`CKM_AES_CFB128`,
+  `CKM_XEDDSA`, `CKM_AES_KEY_WRAP_KWP`) are notes and subtractions in
+  `profiles/layers/cryptoki.toml`, and the layer of the patched binding is in `binding.rs`.
 - **Secret keys**: the probe computes `commit.<kind>.<key type>.<bytes>` with the verbs' own
   `Token::commit`. It computes each commitment twice on one key, and once on a second key, to
   check that the value stays the same for one key and differs between keys. The gate

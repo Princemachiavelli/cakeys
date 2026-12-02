@@ -30,8 +30,8 @@ fn toml_str(s: &str) -> String {
 /// (taplo in treefmt.nix, at 120 columns) lays it out, so that `nix fmt` leaves a generated
 /// profile unchanged byte for byte. The array is on one line when it fits, and otherwise it has
 /// one item on each line with a trailing comma.
-fn toml_array(key: &str, items: &[String]) -> String {
-    let items: Vec<String> = items.iter().map(|x| format!("\"{}\"", toml_str(x))).collect();
+fn toml_array<'a>(key: &str, items: impl IntoIterator<Item = &'a String>) -> String {
+    let items: Vec<String> = items.into_iter().map(|x| format!("\"{}\"", toml_str(x))).collect();
     let line = format!("{key} = [{}]", items.join(", "));
     if line.chars().count() <= 120 {
         return line;
@@ -100,6 +100,9 @@ fn capabilities_toml(rows: &BTreeMap<Capability, Row>, s: &mut String) {
         let _ = write!(s, "\"{}\" = {{ answer = \"{}\"", toml_str(&c.to_string()), r.answer.name());
         if let Some(by) = r.by {
             let _ = write!(s, ", by = \"{}\"", by.name());
+        }
+        if let Some(rv) = &r.rv {
+            let _ = write!(s, ", rv = \"{}\"", toml_str(rv));
         }
         if let Some(v) = &r.via {
             let _ = write!(s, ", via = \"{}\"", toml_str(v));
@@ -242,9 +245,9 @@ fn untested_toml(p: &Profile, s: &mut String) {
         return;
     }
     let _ = writeln!(s, "\n[untested]");
-    for (name, u) in &p.untested {
+    for (name, u) in p.untested.by_key() {
         let note = u.note.as_ref().map(|n| format!(", note = \"{}\"", toml_str(n))).unwrap_or_default();
-        let _ = writeln!(s, "\"{}\" = {{ why = \"{}\"{note} }}", toml_str(name), u.why.name());
+        let _ = writeln!(s, "\"{}\" = {{ why = \"{}\"{note} }}", toml_str(&name), u.why.name());
     }
 }
 
@@ -394,9 +397,9 @@ mod tests {
         assert_eq!(profile.answer(&Capability::DeriveSealed), Some(false));
         assert_eq!(profile.answer(&Capability::DeriveReadOnly), Some(true));
         let ed = profile.generation("CKK_EC_EDWARDS").unwrap();
-        assert_eq!((ed.can, ed.by_name), (vec!["edwards25519".to_owned()], vec!["edwards25519".to_owned()]));
+        assert_eq!((ed.can, ed.by_name), (["edwards25519".to_owned()].into(), ["edwards25519".to_owned()].into()));
         let rsa = profile.generation("CKK_RSA").unwrap();
-        assert_eq!((rsa.can_bits, rsa.min_bits, rsa.max_bits), (vec![2048], Some(1024), Some(4096)));
+        assert_eq!((rsa.can_bits, rsa.min_bits, rsa.max_bits), ([2048].into(), Some(1024), Some(4096)));
         assert_eq!(profile.moves(cakeys_profile::Move::TrustedWrap), Some(false));
         assert_eq!(profile.manual["fips"].evidence, "[run] ykman piv info");
         let emitted = super::profile(&profile);
@@ -481,6 +484,7 @@ mod tests {
             "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\" }\n",
             // The provenance fields.
             "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\", by = \"module\" }\n",
+            "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\", rv = \"CKR_MECHANISM_INVALID\" }\n",
             "[untested]\n\"derive.ecdh.sealed\" = { why = \"device\", note = \"CKR_GENERAL_ERROR\" }\n",
             "[reported.\"CKK_RSA\"]\nmin-bits = 1024\n",
             "[reported.\"CKK_RSA\"]\nmax-bits = 4096\n",
@@ -492,9 +496,10 @@ mod tests {
             "[[restrict]]\noperation = \"generate\"\nkey-type = \"CKK_RSA\"\nnote = \"by firmware\"\n",
             "[notes]\ntoken = \"t\"\n",
             "[manual.x]\nfinding = \"y\"\nevidence = \"[run] z\"\n",
-            // The `[untested]`, `[mechanism-info]` and `[claims]` fields.
-            "[untested]\n\"CKM_SHA256\" = { why = \"scope\" }\n",
-            "[untested]\n\"CKM_SHA256\" = { why = \"scope\", note = \"on the host\" }\n",
+            // The `[untested]`, `[mechanism-info]` and `[claims]` fields. A mechanism's
+            // `[untested]` entry loads only for a mechanism that the module advertises.
+            "advertise = [\"CKM_SHA256\"]\n[untested]\n\"CKM_SHA256\" = { why = \"scope\" }\n",
+            "advertise = [\"CKM_SHA256\"]\n[untested]\n\"CKM_SHA256\" = { why = \"scope\", note = \"on the host\" }\n",
             "[mechanism-info]\n\"CKM_AES_CBC\" = { min = 16, max = 32, flags = [] }\n",
             "[mechanism-info]\n\"CKM_AES_CBC\" = { min = 16, max = 32, flags = [\"encrypt\"] }\n",
             "[claims]\n\"interface\" = \"Cryptoki 3.2\"\n",
@@ -508,6 +513,7 @@ mod tests {
             let text = format!("{head}{body}");
             let parsed = Profile::from_toml(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
             assert_ne!(parsed, Profile::from_toml(head).unwrap(), "the field is not read:\n{text}");
+            assert_eq!(body.contains("[untested]"), !parsed.untested.is_empty(), "[untested] is not read:\n{text}");
             crate::fuzzing::profile_round_trip(&text);
         }
     }
