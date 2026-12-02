@@ -219,22 +219,20 @@ impl<X> Outcome<X> {
     }
 }
 
-/// Returns the error with which a run ends when `errors` refused its pairs: the error of the one
-/// refusal, or `ObjectsFailed` (20) for several refusals. For several refusals, each one is first
-/// printed on stderr after its exit code, as `check --token` lists its failures. `what` names the
-/// refusals (`"pairs refused"`). Returns `None` when there are no refusals.
+/// Returns the error with which a run ends when `first` and `rest` refused its pairs: the error of
+/// the one refusal, or `ObjectsFailed` (20) for several refusals. For several refusals, each one is
+/// first printed on stderr after its exit code, as `check --token` lists its failures. `what` names
+/// the refusals (`"pairs refused"`).
 #[must_use]
-pub fn refused(mut errors: Vec<KmError>, what: &str) -> Option<KmError> {
-    match errors.len() {
-        0 => None,
-        1 => errors.pop(),
-        n => {
-            for e in &errors {
-                eprintln!("exit {}: {e}", e.exit_code());
-            }
-            Some(KmError::ObjectsFailed(format!("{n} {what}, each listed above with its exit code").into()))
-        }
+pub fn refused(first: KmError, rest: impl IntoIterator<Item = KmError>, what: &str) -> KmError {
+    let rest: Vec<KmError> = rest.into_iter().collect();
+    if rest.is_empty() {
+        return first;
     }
+    for e in std::iter::once(&first).chain(&rest) {
+        eprintln!("exit {}: {e}", e.exit_code());
+    }
+    KmError::ObjectsFailed(format!("{} {what}, each listed above with its exit code", rest.len() + 1).into())
 }
 
 #[cfg(test)]
@@ -386,12 +384,10 @@ mod tests {
     /// One refusal ends a run with its own exit code, and several refusals end it with 20.
     #[test]
     fn a_run_ends_with_the_one_refusal_or_20() {
-        assert!(refused(Vec::new(), "pairs refused").is_none());
         let taken = || KmError::Conflict(Reason::rule(Rule::LocatorFree, "taken"));
-        let one = refused(vec![taken()], "pairs refused").unwrap();
+        let one = refused(taken(), [], "pairs refused");
         assert_eq!(one.exit_code(), 13);
-        let two = vec![taken(), KmError::Unsupported("no".into())];
-        let several = refused(two, "pairs refused").unwrap();
+        let several = refused(taken(), [KmError::Unsupported("no".into())], "pairs refused");
         assert!(several.exit_code() == 20 && several.to_string().contains("2 pairs refused"), "{several}");
     }
 }
