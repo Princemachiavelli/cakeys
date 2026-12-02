@@ -312,7 +312,7 @@ where
             return ExitCode::from(u8::try_from(e.exit_code()).unwrap_or(2));
         }
     };
-    cakeys_cli_common::main(|notes| dispatch(registry, &cli, notes))
+    cakeys_cli_common::main(|notes| dispatch(registry, &cli, notes).into())
 }
 
 impl Cli {
@@ -343,7 +343,7 @@ static ACTIVATED: std::sync::Mutex<Option<(Vec<PathBuf>, Option<PathBuf>)>> = st
 /// Returns what [`cakeys_cli_common::activate_profiles`] refuses, and `Validation` (17) for a
 /// run that names other directories than the ones the set was built from.
 fn activate(cfg: &Config, replacing: Option<&Path>, notes: &mut Notes) -> Result<(), KmError> {
-    let wanted = (cfg.profile_dirs.clone(), replacing.map(Path::to_path_buf));
+    let wanted = (cfg.profile_dirs().to_vec(), replacing.map(Path::to_path_buf));
     let mut activated = ACTIVATED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     match &*activated {
         None => {

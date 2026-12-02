@@ -1837,7 +1837,7 @@ fn locked_transport_keys_are_held_to_one_rule() {
         use base64::Engine as _;
         base64::engine::general_purpose::STANDARD.encode(&small).into()
     };
-    tk["ids"]["rfc7093m4"] = cakeys_core::id::sri(&small).into();
+    tk["ids"]["rfc7093m4"] = cakeys_core::id::sri(&small).to_string().into();
     std::fs::write(file_arg(&e, "small.lock"), toml::to_string(&smaller).unwrap()).unwrap();
     let trust = ["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--trust-on", "softhsm"];
     exits(&with(&soft, "small.lock", &trust), 17, "at least 2048 bits");
@@ -2055,7 +2055,7 @@ fn exports_to_a_token_need_only_the_lock() {
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(!stderr(&o).contains("come from the lock"), "{}", stderr(&o));
     let mut lock: toml::Table = toml::from_str(&text).unwrap();
-    let other = cakeys_core::id::sri(b"another observation");
+    let other = cakeys_core::id::sri(b"another observation").to_string();
     let copy = lock["observations"][&observed].clone();
     lock["observations"].as_table_mut().unwrap().insert(other.clone(), copy);
     let mut second = realisations["tk-kryoptic"].clone();

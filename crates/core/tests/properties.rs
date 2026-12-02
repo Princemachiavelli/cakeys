@@ -90,10 +90,10 @@ fn resolved(t: &Target, v: &Variant) -> Resolved {
         uri: "pkcs11:token=t1;object=k;type=private".into(),
         mode: Mode::Direct,
         public_only: false,
-        spec_digest: if v.spec_changed { id::sri(b"another spec") } else { id::spec_digest(&t.object, t.spec) },
-        ids: [("rfc7093m4".to_owned(), id::sri(&[u8::from(v.material)]))].into(),
+        spec_digest: if v.spec_changed { id::sri(b"another spec") } else { id::spec_digest(t.object.cfg(), t.spec) },
+        ids: [("rfc7093m4".into(), id::sri(&[u8::from(v.material)]))].into(),
         binding: Some(v.binding),
-        assurance: cakeys_core::plan::assurance(t.object.class, Some(v.binding), None),
+        assurance: cakeys_core::plan::assurance(t.object.class(), Some(v.binding), None),
         policy: [("CKA_SIGN", v.policy[0]), ("CKA_DECRYPT", v.policy[1])]
             .into_iter()
             .map(|(n, b)| (n.to_owned(), AttrValue::Bool(b)))
@@ -115,8 +115,8 @@ fn aes(t: &Target, material: u8, schemes: &[&str]) -> Resolved {
         uri: format!("pkcs11:token={};object=aes;type=secret-key", t.token_name),
         mode: Mode::Commitment,
         public_only: false,
-        spec_digest: id::spec_digest(&t.object, t.spec),
-        ids: schemes.iter().map(|s| ((*s).to_owned(), id::sri(format!("{material}/{s}").as_bytes()))).collect(),
+        spec_digest: id::spec_digest(t.object.cfg(), t.spec),
+        ids: schemes.iter().map(|s| ((*s).into(), id::sri(format!("{material}/{s}").as_bytes()))).collect(),
         binding: None,
         assurance: cakeys_core::plan::Assurance::Fingerprint,
         policy: std::collections::BTreeMap::new(),
@@ -345,13 +345,14 @@ proptest! {
         prop_assert_ne!(commits[c1].label(&l1, &object(k1, v1)), commits[c2].label(&l2, &object(k2, v2)));
     }
 
-    /// `is_sri` accepts exactly what `sri` writes: 32 bytes as padded standard base64.
+    /// An `Sri` reads exactly what `sri` writes: 32 bytes as padded standard base64.
     #[test]
     fn sri_round_trips(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
         use base64::Engine;
-        prop_assert!(id::is_sri(&id::sri(&bytes)));
+        let digest = id::sri(&bytes);
+        prop_assert_eq!(digest.as_str().parse::<id::Sri>(), Ok(digest));
         let raw = format!("sha256-{}", base64::engine::general_purpose::STANDARD.encode(&bytes));
-        prop_assert_eq!(id::is_sri(&raw), bytes.len() == 32);
+        prop_assert_eq!(raw.parse::<id::Sri>().is_ok(), bytes.len() == 32);
     }
 
     /// The public-key parsers accept bytes from a token. They never panic, and a canonical SPKI is

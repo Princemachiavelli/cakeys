@@ -67,20 +67,20 @@ impl Ykcs11 {
     /// `Validation` for a locator with a label, or for a locator whose `CKA_ID` names no PIV
     /// slot.
     fn check_create(loc: &Locator) -> Result<()> {
-        if loc.label.is_some() {
+        if loc.label().is_some() {
             return Err(KmError::Validation(
                 "ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key \
                  to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)"
                     .into(),
             ));
         }
-        match loc.id.as_deref().and_then(piv_slot) {
+        match loc.id().and_then(|id| piv_slot(id.as_bytes())) {
             Some(_) => Ok(()),
             None => Err(KmError::Validation(
                 format!(
                     "ykcs11 generates into the PIV slot named by CKA_ID; {:?} names none (01-04: slots \
                  9a/9c/9d/9e, 05-18: retired slots 82-95)",
-                    loc.id.as_deref().unwrap_or("")
+                    loc.id().map(ToString::to_string).unwrap_or_default()
                 )
                 .into(),
             )),
@@ -93,7 +93,7 @@ impl Ykcs11 {
     /// firmware 5.7.4, ykcs11 2.7.3).
     #[must_use]
     fn keeps_destroyed_keys(loc: &Locator) -> String {
-        let slot = loc.id.as_deref().and_then(piv_slot).map_or("<slot>".to_owned(), |s| format!("{s:02x}"));
+        let slot = loc.id().and_then(|id| piv_slot(id.as_bytes())).map_or("<slot>".to_owned(), |s| format!("{s:02x}"));
         format!(
             "ykcs11 clears only the slot's certificate and leaves the key in the slot; delete it with \
              `ykman piv keys delete {slot}`"
@@ -162,8 +162,7 @@ impl Provider for Ykcs11 {
     /// the placeholder just as a probe's key does.
     fn scratch_companion(&self, id: &[u8], cert: &[u8]) -> bool {
         use x509_cert::der::Decode;
-        let [id] = id else { return false };
-        let Some(slot) = piv_slot(&format!("{id:02x}")) else { return false };
+        let Some(slot) = piv_slot(id) else { return false };
         x509_cert::Certificate::from_der(cert)
             .is_ok_and(|c| c.tbs_certificate().subject().to_string() == format!("CN=YubiKey PIV Attestation {slot:x}"))
     }
@@ -199,10 +198,10 @@ fn attest(ctx: &AttestCtx<'_>) -> Result<Attested> {
     Ok(Attested { scheme: Scheme::PivAttestation, id: a.id, root: a.root, warning, caveat: None })
 }
 
-/// Returns the PIV key slot in which ykcs11 places a `CKA_ID` (hex, one byte). 01-04 are the
-/// slots 9a/9c/9d/9e, and 05-18 are the retired slots 82-95 (ykcs11's fixed object table).
-fn piv_slot(id: &str) -> Option<u8> {
-    let [n] = cakeys_core::hex::decode(id)?[..] else { return None };
+/// Returns the PIV key slot in which ykcs11 places a `CKA_ID` (one byte). 01-04 are the slots
+/// 9a/9c/9d/9e, and 05-18 are the retired slots 82-95 (ykcs11's fixed object table).
+fn piv_slot(id: &[u8]) -> Option<u8> {
+    let [n] = id[..] else { return None };
     match n {
         n @ 1..=4 => Some([0x9a, 0x9c, 0x9d, 0x9e][usize::from(n) - 1]),
         n @ 5..=0x18 => Some(0x82 + (n - 5)),
@@ -288,6 +287,7 @@ fn find_device_cert(ctx: &AttestCtx<'_>) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cakeys_core::config::CkaId;
 
     /// ykcs11 claims its own module and no other Yubico module. The test uses the `C_GetInfo`
     /// strings of yubico-piv-tool 2.7.3's `libykcs11.so` and yubihsm-shell 2.8.0's
@@ -313,25 +313,25 @@ mod tests {
     /// into which a key can be generated.
     #[test]
     fn cka_ids_map_to_piv_slots() {
-        assert_eq!(piv_slot("01"), Some(0x9a));
-        assert_eq!(piv_slot("04"), Some(0x9e));
-        assert_eq!(piv_slot("05"), Some(0x82));
-        assert_eq!(piv_slot("18"), Some(0x95));
-        for bad in ["00", "19", "1", "0101", "zz", ""] {
-            assert_eq!(piv_slot(bad), None, "{bad}");
+        assert_eq!(piv_slot(&[0x01]), Some(0x9a));
+        assert_eq!(piv_slot(&[0x04]), Some(0x9e));
+        assert_eq!(piv_slot(&[0x05]), Some(0x82));
+        assert_eq!(piv_slot(&[0x18]), Some(0x95));
+        for bad in [&[0x00][..], &[0x19], &[0x01, 0x01], &[]] {
+            assert_eq!(piv_slot(bad), None, "{bad:?}");
         }
-        let loc =
-            |label: Option<&str>, id: Option<&str>| Locator { label: label.map(Into::into), id: id.map(Into::into) };
-        assert!(Ykcs11::check_create(&loc(None, Some("01"))).is_ok());
-        assert!(matches!(Ykcs11::check_create(&loc(Some("x"), Some("01"))), Err(KmError::Validation(_))));
-        assert!(matches!(Ykcs11::check_create(&loc(None, Some("19"))), Err(KmError::Validation(_))));
+        let id = |n: u8| Locator::Id(CkaId::new(vec![n]));
+        let both = |n: u8| Locator::Both { label: "x".into(), id: CkaId::new(vec![n]) };
+        assert!(Ykcs11::check_create(&id(0x01)).is_ok());
+        assert!(matches!(Ykcs11::check_create(&both(0x01)), Err(KmError::Validation(_))));
+        assert!(matches!(Ykcs11::check_create(&id(0x19)), Err(KmError::Validation(_))));
         // The same rule is the provider's static placement, which the gate and imports check:
         // never slot f9 (19), and never by label.
-        assert!(Ykcs11.placement(&loc(None, Some("18"))).is_ok());
-        for bad in [loc(None, Some("19")), loc(Some("k"), None), loc(Some("k"), Some("05")), loc(None, None)] {
+        assert!(Ykcs11.placement(&id(0x18)).is_ok());
+        for bad in [id(0x19), Locator::Label("k".into()), both(0x05)] {
             assert!(matches!(Ykcs11.placement(&bad), Err(KmError::Validation(_))), "{bad:?}");
         }
-        assert!(Ykcs11::keeps_destroyed_keys(&loc(None, Some("18"))).contains("ykman piv keys delete 95"));
+        assert!(Ykcs11::keeps_destroyed_keys(&id(0x18)).contains("ykman piv keys delete 95"));
     }
 
     /// Returns the DER of a PEM fixture that holds one certificate.

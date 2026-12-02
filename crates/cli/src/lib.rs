@@ -3,7 +3,8 @@
 //! crates: `cakeys::main(&cakeys::default_registry().with(MyProvider))`.
 
 use cakeys_cli_common::{
-    DeferredRow, DryPlan, Opener, Outcome, Realisation, RefusalRow, print, read_lock, refused, save_changed, token_cfg,
+    DeferredRow, DryPlan, Opener, Outcome, Ran, Realisation, RefusalRow, print, read_lock, refused, save_changed,
+    token_cfg,
 };
 use cakeys_core::KmError;
 use cakeys_core::config::{Config, Lock, gc, save_lock};
@@ -252,7 +253,7 @@ impl Addresses {
         }
         let mut units = Vec::new();
         for o in &self.objects {
-            let mut specs = self.spec.iter().filter(|s| cfg.specs.get(s.as_str()).is_some_and(|c| c.object == *o));
+            let mut specs = self.spec.iter().filter(|s| cfg.specs().get(s.as_str()).is_some_and(|c| c.object == *o));
             match specs.next() {
                 None => units.push((Some(o.as_str()), None)),
                 Some(first) => {
@@ -264,7 +265,7 @@ impl Addresses {
         // A --spec that realises none of the named objects is refused. An unknown spec gets the
         // error that `Config::address` gives for it, as the pair of that spec alone would.
         if let Some(s) = self.spec.iter().find(|s| !units.iter().any(|(_, u)| *u == Some(s.as_str()))) {
-            let Some(c) = cfg.specs.get(s.as_str()) else {
+            let Some(c) = cfg.specs().get(s.as_str()) else {
                 cfg.address(None, Some(s), self.token.as_deref())?;
                 return Err(KmError::Validation(format!("unknown spec '{s}'").into()));
             };
@@ -338,8 +339,23 @@ pub fn main(registry: &Registry) -> ExitCode {
 /// Parses the arguments, loads keys.toml and the lock, and runs the verb. Before any token is
 /// opened, it refuses a run that would write a lock that it cannot write, and it refuses a
 /// missing lock file unless --new-lock is given.
-fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
+fn dispatch(registry: &Registry, notes: &mut Notes) -> Ran {
     let cli: Cli = cakeys_cli_common::parse(command());
+    let (mut run, _update_guard) = match start(&cli, registry, notes) {
+        Ok(started) => started,
+        Err(e) => return Err(e).into(),
+    };
+    let result = run.verb(&cli.cmd, notes);
+    Ran { wrote_lock: run.wrote_lock, result }
+}
+
+/// Loads keys.toml and the lock for `cli`'s verb. It also returns the guard that holds the lock
+/// file for a verb that writes it, which the run keeps until its end.
+fn start<'a>(
+    cli: &Cli,
+    registry: &'a Registry,
+    notes: &mut Notes,
+) -> anyhow::Result<(Run<'a>, Option<cakeys_core::config::UpdateGuard>)> {
     let mut opener = Opener::load(&cli.config, &cli.modules, registry, notes)?;
     let lock_path = cli.lock.clone().unwrap_or_else(|| cli.config.with_extension("lock"));
     let (writes, instead) = match &cli.cmd {
@@ -351,15 +367,14 @@ fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
         }
         _ => (false, ""),
     };
-    // The update guard is held until the end of the run.
-    let (lock, _update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
+    let (lock, update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
     // `create`'s gate and its generation decide by what earlier runs on the token itself
     // demonstrated (the observations in the lock), as `validate` does. No other verb's verdict
     // uses an observation (docs/LOCK.md).
     if matches!(cli.cmd, Cmd::Create { .. }) {
         opener.recall(&lock);
     }
-    Run { opener, lock, lock_path, json: cli.json }.verb(&cli.cmd, notes)
+    Ok((Run { opener, lock, lock_path, json: cli.json, wrote_lock: false }, update_guard))
 }
 
 /// The state that a verb works with after the arguments are parsed: keys.toml, the lock, the path
@@ -370,6 +385,8 @@ struct Run<'a> {
     lock_path: PathBuf,
     /// `--json`: print the reports as JSON.
     json: bool,
+    /// Whether the run has written the lock.
+    wrote_lock: bool,
 }
 
 impl Run<'_> {
@@ -395,7 +412,7 @@ impl Run<'_> {
                     let (r, changed) = ops::lock(t, &tok, lock, write, notes)?;
                     let word = if *dry_run { "compared" } else { "locked" };
                     let row = Outcome::passed(t.object_name, t.spec_name, t.token_name, word);
-                    Ok((row.with(Some(Realisation(r))), changed))
+                    Ok((row.with(Some(Realisation::from(r))), changed))
                 });
                 print(&locked)?;
                 result
@@ -478,9 +495,9 @@ impl Run<'_> {
         // before any token is opened.
         let object = reference.map(|r| ops::split_reference(r).0);
         let (spec_name, token_name) = cfg.address(object, spec, token)?;
-        let object = &cfg.specs[&spec_name].object;
+        let object = &cfg.specs()[&spec_name].object;
         let key_file = format == Format::Pkcs11ProviderPem;
-        if key_file && cfg.objects.get(object).is_some_and(|o| o.class != ObjectClass::PrivateKey) {
+        if key_file && cfg.object(object).is_some_and(|o| o.class() != ObjectClass::PrivateKey) {
             return Err(KmError::Unsupported(
                 format!(
                     "--format pkcs11-provider-pem for '{object}': pkcs11-provider's key files name private keys only"
@@ -505,7 +522,7 @@ impl Run<'_> {
         // pkcs11-provider finds a private key's public half by CKA_ID alone. Without a CKA_ID, a
         // module whose private key holds no public point (SoftHSM) gives OpenSSL no public key.
         let t = Target::new(cfg, &r.spec, &r.token)?;
-        if tok.key_id(&t.object, &t.on_token.locator, t.on_token.public_only)?.is_none() {
+        if tok.key_id(t.object.cfg(), &t.on_token.locator, t.on_token.public_only)?.is_none() {
             notes.warn(format!(
                 "'{object}' on '{}' has no CKA_ID: pkcs11-provider finds a private key's public half by \
                  CKA_ID, so unless the module puts the public key on the private object, OpenSSL cannot \
@@ -542,8 +559,9 @@ impl Run<'_> {
     }
 
     /// Save the lock if the verb changed it.
-    fn save(&self, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
-        save_changed(&self.lock_path, &self.lock, changed, notes)
+    fn save(&mut self, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
+        self.wrote_lock |= save_changed(&self.lock_path, &self.lock, changed, notes)?;
+        Ok(())
     }
 
     /// Runs `verb` on each pair that `at` names, in order. For each pair, it pushes the pair's row
@@ -560,11 +578,11 @@ impl Run<'_> {
         notes: &mut Notes,
         mut verb: impl FnMut(&Opener<'_>, &mut Lock, &Target, &mut Notes) -> anyhow::Result<(Outcome<X>, bool)>,
     ) -> anyhow::Result<()> {
-        let Run { opener, lock, lock_path, .. } = self;
+        let Run { opener, lock, lock_path, wrote_lock, .. } = self;
         for (spec, token) in at.pairs(&opener.cfg)? {
             let t = Target::new(&opener.cfg, &spec, &token)?;
             let done = verb(opener, lock, &t, notes).and_then(|(v, changed)| {
-                save_changed(lock_path, lock, changed, notes)?;
+                *wrote_lock |= save_changed(lock_path, lock, changed, notes)?;
                 Ok(v)
             });
             match done {
@@ -583,7 +601,7 @@ impl Run<'_> {
     /// capability profiles, which are resolved from keys.toml and the lock. No token is opened.
     /// Each pair's mode is printed on stdout only when the run passes.
     fn validate(&self, notes: &mut Notes) -> anyhow::Result<()> {
-        for (name, t) in &self.opener.cfg.tokens {
+        for (name, t) in self.opener.cfg.tokens() {
             let Some(p) = t.named_provider() else { continue };
             // A named provider also checks the token's options here. An auto-detected provider is
             // known only after the token is opened, so it can check the options only then.
@@ -601,11 +619,11 @@ impl Run<'_> {
         // A token whose stack does not resolve also goes through the gate. Each pair on it defers
         // its rules by name and says why.
         let mut stacks = BTreeMap::new();
-        for (name, t) in &self.opener.cfg.tokens {
+        for (name, t) in self.opener.cfg.tokens() {
             stacks.insert(name.as_str(), cakeys_pkcs11::gate::stack(name, t, &self.lock)?);
         }
         let (mut refusals, mut modes) = (Vec::new(), Vec::new());
-        for (spec_name, spec) in &self.opener.cfg.specs {
+        for (spec_name, spec) in self.opener.cfg.specs() {
             for token in spec.tokens.keys() {
                 let t = Target::new(&self.opener.cfg, spec_name, token)?;
                 let mode = ops::plan_mode(&t)?;
@@ -725,15 +743,16 @@ impl Run<'_> {
         let mut persist = |lock: &Lock| save_lock(lock_path, lock).map_err(cakeys_cli_common::lock_rule);
         let done = ops::create_selected(cfg, &ready, &open, &mut self.lock, how.write, &mut persist, notes);
         if done.changed {
-            notes.lock_written(lock_path);
+            self.wrote_lock = true;
+            cakeys_cli_common::updated(lock_path, notes);
         }
         // One row for each pair that the run reached, including the pair that failed.
         let (mut rows, mut failure) = (Vec::new(), None);
         for r in done.reached {
             let object = Target::new(cfg, r.spec, r.token)?.object_name;
             let (word, made) = match r.made {
-                Some(ops::Made::Created(res, _)) => ("created", Some(Realisation(res))),
-                Some(ops::Made::Verified(res)) => ("verified", Some(Realisation(res))),
+                Some(ops::Made::Created(res, _)) => ("created", Some(Realisation::from(res))),
+                Some(ops::Made::Verified(res)) => ("verified", Some(Realisation::from(res))),
                 None => ("failed", None),
             };
             let mut row = Outcome::passed(object, r.spec, r.token, word).with(made);

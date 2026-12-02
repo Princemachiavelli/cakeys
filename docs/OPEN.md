@@ -406,7 +406,7 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   `crates/core/tests/lock_mbt.rs`). These are left for the model: imports and provenance;
   certificates and public-key objects (pairs, and the certificate exception of the `lock.one-name`
   check); transport keys (`publicKey`); locators and `publicOnly`; recorded commitment labels;
-  deprecated schemes; and a spec in keys.toml retargeted to another object (the reconcile rule
+  and a spec in keys.toml retargeted to another object (the reconcile rule
   that judges a retargeted spec as its new object, in `reconcile.rs`; the model's keys.toml never
   retargets a spec). An inductive invariant is also left, so that
   Apalache proves the properties for every reachable lock, not only within two steps. After the

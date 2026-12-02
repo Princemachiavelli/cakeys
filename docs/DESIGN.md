@@ -87,12 +87,11 @@ Deprecation:
 
 - **A changed or weakened computation gets a new scheme name, never an edit** (§10). The old
   name keeps the meaning that it had. go.sum uses the same rule for its `h1` and `h2` hashes.
-- **A deprecated scheme still verifies the identities that are already locked under it**, with a
-  warning, but
-  `lock` never records a *new* identity under it. To migrate, realise a spec that computes the
-  replacement scheme. (`gc` does not remove the old entry, because the identity is still true.)
-- **No scheme is deprecated today.** The register is `Scheme::DEPRECATED` in
-  `crates/core/src/id.rs`, and `the_deprecation_register_is_pinned` pins it as empty.
+- **No scheme is deprecated today, and cakeys has no register of deprecated schemes.** A
+  deprecation would add one, with this rule: a deprecated scheme still verifies the identities
+  that are already locked under it, with a warning, and a write of the lock adds no new identity
+  under it. To migrate, a spec that computes the replacement scheme is realised. (`gc` would not
+  remove the old entry, because the identity is still true.)
   `aes_commit_strength_order_is_pinned` pins the AES order above.
 
 ### 3.2 Public keys

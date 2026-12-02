@@ -177,7 +177,7 @@ impl Observation {
     /// that is not finite). cakeys computes keys only for the entries that it builds, and those
     /// have no `extra`.
     #[must_use]
-    pub fn digest(&self) -> String {
+    pub fn digest(&self) -> crate::id::Sri {
         let bare = Observation { capabilities: BTreeMap::new(), ..self.clone() };
         let doc = serde_json::to_value(&bare).expect("an observation is plain data");
         crate::id::sri(serde_jcs::to_string(&doc).expect("an observation of strings canonicalizes").as_bytes())
@@ -227,7 +227,7 @@ pub struct ModuleInfo {
     pub path: String,
     /// The SRI SHA-256 of that file. It is absent when the file could not be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hash: Option<String>,
+    pub hash: Option<crate::id::Sri>,
     /// `CK_INFO.libraryDescription`.
     pub description: String,
     /// `CK_INFO.manufacturerID`.

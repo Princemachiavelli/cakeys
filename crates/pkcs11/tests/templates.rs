@@ -63,10 +63,10 @@ impl Provider for Stamp {
 
     fn template(&self, req: &Template<'_>, attrs: &mut Attributes) -> Result<()> {
         match req {
-            Template::Generate(on, _) if on.locator.label.as_deref() == Some(REFUSED) => {
+            Template::Generate(on, _) if on.locator.label() == Some(REFUSED) => {
                 return Err(KmError::Unsupported("stamp refuses this key".into()));
             }
-            Template::Generate(on, Half::Key) if on.object.class == Class::PrivateKey => {
+            Template::Generate(on, Half::Key) if on.object.class() == Class::PrivateKey => {
                 attrs.set(Attribute::Subject(SUBJECT.to_vec()));
             }
             Template::TrustedCopy => attrs.set(Attribute::Subject(TRUSTED_SUBJECT.to_vec())),
@@ -88,7 +88,7 @@ fn spec(attributes: &[(&str, bool)]) -> SpecCfg {
 }
 
 fn at(label: &str) -> Locator {
-    Locator { label: Some(label.into()), id: None }
+    Locator::Label(label.into())
 }
 
 /// Each test holds this lock while it uses the token. The login belongs to the process, so one
@@ -151,19 +151,18 @@ impl Provider for NoProof {
 fn a_refused_proof_template_creates_nothing() {
     cakeys_profile::Set::activate_embedded().unwrap();
     let Some((token, _held)) = token("no-proof") else { return };
-    let cfg: cakeys_core::config::Config = toml::from_str(&format!(
+    let cfg = cakeys_core::testing::config(&format!(
         "[tokens.softhsm]\n{token}\n\
          [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
          [specs.s]\nobject = \"k\"\nattributes = {{ CKA_DERIVE = true }}\n\
          tokens.softhsm = {{ locator = {{ CKA_LABEL = \"tmpl-proof\" }}, origin = \"create\", binding = \"pop-ecdh\" }}\n"
-    ))
-    .unwrap();
+    ));
     let t = ops::Target::new(&cfg, "s", "softhsm").unwrap();
     let asked = Arc::new(Mutex::new(Vec::new()));
     let registry = Registry::new().with(NoProof(Arc::clone(&asked)));
     let tok =
-        Token::open("softhsm", &cfg.tokens["softhsm"], None, &registry, Access::Write, ChainTime::Unchecked).unwrap();
-    tok.destroy(&t.object, &t.on_token.locator).unwrap();
+        Token::open("softhsm", &cfg.tokens()["softhsm"], None, &registry, Access::Write, ChainTime::Unchecked).unwrap();
+    tok.destroy(t.object.cfg(), &t.on_token.locator).unwrap();
     let mut lock = Lock { version: cakeys_core::config::LOCK_VERSION, ..Lock::default() };
     let mut notes = ops::Notes::default();
     asked.lock().unwrap().clear();
@@ -196,7 +195,7 @@ fn templates_pass_through_the_provider() {
     let ec = ObjectCfg { curve: Some("secp256r1".into()), ..ObjectCfg::new(Class::PrivateKey, Some(Kt::Ec)) };
     let loc = at("tmpl-ec");
     tok.destroy(&ec, &loc).unwrap();
-    tok.create(Object::new(&ec).unwrap(), &spec(&[("CKA_SIGN", true), ("CKA_DERIVE", true)]), &loc, None).unwrap();
+    tok.create(Object::parse(&ec).unwrap(), &spec(&[("CKA_SIGN", true), ("CKA_DERIVE", true)]), &loc, None).unwrap();
     let mut generated = taken();
     generated.sort();
     assert_eq!(generated, ["generate Key", "generate Public"]);
@@ -206,7 +205,7 @@ fn templates_pass_through_the_provider() {
 
     // A proof's session secret.
     let spki = tok.spki(h, &loc).unwrap();
-    tok.prove_binding(h, Object::new(&ec).unwrap(), &spki, Binding::PopEcdh).unwrap();
+    tok.prove_binding(h, Object::parse(&ec).unwrap(), &spki, Binding::PopEcdh).unwrap();
     assert!(
         taken().contains(&format!("session {:?}", SessionKey::ProofSecret { binding: Binding::PopEcdh, sealed: true })),
         "the sealed secret's template"
@@ -217,7 +216,7 @@ fn templates_pass_through_the_provider() {
     let aes = ObjectCfg { value_len: Some(32), ..ObjectCfg::new(Class::SecretKey, Some(Kt::Aes)) };
     let loc = at("tmpl-aes");
     tok.destroy(&aes, &loc).unwrap();
-    tok.create(Object::new(&aes).unwrap(), &spec(&[("CKA_EXTRACTABLE", true), ("CKA_SENSITIVE", false)]), &loc, None)
+    tok.create(Object::parse(&aes).unwrap(), &spec(&[("CKA_EXTRACTABLE", true), ("CKA_SENSITIVE", false)]), &loc, None)
         .unwrap();
     let [h] = tok.find(ObjectClass::SECRET_KEY, &loc).unwrap()[..] else { panic!("one secret key") };
     taken();
@@ -250,7 +249,7 @@ fn templates_pass_through_the_provider() {
 
     // A refusal returns the provider's error and leaves nothing under the locator.
     let loc = at(REFUSED);
-    let e = tok.create(Object::new(&ec).unwrap(), &spec(&[("CKA_SIGN", true)]), &loc, None).unwrap_err();
+    let e = tok.create(Object::parse(&ec).unwrap(), &spec(&[("CKA_SIGN", true)]), &loc, None).unwrap_err();
     assert!(matches!(&e, KmError::Unsupported(m) if m.contains("stamp refuses")), "{e}");
     assert_eq!(tok.find_any(&loc).unwrap().len(), 0, "made under the refused locator");
 }
@@ -289,7 +288,7 @@ fn a_provider_cannot_loosen_a_session_key() {
     let aes = ObjectCfg { value_len: Some(32), ..ObjectCfg::new(Class::SecretKey, Some(Kt::Aes)) };
     let loc = at("tmpl-loosened");
     tok.destroy(&aes, &loc).unwrap();
-    tok.create(Object::new(&aes).unwrap(), &spec(&[("CKA_EXTRACTABLE", true), ("CKA_SENSITIVE", false)]), &loc, None)
+    tok.create(Object::parse(&aes).unwrap(), &spec(&[("CKA_EXTRACTABLE", true), ("CKA_SENSITIVE", false)]), &loc, None)
         .unwrap();
     let [h] = tok.find(ObjectClass::SECRET_KEY, &loc).unwrap()[..] else { panic!("one secret key") };
     let e = tok.extract(h, &Mechanism::AesKeyWrapPad).unwrap_err();
@@ -343,7 +342,7 @@ fn a_repair_applies_only_where_it_is_declared() {
         let tok = Token::open("softhsm", &cfg, None, &registry, Access::Write, ChainTime::Unchecked).unwrap();
         tok.destroy(&ec, &loc).unwrap();
         // `CKA_DERIVE` is not declared, so SoftHSM's default, false, applies.
-        tok.create(Object::new(&ec).unwrap(), &spec(&[("CKA_SIGN", true)]), &loc, None).unwrap();
+        tok.create(Object::parse(&ec).unwrap(), &spec(&[("CKA_SIGN", true)]), &loc, None).unwrap();
         let [h] = tok.find(ObjectClass::PRIVATE_KEY, &loc).unwrap()[..] else { panic!("one private key") };
         let read = tok.policy(h).unwrap().get("CKA_DERIVE").cloned();
         tok.destroy(&ec, &loc).unwrap();

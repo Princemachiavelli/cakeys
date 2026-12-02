@@ -449,7 +449,7 @@ pub(super) fn prove(made: &mut Made, profile: &mut Draft, kt: &KeyKind, on: &str
     }
     let on = size.map_or_else(|| On::Item(on.to_owned()), On::Bits);
     for binding in bindings {
-        let outcome = Object::new(&object).and_then(|o| made.tok.prove_binding(private, o, spki, *binding));
+        let outcome = Object::parse(&object).and_then(|o| made.tok.prove_binding(private, o, spki, *binding));
         let cap = Capability::Prove { binding: binding.name().into(), key_type: kt.clone(), on: on.clone() };
         // The host verified the proof, and a signature that the host rejects is the host's
         // finding. Any other failure (no verifier on the host, or a device failure) is not an

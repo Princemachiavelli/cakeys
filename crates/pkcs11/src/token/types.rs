@@ -33,7 +33,7 @@ pub(super) fn managed_class(class: ObjectClass) -> Option<Class> {
 /// HMAC type that the binding cannot name (`hmac_key_type`).
 pub fn key_type_of(object: Object<'_>) -> Result<KeyType> {
     let kt =
-        object.key_type().ok_or_else(|| KmError::Unsupported(format!("{} has no key type", object.class).into()))?;
+        object.key_type().ok_or_else(|| KmError::Unsupported(format!("{} has no key type", object.class()).into()))?;
     Ok(match kt {
         Kt::Ec => KeyType::EC,
         Kt::EcEdwards => KeyType::EC_EDWARDS,

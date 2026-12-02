@@ -7,7 +7,7 @@
 cakeys-aws-cloudhsm = 4
 cakeys-cli-common = 9
 "cakeys-cli-common::provider_contract" = 9
-cakeys-core = 111
+cakeys-core = 108
 "cakeys-core::checks" = 1
 "cakeys-core::config_doc" = 1
 "cakeys-core::exit_codes" = 2
@@ -17,7 +17,7 @@ cakeys-core = 111
 "cakeys-core::refusals" = 18
 cakeys-kmsp11 = 8
 cakeys-names = 5
-cakeys-pkcs11 = 66
+cakeys-pkcs11 = 65
 "cakeys-pkcs11::library" = 1
 "cakeys-pkcs11::logins" = 2
 "cakeys-pkcs11::patched_cryptoki" = 1

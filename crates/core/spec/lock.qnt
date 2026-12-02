@@ -14,7 +14,7 @@
 /// Left out, so neither modelled nor checked: imports (`facts.origin`, provenance);
 /// observations and `observed` (warnings only); notes; pairs and `publicKey` (no certificate,
 /// public key or transport key in this keys.toml); locators and `publicOnly` (fixed per spec,
-/// so `spec_unchanged` sees only the spec digest); deprecated schemes (there are none);
+/// so `spec_unchanged` sees only the spec digest);
 /// commitment labels other than the default; attestation on a secret key; a spec pointed at
 /// another object (`compare` judges no downgrade across objects; a unit test in reconcile.rs
 /// covers it). A private key always

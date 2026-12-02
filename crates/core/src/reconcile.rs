@@ -8,7 +8,7 @@ use crate::config::{
     AttestationRecord, AttrValue, Binding, Immutables, KeyOrigin, Lock, LockRealisation, Mode, ModuleInfo, Observation,
     Observed, Origin, Provenance, Session,
 };
-use crate::id::{self, Scheme};
+use crate::id::{self, Scheme, SchemeKey, Sri};
 use crate::plan::Target;
 use crate::types::ObjectClass as Class;
 use crate::{Check, KmError, Reason, Result};
@@ -34,9 +34,9 @@ pub struct Resolved {
     pub public_only: bool,
     /// The SRI digest of the spec (the object type and the policy attributes).
     #[serde(rename = "specDigest")]
-    pub spec_digest: String,
+    pub spec_digest: Sri,
     /// The IDs that the run computed, as a map from the scheme name to the SRI hash.
-    pub ids: BTreeMap<String, String>,
+    pub ids: BTreeMap<SchemeKey, Sri>,
     /// For a private key: how the run bound the private object to `ids`. The binding is proven
     /// when it is `pop-sign`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -75,7 +75,6 @@ pub struct Resolved {
 pub struct Notes {
     lines: Vec<String>,
     streaming: bool,
-    lock_written: bool,
 }
 
 impl Notes {
@@ -112,20 +111,6 @@ impl Notes {
     #[must_use]
     pub fn lines(&self) -> &[String] {
         &self.lines
-    }
-
-    /// Records that the run wrote (created or changed) the lock at `path`, and adds an `updated`
-    /// line. The run then exits with [`LOCK_WRITTEN`](crate::LOCK_WRITTEN) (22) instead of 0, even
-    /// if a later step of the run fails.
-    pub fn lock_written(&mut self, path: &std::path::Path) {
-        self.lock_written = true;
-        self.say(format!("updated {}", path.display()));
-    }
-
-    /// Returns whether the run called [`Self::lock_written`].
-    #[must_use]
-    pub fn wrote_lock(&self) -> bool {
-        self.lock_written
     }
 }
 
@@ -385,8 +370,8 @@ fn no_downgrade(t: &Target, r: &Resolved, prev: &LockRealisation, update: bool, 
         (Some(was), Some(now)) if was.id != now.id => {
             return Err(KmError::HashMismatch {
                 what: format!("{} ({} attestation)", t, was.kind),
-                expected: was.id.clone(),
-                got: now.id.clone(),
+                expected: was.id.to_string(),
+                got: now.id.to_string(),
                 check: Check::LockAttestationId,
             });
         }
@@ -407,7 +392,7 @@ fn no_downgrade(t: &Target, r: &Resolved, prev: &LockRealisation, update: bool, 
         }
         _ => {}
     }
-    let lost: Vec<&String> = prev.schemes.iter().filter(|s| !r.ids.contains_key(*s)).collect();
+    let lost: Vec<&SchemeKey> = prev.schemes.iter().filter(|s| !r.ids.contains_key(*s)).collect();
     if !lost.is_empty() {
         return Err(KmError::PreconditionFailed(Reason::check(
             Check::LockSchemesKept,
@@ -473,17 +458,6 @@ fn object_diff(r: &Resolved, prev: &LockRealisation) -> Vec<String> {
 /// each locked scheme that the run did not check.
 fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut Notes) -> Result<()> {
     let locked = lock.objects.get(t.object_name).map(|o| &o.ids);
-    // A scheme with a deprecated computation still verifies, because the lock pins its IDs, but
-    // the lock should move to the replacement scheme (docs/DESIGN.md §3.1). A write of the lock
-    // never adds a new ID of a deprecated scheme.
-    for scheme in
-        locked.iter().flat_map(|ids| ids.keys()).filter(|s| Scheme::from_name(s).is_some_and(Scheme::is_deprecated))
-    {
-        notes.warn(format_args!(
-            "the {scheme} identity of '{}' uses a deprecated computation; migrate to its replacement (docs/DESIGN.md §3.1)",
-            t.object_name
-        ));
-    }
     // Only a scheme that both the run and the lock have can show that the material is the same.
     // So the run never adds IDs to an object when none of them can be compared with an ID that
     // the lock already records (for example, a spec that computes only `cmac` for an object that
@@ -511,12 +485,12 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
             Some(want) => {
                 return Err(KmError::HashMismatch {
                     what: t.to_string(),
-                    expected: want.clone(),
-                    got: got.clone(),
+                    expected: want.to_string(),
+                    got: got.to_string(),
                     check: Check::IdentityMaterial,
                 });
             }
-            // `record` adds this ID to the lock later, unless its scheme is deprecated.
+            // `record` adds this ID to the lock later.
             None if update => {}
             None => unlocked.push((scheme, got)),
         }
@@ -526,7 +500,7 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
     // fails with `FirstUse`, which reports the computed ID, as a Nix fixed-output derivation
     // reports the hash that it got.
     if let Some((_, got)) = unlocked.first().filter(|_| !matched) {
-        return Err(KmError::FirstUse { what: t.to_string(), got: (*got).clone() });
+        return Err(KmError::FirstUse { what: t.to_string(), got: got.to_string() });
     }
     // The material matches, but the lock does not record that this spec is realised on this
     // token. The lock records where each object is, not only what it is, so the comparison fails.
@@ -541,21 +515,13 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
         )));
     }
     for (scheme, _) in &unlocked {
-        // `record_object` does not add a deprecated scheme, so the note does not promise it.
-        if Scheme::from_name(scheme).is_some_and(Scheme::is_deprecated) {
-            notes.note(format_args!(
-                "{t} also has a {scheme} identity the lock does not record; `lock` does not add it: that \
-                 computation is deprecated (docs/DESIGN.md §3.1)"
-            ));
-        } else {
-            notes.note(format_args!("{t} also has a {scheme} identity the lock does not record; `lock` adds it"));
-        }
+        notes.note(format_args!("{t} also has a {scheme} identity the lock does not record; `lock` adds it"));
     }
     // These locked schemes were not checked by this run. Either this version of cakeys does not
     // know them (for example, a newer version recorded them), or they cannot be computed for this
     // spec on this token.
     for scheme in locked.into_iter().flat_map(|ids| ids.keys()).filter(|s| !r.ids.contains_key(*s)) {
-        if Scheme::from_name(scheme).is_some() {
+        if scheme.scheme().is_some() {
             notes.note(format_args!(
                 "{t} is not checked by its {scheme} identity here (not computable for this spec on this token)"
             ));
@@ -570,17 +536,17 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
 }
 
 /// Adds to the object's lock entry what it does not record yet: the object type (or a missing
-/// `modulusBits` value), the commitment label, the IDs that `r` computed (except an ID of a
-/// deprecated scheme), and the public key of a transport key. Returns whether the entry changed.
-fn record_object(t: &Target, r: &Resolved, entry: &mut crate::config::LockObject, notes: &mut Notes) -> bool {
+/// `modulusBits` value), the commitment label, the IDs that `r` computed, and the public key of a
+/// transport key. Returns whether the entry changed.
+fn record_object(t: &Target, r: &Resolved, entry: &mut crate::config::LockObject) -> bool {
     let mut changed = false;
     match &mut entry.object_type {
         None => {
             entry.object_type = Some(t.object.cfg().clone());
             changed = true;
         }
-        Some(ty) if ty.modulus_bits.is_none() && t.object.modulus_bits.is_some() => {
-            ty.modulus_bits = t.object.modulus_bits;
+        Some(ty) if ty.modulus_bits.is_none() && t.object.cfg().modulus_bits.is_some() => {
+            ty.modulus_bits = t.object.cfg().modulus_bits;
             changed = true;
         }
         Some(_) => {}
@@ -595,12 +561,6 @@ fn record_object(t: &Target, r: &Resolved, entry: &mut crate::config::LockObject
         changed = true;
     }
     for (scheme, got) in &r.ids {
-        if Scheme::from_name(scheme).is_some_and(Scheme::is_deprecated) && !entry.ids.contains_key(scheme) {
-            notes.note(format_args!(
-                    "{t} also computes a {scheme} identity; not recorded: that computation is deprecated (docs/DESIGN.md §3.1)"
-                ));
-            continue;
-        }
         if !entry.ids.contains_key(scheme) {
             entry.ids.insert(scheme.clone(), got.clone());
             changed = true;
@@ -633,7 +593,7 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
     // The lock holds one object per material within a class, and the check on load enforces this
     // again. So the run refuses to record the same material under a second object name. Two
     // certificates may share an `rfc7093m4` ID, because both can certify the same key.
-    let class = t.object.class;
+    let class = t.object.class();
     for (name, o) in lock
         .objects
         .iter()
@@ -642,7 +602,7 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
         if let Some((s, _)) = r
             .ids
             .iter()
-            .find(|(s, v)| !(class == Class::Certificate && *s == Scheme::Rfc7093m4.name()) && o.ids.get(*s) == Some(v))
+            .find(|(s, v)| !(class == Class::Certificate && **s == Scheme::Rfc7093m4) && o.ids.get(*s) == Some(v))
         {
             return Err(KmError::PreconditionFailed(Reason::check(
                 Check::LockOneName,
@@ -651,11 +611,8 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
         }
     }
     let entry = lock.objects.entry(t.object_name.into()).or_default();
-    changed |= record_object(t, r, entry, notes);
-    // The schemes that the object's IDs now hold. A deprecated scheme that `record_object` did not
-    // record is left out, because a realisation names only schemes among its object's IDs, and a
-    // lock that names another one does not load (`Lock::check`).
-    let schemes = r.ids.keys().filter(|s| entry.ids.contains_key(*s)).cloned().collect();
+    changed |= record_object(t, r, entry);
+    let schemes = r.ids.keys().cloned().collect();
     let real = LockRealisation {
         object: t.object_name.to_owned(),
         locator: t.on_token.locator.clone(),
@@ -824,13 +781,12 @@ mod tests {
     const SRI_B: &str = "sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=";
 
     fn config() -> Config {
-        toml::from_str(
+        crate::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n",
         )
-        .unwrap()
     }
 
     fn resolved(t: &Target) -> Resolved {
@@ -841,8 +797,8 @@ mod tests {
             uri: "pkcs11:token=t;object=k;type=private".into(),
             mode: Mode::Direct,
             public_only: false,
-            spec_digest: id::spec_digest(&t.object, t.spec),
-            ids: [("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
+            spec_digest: id::spec_digest(t.object.cfg(), t.spec),
+            ids: [("rfc7093m4".into(), SRI_A.parse().unwrap())].into(),
             binding: Some(Binding::PopSign),
             assurance: crate::plan::Assurance::Proof,
             policy: [("CKA_SIGN".to_owned(), AttrValue::Bool(true))].into(),
@@ -901,53 +857,6 @@ mod tests {
         assert!(notes.lines().is_empty(), "{:?}", notes.lines());
     }
 
-    /// A deprecated scheme (docs/DESIGN.md §3.1) is never newly recorded. A first write and a
-    /// second write record the other scheme that the realisation computes, add a note that the
-    /// deprecated identity was not recorded, and leave a lock that loads again. An identity that
-    /// the lock recorded under the scheme before it was deprecated still verifies, with a
-    /// warning, and another value under it is still a mismatch (10). `Scheme::DEPRECATED` is
-    /// empty, so the test marks `certhash` deprecated on its own thread (`DEPRECATED_IN_TEST`).
-    #[test]
-    fn a_deprecated_scheme_is_never_newly_recorded() {
-        let cfg = config();
-        let t = Target::new(&cfg, "s", "t").unwrap();
-        let ids = |cert: &str| [("rfc7093m4".to_owned(), SRI_A.to_owned()), ("certhash".to_owned(), cert.to_owned())];
-        let both = Resolved { ids: ids(SRI_B).into(), ..resolved(&t) };
-        let said = |notes: &Notes, what: &str| notes.lines().iter().any(|l| l.contains(what));
-        let mut before = empty_lock();
-        reconcile(&t, &both, &mut before, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
-        assert_eq!(before.objects["k"].ids.len(), 2, "recorded before the deprecation");
-
-        id::DEPRECATED_IN_TEST.with(|d| d.set(Some(Scheme::Certhash)));
-        let mut lock = empty_lock();
-        for write in ["first", "second"] {
-            let mut notes = Notes::default();
-            reconcile(&t, &both, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap();
-            let recorded: Vec<&String> = lock.objects["k"].ids.keys().collect();
-            assert_eq!(recorded, ["rfc7093m4"], "the {write} write");
-            assert!(said(&notes, "not recorded: that computation is deprecated"), "{:?}", notes.lines());
-            let text = toml::to_string_pretty(&lock).unwrap();
-            if let Err(e) = crate::config::parse_lock(&text, std::path::Path::new("keys.lock")) {
-                panic!("the lock after the {write} write does not load: {e}");
-            }
-        }
-        // A compare against that lock passes by rfc7093m4, and its note does not say that `lock`
-        // adds the deprecated identity.
-        let mut notes = Notes::default();
-        compare(&t, &both, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap();
-        assert!(said(&notes, "`lock` does not add it"), "{:?}", notes.lines());
-        assert!(!said(&notes, "`lock` adds it"), "{:?}", notes.lines());
-        for write in [LockWrite::Compare, LockWrite::Record] {
-            let mut notes = Notes::default();
-            compare(&t, &both, &before, &facts("1"), write, &mut notes).unwrap();
-            assert!(said(&notes, "uses a deprecated computation"), "{:?}", notes.lines());
-            let other = Resolved { ids: ids(SRI_A).into(), ..resolved(&t) };
-            let e = compare(&t, &other, &before, &facts("1"), write, &mut Notes::default()).unwrap_err();
-            assert_eq!(e.exit_code(), 10, "{e}");
-        }
-        id::DEPRECATED_IN_TEST.with(|d| d.set(None));
-    }
-
     /// A changed spec and a changed policy, which a write exists to record, fail only a compare. A
     /// downgrade, a replaced object and a hash mismatch fail a write too. An attestation change
     /// also fails a write; `attestation_changes_are_never_rerecorded` tests it.
@@ -961,7 +870,7 @@ mod tests {
         reconcile(&t, &base, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap();
         let check = |r: &Resolved, write| compare(&t, r, &lock, &facts("1"), write, &mut Notes::default());
 
-        let drifted = Resolved { spec_digest: SRI_B.into(), ..resolved(&t) };
+        let drifted = Resolved { spec_digest: SRI_B.parse().unwrap(), ..resolved(&t) };
         assert!(
             matches!(check(&drifted, LockWrite::Compare), Err(KmError::PreconditionFailed(m)) if m.contains("changed in keys.toml"))
         );
@@ -975,7 +884,7 @@ mod tests {
 
         let weaker = Resolved { binding: Some(Binding::TokenAsserted), ..resolved(&t) };
         let replaced = Resolved { immutables: Immutables { local: Some(false), ..Default::default() }, ..resolved(&t) };
-        let other = Resolved { ids: [("rfc7093m4".to_owned(), SRI_B.to_owned())].into(), ..resolved(&t) };
+        let other = Resolved { ids: [("rfc7093m4".into(), SRI_B.parse().unwrap())].into(), ..resolved(&t) };
         for write in [LockWrite::Compare, LockWrite::Record] {
             assert!(
                 matches!(check(&weaker, write), Err(KmError::PreconditionFailed(m)) if m.contains("binding downgrade"))
@@ -997,7 +906,7 @@ mod tests {
         let mut lock = empty_lock();
         reconcile(&t, &resolved(&t), &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         let drifted = Resolved {
-            spec_digest: SRI_B.into(),
+            spec_digest: SRI_B.parse().unwrap(),
             policy: [("CKA_SIGN".to_owned(), AttrValue::Bool(false)), ("CKA_UNWRAP".to_owned(), AttrValue::Bool(true))]
                 .into(),
             ..resolved(&t)
@@ -1025,7 +934,11 @@ mod tests {
         let cfg = config();
         let t = Target::new(&cfg, "s", "t").unwrap();
         let attested = |root: &str, id: &str| Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: root.into(), id: id.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: root.parse().unwrap(),
+                id: id.parse().unwrap(),
+            }),
             ..resolved(&t)
         };
         let mut lock = empty_lock();
@@ -1046,7 +959,7 @@ mod tests {
     /// object with the same material, and that object may differ.
     #[test]
     fn a_second_spec_of_the_same_object_cannot_record_it_weaker() {
-        let cfg: Config = toml::from_str(
+        let cfg = crate::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
@@ -1055,13 +968,16 @@ mod tests {
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n\n\
              [specs.copy]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k-copy\" }, origin = \"adopt\" }\n",
-        )
-        .unwrap();
+        );
         let target = |spec: &'static str| Target::new(&cfg, spec, "t").unwrap();
         let (s, s2, copy) = (target("s"), target("s2"), target("copy"));
         let plain = |t: &Target| Resolved { spec: t.spec_name.to_owned(), ..resolved(t) };
         let attested = |t: &Target| Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: SRI_A.into(), id: SRI_A.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_A.parse().unwrap(),
+            }),
             ..plain(t)
         };
         let mut lock = empty_lock();
@@ -1123,7 +1039,7 @@ mod tests {
             "k".into(),
             crate::config::LockObject {
                 object_type: Some(t.object.cfg().clone()),
-                ids: [("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
+                ids: [("rfc7093m4".into(), SRI_A.parse().unwrap())].into(),
                 ..Default::default()
             },
         );
@@ -1224,7 +1140,7 @@ mod tests {
             let mut f = facts("1");
             let m = f.observation.module.as_mut().unwrap();
             m.path = path.into();
-            m.hash = Some(hash.into());
+            m.hash = Some(hash.parse().unwrap());
             f
         };
         let mut lock = empty_lock();
@@ -1259,7 +1175,11 @@ mod tests {
         now.observed.session = Session::Public;
         now.observation.mechanisms.clear();
         let attested = Resolved {
-            attestation: Some(AttestationRecord { kind: "tpm-certify".into(), root: SRI_A.into(), id: SRI_B.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "tpm-certify".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_B.parse().unwrap(),
+            }),
             ..resolved(&t)
         };
         let mut notes = Notes::default();
@@ -1288,13 +1208,12 @@ mod tests {
     #[test]
     fn a_declared_modulus_size_is_not_a_new_type() {
         let rsa = |bits: &str| -> Config {
-            toml::from_str(&format!(
+            crate::testing::config(&format!(
                 "[tokens.t]\ntokenLabel = \"t\"\n\n\
                  [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"\n{bits}\n\
                  [specs.s]\nobject = \"k\"\nattributes = {{ CKA_SIGN = true }}\n\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n",
             ))
-            .unwrap()
         };
         let (bare, sized, other) = (rsa(""), rsa("modulusBits = 2048\n"), rsa("modulusBits = 3072\n"));
         let mut lock = empty_lock();
@@ -1335,7 +1254,11 @@ mod tests {
             compare(&t, r, lock, &facts("1"), write, &mut notes).map(|()| notes.lines().join("\n"))
         };
         let attested = Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: SRI_A.into(), id: SRI_B.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_B.parse().unwrap(),
+            }),
             ..resolved(&t)
         };
         let lock = record(&attested);
@@ -1364,26 +1287,29 @@ mod tests {
     #[test]
     fn a_retargeted_spec_is_judged_as_its_new_object() {
         let config = |object: &str| -> Config {
-            toml::from_str(&format!(
+            crate::testing::config(&format!(
                 "[tokens.t]\ntokenLabel = \"t\"\n\n\
                  [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
                  [objects.k2]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
                  [specs.s]\nobject = \"{object}\"\nattributes = {{ CKA_SIGN = true }}\n\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n"
             ))
-            .unwrap()
         };
         let (was, now) = (config("k"), config("k2"));
         let (a, b) = (Target::new(&was, "s", "t").unwrap(), Target::new(&now, "s", "t").unwrap());
         let mut lock = empty_lock();
         let attested = Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: SRI_A.into(), id: SRI_A.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_A.parse().unwrap(),
+            }),
             ..resolved(&a)
         };
         reconcile(&a, &attested, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         let other = Resolved {
             object: "k2".into(),
-            ids: [("rfc7093m4".to_owned(), SRI_B.to_owned())].into(),
+            ids: [("rfc7093m4".into(), SRI_B.parse().unwrap())].into(),
             binding: Some(Binding::TokenAsserted),
             immutables: Immutables { local: Some(false), ..Default::default() },
             ..resolved(&b)
@@ -1434,21 +1360,19 @@ mod tests {
     /// addition to `k`. Each object has a spec of the same name on the token `t`.
     fn family() -> Config {
         let mut text = "[tokens.t]\ntokenLabel = \"t\"\n\n".to_owned();
-        for (name, ty) in [
-            ("k", "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\""),
-            ("k2", "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\""),
-            ("c", "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\""),
-            ("c2", "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\""),
-        ] {
+        let key = "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"";
+        let cert = "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"";
+        let sign = "attributes = { CKA_SIGN = true }\n";
+        for (name, ty, attrs) in [("k", key, sign), ("k2", key, sign), ("c", cert, ""), ("c2", cert, "")] {
             use std::fmt::Write as _;
             write!(
                 text,
-                "[objects.{name}]\n{ty}\n\n[specs.{name}]\nobject = \"{name}\"\n\
+                "[objects.{name}]\n{ty}\n\n[specs.{name}]\nobject = \"{name}\"\n{attrs}\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"{name}\" }}, origin = \"adopt\" }}\n\n"
             )
             .unwrap();
         }
-        toml::from_str(&text).unwrap()
+        crate::testing::config(&text)
     }
 
     /// When a run records, the lock holds one object per material within a class. The same key
@@ -1462,11 +1386,11 @@ mod tests {
         let sri_c = id::sri(b"c");
         let write = |lock: &mut Lock, name: &str, ids: &[(&str, &str)]| {
             let t = Target::new(&cfg, name, "t").unwrap();
-            let key = t.object.class == Class::PrivateKey;
+            let key = t.object.class() == Class::PrivateKey;
             let r = Resolved {
                 object: name.into(),
                 spec: name.into(),
-                ids: ids.iter().map(|(s, v)| ((*s).to_owned(), (*v).to_owned())).collect(),
+                ids: ids.iter().map(|(s, v)| ((*s).into(), v.parse().unwrap())).collect(),
                 binding: key.then_some(Binding::PopSign),
                 policy: BTreeMap::new(),
                 immutables: Immutables::default(),
@@ -1486,7 +1410,7 @@ mod tests {
         write(&mut lock, "c", &cert).unwrap();
         same(write(&mut lock, "c2", &cert).unwrap_err(), "c", "certhash");
         // Another certificate of the same key, and another key.
-        write(&mut lock, "c2", &[("certhash", &sri_c), ("rfc7093m4", SRI_A)]).unwrap();
+        write(&mut lock, "c2", &[("certhash", sri_c.as_str()), ("rfc7093m4", SRI_A)]).unwrap();
         write(&mut lock, "k2", &[("rfc7093m4", SRI_B)]).unwrap();
         let pairs = |lock: &Lock, name: &str| lock.objects[name].pairs.iter().cloned().collect::<Vec<_>>();
         assert_eq!(pairs(&lock, "k"), ["c", "c2"]);
@@ -1514,8 +1438,8 @@ mod tests {
         let mut lock = empty_lock();
         reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         let cert = crate::config::LockObject {
-            object_type: Some(cfg.objects["c"].clone()),
-            ids: [("certhash".to_owned(), SRI_B.to_owned()), ("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
+            object_type: Some(cfg.object("c").unwrap().cfg().clone()),
+            ids: [("certhash".into(), SRI_B.parse().unwrap()), ("rfc7093m4".into(), SRI_A.parse().unwrap())].into(),
             ..Default::default()
         };
         lock.objects.insert("c".into(), cert);

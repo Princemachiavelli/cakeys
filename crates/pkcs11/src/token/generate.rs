@@ -44,7 +44,7 @@ impl Token {
         // This order belongs to the core code, and no provider override can skip it: first the
         // check of where the key may go, then the session in which the module writes, then the
         // provider.
-        crate::ops::placement(self.provider.as_ref(), object.class, loc)?;
+        crate::ops::placement(self.provider.as_ref(), object.class(), loc)?;
         let req = Checked::new(Create { object, spec, locator: loc, binding });
         self.managing("generating a key", || self.provider.create(self, &req))
     }
@@ -184,7 +184,7 @@ impl Token {
             }
             // A secret key is generated with the mechanism that its key type names.
             _ => {
-                let mech = object.key_type.map_or(Mechanism::GenericSecretKeyGen, secret_key_gen);
+                let mech = object.key_type().map_or(Mechanism::GenericSecretKeyGen, secret_key_gen);
                 self.session.generate_key(&mech, &key).map(|_| None).map_err(refused)
             }
         }
