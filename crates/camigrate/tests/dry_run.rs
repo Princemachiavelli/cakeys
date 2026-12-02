@@ -30,8 +30,7 @@ const IMPORT: &str = ", origin = \"import\"";
 
 /// Checks that the dry-run twin compares every token that a move names. `kryoptic-der` reads
 /// kryoptic's token through another configuration, and a move that names it compares that token
-/// once. Before the fix, the twin compared no token there, so a dry run that wrote to that target
-/// would have passed.
+/// once. A twin that compared no token there would pass a dry run that wrote to that target.
 #[test]
 fn the_dry_run_twin_compares_every_token_a_move_names() {
     let Some(e) = env("twin-tokens") else { return };
@@ -231,7 +230,7 @@ fn same_token(a: &Ref, b: &Ref) -> bool {
 }
 
 /// Returns every (item, source, target) of a move matrix: each item on each source that `holds` it,
-/// to each target on another token. Each matrix once had its own copy of this function.
+/// to each target on another token.
 fn matrix<'a, T>(items: &'a [T], refs: &'a [Ref], holds: impl Fn(&Ref, &T) -> bool) -> Vec<(&'a T, &'a Ref, &'a Ref)> {
     items
         .iter()
@@ -486,7 +485,7 @@ fn objects_sharing_a_locator_move_in_any_order() {
     };
     // A --spec that selects nothing (an unknown spec, or the pair of another object) is refused
     // (17) by the dry run as by the run, and the run exits as its dry run did (docs/CAMIGRATE.md
-    // D9; the dry run once reported ready). Nothing moves.
+    // D9). Nothing moves.
     for spec in ["nope", "k2-kry"] {
         let named = ["migrate", "k1", "--from", "softhsm", "--to", "kryoptic", "--spec", spec];
         for extra in [&["--dry-run"][..], &[]] {
@@ -559,7 +558,7 @@ fn private_data_objects_never_move() {
 }
 
 /// Checks that a dry run reads each object on the source as its run does, once the verdict lets the
-/// plans proceed (the dry runs once planned from the lock alone). It also checks that a run that
+/// plans proceed, not from the lock alone. It also checks that a run that
 /// the verdict refuses prints a row for each object. A public data object with a second object
 /// under its label is refused with 12 by the dry run and by the run. When it is named together with
 /// a private data object, for which no move plans (15), the verdict refuses first: the dry run
@@ -615,8 +614,7 @@ fn the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go() {
 }
 
 /// Checks that a run whose lock cannot be saved after an object moved (21: the object is on its
-/// token, and the lock does not record it) still prints its rows (the run once returned before
-/// printing any row). The unrecorded object's row has 21 and its rule, and the run moves nothing
+/// token, and the lock does not record it) still prints its rows. The unrecorded object's row has 21 and its rule, and the run moves nothing
 /// after that object, so the next object has no row. The save is made to fail by a limit on the
 /// size of a written file (`RLIMIT_FSIZE`, with its signal ignored), set to the lock's current
 /// size. The token's own files are smaller than that limit.
@@ -708,8 +706,8 @@ fn a_target_without_a_pin_is_refused_before_any_plan() {
     }
 }
 
-/// Checks that a key file's refusal is reported in its row, as a bundle entry's refusal is (`import
-/// --in` of a key file once returned every refusal before printing a row). In a dry run and in a
+/// Checks that a key file's refusal is reported in its row, as a bundle entry's refusal is
+/// (`import --in` of a key file prints a row before it returns the refusal). In a dry run and in a
 /// real run, the run's exit code and the row's exit code are the refusal's code, and the row names
 /// the rule.
 #[test]
@@ -1044,8 +1042,9 @@ fn another_type_in_one_place(e: &Env, kry: &Ref, bundle: &str) {
     // keys.toml also says P-384, and the lock still says P-256.
     let config = e.dir.join("keys.toml");
     let text = std::fs::read_to_string(&config).unwrap();
-    let at = text.find("[objects.ek1]").unwrap();
-    std::fs::write(&config, format!("{}{}", &text[..at], text[at..].replacen(was, now, 1))).unwrap();
+    let mut retyped: toml::Table = toml::from_str(&text).unwrap();
+    retyped["objects"]["ek1"]["curve"] = toml::Value::String("secp384r1".into());
+    std::fs::write(&config, toml::to_string(&retyped).unwrap()).unwrap();
     import(&e.dir.join("keys.lock"));
     std::fs::write(&config, text).unwrap();
 }
@@ -1626,7 +1625,7 @@ fn a_move_lands_only_on_an_import_pair() {
     assert_eq!(code(&e.cakeys(soft, &["create", "--spec", "k-soft", "--token", "softhsm"])), 22);
     let mv = ["migrate", "k", "--from", "softhsm", "--to", "kryoptic", "--allow-host-plaintext"];
     // Without a name, the plan is blocked (15). Naming the adopted pair is wrong input (17). Each
-    // run is checked for its own code (either code was once accepted for all four runs).
+    // run is checked for its own code, not for either code.
     let runs =
         [(&["--dry-run"][..], 15), (&[], 15), (&["--spec", "k-kry", "--dry-run"], 17), (&["--spec", "k-kry"], 17)];
     for (extra, want) in runs {
@@ -1863,8 +1862,8 @@ fn an_export_of_nothing_that_can_go_ends_as_its_plan() {
 }
 
 /// Checks that an export to a key file without names, from a token where nothing can move, ends as
-/// its plan does (17), and that nothing is written. A key file holds one key. The plan once said
-/// ready although it had no plan.
+/// its plan does (17), and that nothing is written. A key file holds one key, so a plan with no
+/// key to move is not ready.
 #[test]
 fn a_key_file_of_nothing_ends_as_its_plan() {
     let Some((e, [_, _, der])) = two_targets("no-key-file") else { return };
@@ -1927,8 +1926,8 @@ fn placement_is_planned_where_a_move_lands() {
 
 /// Checks that the plan checks whether another key is under the target locator where a move lands,
 /// as the import checks it before its write (docs/CAMIGRATE.md D6, If-None-Match). `migrate
-/// --dry-run` refuses (13) as the run does. The dry-run twin once accepted this refusal after a
-/// ready plan.
+/// --dry-run` refuses (13) as the run does, so the dry-run twin sees no ready plan before this
+/// refusal.
 #[test]
 fn an_occupied_locator_is_planned() {
     let Some((e, [soft, kry, _])) = two_targets("occupied") else { return };
@@ -1947,7 +1946,7 @@ fn an_occupied_locator_is_planned() {
 }
 
 /// Checks that an export plans against the target that `--to` names, whether it reaches the token
-/// or only its transport file (a transport file's plan once checked none of the landing rules). A
+/// or only its transport file, and that a transport file's plan checks the landing rules. A
 /// landing pair that opts into an attestation that kryoptic's provider cannot make is refused by
 /// both plans and both exports (15), as by the import there and by a move, and nothing is written.
 #[test]
@@ -2148,7 +2147,7 @@ fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
 /// Checks that a key whose target spec declares `CKA_ALWAYS_AUTHENTICATE` moves as its plan says.
 /// The key moves from kryoptic to `SoftHSM`, whose ECDSA signs only in one part, and it proves
 /// possession with the per-use PIN (`pop-sign-pin`) through the single-part sign that the patched
-/// cryptoki adds. Previously, the plan said ready, and the move then failed its proof (15). The
+/// cryptoki adds. A plan that said ready would leave the move to fail its proof (15), so the
 /// plan and the proof use the same check (`cakeys_pkcs11::token::proof_refusal`).
 #[test]
 fn per_use_pin_targets_move_as_planned() {
@@ -2301,11 +2300,16 @@ fn rsa_aes_key_wrap_stands_in_for_rfc_5649() {
     let Some([soft, kry]) = e.needs("rsa-aes", ["softhsm", "kryoptic"]) else { return };
     let profiles = e.dir.join("profiles");
     std::fs::create_dir_all(&profiles).unwrap();
-    let committed = std::fs::read_to_string(committed_profile("modules/softhsm/2.7.toml")).unwrap();
-    let subtract = "[subtract]\nmechanisms = [\"CKM_AES_KEY_WRAP\", \"CKM_AES_KEY_WRAP_PAD\"]\n\n[match]\n";
-    assert!(!committed.contains("[subtract]"), "the fixture adds softhsm/2.7's only subtraction");
-    let renamed = committed.replacen("profile = \"softhsm/2.7\"", "profile = \"softhsm/2.7+no-aes-key-wrap\"", 1);
-    std::fs::write(profiles.join("softhsm.toml"), renamed.replacen("[match]\n", subtract, 1)).unwrap();
+    let mut profile = read_toml(committed_profile("modules/softhsm/2.7.toml").to_str().unwrap());
+    let subtract: toml::Table =
+        toml::from_str("mechanisms = [\"CKM_AES_KEY_WRAP\", \"CKM_AES_KEY_WRAP_PAD\"]").unwrap();
+    assert_eq!(
+        profile.insert("subtract".into(), subtract.into()),
+        None,
+        "the fixture adds softhsm/2.7's only subtraction"
+    );
+    profile.insert("profile".into(), "softhsm/2.7+no-aes-key-wrap".into());
+    std::fs::write(profiles.join("softhsm.toml"), toml::to_string(&profile).unwrap()).unwrap();
     let extractable = "attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }\n";
     let ec = "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"";
     let key = |o: &str, born: &Ref, other: &Ref| {
@@ -2322,10 +2326,10 @@ fn rsa_aes_key_wrap_stands_in_for_rfc_5649() {
         "kryoptic" => "migrate = { transportWith = \"tk-kryoptic\" }\n".into(),
         _ => String::new(),
     });
-    // profileDirs is a top-level key, so it must come before every table.
     let config = e.dir.join("keys.toml");
-    let text = std::fs::read_to_string(&config).unwrap();
-    std::fs::write(&config, format!("profileDirs = [\"{}\"]\n\n{text}", profiles.display())).unwrap();
+    let mut keys = read_toml(config.to_str().unwrap());
+    keys.insert("profileDirs".into(), toml::Value::Array(vec![profiles.display().to_string().into()]));
+    std::fs::write(&config, toml::to_string(&keys).unwrap()).unwrap();
     for (spec, r) in [("tk-kryoptic", kry), ("tk-softhsm", soft), ("in-src", kry), ("out-src", soft)] {
         let o = e.cakeys(r, &["create", "--spec", spec, "--token", r.name]);
         assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
@@ -2486,8 +2490,8 @@ fn host_moves_do_what_the_plan_says() {
 
 /// Checks `tpm2_ptool import` under a locator that names a `CKA_ID`. The key lands under that ID,
 /// so `cakeys check` finds it by label and ID together. (The tool stores the text that it is given
-/// as the ID's bytes. It once received cakeys' hex as that text, so the key landed under `30 61`
-/// for `0a`, and nothing found it.) An ID that the tool cannot take as text is refused (17) before
+/// as the ID's bytes. Given cakeys' hex as that text, the key would land under `30 61` for `0a`,
+/// and nothing would find it.) An ID that the tool cannot take as text is refused (17) before
 /// anything reaches the TPM.
 #[test]
 fn tpm2_ptool_imports_under_the_locator_id() {
@@ -2587,10 +2591,10 @@ fn a_failed_reopen_after_ptool_says_what_is_in_the_tpm() {
     assert_eq!(code(&e.cakeys(&through, &["check", "--spec", "pr-b", "--token", "tpm2"])), 0);
 }
 
-/// Checks that the landing checks run on the pair that `--spec` picks. An object with two import
-/// pairs on the target once skipped all of them (the plan looked for its one pair, found two, and
-/// checked nothing), so an attestation that the target's provider cannot give for an imported key
-/// (PIV) was not refused before the move wrote the key. kryoptic stands in for the device, with its
+/// Checks that the landing checks run on the pair that `--spec` picks. For an object with two
+/// import pairs on the target, a plan that looked for its one pair would find two and check
+/// nothing, so an attestation that the target's provider cannot give for an imported key (PIV)
+/// would not be refused before the move wrote the key. kryoptic stands in for the device, with its
 /// token named `piv` and bound to the `ykcs11` provider, and each pair in a PIV slot by `CKA_ID`.
 /// (Under a label, the placement check refuses first: `placement_is_planned_where_a_move_lands`.)
 /// Without `--spec`, the plan says that it cannot pick a pair.
@@ -2650,8 +2654,8 @@ fn landing_checks_follow_the_spec_named() {
 /// plan sends an EC key through the host. A key is never imported over another key under the
 /// target locator (13). A public half of the key that is already there is reused. When that public
 /// half does not match the target spec's `publicAttributes`, the plan refuses it, in a dry run and
-/// in a real run, before anything is created (13; the run once created the private key and then
-/// removed it again). A target session without a login cannot tell whether the locator is free
+/// in a real run, before anything is created (13), not by creating the private key and removing
+/// it again. A target session without a login cannot tell whether the locator is free
 /// (16).
 #[test]
 fn host_moves_refuse_what_they_cannot_check() {
@@ -2681,7 +2685,7 @@ fn host_moves_refuse_what_they_cannot_check() {
         e.km(soft, &["migrate", "hg", "--from", "softhsm", "--to", to, "--spec", spec, "--allow-host-plaintext"])
     };
     // A bundle carries only sealed keys and public objects, so the host path belongs to migrate,
-    // and the plan of an export says so (it once said ready, and the export then refused).
+    // and the plan of an export says so, as the export refuses.
     let export = ["export", "hg", "--from", "softhsm", "--to", "p11kit", "--allow-host-plaintext"];
     let plan = e.km(soft, &[&export[..], &["--dry-run"]].concat());
     assert_eq!(code(&plan), 15, "{}", stdout(&plan));

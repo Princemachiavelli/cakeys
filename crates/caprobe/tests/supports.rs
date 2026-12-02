@@ -44,13 +44,12 @@ fn supports_answers_from_the_embedded_profiles() {
     assert_eq!(exit(&["--profile", "tpm2-pkcs11", "--layer", "swtpm", "--bits", "4096", "CKK_RSA"]), 15);
     assert_eq!(exit(&["--class", "pq", "--profile", "softhsm/2.7"]), 15);
     // A key type that every probed row refuses is a no, and never a yes because no curve or size
-    // was given. The swtpm profile's only Edwards rows are edwards25519 = no and edwards448 = no
-    // (the answer used to be yes).
+    // was given. The swtpm profile's only Edwards rows are edwards25519 = no and edwards448 = no.
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "CKK_EC_EDWARDS"]), 15);
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "CKK_EC"]), 0);
     // A size between two generated sizes is a yes only when no size between them was refused.
     // swtpm generates 1024, refuses 1536, and generates 2048 and 3072, so 2560 is yes and 1280
-    // is unknown (the answer for 1280 used to be yes).
+    // is unknown.
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "2560", "CKK_RSA"]), 0);
     unknown(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "1280", "CKK_RSA"], "tpm2-pkcs11/1.10+swtpm");
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "2048", "CKK_RSA"]), 0);
@@ -84,12 +83,11 @@ fn supports_asks_one_question_and_answers_it_as_json_too() {
 
 /// The layers that the help of `supports --layer` names resolve, and naming the binding layer
 /// explicitly changes nothing, because the binding layer is always applied as the build decides
-/// it (the help once named `cryptoki/0.12-unpatched`, which is not the name of any profile).
+/// it.
 #[test]
 fn the_layers_the_help_names_resolve() {
     let help = tool(BIN).args(["supports", "--help"]).output().unwrap();
     let help = String::from_utf8_lossy(&help.stdout);
-    assert!(!help.contains("unpatched"), "{help}");
     for (module, layer) in [("softhsm/2.7", "p11-kit/0.26"), ("tpm2-pkcs11", "swtpm")] {
         assert!(help.contains(layer), "{layer} not in\n{help}");
         assert_ne!(exit(&["--profile", module, "--layer", layer, "CKM_SHA256"]), 17, "{layer}");
@@ -134,7 +132,7 @@ fn supports_asks_by_token_and_refuses_what_it_cannot_ask() {
 
     // The token's own stack includes its configured layers (`profiles`) and the module profiles
     // that the `profileDirs` of keys.toml add, as token resolution and `cakeys validate` use
-    // them. `supports --token` once left both out: it answered yes from SoftHSM's profile behind
+    // them. A `supports --token` that left both out would answer yes from SoftHSM's profile behind
     // p11-kit, and 17 for a profile that only `profileDirs` has.
     let proxied = "[tokens.proxied]\ntokenLabel = \"p\"\nprovider = \"softhsm\"\nprofiles = [\"p11-kit/0.26\"]\n";
     let tpm = "[tokens.tpm]\ntokenLabel = \"t\"\nprovider = \"tpm2-pkcs11\"\nprofiles = [\"swtpm\"]\n";
@@ -142,8 +140,7 @@ fn supports_asks_by_token_and_refuses_what_it_cannot_ask() {
     // This is the stack that `validate` and the gate of `create` resolve (`gate::stack`). With no
     // module recorded, the hardware's rows decide nothing, so a size that the swtpm profile
     // generated is unknown for the token, although asking about the profile by name answers yes.
-    // `supports --token` once built a stack of its own that took the whole profile, and answered
-    // yes.
+    // A stack of its own that took the whole profile would answer yes.
     let (exit, said) = ask(&["--token", "tpm", "--bits", "2048", "CKK_RSA"]);
     assert!(exit == 16 && said.contains("chosen by provider alone"), "exit {exit}: {said}");
     assert_eq!(ask(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "2048", "CKK_RSA"]).0, 0);

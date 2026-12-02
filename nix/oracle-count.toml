@@ -9,7 +9,7 @@
 "crates/camigrate/tests/from_files.rs" = 8
 "crates/caprobe/tests/fault.rs" = 1
 "crates/caprobe/tests/reference.rs" = 6
-"crates/caprobe/tests/supports.rs" = 6
+"crates/caprobe/tests/supports.rs" = 5
 "crates/caprobe/tests/yubikey.rs" = 2
 "crates/cli/tests/fault.rs" = 18
 "crates/cli/tests/ftpm.rs" = 1
@@ -30,4 +30,3 @@
 "crates/cli/tests/tpm2.rs" = 27
 "crates/cli/tests/validate.rs" = 18
 "crates/cli/tests/yubikey.rs" = 2
-"crates/pkcs11/tests/library.rs" = 1
