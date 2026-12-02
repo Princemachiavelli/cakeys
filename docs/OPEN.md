@@ -356,10 +356,15 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
 - **SoftHSM under pkcs11-provider** (which reads `check --format pkcs11-provider-pem`): SoftHSM
   2.7.0 does its own cryptography in the application's default OpenSSL library context. So when
   pkcs11-provider is activated before `default`, SoftHSM's `C_Login` calls into SoftHSM again
-  and deadlocks on the token mutex (SoftHSMv2 #834, open; pkcs11-provider #723 calls it
-  SoftHSM's defect). A fix is drafted in `upstream/softhsm/` (0004, `PR-834.md`). It is not
-  filed: first ask on #834 whether the maintainers want the minimal change or every call in the
-  default context converted. 2.7.0 also refuses multi-part `CKM_ECDSA_SHA*` (`C_SignUpdate`, so
+  and deadlocks on the token mutex (SoftHSMv2 #834, closed 2026-11-25 as perhaps fixed, though
+  main 8791ac1 still hangs; pkcs11-provider #723 calls it SoftHSM's defect). Listing `default`
+  first avoids it, as every cakeys configuration does, but pkcs11-provider's documented
+  `default_properties = ?provider=pkcs11` deadlocks in any order, and so does a configuration
+  without `default`. A fix is drafted in `upstream/softhsm/` (0004, `PR-834.md`, with the
+  matrix and a comment asking to reopen #834). It covers the login path only: forced-token
+  Ed25519 signing still re-enters SoftHSM. It is not filed: first ask on #834 whether the
+  maintainers want the minimal change or every call in the default context converted. 2.7.0
+  also refuses multi-part `CKM_ECDSA_SHA*` (`C_SignUpdate`, so
   `openssl dgst -sign` fails) and crashes at exit under OpenSSL's cleanup (#780). Main fixed
   both after 2.7.0 (#857, #897), and cakeys backports the fixes as 0002 and 0003. The check
   phase and `scripts/local-tests.sh` test on SoftHSM with all four patches, and

@@ -37,9 +37,11 @@ let
   # modules it names are host packages on purpose: the test binaries load them.
   canCheck = stdenv.buildPlatform.canExecute stdenv.hostPlatform;
   # The SoftHSM the tests drive: nixpkgs' with upstream/softhsm/'s patches
-  # (nix/softhsm-unwrap-value-len.nix), as scripts/local-tests.sh uses. Without them OpenSSL
-  # through pkcs11-provider, which reads `check --format pkcs11-provider-pem`'s key file,
-  # deadlocks in C_Login.
+  # (nix/softhsm-unwrap-value-len.nix), as scripts/local-tests.sh uses. Without 0002 and 0003,
+  # OpenSSL through pkcs11-provider, which reads `check --format pkcs11-provider-pem`'s key
+  # file, cannot sign a stream and crashes at exit. 0004 matters only where `pkcs11` comes
+  # before `default`, as only checks.softhsm-pkcs11-provider (the reproduction) puts it
+  # (docs/OPEN.md, "SoftHSM under pkcs11-provider").
   softhsmForTests = callPackage ./softhsm-unwrap-value-len.nix { inherit softhsm; };
   # nixpkgs' tpm2-pkcs11 with upstream/tpm2-pkcs11/'s vendor-mechanism patches, the module the
   # provider's vendor path is tested with; nixpkgs' own tests the store path.
