@@ -702,7 +702,7 @@ pub(super) fn derived_once(
     template: &[Attribute],
     on: &str,
 ) {
-    match made.tok.extra_session(token::Access::Read).map(|ro| (ro.derive_key(mech, private, template), ro)) {
+    match made.tok.probe_ro_session().map(|ro| (ro.derive_key(mech, private, template), ro)) {
         Ok((Ok(h), ro)) => {
             destroy_derived(&ro, h, "read-only", on, profile);
             profile.derive.read_only.get_or_insert(true);

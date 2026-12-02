@@ -30,11 +30,44 @@ impl Registry {
         Self::default()
     }
 
+    /// Returns providers submitted by linked crates, ordered by name for stable detection.
+    ///
+    /// # Panics
+    ///
+    /// When two linked crates register the same provider name.
+    #[must_use]
+    pub fn linked() -> Self {
+        let mut providers: Vec<_> = crate::provider::inventory::iter::<crate::provider::Registration>
+            .into_iter()
+            .map(|registration| (registration.build)())
+            .collect();
+        providers.sort_by(|a, b| a.name().cmp(b.name()));
+        let mut registry = Self::new();
+        for provider in providers {
+            assert!(
+                !registry.providers.iter().any(|registered| registered.name() == provider.name()),
+                "duplicate linked provider '{}'",
+                provider.name()
+            );
+            registry.providers.push(provider);
+        }
+        registry
+    }
+
     /// Extends the registry with another provider, in the builder style. The caller must use the
     /// registry that this function returns, because the input is consumed, and `#[must_use]`
     /// enforces that.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a provider of the same name is already registered.
     #[must_use]
     pub fn with(mut self, p: impl Provider + 'static) -> Self {
+        assert!(
+            !self.providers.iter().any(|registered| registered.name() == p.name()),
+            "duplicate provider '{}'",
+            p.name()
+        );
         self.providers.push(Arc::new(p));
         self
     }
@@ -142,6 +175,27 @@ fn unlinked(family: &str) -> KmError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Submitted;
+
+    impl Provider for Submitted {
+        fn name(&self) -> &'static str {
+            "submitted-test-provider"
+        }
+
+        fn matches(&self, _: &ModuleInfo) -> bool {
+            false
+        }
+    }
+
+    crate::provider::inventory::submit! {
+        crate::provider::Registration { build: || Arc::new(Submitted) }
+    }
+
+    #[test]
+    fn linked_collects_submitted_providers() {
+        assert_eq!(Registry::linked().names(), ["submitted-test-provider"]);
+    }
 
     struct Acme;
     impl Provider for Acme {

@@ -1,0 +1,8 @@
+profile = "test-provider/1"
+mode = "observed"
+
+[match]
+manufacturer = "Test HSM"
+
+[capabilities]
+"generate.CKK_RSA.2048" = { answer = "yes" }
