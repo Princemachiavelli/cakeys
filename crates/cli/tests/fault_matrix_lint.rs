@@ -1,6 +1,6 @@
 //! Checks of the rules for the fault tables. Every rule of the plan (`cakeys_core::Rule`) must have
 //! a cell that fires it, a unit test that fires it, or an exemption that says why nothing can fire
-//! it; that a unit row's test exists and names its rule is checks.source-lint's (nix/source-lint.py,
+//! it; that a unit row's test exists and names its rule is checks.source-lint's (`cargo xtask tidy`,
 //! `units`). Every name in a table must be a rule or a check (`cakeys_core::Check`). Every check that a
 //! table `covers` must be named by one of the table's cells. Every (fault class, verb, object
 //! class) of a table must be covered by a cell or decided with a reason. Every table must have the

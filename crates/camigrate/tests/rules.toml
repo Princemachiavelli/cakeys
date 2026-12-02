@@ -1,7 +1,7 @@
 # Every plan rule (`cakeys_pkcs11::ops::Rule`) and where camigrate enforces it: the tests that run
 # it on camigrate's entry paths (`migrate`, `export`, and `import` of a bundle, of a key file or of
 # objects' own files), each in a dry run and in a real run, as "<path> <fn>"; or, as `not-met`, why
-# none of those paths meets the rule. checks.source-lint (nix/source-lint.py, `held`) requires an
+# none of those paths meets the rule. checks.source-lint (`cargo xtask tidy`, `held`) requires an
 # entry for every rule and no other, and each test to be a `#[test]` fn of the file named.
 
 [placement]

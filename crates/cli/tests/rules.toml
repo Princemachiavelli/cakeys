@@ -1,7 +1,7 @@
 # The tests that check each plan rule (`cakeys_pkcs11::ops::Rule`) on cakeys' entry paths that meet
 # it, as "<path> <fn>". Each test refuses with the rule's exit code and name, or defers the rule by
 # name, on its paths. camigrate's paths have a table of their own (crates/camigrate/tests/rules.toml).
-# checks.source-lint (nix/source-lint.py, `held`) requires an entry for every rule and no other,
+# checks.source-lint (`cargo xtask tidy`, `held`) requires an entry for every rule and no other,
 # and each test to be a `#[test]` fn of the file named.
 
 [placement]

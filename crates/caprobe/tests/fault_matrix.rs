@@ -19,8 +19,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Output;
 
-// There is one test for each class, written out by hand, because nix/test-count.py does not
-// count a test that a macro makes.
+// There is one test for each class, so the name of a failing test names its class.
 
 /// Class OK ([`run_table`]): the module without a fault, which earns the rows that the faults
 /// take away.

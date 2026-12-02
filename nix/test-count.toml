@@ -1,11 +1,11 @@
 # The fewest tests each test binary may have, by cargo-nextest's name for the binary
-# (nix/test-count.py, checks.test-count; docs/DEVELOPMENT.md, "Testing"). A binary with fewer
-# in its source fails the check: a test that goes is brought back, or this file is lowered in the
-# same diff, and the commit says why. A new test needs no edit here; `--write` records the source
-# as it is.
+# (`cargo xtask test-count`, checks.test-count; docs/DEVELOPMENT.md, "Testing"), counted from the
+# crane build's cargo-nextest list. A binary with fewer fails the check: a test that goes is
+# brought back, or this file is lowered in the same diff, and the commit says why. A new test
+# needs no edit here; `--write` records the list as it is.
 
 cakeys-aws-cloudhsm = 4
-cakeys-cli-common = 9
+cakeys-cli-common = 11
 "cakeys-cli-common::provider_contract" = 8
 cakeys-core = 108
 "cakeys-core::config_doc" = 1
@@ -21,18 +21,18 @@ cakeys-pkcs11 = 65
 "cakeys-pkcs11::logins" = 2
 "cakeys-pkcs11::patched_cryptoki" = 1
 "cakeys-pkcs11::templates" = 4
-cakeys-profile = 44
+cakeys-profile = 45
 "cakeys-profile::answers" = 3
 "cakeys-profile::properties" = 2
-cakeys-tpm2-pkcs11 = 37
+cakeys-tpm2-pkcs11 = 38
 cakeys-ykcs11 = 10
 "cakeys::cloud" = 2
 "cakeys::fault" = 93
+"cakeys::fault_matrix" = 9
+"cakeys::fault_matrix_lint" = 2
 "cakeys::ftpm" = 4
 "cakeys::harness" = 9
 "cakeys::kryoptic" = 80
-"cakeys::fault_matrix_lint" = 2
-"cakeys::fault_matrix" = 9
 "cakeys::offline" = 3
 "cakeys::p11kit" = 3
 "cakeys::references" = 5
@@ -42,17 +42,17 @@ cakeys-ykcs11 = 10
 "cakeys::tpm2" = 23
 "cakeys::validate" = 5
 "cakeys::yubikey" = 2
-camigrate = 54
+camigrate = 56
 "camigrate::dry_run" = 37
 "camigrate::fault" = 8
-"camigrate::from_files" = 6
 "camigrate::fault_matrix" = 7
+"camigrate::from_files" = 6
 "camigrate::surface" = 1
 "camigrate::yubikey" = 1
 caprobe = 49
 "caprobe::fault" = 9
-"caprobe::ftpm" = 1
 "caprobe::fault_matrix" = 3
+"caprobe::ftpm" = 1
 "caprobe::reference" = 7
 "caprobe::supports" = 5
 "caprobe::surface" = 1
@@ -61,3 +61,4 @@ caprobe = 49
 "caprobe::yubikey" = 2
 p11-fault = 24
 p11-names = 2
+"xtask::bin/xtask" = 86

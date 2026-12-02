@@ -1,6 +1,6 @@
 //! The entry points of the fuzz targets are never built into a product. Every `mod fuzzing` in the
 //! workspace is built only for the tests, for the `fuzzing` feature and for Kani
-//! (checks.source-lint, nix/source-lint.py), and only the fuzz crate (`fuzz/`, which is a separate
+//! (checks.source-lint, `cargo xtask tidy`), and only the fuzz crate (`fuzz/`, which is a separate
 //! workspace) enables that feature. The `fuzzing` module of ykcs11, for example, trusts the root
 //! certificate of the test fixture, which is a test key.
 

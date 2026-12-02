@@ -49,7 +49,7 @@ suite=${suite%-*}
 # library, whose settings both would share. The tests that put their own p11-fault in front of a
 # module run untraced: that shim's hooks call the module too, inside the tool's process, and the
 # trace would count those calls as the tool's. This case is the one list of them;
-# checks.source-lint (nix/source-lint.py, `untraced`) fails on one it does not name. The kryoptic
+# checks.source-lint (`cargo xtask tidy`, `untraced`) fails on one it does not name. The kryoptic
 # probe is the other: it calls C_EncapsulateKey, a Cryptoki 3.2 function the shim's 2.40 function
 # list does not forward, so traced it could not observe the row the profile has.
 test=unnamed prev=
