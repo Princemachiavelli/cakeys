@@ -45,11 +45,14 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   from `CKA_VALUE`, but that reads the private key out of the token. This is not done.
 - **Upstream cryptoki: keep an unnamed `CKA_ALLOWED_MECHANISMS` entry.** In 0.12.1,
   `MechanismType::try_from` refuses every value that it has no name for. These values include
-  vendor mechanisms (CloudHSM's EdDSA is `0x80001057`, [CLOUD_HSM.md](CLOUD_HSM.md)) and some 385 standard ones
-  (`CKM_DES3_CBC_PAD`), so the read of the whole attribute fails. Upstream main (6cc2278 and
-  later), which cakeys builds against, accepts vendor values but not unnamed standard values.
-  Our patch keeps the raw value. The patch is a candidate for an upstream PR, and it is not
-  filed.
+  vendor mechanisms (CloudHSM's EdDSA is `0x80001057`, [CLOUD_HSM.md](CLOUD_HSM.md)) and some 375 standard ones,
+  including 12 that have a `MechanismType` constant but no `TryFrom` arm (`CKM_DES3_CBC_PAD`,
+  `CKM_SHA224`), so the read of the whole attribute fails. Upstream main (6cc2278 and later),
+  which cakeys builds against, accepts vendor values but not unnamed standard values. Our patch
+  keeps the raw value. The upstream PR is drafted, not filed
+  (`upstream/rust-cryptoki/PR-ALLOWED-MECHANISMS.md`): the change stays in the attribute read,
+  because upstream wants `TryFrom` to keep refusing unnamed values. The nonzero reserved
+  `CK_INFO.flags` patch has a draft beside it (`PR-INFO-FLAGS.md`).
 - **Weaker identity modes for keys cakeys did not create** ([DESIGN.md §3.4](DESIGN.md#34-identity-modes)). Non-extractable keys
   with no usage bit that a commitment can use (keys that may only derive, keys that may only
   unwrap, and keys whose allowed mechanisms all take a random IV) are common, especially among
