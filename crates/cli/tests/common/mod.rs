@@ -594,9 +594,8 @@ pub fn committed_profile(path: &str) -> std::path::PathBuf {
 /// they make (tpm2-pkcs11's sealed derived secrets:
 /// profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml, `derive.destroy`).
 ///
-/// The check uses `caprobe regenerate`, the command that every regeneration runs
-/// (profiles/LEDGER.toml, `[regen]`). The verb sets the flags, so the test regenerates in the same
-/// way as the scripts do.
+/// The check uses `caprobe regenerate`, the command that every regeneration runs. The verb sets
+/// the flags, so the test regenerates in the same way as the scripts do.
 pub fn assert_profile_conforms(
     run: impl Fn(&[&str]) -> Output,
     token: &str,
@@ -614,8 +613,8 @@ pub fn assert_profile_conforms(
     assert_eq!(code(&probe), 0, "a fresh probe drifts from {name}: {}", String::from_utf8_lossy(&probe.stderr));
     assert!(
         std::fs::read(scratch).unwrap() == committed,
-        "{path} is not what the probe generates: regenerate it as profiles/LEDGER.toml says for profiles/{path}, \
-         never by hand"
+        "{path} is not what the probe generates: regenerate it with `caprobe regenerate` (docs/CAPROBE.md, \
+         \"Provenance\"), never by hand"
     );
     // A read-only probe conforms on what it observes, and it may never overwrite the file (17).
     assert_eq!(code(&run(&["probe", "--token", token, "--diff", name])), 0);

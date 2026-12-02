@@ -151,8 +151,8 @@ enum Cmd {
     /// Regenerate a committed module profile. This runs `probe` with the write probes, RSA up
     /// to 4096 bits, and the profile's name, with a diff against the profile when the profile
     /// set has it. It writes the file as `probe --out` writes it: beside a file that differs, as
-    /// `<file>.new`, unless --accept is given. Every regeneration runs this one command
-    /// (profiles/LEDGER.toml, `[regen]`), so the flags belong to this command and not to each
+    /// `<file>.new`, unless --accept is given. Every regeneration runs this one command, so the
+    /// flags belong to this command and not to each
     /// script. The exit code is 15 on drift.
     Regenerate(RegenerateArgs),
 }
@@ -220,8 +220,7 @@ struct ProbeArgs {
     rsa_max_bits: u32,
 }
 
-/// The largest RSA key that a regeneration generates, in bits (profiles/LEDGER.toml, `[regen]`;
-/// `checks.ledger` checks that the ledger matches this value). Every path that regenerates a
+/// The largest RSA key that a regeneration generates, in bits. Every path that regenerates a
 /// committed profile probes the same sizes, because the sizes belong to the `regenerate` command. A
 /// software token takes over a minute for each 16384-bit key.
 pub const REGENERATE_RSA_MAX_BITS: u32 = 4096;
@@ -561,7 +560,7 @@ mod tests {
     }
 
     /// `regenerate` is `probe` with the flags that every regeneration shares: the write probes,
-    /// RSA up to the ledger's size, the profile's name, and a diff only against that same
+    /// RSA up to [`REGENERATE_RSA_MAX_BITS`], the profile's name, and a diff only against that same
     /// profile (the first probe of a profile has nothing to compare with). A family name is
     /// refused and is never resolved to one of its versions.
     #[test]
@@ -582,7 +581,7 @@ mod tests {
             // `.new` unless the change is accepted.
             assert_eq!(p.accept, accept, "{profile}");
             assert_eq!((p.name.as_deref(), p.diff.as_deref()), (Some(profile), diff));
-            assert_eq!(p.rsa_max_bits, REGENERATE_RSA_MAX_BITS, "the ledger's [regen] size, checks.ledger holds it");
+            assert_eq!(p.rsa_max_bits, REGENERATE_RSA_MAX_BITS, "{profile}");
         }
         assert_eq!(regen("softhsm", false).probe(set).err().map(|e| e.exit_code()), Some(17));
     }
