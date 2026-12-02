@@ -15,7 +15,7 @@ and each one fails when it finds nothing to check, so a renamed subject cannot m
   a function of its file that does) is named in nix/test-tokens.sh's untraced case, unless its
   whole suite is (`fault/*`).
   Otherwise the shim's calls to the module count as the tool's in the coverage trace.
-- `units`: each `[[unit]]` row of a liar table (crates/*/tests/liars/*.toml) names a `fn` in
+- `units`: each `[[unit]]` row of a fault table (crates/*/tests/fault_matrix/*.toml) names a `fn` in
   crates/ whose body names the row's rule (`Rule::<Variant>`, or the rule's name in quotes), or
   asserts the row's check (`Check::<Variant>` and `assert_fires`), and says why no cell can.
 - `held`: the tables of the tests that hold each plan rule (RULE_TABLES) give every rule of
@@ -57,7 +57,7 @@ _spec.loader.exec_module(rust_lexer)
 
 # The modules that parse a structure, where a refusal may name no check (`Reason::malformed`):
 # input that does not parse there cannot pass or fail a check. A security check marked as
-# malformed would name no check in its row, and no liar row could show a test that fires it, so
+# malformed would name no check in its row, and no fault table row could show a test that fires it, so
 # the list is short.
 PARSERS = (
     # The X.509 certificates of an attestation chain: the DER, the signed part, the extensions.
@@ -389,7 +389,7 @@ def units(tree, fns):
     by_rule = {name: v for v, name in rules.items()}
     by_check = {name: v for v, name in checks.items()}
     failures, n = [], 0
-    for table in sorted((tree.root / "crates").glob("*/tests/liars/*.toml")):
+    for table in sorted((tree.root / "crates").glob("*/tests/fault_matrix/*.toml")):
         rel = table.relative_to(tree.root).as_posix()
         try:
             rows = tomllib.loads(table.read_text()).get("unit", [])
@@ -421,7 +421,7 @@ def units(tree, fns):
             if not any(names(b) for b in bodies):
                 failures.append(f"{where}: fn {test} does not name it" + (" in assert_fires" if needs_assert else ""))
     if not n:
-        failures.append("crates/*/tests/liars/*.toml: no [[unit]] row: the policy reads nothing")
+        failures.append("crates/*/tests/fault_matrix/*.toml: no [[unit]] row: the policy reads nothing")
     return failures, f"{n} unit rows"
 
 

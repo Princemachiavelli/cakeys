@@ -1,12 +1,12 @@
 //! Helpers shared by the integration tests of `cakeys`, `caprobe` and `camigrate` (each package
 //! includes this file). The helpers run the package's own binary, write the token headers of each
 //! suite's keys.toml, and provide the cross-reference harness ([`xref`]), the check of what a run
-//! must leave unchanged ([`state`]), the runner of the liar matrix ([`liars`]), CLI output parsing
+//! must leave unchanged ([`state`]), the runner of the fault matrix ([`fault_matrix`]), CLI output parsing
 //! and an independent DER oracle.
 #![allow(dead_code, reason = "each test binary uses a subset")]
 #![expect(unreachable_pub, reason = "its crate is a test binary: pub and pub(crate) say the same")]
 
-pub mod liars;
+pub mod fault_matrix;
 pub mod state;
 pub mod surface;
 #[path = "../../../test-skip.rs"]

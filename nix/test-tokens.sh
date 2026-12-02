@@ -58,7 +58,7 @@ for a in "$@"; do
   prev=$a
 done
 case $suite/$test in
-fault/* | liars/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | tpm2/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2/tpm2_vendor_attestation_liars | dry_run/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
+fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | tpm2/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2/tpm2_vendor_attestation_fault_matrix | dry_run/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
 *) untraced= ;;
 esac
 if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
@@ -78,13 +78,13 @@ if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
     export "P11_FAULT_MODULE_${tag^^}=${!var}" "P11_FAULT_TRACE_${tag^^}=$trace" "$var=$copy"
   done
 fi
-# tests/fault.rs runs the reference suite again, and tests/liars.rs its liar matrix, through
+# tests/fault.rs runs the reference suite again, and tests/fault_matrix.rs its fault matrix, through
 # p11-fault in front of this test's own SoftHSM token. CAKEYS_FAULT_REQUIRE is test_env's, not
 # this arm's: a fault suite this name match misses fails rather than skipping.
 # cli-common's tests/provider_contract.rs loads it in-process, under a plan it writes
 # before the shim reads it: a file of this test's own directory.
 case $suite in
-fault | liars) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE ;;
+fault | fault_matrix) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE ;;
 provider_contract) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE P11_FAULT_PLAN=$D/p11-fault-plan.toml ;;
 esac
 case $suite in

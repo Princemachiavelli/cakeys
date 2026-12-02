@@ -53,7 +53,7 @@ sha2.workspace = true
 toml.workspace = true
 x509-cert.workspace = true
 rusqlite.workspace = true
-# tests/common/liars.rs reads the liar tables with serde.
+# tests/common/fault_matrix.rs reads the fault tables with serde.
 serde.workspace = true
 # tests/fault.rs loads its cdylib: as a dependency, every build of the tests makes it.
 p11-fault = { path = "../p11-fault" }

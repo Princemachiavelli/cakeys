@@ -725,26 +725,26 @@ pseudo-FOD check, the NixOS module and what real builds may reach.
 ### 8.1 Enforced (with tests)
 
 Each bullet names the tests that enforce it, and `checks.claims` fails on a bullet that names
-none. The liar matrix (`liars_<class>`, `crates/cli/tests/liars.rs`) runs each verb against a
+none. The fault matrix (`fault_matrix_<class>`, `crates/cli/tests/fault_matrix.rs`) runs each verb against a
 module that gives each kind of false answer about each kind of object.
 
 - **Identity is the CA-ID.** Every check recomputes it from the token and compares it with the
   lock. On every reference token, the identity is the one that the host computes
   (`asymmetric_material_has_one_identity_on_every_reference`). A lock that pins another ID is a
   mismatch (`observed_and_provenance_never_change_a_verdict`), and so is another object that is
-  found in its place (`liars_other`).
+  found in its place (`fault_matrix_other`).
 - **Locators never create over occupied slots** (If-None-Match), and never match more than one
   object (`never_create_over_an_occupied_locator`,
   `a_second_private_key_under_the_same_id_is_ambiguous`; a second object under the locator in
-  `liars_other`).
+  `fault_matrix_other`).
 - **The type and the policy of the live object** must match the spec
   (`the_live_object_must_be_what_the_spec_says`, `policy_drift_and_replaced_objects_are_refused`;
-  a flipped flag in `liars_flag`).
+  a flipped flag in `fault_matrix_flag`).
 - **Private keys prove possession** of the key that their identity names, unless the spec opts
   out per token. The binding is recorded and cannot weaken (§3.6;
   `derive_and_decrypt_only_keys_prove_possession`,
   `h1_a_private_key_beside_an_unbound_public_object_is_a_conflict`,
-  `binding_downgrade_is_refused`; another key that answers, for each binding, in `liars_other`).
+  `binding_downgrade_is_refused`; another key that answers, for each binding, in `fault_matrix_other`).
 - **Attestation commitments are verified evidence, never a standalone identity** (§3.7). The host
   checks the chain or the signature against the pinned anchor, the attested key must be the
   material that the object's portable scheme names, and the lock pins the attestation per
@@ -769,7 +769,7 @@ module that gives each kind of false answer about each kind of object.
   `a_creation_that_cannot_be_identified_is_undone_or_reported`,
   `a_creation_that_fails_after_the_write_is_undone`,
   `tpm2_identity_failure_after_create_leaves_nothing`, `a_move_the_module_fails_is_refused_and_undone`;
-  every refusal cell of the liar matrix asserts the lock and the token as they were).
+  every refusal cell of the fault matrix asserts the lock and the token as they were).
 - **A provider's operation runs after core's rules, never instead of them.**
   `Token::create` and `Token::destroy` ask `placement` or `deletion`, and they enter the
   SO session that `manages_as_so` asks for. They then call the provider's `create` or `destroy`

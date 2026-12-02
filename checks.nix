@@ -200,7 +200,7 @@
     '';
   # The policies over the Rust sources that no type, visibility or clippy lint holds, read by
   # token (nix/source-lint.py, its fixture tests first): one skip helper, the harness helpers
-  # written once, the fault-shim tests untraced, the tests that the liar tables' unit rows and the
+  # written once, the fault-shim tests untraced, the tests that the fault tables' unit rows and the
   # rule tables name, `Reason::malformed` only in parsers, reconcile's lock checks, the fuzzing
   # gate, and the documented exit codes.
   source-lint =

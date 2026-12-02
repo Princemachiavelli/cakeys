@@ -348,14 +348,14 @@ also has its line, with the `CKR_GENERAL_ERROR` that the caller received and the
 
 ## What cakeys tests with it
 
-The liar matrix (`tests/liars.rs`, with its table `tests/liars/cakeys.toml` and its runner
-`tests/common/liars.rs`) tells each lie, as a plan, to each verb of cakeys about each kind of
+The fault matrix (`tests/fault_matrix.rs`, with its table `tests/fault_matrix/cakeys.toml` and its runner
+`tests/common/fault_matrix.rs`) tells each lie, as a plan, to each verb of cakeys about each kind of
 object. The objects are five private keys, one for each proof of possession (`pop-sign`,
 `pop-sign-pin`, `pop-ecdh`, `pop-decrypt`, `pop-unwrap`), four secret keys with different
 commitments (`cmac` and `kcv-ecb`, an HMAC, `kw`, and wrap-rebind), a certificate, two data
 objects and a public key. Each object sits beside another object of its kind. There is one test per class of lie. Every cell asserts its exit
 code, the rule and the device bit of its output row, that the lock and the token are as the run
-found them (or how they changed, and why), and that its rule fired in the trace. `liar_lint.rs`
+found them (or how they changed, and why), and that its rule fired in the trace. `fault_matrix_lint.rs`
 checks that every rule of the plan is covered by a cell, a unit test or an exemption, and that
 every (lie class, verb, object class) has a cell or an `na` row that gives the reason. The
 matrix took over the table of lies in `tests/fault.rs`, whose rows were, on SoftHSM [run]:
@@ -444,7 +444,7 @@ handles to refuse, though.
   holds `lib/libp11_fault.so`: `packages.p11-fault`. The closure of the `cakeys` output does not
   contain it.
 - The per-test runner (`nix/test-tokens.sh`) points `P11_FAULT_MODULE` at the test's own SoftHSM
-  token for the `fault` and `liars` test binaries, and for cli-common's
+  token for the `fault` and `fault_matrix` test binaries, and for cli-common's
   `tests/provider_contract.rs` together with a plan file in the test's directory.
 
 ## The 3.x interface, later

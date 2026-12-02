@@ -1,6 +1,6 @@
-# cakeys' liar matrix: the lies a module can tell (p11-fault plans, docs/FAULT_SHIM.md), each told
-# to the verbs and the objects of its blocks, every (lie, verb, object) a cell. tests/liars.rs runs
-# it, one test per lie class (tests/common/liars.rs says what a cell asserts); tests/liar_lint.rs
+# cakeys' fault matrix: the lies a module can tell (p11-fault plans, docs/FAULT_SHIM.md), each told
+# to the verbs and the objects of its blocks, every (lie, verb, object) a cell. tests/fault_matrix.rs runs
+# it, one test per lie class (tests/common/fault_matrix.rs says what a cell asserts); tests/fault_matrix_lint.rs
 # holds it to its rules with no token.
 #
 # A cell's `expect`:
@@ -21,7 +21,7 @@
 # `rule`, `device` and `outcome` are read from the row `lock`, `create` and `delete` print;
 # `check` prints none, and a refused one prints nothing at all.
 
-# ── Objects: each a spec of its name, its locator's CKA_LABEL the name too (common::liars::
+# ── Objects: each a spec of its name, its locator's CKA_LABEL the name too (common::fault_matrix::
 # Fixture::plant). Beside each the module holds a decoy of its kind, "<name>-other", which no spec
 # names. `adopted`: put there through the module and recorded by `lock`, never created; the rest
 # `cakeys create` makes. `made = false`: declared and not made, for `create` to make (on token
@@ -1452,7 +1452,7 @@ max = 3
 
 [exempt.rules]
 attestation-cover = "the spec's attestation against its provider, decided before any token is opened"
-imported-attestation = "an import's, which camigrate makes: its liars are camigrate's table's"
+imported-attestation = "an import's, which camigrate makes: its lies are in camigrate's table"
 lock-writable = "the lock file's, not the module's"
 
 [[na]]

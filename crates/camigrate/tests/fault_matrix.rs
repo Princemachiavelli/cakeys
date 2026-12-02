@@ -1,5 +1,5 @@
-//! camigrate's liar matrix: the fault table `tests/liars/camigrate.toml`, which cakeys' runner
-//! (`crates/cli/tests/common/liars.rs`) runs. `SoftHSM` runs behind p11-fault as the source of a
+//! camigrate's fault matrix: the fault table `tests/fault_matrix/camigrate.toml`, which cakeys' runner
+//! (`crates/cli/tests/common/fault_matrix.rs`) runs. `SoftHSM` runs behind p11-fault as the source of a
 //! move (and as the target of an import), and kryoptic is the other side. p11-fault injects one
 //! false answer in each cell. There is one test for each class of injected fault, and each test
 //! uses its own tokens. Every cell asserts its exit code; the rule and the device bit that its row
@@ -14,7 +14,7 @@
 #[path = "../../cli/tests/common/mod.rs"]
 mod common;
 
-use common::liars::{Table, Tool, held, lock_invariant, run_table};
+use common::fault_matrix::{Table, Tool, held, lock_invariant, run_table};
 use common::state::{Snapshot, TokenView, snapshot};
 use common::xref::Ref;
 use common::*;
@@ -31,47 +31,47 @@ use std::process::Output;
 /// Runs the class OK ([`run_table`]): a call that returns `CKR_OK` but does nothing, and a state
 /// that no injected fault makes (a profile's unverified row).
 #[test]
-fn liars_ok() {
+fn fault_matrix_ok() {
     run("OK");
 }
 
 /// Runs the class OTHER ([`run_table`]): a call that returns another object than the one that was
 /// asked for.
 #[test]
-fn liars_other() {
+fn fault_matrix_other() {
     run("OTHER");
 }
 
 /// Runs the class FLAG ([`run_table`]): a call that hides what the token reports about itself or
 /// about an object.
 #[test]
-fn liars_flag() {
+fn fault_matrix_flag() {
     run("FLAG");
 }
 
 /// Runs the class FORGE ([`run_table`]): an output that the key did not produce.
 #[test]
-fn liars_forge() {
+fn fault_matrix_forge() {
     run("FORGE");
 }
 
 /// Runs the class BLOB ([`run_table`]): a blob that the module returns and accepts back, but that
 /// is not the blob that the module produced.
 #[test]
-fn liars_blob() {
+fn fault_matrix_blob() {
     run("BLOB");
 }
 
 /// Runs the class DEV ([`run_table`]): a call that fails with a device error, and the same call
 /// refused.
 #[test]
-fn liars_dev() {
+fn fault_matrix_dev() {
     run("DEV");
 }
 
 /// Runs the class LOSS ([`run_table`]): the device disappears from one call of a run onward.
 #[test]
-fn liars_loss() {
+fn fault_matrix_loss() {
     run("LOSS");
 }
 
@@ -255,7 +255,7 @@ impl Moves {
                 token.clone(),
                 Attribute::Private(false),
                 label(name),
-                Attribute::Application(b"liars".to_vec()),
+                Attribute::Application(b"fault-matrix".to_vec()),
                 Attribute::Value(format!("{name}: a value of its own").into_bytes()),
             ])
             .unwrap();

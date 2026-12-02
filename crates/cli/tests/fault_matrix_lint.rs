@@ -1,16 +1,16 @@
-//! Checks of the rules for the liar tables. Every rule of the plan (`cakeys_core::Rule`) must have
+//! Checks of the rules for the fault tables. Every rule of the plan (`cakeys_core::Rule`) must have
 //! a cell that fires it, a unit test that fires it, or an exemption that says why nothing can fire
 //! it; that a unit row's test exists and names its rule is checks.source-lint's (nix/source-lint.py,
 //! `units`). Every name in a table must be a rule or a check (`cakeys_core::Check`). Every check that a
 //! table `covers` must be named by one of the table's cells. Every (fault class, verb, object
 //! class) of a table must be covered by a cell or decided with a reason. Every table must have the
-//! form that its runner (`tests/common/liars.rs`) reads. The tests use no token, so plain
+//! form that its runner (`tests/common/fault_matrix.rs`) reads. The tests use no token, so plain
 //! `cargo test` runs them on every system.
 
 mod common;
 
 use cakeys_core::{Check, Rule};
-use common::liars::Table;
+use common::fault_matrix::Table;
 
 /// Returns the tables. Each table is read by the runner of its tool.
 fn tables() -> Vec<Table> {
@@ -21,7 +21,7 @@ fn tables() -> Vec<Table> {
 /// run's `deferred`), by a unit row whose test fires the rule, or by an exemption with its reason,
 /// within the table's `exempt.max`. A check that no injected fault fires is a finding.
 #[test]
-fn every_rule_has_a_liar_that_fires_it() {
+fn every_rule_has_a_lie_that_fires_it() {
     let names: Vec<&str> = Rule::ALL.iter().map(|r| r.name()).collect();
     let tables = tables();
     let uncovered: Vec<&str> =

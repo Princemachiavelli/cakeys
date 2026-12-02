@@ -1,4 +1,4 @@
-//! cakeys' liar matrix (`tests/liars/cakeys.toml`, run by `tests/common/liars.rs`). `SoftHSM` runs
+//! cakeys' fault matrix (`tests/fault_matrix/cakeys.toml`, run by `tests/common/fault_matrix.rs`). `SoftHSM` runs
 //! behind p11-fault, and each cell injects one fault, so that each verb of cakeys meets each fault
 //! for each kind of object. There is one test per fault class, and each test uses a token of its
 //! own. Every cell asserts its exit code, the rule and the device bit that its row names, what the
@@ -14,7 +14,7 @@ mod common;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
-use common::liars::{Fixture, Table, run_class};
+use common::fault_matrix::{Fixture, Table, run_class};
 use common::*;
 
 // There is one test per fault class, written out by hand, because nix/test-count.py does not
@@ -23,52 +23,52 @@ use common::*;
 
 /// Class OK ([`run_class`]): a call returns `CKR_OK`, but the module does nothing.
 #[test]
-fn liars_ok() {
+fn fault_matrix_ok() {
     run_class("OK");
 }
 
 /// Class OTHER ([`run_class`]): a call returns another object than the one that was asked for.
 #[test]
-fn liars_other() {
+fn fault_matrix_other() {
     run_class("OTHER");
 }
 
 /// Class FLAG ([`run_class`]): the module hides or flips something that it reports about the
 /// token or about an object, such as a token flag, a mechanism or an attribute.
 #[test]
-fn liars_flag() {
+fn fault_matrix_flag() {
     run_class("FLAG");
 }
 
 /// Class CHANGE ([`run_class`]): a value changes between two reads in one run.
 #[test]
-fn liars_change() {
+fn fault_matrix_change() {
     run_class("CHANGE");
 }
 
 /// Class FORGE ([`run_class`]): the module returns an output that the key did not produce.
 #[test]
-fn liars_forge() {
+fn fault_matrix_forge() {
     run_class("FORGE");
 }
 
 /// Class BLOB ([`run_class`]): in a round trip, the module returns a blob that is not the blob
 /// that it produced.
 #[test]
-fn liars_blob() {
+fn fault_matrix_blob() {
     run_class("BLOB");
 }
 
 /// Class DEV ([`run_class`]): a call fails with a device error (`CKR_DEVICE_ERROR`), or the
 /// module refuses the same call.
 #[test]
-fn liars_dev() {
+fn fault_matrix_dev() {
     run_class("DEV");
 }
 
 /// Class LOSS ([`run_class`]): the device or the session is lost from one call of a run onward.
 #[test]
-fn liars_loss() {
+fn fault_matrix_loss() {
     run_class("LOSS");
 }
 

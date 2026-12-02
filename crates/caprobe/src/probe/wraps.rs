@@ -103,7 +103,7 @@ pub(super) fn probe_wrapping(
     };
     // The unwrapped key is a session key. SoftHSM refuses the template (CKR_ATTRIBUTE_READ_ONLY)
     // but keeps the token object that it started to create, without a label, so no cleanup can
-    // find that object. A session object goes away with the session (caprobe's liar table).
+    // find that object. A session object goes away with the session (caprobe's fault table).
     let label = made.scratch.label();
     let with_len = session.unwrap_key(
         &mech,

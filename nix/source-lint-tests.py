@@ -101,7 +101,7 @@ TREE = {
         fn fires_chain_length() { assert_fires(&e, Check::ChainLength); }
     """,
     "crates/cli/tests/fault.rs": "#[test]\nfn any() { let s = fault_shim(); }\n",
-    "crates/cli/tests/liars/cakeys.toml": """
+    "crates/cli/tests/fault_matrix/cakeys.toml": """
         [[unit]]
         rule = "placement"
         test = "fires_placement"
@@ -247,7 +247,7 @@ class Untraced(Case):
 
 class Units(Case):
     def table(self, rule, test, why="no cell can"):
-        return {"crates/cli/tests/liars/cakeys.toml": f'[[unit]]\nrule = "{rule}"\ntest = "{test}"\nwhy = "{why}"\n'}
+        return {"crates/cli/tests/fault_matrix/cakeys.toml": f'[[unit]]\nrule = "{rule}"\ntest = "{test}"\nwhy = "{why}"\n'}
 
     def test_a_unit_whose_test_names_another_rule_fails(self):
         self.fails(self.table("placement", "fires_locator_free"), "fn fires_locator_free does not name it")

@@ -1,10 +1,10 @@
-# caprobe's liar matrix: the lies a module can tell the write probes (p11-fault plans,
+# caprobe's fault matrix: the lies a module can tell the write probes (p11-fault plans,
 # docs/FAULT_SHIM.md), each told to the verbs and the objects of its blocks, every (lie, verb,
-# object) a cell. tests/liars.rs runs it through cakeys' runner (crates/cli/tests/common/liars.rs,
-# which says what a cell asserts); crates/cli/tests/liar_lint.rs holds it to its rules with no
+# object) a cell. tests/fault_matrix.rs runs it through cakeys' runner (crates/cli/tests/common/fault_matrix.rs,
+# which says what a cell asserts); crates/cli/tests/fault_matrix_lint.rs holds it to its rules with no
 # token.
 #
-# The fixture (tests/liars.rs): SoftHSM behind the shim (`ref`), probed as the reference suite
+# The fixture (tests/fault_matrix.rs): SoftHSM behind the shim (`ref`), probed as the reference suite
 # probes it. The probe makes its own keys under labels of its own, so an object here is the test
 # key a cell's rows are about, not a label a plan names: `aes` the AES-256 key, `ec` the P-256
 # pair. A cell asserts its exit, the rows (`row`: answer and `by`, or absent) and `[untested]`

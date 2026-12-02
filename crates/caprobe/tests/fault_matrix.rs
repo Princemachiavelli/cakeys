@@ -1,5 +1,5 @@
-//! caprobe's liar table (`tests/liars/caprobe.toml`), which the runner of cakeys
-//! (`crates/cli/tests/common/liars.rs`) runs. The fixture is `SoftHSM` behind p11-fault, probed
+//! caprobe's fault table (`tests/fault_matrix/caprobe.toml`), which the runner of cakeys
+//! (`crates/cli/tests/common/fault_matrix.rs`) runs. The fixture is `SoftHSM` behind p11-fault, probed
 //! with `--write-probes`, with one false answer injected for each cell. There is one test for each
 //! class of false answer in the table. Every cell asserts its exit code, the profile rows and
 //! `[untested]` entries that it names, that the injected fault fired, and that the token is left as
@@ -12,7 +12,7 @@
 #[path = "../../cli/tests/common/mod.rs"]
 mod common;
 
-use common::liars::{Table, Tool, run_table};
+use common::fault_matrix::{Table, Tool, run_table};
 use common::state::{Snapshot, TokenView, snapshot};
 use common::*;
 use std::collections::BTreeSet;
@@ -25,20 +25,20 @@ use std::process::Output;
 /// Class OK ([`run_table`]): the module without a fault, which earns the rows that the faults
 /// take away.
 #[test]
-fn liars_ok() {
+fn fault_matrix_ok() {
     run("OK");
 }
 
 /// Class BLOB ([`run_table`]): a blob that the module round-trips but that is not the blob it made.
 #[test]
-fn liars_blob() {
+fn fault_matrix_blob() {
     run("BLOB");
 }
 
 /// Class DEV ([`run_table`]): a call that fails with a device failure, and the same call
 /// refused by the module.
 #[test]
-fn liars_dev() {
+fn fault_matrix_dev() {
     run("DEV");
 }
 

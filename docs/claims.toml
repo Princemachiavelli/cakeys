@@ -36,14 +36,18 @@ kind = "enforced"
 tests = [
   "asymmetric_material_has_one_identity_on_every_reference",
   "observed_and_provenance_never_change_a_verdict",
-  "liars_other",
+  "fault_matrix_other",
 ]
 
 [[claim]]
 doc = "docs/DESIGN.md"
 says = "Locators never create over occupied slots"
 kind = "enforced"
-tests = ["never_create_over_an_occupied_locator", "a_second_private_key_under_the_same_id_is_ambiguous", "liars_other"]
+tests = [
+  "never_create_over_an_occupied_locator",
+  "a_second_private_key_under_the_same_id_is_ambiguous",
+  "fault_matrix_other",
+]
 
 [[claim]]
 doc = "docs/DESIGN.md"
@@ -100,9 +104,9 @@ tests = [
 
 [[claim]]
 doc = "docs/DESIGN.md"
-says = "every refusal cell of the liar matrix asserts the lock and the token as they were"
+says = "every refusal cell of the fault matrix asserts the lock and the token as they were"
 kind = "descriptive"
-why = "says what the liar runner asserts (crates/cli/tests/common/liars.rs), not what the tools do"
+why = "says what the fault-matrix runner asserts (crates/cli/tests/common/fault_matrix.rs), not what the tools do"
 
 # Destroys that are verified, rows of one shape, `needs-login`, and a login the session does not
 # show: each claim is held by the tests that were run red before its fix.
@@ -158,7 +162,7 @@ tests = ["checks.source-lint", "a_refusal_row_names_its_check"]
 # lock_is_written_by_default_and_refused_where_it_cannot_be runs `resolve` on a key that the lock
 # does not record, with no lock file present, and fails if a lock file appears or the token's
 # objects change. It also runs `resolve` in a Nix build sandbox and with a read-only lock, where
-# a verb that writes is refused with exit 21. The liar runner fails if `check` changes anything.
+# a verb that writes is refused with exit 21. The fault-matrix runner fails if `check` changes anything.
 
 [[claim]]
 doc = "docs/CAKEYS.md"
@@ -166,7 +170,7 @@ says = "never write either"
 kind = "enforced"
 tests = [
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
-  "liars_ok",
+  "fault_matrix_ok",
   "create_makes_keys_and_nothing_else_does",
 ]
 
@@ -183,7 +187,7 @@ tests = [
 doc = "docs/DESIGN.md"
 says = "and `resolve` never write and are unaffected"
 kind = "enforced"
-tests = ["lock_is_written_by_default_and_refused_where_it_cannot_be", "liars_ok"]
+tests = ["lock_is_written_by_default_and_refused_where_it_cannot_be", "fault_matrix_ok"]
 
 # A run that wrote the lock exits 22, whatever failed after the write
 # (each run seen exiting the failure's code before its fix).
@@ -224,16 +228,16 @@ tests = [
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
 ]
 
-# The liar runner holds exit 22 exactly when the lock changed, on every run of its verbs
+# The fault-matrix runner holds exit 22 exactly when the lock changed, on every run of its verbs
 [[claim]]
 doc = "docs/CAKEYS.md"
 says = "exits 22, never 0 and never a failure's code"
 kind = "enforced"
 tests = [
-  "liars_ok",
-  "liars_other",
-  "liars_flag",
-  "liars_dev",
+  "fault_matrix_ok",
+  "fault_matrix_other",
+  "fault_matrix_flag",
+  "fault_matrix_dev",
   "gc_says_what_it_did_through_the_notes",
   "create_makes_keys_and_nothing_else_does",
   "a_run_that_wrote_the_lock_exits_22_whatever_failed_after",
@@ -271,14 +275,14 @@ tests = [
   "tpm2_identity_failure_after_create_leaves_nothing",
 ]
 
-# The lock and the token: the liar runner, on every run of check; a TPM's persistent handles: tpm2_keys_attest_their_tpm_residence (swtpm)
+# The lock and the token: the fault-matrix runner, on every run of check; a TPM's persistent handles: tpm2_keys_attest_their_tpm_residence (swtpm)
 [[claim]]
 doc = "docs/CAKEYS.md"
 says = "URI. It never writes: not the lock, not"
 kind = "enforced"
 tests = [
-  "liars_ok",
-  "liars_other",
+  "fault_matrix_ok",
+  "fault_matrix_other",
   "tpm2_keys_attest_their_tpm_residence",
   "a_chain_out_of_its_dates_warns_where_check_refuses",
   "check_judges_attestation_dates_at_the_time_asked",
@@ -288,7 +292,7 @@ tests = [
 doc = "docs/CAKEYS.md"
 says = "`check` of every (spec, token) pair that keys.toml places"
 kind = "enforced"
-tests = ["check_token_checks_every_object_on_it", "liars_ok"]
+tests = ["check_token_checks_every_object_on_it", "fault_matrix_ok"]
 
 [[claim]]
 doc = "docs/CAKEYS.md"
@@ -312,7 +316,7 @@ tests = ["checks.lib"]
 doc = "docs/CAKEYS.md"
 says = "because `check` never writes, and in the sandbox"
 kind = "enforced"
-tests = ["liars_ok", "lock_is_written_by_default_and_refused_where_it_cannot_be"]
+tests = ["fault_matrix_ok", "lock_is_written_by_default_and_refused_where_it_cannot_be"]
 
 [[claim]]
 doc = "docs/CAKEYS.md"
@@ -667,16 +671,16 @@ tests = [
   "binding_downgrade_is_refused",
 ]
 
-# The liar runner holds exit 22 exactly when the lock changed, on every run of its verbs
+# The fault-matrix runner holds exit 22 exactly when the lock changed, on every run of its verbs
 [[claim]]
 doc = "docs/DESIGN.md"
 says = "lock exits 22, never 0, so that a caller"
 kind = "enforced"
 tests = [
-  "liars_ok",
-  "liars_other",
-  "liars_flag",
-  "liars_dev",
+  "fault_matrix_ok",
+  "fault_matrix_other",
+  "fault_matrix_flag",
+  "fault_matrix_dev",
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
 ]
 
@@ -710,8 +714,8 @@ doc = "docs/DESIGN.md"
 says = "failed PIN attempt, and it never spends the last one."
 kind = "enforced"
 tests = [
-  "liars_flag",
-  "liars_dev",
+  "fault_matrix_flag",
+  "fault_matrix_dev",
   "pin_counters_stop_cakeys_before_it_spends_a_try",
   "a_refused_so_credential_is_not_tried_again",
 ]
@@ -751,7 +755,7 @@ tests = [
   "tpm2_a_secret_keys_attestation_is_bound_to_its_material",
   "tpm2_attestation_refuses_a_store_that_disagrees",
   "the_material_is_the_attested_blobs_not_read_publics",
-  "tpm2_vendor_attestation_liars",
+  "tpm2_vendor_attestation_fault_matrix",
 ]
 
 [[claim]]
@@ -895,7 +899,7 @@ kind = "enforced"
 tests = ["a_binding_is_recorded_for_private_keys_and_no_other_class"]
 
 # camigrate's rows and plans for a run that ends early, and dry runs that search the source. The
-# liar cells of other.find (12) and of ok.login, dev.find, dev.open and the flag lies (15, 16) check
+# fault-matrix cells of other.find (12) and of ok.login, dev.find, dev.open and the flag lies (15, 16) check
 # them on the source and on the target. The file import test checks the imports from files, and the
 # dry-run test checks the search without the fault shim, after a refused verdict too.
 
@@ -904,16 +908,16 @@ doc = "docs/CAMIGRATE.md"
 says = """so a second object under the locator is refused with 12 by both. A dry run that fails
   before its plans exist prints a blocked plan for each object"""
 kind = "enforced"
-tests = ["liars_other", "liars_dev", "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go"]
+tests = ["fault_matrix_other", "fault_matrix_dev", "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go"]
 
 [[claim]]
 doc = "docs/CAMIGRATE.md"
 says = "A run that ends before it moves the first object prints these rows too"
 kind = "enforced"
 tests = [
-  "liars_ok",
-  "liars_flag",
-  "liars_dev",
+  "fault_matrix_ok",
+  "fault_matrix_flag",
+  "fault_matrix_dev",
   "a_file_import_that_ends_before_its_objects_prints_a_row_for_each",
   "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go",
 ]
