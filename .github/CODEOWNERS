@@ -1,0 +1,27 @@
+# What hardware and cloud runs measured, and the code that measures it or reads it from a token
+# (docs/CAPROBE.md, "Provenance"): a change here needs the owner's review.
+/profiles/                                    @Princemachiavelli
+*.provenance.json                             @Princemachiavelli
+/examples/yubikey-secureboot.lock             @Princemachiavelli
+/crates/core/tests/fixtures/attest95.pem      @Princemachiavelli
+/crates/caprobe/                              @Princemachiavelli
+/crates/pkcs11/                               @Princemachiavelli
+/crates/names/                                @Princemachiavelli
+/crates/ykcs11/                               @Princemachiavelli
+/crates/tpm2-pkcs11/                          @Princemachiavelli
+/crates/aws-cloudhsm/                         @Princemachiavelli
+/crates/kmsp11/                               @Princemachiavelli
+/crates/core/src/config/lock.rs               @Princemachiavelli
+/crates/core/src/config/observe.rs            @Princemachiavelli
+/crates/core/src/reconcile.rs                 @Princemachiavelli
+/crates/core/src/id.rs                        @Princemachiavelli
+/crates/core/src/pop.rs                       @Princemachiavelli
+/crates/core/src/sig.rs                       @Princemachiavelli
+/nix/patches/                                 @Princemachiavelli
+/upstream/rust-cryptoki/                      @Princemachiavelli
+/nix/cloudhsm.nix                             @Princemachiavelli
+/nix/kmsp11.nix                               @Princemachiavelli
+/scripts/cloud/                               @Princemachiavelli
+/scripts/provenance.sh                        @Princemachiavelli
+/scripts/regen-profiles.sh                    @Princemachiavelli
+/.github/CODEOWNERS                           @Princemachiavelli
