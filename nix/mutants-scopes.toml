@@ -109,7 +109,7 @@ package = "camigrate"
 files = [
   "crates/camigrate/src/tokens.rs",
   "crates/camigrate/src/sealed.rs",
-  "crates/camigrate/src/landing.rs",
+  "crates/camigrate/src/rules.rs",
   "crates/camigrate/src/file_verbs.rs",
   "crates/camigrate/src/public.rs",
   "crates/camigrate/src/host.rs",
