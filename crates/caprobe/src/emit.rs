@@ -101,6 +101,9 @@ fn capabilities_toml(rows: &BTreeMap<Capability, Row>, s: &mut String) {
         if let Some(by) = r.by {
             let _ = write!(s, ", by = \"{}\"", by.name());
         }
+        if let Some(rv) = &r.rv {
+            let _ = write!(s, ", rv = \"{}\"", toml_str(rv));
+        }
         if let Some(v) = &r.via {
             let _ = write!(s, ", via = \"{}\"", toml_str(v));
         }
@@ -481,6 +484,7 @@ mod tests {
             "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\" }\n",
             // The provenance fields.
             "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\", by = \"module\" }\n",
+            "[capabilities]\n\"derive.ecdh.sealed\" = { answer = \"no\", rv = \"CKR_MECHANISM_INVALID\" }\n",
             "[untested]\n\"derive.ecdh.sealed\" = { why = \"device\", note = \"CKR_GENERAL_ERROR\" }\n",
             "[reported.\"CKK_RSA\"]\nmin-bits = 1024\n",
             "[reported.\"CKK_RSA\"]\nmax-bits = 4096\n",

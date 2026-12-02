@@ -350,9 +350,9 @@ pub(crate) struct Draft {
     unwrap_refused: Option<Vec<String>>,
     /// The results of the ECDH probes.
     derive: Derived,
-    /// The evidence for each generation row's answer: the refusal, or the reason why nothing was
-    /// tried.
-    evidence: BTreeMap<Capability, String>,
+    /// The evidence for each generation row that the module refused, with the return value of the
+    /// refusal by name ([`rv_name`]).
+    evidence: BTreeMap<Capability, (Option<String>, String)>,
     /// The mechanisms that the operation probes tried. It is `None` for a read-only probe, which
     /// tries no mechanism and therefore records no `[untested]` table.
     tried: Option<BTreeSet<String>>,
@@ -435,18 +435,18 @@ impl Draft {
 
     /// Records that `c` worked, as `checked` showed.
     fn yes(&mut self, c: Capability, checked: Checked, via: Option<String>) {
-        self.out.set(c, Row { answer: Answer::Yes, by: Some(checked.by()), evidence: None, via });
+        self.out.set(c, Row { answer: Answer::Yes, by: Some(checked.by()), rv: None, evidence: None, via });
     }
 
     /// Records a no by the host's finding: the module answered, and the host found the answer
     /// wrong (another key or another value).
     fn wrong(&mut self, c: Capability, why: String) {
-        self.out.set(c, Row { answer: Answer::No, by: Some(By::Host), evidence: Some(why), via: None });
+        self.out.set(c, Row { answer: Answer::No, by: Some(By::Host), rv: None, evidence: Some(why), via: None });
     }
 
     /// Records that the input for `c` failed with the return value `rv`, and `evidence`
     /// describes the failure. The row is the module's no only when the module refused
-    /// ([`Refusal::Module`]). A device failure, or a refusal before the module was asked, becomes
+    /// ([`Refusal::Module`]), and it records `rv` by name. A device failure, or a refusal before the module was asked, becomes
     /// an `[untested]` entry, and a busy session produces nothing. Every outcome except the
     /// module's no also adds a line to the run's `undetermined` list. A refusal answers only for
     /// the input that produced it: a site never passes the refusal of one capability for another
@@ -454,7 +454,14 @@ impl Draft {
     fn refused(&mut self, undetermined: &mut Vec<String>, c: Capability, rv: Option<u64>, evidence: String) {
         match Refusal::of(rv) {
             Refusal::Module => {
-                self.out.set(c, Row { answer: Answer::No, by: Some(By::Module), evidence: Some(evidence), via: None });
+                let row = Row {
+                    answer: Answer::No,
+                    by: Some(By::Module),
+                    rv: rv_name(rv),
+                    evidence: Some(evidence),
+                    via: None,
+                };
+                self.out.set(c, row);
             }
             class => {
                 undetermined.push(format!("no {c} row: {evidence}{}", undecided_why(class)));
@@ -500,7 +507,7 @@ impl Draft {
                     On::Bits(b) if matches!(key_type, KeyKind::Rsa) => row.cannot_bits.insert(*b),
                     On::Bits(b) | On::Bytes(b) => row.cannot_bytes.insert(*b),
                 };
-                self.evidence.insert(c, evidence);
+                self.evidence.insert(c, (rv_name(rv), evidence));
             }
             class => {
                 undetermined.push(format!("no {c} row: {evidence}{}", undecided_why(class)));
@@ -529,7 +536,7 @@ impl Draft {
                 (true, false, _) | (false, _, true) => By::Host,
                 (false, _, false) => By::Module,
             };
-            p.set(c, Row { answer: Answer::of(yes), by: Some(by), evidence: None, via: None });
+            p.set(c, Row { answer: Answer::of(yes), by: Some(by), rv: None, evidence: None, via: None });
         };
         let mut oaep = |worked: Option<Vec<String>>, tried: &[&str], cap: fn(String) -> Capability| {
             for h in tried.iter().filter(|_| worked.is_some()) {
@@ -564,8 +571,13 @@ impl Draft {
                 p.untested.capabilities.insert(c, entry);
             }
         }
-        for (c, why) in self.evidence {
+        for (c, (rv, why)) in self.evidence {
             if let Some(row) = p.capabilities.get_mut(&c) {
+                // A size that generated under another binding keeps its yes, which no refusal
+                // names.
+                if row.answer == Answer::No {
+                    row.rv = rv;
+                }
                 row.evidence = Some(why);
             }
         }
@@ -607,6 +619,11 @@ impl Draft {
 /// the module's no only when the module refused every way.
 fn worst(rvs: &[Option<u64>]) -> Option<u64> {
     rvs.iter().copied().find(|rv| Refusal::of(*rv) != Refusal::Module).or_else(|| rvs.first().copied()).flatten()
+}
+
+/// Returns the `CKR_*` name of the return value `rv`, which a row of the module's refusal records.
+fn rv_name(rv: Option<u64>) -> Option<String> {
+    rv.map(token::rv_value_name)
 }
 
 /// Returns the text that the run's undetermined line adds for a failure of the class `class`.
@@ -1546,7 +1563,8 @@ mod tests {
         let p = draft.finish();
         for c in [cap(), generate()] {
             let r = &p.capabilities[&c];
-            assert_eq!((r.answer, r.by), (Answer::No, Some(By::Module)), "{c}");
+            let rv = Some("CKR_MECHANISM_INVALID");
+            assert_eq!((r.answer, r.by, r.rv.as_deref()), (Answer::No, Some(By::Module), rv), "{c}");
         }
         assert!(undetermined.is_empty() && p.untested.is_empty());
         // Of the failures of several ways, one failure that is not the module's own refusal

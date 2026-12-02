@@ -579,6 +579,26 @@ impl Profile {
         self.yes_of(&WRAP_OAEP, Capability::WrapOaep)
     }
 
+    /// Returns why the wraps with the OAEP hashes that failed did not complete a round trip, as
+    /// `<hash>: <evidence>` for each hash whose row is a no with evidence, or whose `[untested]`
+    /// entry has a note, joined by `; `. Returns `None` when no such hash exists.
+    #[must_use]
+    pub fn wrap_oaep_failures(&self) -> Option<String> {
+        let failures: Vec<String> = WRAP_OAEP
+            .iter()
+            .filter_map(|h| {
+                let c = Capability::WrapOaep((*h).to_owned());
+                let why = match self.capabilities.get(&c) {
+                    Some(r) if r.answer.yes() => None,
+                    Some(r) => r.evidence.as_ref(),
+                    None => self.untested.capabilities.get(&c).and_then(|u| u.note.as_ref()),
+                }?;
+                Some(format!("{h}: {why}"))
+            })
+            .collect();
+        (!failures.is_empty()).then(|| failures.join("; "))
+    }
+
     /// Returns the OAEP hashes with which the module's private keys decrypt (`pop-decrypt`), or
     /// `None` if decryption was never probed.
     #[must_use]
@@ -708,6 +728,7 @@ impl Profile {
         let probed = |answer, via| Row {
             answer,
             by: Some(if answer == Answer::Yes { By::Host } else { By::Module }),
+            rv: None,
             evidence: None,
             via,
         };
@@ -797,8 +818,9 @@ mod tests {
     }
 
     /// A row's `by` is valid only with the answers that it can support. `by = "module"` goes with
-    /// a no that does not cite a device failure, and `by = "unverified"` goes with a yes. Each
-    /// invalid pair is refused when the profile loads, so it is never read.
+    /// a no that does not cite a device failure, and `by = "unverified"` goes with a yes. A row
+    /// cites a device failure by its `rv`, and a row without `rv` by its evidence. `rv` goes only
+    /// with a no. Each invalid row is refused when the profile loads, so it is never read.
     #[test]
     fn provenance_holds_only_with_its_answers() {
         let load = |row: &str| {
@@ -811,16 +833,20 @@ mod tests {
             "{ answer = \"no\", by = \"unverified\" }",
             "{ answer = \"no\", by = \"module\", evidence = \"generation refused: CKR_DEVICE_ERROR\" }",
             "{ answer = \"no\", by = \"module\", evidence = \"a: CKR_MECHANISM_INVALID; b: CKR_GENERAL_ERROR\" }",
+            "{ answer = \"no\", by = \"module\", rv = \"CKR_DEVICE_ERROR\", evidence = \"refused\" }",
+            "{ answer = \"yes\", by = \"host\", rv = \"CKR_MECHANISM_INVALID\" }",
             "{ answer = \"no\", by = \"device\" }",
         ] {
             assert!(load(bad).is_err(), "{bad}");
         }
         for good in [
             "{ answer = \"no\", by = \"module\", evidence = \"CKR_DEVICE_ERRORS_ARE_NOT_A_NAME\" }",
+            "{ answer = \"no\", by = \"module\", rv = \"CKR_KEY_SIZE_RANGE\", evidence = \"after CKR_GENERAL_ERROR\" }",
             "{ answer = \"no\", by = \"host\", evidence = \"another key\" }",
             "{ answer = \"yes\", by = \"unverified\" }",
             "{ answer = \"yes\", by = \"host\" }",
             "{ answer = \"no\", evidence = \"CKR_DEVICE_ERROR\" }",
+            "{ answer = \"no\", rv = \"CKR_DEVICE_ERROR\" }",
         ] {
             load(good).unwrap_or_else(|e| panic!("{good}: {e}"));
         }
@@ -840,6 +866,8 @@ mod tests {
              \"generate.CKK_RSA.3072\" = { answer = \"no\", evidence = \"generation refused: CKR_GENERAL_ERROR\" }\n\
              \"generate.CKK_RSA.4096\" = { answer = \"no\", evidence = \"generation refused: CKR_KEY_SIZE_RANGE\" }\n\
              \"import.CKK_EC.secp256r1\" = { answer = \"no\", evidence = \"CKR_DEVICE_ERROR\" }\n\
+             \"import.CKK_EC.secp384r1\" = { answer = \"no\", rv = \"CKR_DEVICE_REMOVED\" }\n\
+             \"import.CKK_EC.secp521r1\" = { answer = \"no\", rv = \"CKR_KEY_SIZE_RANGE\", evidence = \"CKR_DEVICE_ERROR\" }\n\
              [untested]\n\"generate.CKK_RSA.1536\" = { why = \"device\", note = \"CKR_HOST_MEMORY\" }\n\
              \"prove.pop-sign.CKK_EC_EDWARDS.edwards448\" = { why = \"cakeys\", note = \"no Ed448 verifier\" }\n",
         )
@@ -850,6 +878,7 @@ mod tests {
             rsa(3072),
             rsa(1536),
             Capability::parse("import.CKK_EC.secp256r1").unwrap(),
+            Capability::parse("import.CKK_EC.secp384r1").unwrap(),
             Capability::parse("prove.pop-sign.CKK_EC_EDWARDS.edwards448").unwrap(),
         ] {
             assert_eq!(p.answer(&c), Some(false), "{c}");
@@ -860,8 +889,10 @@ mod tests {
                 "{c}: {why}"
             );
         }
-        // The module's own no stays a no, and a yes stays a yes.
+        // The module's own no stays a no, and a yes stays a yes. A row's `rv` decides over its
+        // evidence.
         assert_eq!(p.unknown(&rsa(4096)), None);
+        assert_eq!(p.unknown(&Capability::parse("import.CKK_EC.secp521r1").unwrap()), None);
         assert_eq!(p.answer(&rsa(2048)), Some(true));
         assert_eq!(p.answer(&rsa(8192)), None);
         let g = p.generation("CKK_RSA").unwrap();
@@ -927,6 +958,22 @@ mod tests {
             }
             assert_eq!(p.generation(kt), Some(secret.clone()), "{kt}");
         }
+    }
+
+    /// The OAEP wrap failures are read from the `wrap.rsa-oaep.*` rows: the evidence of each no,
+    /// and the note of each hash that the probe could not decide, in the order of the hashes. A
+    /// yes adds nothing.
+    #[test]
+    fn the_oaep_failures_come_from_the_wrap_rows() {
+        let p = Profile::from_toml(
+            "profile = \"m/1\"\nmode = \"observed\"\n[capabilities]\n\
+             \"wrap.rsa-oaep.SHA-256\" = { answer = \"no\", by = \"module\", rv = \"CKR_ARGUMENTS_BAD\", evidence = \"wrapping fails\" }\n\
+             [untested]\n\"wrap.rsa-oaep.SHA-1\" = { why = \"device\", note = \"CKR_DEVICE_ERROR\" }\n",
+        )
+        .unwrap();
+        assert_eq!(p.wrap_oaep_failures().as_deref(), Some("SHA-1: CKR_DEVICE_ERROR; SHA-256: wrapping fails"));
+        let yes = profile("\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\", by = \"host\" }\n");
+        assert_eq!(yes.wrap_oaep_failures(), None);
     }
 
     /// The family is the name before the first `/`, or the whole name without one.
