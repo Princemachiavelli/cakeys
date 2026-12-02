@@ -45,10 +45,10 @@ fn the_lock_resolves_a_token_keys_toml_does_not_name() {
     let out = validate("keys.toml");
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     assert_said!(stderr(&out), @"
-    note: validate: 'shared' (spec 'shared-nosign') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
-    note: validate: 'shared' (spec 'shared-sign') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
-    note: validate: 'signing-cert' (spec 'signing-cert') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
-    note: validate: 'signing' (spec 'signing-soft') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: 'shared' (spec 'shared-nosign') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; shared-sign; signing-soft); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: 'shared' (spec 'shared-sign') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; shared-sign; signing-soft); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: 'signing-cert' (spec 'signing-cert') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; shared-sign; signing-soft); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: 'signing' (spec 'signing-soft') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; shared-sign; signing-soft); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
     ");
 
     let w = Workdir::new("validate-one-observation");
