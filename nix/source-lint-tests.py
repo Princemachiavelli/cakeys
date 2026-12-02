@@ -228,6 +228,12 @@ class Untraced(Case):
             "add t/new_shim to nix/test-tokens.sh",
         )
 
+    def test_a_shim_test_through_a_helper_of_its_file_fails(self):
+        self.fails(
+            self.append("crates/cli/tests/t.rs", "fn shimmed() -> String { fault_shim() }\n#[test]\nfn via() { shimmed(); }\n"),
+            "add t/via to nix/test-tokens.sh",
+        )
+
     def test_a_helper_or_a_file_a_suite_reaches_is_not_a_test(self):
         write(self.root, self.append("crates/cli/tests/t.rs", "fn helper() { fault_shim(); }\n"))
         write(self.root, {"crates/cli/tests/reference/x.rs": "#[test]\nfn deep() { fault_shim(); }\n"})
