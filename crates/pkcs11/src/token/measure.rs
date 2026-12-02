@@ -7,6 +7,7 @@
     reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
+use cakeys_profile::MechanismInfo;
 
 impl Token {
     /// Returns the token in the form in which a probe measures it. No module profile decides
@@ -51,38 +52,41 @@ impl Token {
         self.listed.contains(&m)
     }
 
-    /// Returns what `C_GetMechanismInfo` reports for `m`: the key-size range (in bits for RSA and
-    /// EC, and in bytes for the symmetric mechanisms, as the module counts them) and the names of
-    /// the operations that it flags. This is only a claim of the module, and it is never treated
-    /// as evidence.
+    /// Returns what `C_GetMechanismInfo` reports for every mechanism that the module lists, by
+    /// name, asking once for each name: the key-size range (in bits for RSA and EC, and in bytes
+    /// for the symmetric mechanisms, as the module counts them) and the names of the operations
+    /// that it flags. A mechanism that the module does not describe is left out. This is only a
+    /// claim of the module, and it is never treated as evidence.
     #[must_use]
-    pub fn mechanism_info(&self, m: MechanismType) -> Option<(usize, usize, Vec<&'static str>)> {
-        let i = self.library.0.get_mechanism_info(self.slot, m).ok()?;
-        let flags = [
-            ("hardware", i.hardware()),
-            ("encrypt", i.encrypt()),
-            ("decrypt", i.decrypt()),
-            ("sign", i.sign()),
-            ("verify", i.verify()),
-            ("generate", i.generate()),
-            ("generate-key-pair", i.generate_key_pair()),
-            ("wrap", i.wrap()),
-            ("unwrap", i.unwrap()),
-            ("derive", i.derive()),
-        ];
-        Some((i.min_key_size(), i.max_key_size(), flags.into_iter().filter(|(_, on)| *on).map(|(n, _)| n).collect()))
-    }
-
-    /// Returns [`Self::mechanism_info`] for every mechanism that the module lists, by name, with
-    /// each mechanism once.
-    #[must_use]
-    pub fn mechanism_infos(&self) -> Vec<(String, usize, usize, Vec<&'static str>)> {
+    pub fn mechanism_infos(&self) -> BTreeMap<String, MechanismInfo> {
         let mut seen = std::collections::BTreeSet::new();
-        self.listed
-            .iter()
-            .filter(|m| seen.insert(m.to_string()))
-            .filter_map(|m| self.mechanism_info(*m).map(|(min, max, flags)| (m.to_string(), min, max, flags)))
-            .collect()
+        let mut infos = BTreeMap::new();
+        for m in &self.listed {
+            let name = m.to_string();
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let Ok(i) = self.library.0.get_mechanism_info(self.slot, *m) else { continue };
+            let flags = [
+                ("hardware", i.hardware()),
+                ("encrypt", i.encrypt()),
+                ("decrypt", i.decrypt()),
+                ("sign", i.sign()),
+                ("verify", i.verify()),
+                ("generate", i.generate()),
+                ("generate-key-pair", i.generate_key_pair()),
+                ("wrap", i.wrap()),
+                ("unwrap", i.unwrap()),
+                ("derive", i.derive()),
+            ];
+            let info = MechanismInfo {
+                min: u64::try_from(i.min_key_size()).unwrap_or(u64::MAX),
+                max: u64::try_from(i.max_key_size()).unwrap_or(u64::MAX),
+                flags: flags.into_iter().filter(|(_, on)| *on).map(|(n, _)| n.to_owned()).collect(),
+            };
+            infos.insert(name, info);
+        }
+        infos
     }
 
     /// Returns what `C_GetTokenInfo` reports about the token's state and limits, as
