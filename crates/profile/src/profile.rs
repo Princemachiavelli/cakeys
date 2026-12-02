@@ -465,7 +465,7 @@ impl Profile {
     /// row that answers, and when the profile does not mention `c` at all.
     #[must_use]
     pub fn unknown(&self, c: &Capability) -> Option<String> {
-        const REPROBE: &str = "re-probe it (T2, profiles/LEDGER.toml)";
+        const REPROBE: &str = "re-probe it on the device (profiles/LEDGER.toml names the command)";
         if let Some(r) = self.capabilities.get(c) {
             let rv = r.device_failed()?;
             return Some(format!(
@@ -807,7 +807,7 @@ mod tests {
             assert_eq!(p.answer(&c), Some(false), "{c}");
             let why = p.evidence(&c, "").unwrap_or_default();
             assert!(
-                why.starts_with("unknown, not the module's no") && why.contains("(T2, profiles/LEDGER.toml)"),
+                why.starts_with("unknown, not the module's no") && why.contains("(profiles/LEDGER.toml names the command)"),
                 "{c}: {why}"
             );
         }
