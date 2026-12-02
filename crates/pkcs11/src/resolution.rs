@@ -434,7 +434,7 @@ fn clear_hardware_rows(p: &mut Profile) {
     // What the probe could not decide on that hardware (`[untested]`, with the reason `device`
     // or `cakeys`) also belongs to that hardware, so on other hardware it is unknown, as the rows
     // are.
-    p.untested.retain(|name, _| Capability::parse(name).map_or(true, |c| !hardware_dependent(&c)));
+    p.untested.capabilities.retain(|c, _| !hardware_dependent(c));
 }
 
 /// Returns whether a capability row's answer belongs to the hardware on which it was observed,
@@ -599,7 +599,9 @@ mod tests {
         assert!(r.module.as_ref().unwrap().generation_key_types().is_empty());
         // The same applies to what the probe could not decide on that hardware (its
         // `[untested]` device entries).
-        assert!(!r.module.as_ref().unwrap().untested.keys().any(|k| k.starts_with("generate.")));
+        assert!(
+            !r.module.as_ref().unwrap().untested.capabilities.keys().any(|c| matches!(c, Capability::Generate { .. }))
+        );
         // With no token to compare with (a transport file), the match is flagged and the rows
         // are kept.
         let r = resolve(&cfg(None, &[]), &module("Kryoptic", "0.0"), None, "kryoptic").unwrap();
@@ -640,7 +642,7 @@ mod tests {
             clear_hardware_rows(&mut p);
             let kept: Vec<String> = p.capabilities.keys().map(ToString::to_string).collect();
             assert_eq!(kept, claims, "{path}: the claims, and only they, stand");
-            let undecided: Vec<&String> = p.untested.keys().filter(|k| Capability::parse(k).is_ok()).collect();
+            let undecided: Vec<&Capability> = p.untested.capabilities.keys().collect();
             assert!(undecided.is_empty(), "{path} keeps [untested] {undecided:?}");
             assert!(p.reported.is_empty(), "{path}");
         }

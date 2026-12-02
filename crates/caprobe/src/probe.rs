@@ -561,7 +561,7 @@ impl Draft {
             }
             p.capabilities.remove(&c);
             if let Some(entry) = entry {
-                p.untested.insert(c.to_string(), entry);
+                p.untested.capabilities.insert(c, entry);
             }
         }
         for (c, why) in self.evidence {
@@ -589,13 +589,13 @@ impl Draft {
                     continue;
                 }
                 let (why, note) = untested_why(m, self.slot);
-                p.untested.insert(m.clone(), Untested { why, note: Some(note.into()) });
+                p.untested.mechanisms.insert(m.clone(), Untested { why, note: Some(note.into()) });
             }
             // A mechanism that was tried and worked only where the host had no check is unknown,
             // and never a yes.
             for m in p.advertise.iter().filter(|m| self.unchecked.contains(*m) && !measured.contains(*m)) {
                 let note = "signs, but the host has no verifier for its signatures: only the module says it works";
-                p.untested.insert(m.clone(), Untested { why: Why::Unverified, note: Some(note.into()) });
+                p.untested.mechanisms.insert(m.clone(), Untested { why: Why::Unverified, note: Some(note.into()) });
             }
         }
         p
@@ -1527,7 +1527,7 @@ mod tests {
             let p = draft.finish();
             for c in [cap(), generate()] {
                 assert!(!p.capabilities.contains_key(&c), "{rv:?}: {c} written as a row");
-                assert_eq!(p.untested.get(&c.to_string()).map(|u| u.why), why, "{rv:?}: {c}");
+                assert_eq!(p.untested.capabilities.get(&c).map(|u| u.why), why, "{rv:?}: {c}");
             }
             assert_eq!(undetermined.len(), 2, "{rv:?}: {undetermined:?}");
             assert_eq!(p.untested_problems(), Vec::<String>::new());
@@ -1562,7 +1562,7 @@ mod tests {
         draft.refused(&mut Vec::new(), cap(), Some(device[0]), "device".into());
         draft.yes(cap(), Checked::same(&1, &1).unwrap(), None);
         let p = draft.finish();
-        assert!(p.capabilities[&cap()].answer.yes() && !p.untested.contains_key(&cap().to_string()));
+        assert!(p.capabilities[&cap()].answer.yes() && !p.untested.capabilities.contains_key(&cap()));
     }
 
     /// A listed mechanism that worked only where the host has no verifier becomes an
@@ -1583,8 +1583,8 @@ mod tests {
         assert!(busy.iter().any(|b| b.contains("the device failed")), "{busy:?}");
         let p = draft.finish();
         assert!(p.subtract.mechanisms.is_empty(), "{:?}", p.subtract.mechanisms);
-        assert_eq!(p.untested.get("CKM_SHA1_RSA_PKCS").map(|u| u.why), Some(Why::Unverified));
-        assert!(!p.untested.contains_key("CKM_SHA256_RSA_PKCS"));
+        assert_eq!(p.untested.mechanisms.get("CKM_SHA1_RSA_PKCS").map(|u| u.why), Some(Why::Unverified));
+        assert!(!p.untested.mechanisms.contains_key("CKM_SHA256_RSA_PKCS"));
         assert_eq!(p.untested_problems(), Vec::<String>::new());
     }
 

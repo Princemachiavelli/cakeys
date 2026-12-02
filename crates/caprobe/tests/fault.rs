@@ -287,7 +287,7 @@ fn a_device_failure_is_never_a_no() {
             .map(|(c, _)| c.to_string())
             .collect();
         assert_eq!(cited, Vec::<String>::new(), "{f}: a no on a device failure");
-        assert!(loaded.untested.values().any(|u| u.why == Why::Device), "{f}: no step left undecided");
+        assert!(loaded.untested.capabilities.values().any(|u| u.why == Why::Device), "{f}: no step left undecided");
     }
 }
 

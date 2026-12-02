@@ -29,7 +29,7 @@ pub use effective::{Effective, Verdict};
 pub use names::{KeyKind, Proof};
 pub use profile::{
     AcceptRow, GenerateRow, Manual, MatchInfo, MechanismInfo, Migration, Mode, PlaintextKind, Profile, Reported,
-    Untested, Why,
+    Untested, UntestedTable, Why,
 };
 
 use std::path::Path;

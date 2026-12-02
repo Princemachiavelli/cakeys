@@ -242,9 +242,9 @@ fn untested_toml(p: &Profile, s: &mut String) {
         return;
     }
     let _ = writeln!(s, "\n[untested]");
-    for (name, u) in &p.untested {
+    for (name, u) in p.untested.by_key() {
         let note = u.note.as_ref().map(|n| format!(", note = \"{}\"", toml_str(n))).unwrap_or_default();
-        let _ = writeln!(s, "\"{}\" = {{ why = \"{}\"{note} }}", toml_str(name), u.why.name());
+        let _ = writeln!(s, "\"{}\" = {{ why = \"{}\"{note} }}", toml_str(&name), u.why.name());
     }
 }
 
@@ -492,9 +492,10 @@ mod tests {
             "[[restrict]]\noperation = \"generate\"\nkey-type = \"CKK_RSA\"\nnote = \"by firmware\"\n",
             "[notes]\ntoken = \"t\"\n",
             "[manual.x]\nfinding = \"y\"\nevidence = \"[run] z\"\n",
-            // The `[untested]`, `[mechanism-info]` and `[claims]` fields.
-            "[untested]\n\"CKM_SHA256\" = { why = \"scope\" }\n",
-            "[untested]\n\"CKM_SHA256\" = { why = \"scope\", note = \"on the host\" }\n",
+            // The `[untested]`, `[mechanism-info]` and `[claims]` fields. A mechanism's
+            // `[untested]` entry loads only for a mechanism that the module advertises.
+            "advertise = [\"CKM_SHA256\"]\n[untested]\n\"CKM_SHA256\" = { why = \"scope\" }\n",
+            "advertise = [\"CKM_SHA256\"]\n[untested]\n\"CKM_SHA256\" = { why = \"scope\", note = \"on the host\" }\n",
             "[mechanism-info]\n\"CKM_AES_CBC\" = { min = 16, max = 32, flags = [] }\n",
             "[mechanism-info]\n\"CKM_AES_CBC\" = { min = 16, max = 32, flags = [\"encrypt\"] }\n",
             "[claims]\n\"interface\" = \"Cryptoki 3.2\"\n",
@@ -508,6 +509,7 @@ mod tests {
             let text = format!("{head}{body}");
             let parsed = Profile::from_toml(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
             assert_ne!(parsed, Profile::from_toml(head).unwrap(), "the field is not read:\n{text}");
+            assert_eq!(body.contains("[untested]"), !parsed.untested.is_empty(), "[untested] is not read:\n{text}");
             crate::fuzzing::profile_round_trip(&text);
         }
     }

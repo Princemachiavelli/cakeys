@@ -136,7 +136,7 @@ impl<'a> Effective<'a> {
             // A mechanism that is advertised but was never tried is not yes. A mechanism that the
             // tools never use (`scope`) is never asked about, so it keeps the answer that the
             // advertised list gives.
-            if let Some(u) = m.untested.get(name).filter(|u| u.why != Why::Scope) {
+            if let Some(u) = m.untested.mechanisms.get(name).filter(|u| u.why != Why::Scope) {
                 return Verdict::Unknown {
                     why: format!(
                         "module profile {} advertises it but did not test it ({}){}",
@@ -573,21 +573,23 @@ mod tests {
     }
 
     /// An advertised mechanism that the probe did not try is unknown, and never yes, unless the
-    /// tools never use it (`scope`). The test also checks that an `[untested]` entry for a
-    /// mechanism that the module does not advertise is reported as a problem.
+    /// tools never use it (`scope`). The test also checks that a profile with an `[untested]`
+    /// entry for a mechanism that the module does not advertise is refused when it loads.
     #[test]
     fn an_untested_mechanism_is_unknown_not_yes() {
         let b = baseline();
-        let m = profile(
-            "profile = \"m/1\"\nmode = \"observed\"\nadvertise = [\"CKM_AES_KEY_WRAP\", \"CKM_SHA512_HMAC\", \"CKM_X\"]\n\
+        let text = "profile = \"m/1\"\nmode = \"observed\"\nadvertise = [\"CKM_AES_KEY_WRAP\", \"CKM_SHA512_HMAC\", \"CKM_X\"]\n\
              [untested]\n\"CKM_AES_KEY_WRAP\" = { why = \"cryptoki\", note = \"no name\" }\n\
-             \"CKM_SHA512_HMAC\" = { why = \"scope\" }\n\"CKM_GONE\" = { why = \"vendor\" }\n",
-        );
+             \"CKM_SHA512_HMAC\" = { why = \"scope\" }\n";
+        let m = profile(text);
         let e = eff(&b, Some(&m), &[]);
         let Verdict::Unknown { why } = e.mechanism("CKM_AES_KEY_WRAP") else { panic!() };
         assert!(why.contains("did not test it (cryptoki): no name"), "{why}");
         assert!(matches!(e.mechanism("CKM_SHA512_HMAC"), Verdict::Yes { .. }));
-        assert_eq!(m.untested_problems(), ["[untested] CKM_GONE: the module does not advertise it"]);
+        assert_eq!(
+            Profile::from_toml(&format!("{text}\"CKM_GONE\" = {{ why = \"vendor\" }}\n")),
+            Err("[untested] CKM_GONE: the module does not advertise it".to_owned())
+        );
     }
 
     #[test]
