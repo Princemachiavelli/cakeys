@@ -238,8 +238,8 @@ Left open by the first six:
    `disallowed_methods`/`disallowed_types`, or one lint on the shared lexer from P4. One
    `rust_sources(dir)` walker for whatever remains.
 2. **E2** liars.rs tables via `#[derive(Deserialize)] #[serde(deny_unknown_fields)]`.
-3. **E3** Read rows back as typed `Outcome` (reference/rows.rs, xref.rs `Dry::of`); one dry/real
-   comparison (`Outcome::twin` vs `Dry::kept_by`) if P2 left both.
+3. **E3** Read rows back as typed `Outcome` (reference/rows.rs, xref.rs `Dry::of`), using P2's
+   `Outcome<DryPlan>`; type `Realisation` fully once the row key order is settled (see above).
 4. **E4** TOML edits in tests through `toml::Table` (dry_run.rs:1046,2306, camigrate liars.rs);
    template_hook.rs asserts on the parsed `Profile`.
 5. **E5** Delete paranoia/change-detector asserts: camigrate rules.rs:50,53; caprobe
@@ -255,6 +255,6 @@ Left open by the first six:
    crates`), in the style of 24ff6a5.
 2. **F2** cli `refused()` taking a non-empty type (cli/src/lib.rs:640,704).
 3. **F3** Renames with the owner's agreement only (wide churn): `km` → `run`, "liars" →
-   fault matrix, `Outcome::twin`.
+   fault matrix.
 4. **F4** Small helpers: `activate`/`embedded_count` (cli-common), `pem_certs` boundary scan
    (chain.rs:277), resolution.rs:638 kind via the enum, notes-map magic keys.
