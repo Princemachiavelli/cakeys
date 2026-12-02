@@ -212,6 +212,18 @@ class Write(Case):
         self.assertEqual(got.returncode, 1, got.stdout + got.stderr)
         self.assertEqual(self.read_baseline(), {"enforce": True, "max": 1, FILE: {SAME_TRUE: "why", SAME_EQ: "why"}})
 
+    def test_write_keeps_the_comments_and_drops_emptied_tables(self):
+        # The sweep's run has no mutant of a.rs or b.rs, so their entries are stale; their
+        # tables go with the blank lines before them, and every comment stays.
+        path = self.root / "nix/mutants-baseline.toml"
+        path.parent.mkdir()
+        head = "# The baseline.\nenforce = true\n# Only goes down.\nmax = 3  # by hand\n"
+        a, b = '\n["crates/a.rs"]\n"f: FnValue →()" = "why"\n', '\n["crates/b.rs"]\n"g: FnValue →()" = "why"\n'
+        path.write_text(head + a + b + f'\n["{FILE}"]\n# same\n"{SAME_TRUE}" = "why"\n')
+        got = self.gate("sweep", self.report({"same=true": "MissedMutant"}), extra=["--write"])
+        self.assertEqual(got.returncode, 0, got.stdout + got.stderr)
+        self.assertEqual(path.read_text(), head.replace("3", "1") + f'\n["{FILE}"]\n# same\n"{SAME_TRUE}" = "why"\n')
+
     def test_seed_lists_every_survivor_in_report_mode_only(self):
         r = self.report({"same=true": "MissedMutant", "small==1": "MissedMutant", "small==2": "MissedMutant"})
         self.baseline([], enforce=True)
