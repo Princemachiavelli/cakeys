@@ -1,0 +1,9 @@
+---
+source: crates/cli/tests/reference/adoption.rs
+expression: said
+---
+other:
+error: conflict: token 'ref': the public key found for the private key is RSA ([SRI]), but the private key is secp256r1
+
+other-proven:
+error: conflict: token 'ref': the public key found for the private key is RSA ([SRI]), but the private key is secp256r1

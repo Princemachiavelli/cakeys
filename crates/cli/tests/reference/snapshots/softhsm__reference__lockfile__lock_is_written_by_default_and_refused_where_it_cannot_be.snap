@@ -1,0 +1,15 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: said
+---
+["lock", "--spec", "signing-soft", "--token", "ref"]:
+error: invalid: no lock at [TESTS]/cakeys-softhsm-lock-default/keys.lock: check --lock, or pass --new-lock to start one there
+
+["lock", "--spec", "signing-soft", "--token", "ref", "--dry-run"]:
+error: invalid: no lock at [TESTS]/cakeys-softhsm-lock-default/keys.lock: check --lock, or pass --new-lock to start one there
+
+["check", "--spec", "signing-soft", "--token", "ref"]:
+error: invalid: no lock at [TESTS]/cakeys-softhsm-lock-default/keys.lock: check --lock, or pass --new-lock to start one there
+
+["gc"]:
+error: invalid: no lock at [TESTS]/cakeys-softhsm-lock-default/keys.lock: check --lock, or pass --new-lock to start one there

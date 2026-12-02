@@ -2,9 +2,9 @@
 //! whatever its module. The providers are the code providers of [`default_registry`], `generic`,
 //! and the data provider of each module profile family. Each provider is named on the `SoftHSM`
 //! reference token, so that its overrides run without its hardware, and p11-fault simulates a
-//! module that returns false answers (K-5, Linux). There is one test for each case, K-1 to K-7, and
-//! [`Hook`] is the table of every `Provider` method with the case that checks it, so a hook that is
-//! added to the trait fails here until it has a case. The `SoftHSM` tests skip without
+//! module that returns false answers (K-5, Linux). There is one test for each case, K-1 to K-6, and
+//! [`Hook`] is the table of the `Provider` methods with the case that checks each, so a hook that
+//! is added to the trait fails here until it has a case. The `SoftHSM` tests skip without
 //! `CAKEYS_TEST_MODULE`, and K-5 skips without `P11_FAULT_MODULE` (nix/test-tokens.sh sets both).
 
 #[path = "../../test-skip.rs"]
@@ -29,12 +29,14 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-/// Every `Provider` method (`crates/pkcs11/src/provider.rs`), each with the test of this file that
-/// checks it ([`Hook::case`]). `k7_every_hook_has_a_case` reads the trait and fails when a method
-/// is missing here, and the `match` does not compile until a new hook has its case.
+/// Every `Provider` method (`crates/pkcs11/src/provider.rs`) that the [`Spy`] records, each with
+/// the test of this file that checks it ([`Hook::case`]). `name` is not recorded, because every
+/// lookup asks it: `k4_a_code_family_is_its_codes_alone` checks it. The spy overrides every method
+/// of the trait (`clippy::missing_trait_methods`), so a method added to the trait fails clippy
+/// until the spy overrides it; the override records its hook here, and the `match` does not compile
+/// until the hook has its case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hook {
-    Name,
     Matches,
     Hint,
     CheckOptions,
@@ -58,81 +60,31 @@ enum Hook {
 }
 
 impl Hook {
-    const ALL: [Hook; 21] = [
-        Hook::Name,
-        Hook::Matches,
-        Hook::Hint,
-        Hook::CheckOptions,
-        Hook::ManagesAsSo,
-        Hook::SessionMode,
-        Hook::EcPoint,
-        Hook::KeyType,
-        Hook::Repairs,
-        Hook::PolicyFlag,
-        Hook::StandIn,
-        Hook::Template,
-        Hook::Generation,
-        Hook::Placement,
-        Hook::Deletion,
-        Hook::Create,
-        Hook::Destroy,
-        Hook::PlaintextImport,
-        Hook::Attestation,
-        Hook::BoundKeys,
-        Hook::ScratchCompanion,
-    ];
-
-    /// Returns the name of the trait method.
-    fn method(self) -> &'static str {
-        match self {
-            Hook::Name => "name",
-            Hook::Matches => "matches",
-            Hook::Hint => "hint",
-            Hook::CheckOptions => "check_options",
-            Hook::ManagesAsSo => "manages_as_so",
-            Hook::SessionMode => "session_mode",
-            Hook::EcPoint => "ec_point",
-            Hook::KeyType => "key_type",
-            Hook::Repairs => "repairs",
-            Hook::PolicyFlag => "policy_flag",
-            Hook::StandIn => "stand_in",
-            Hook::Template => "template",
-            Hook::Generation => "generation",
-            Hook::Placement => "placement",
-            Hook::Deletion => "deletion",
-            Hook::Create => "create",
-            Hook::Destroy => "destroy",
-            Hook::PlaintextImport => "plaintext_import",
-            Hook::Attestation => "attestation",
-            Hook::BoundKeys => "bound_keys",
-            Hook::ScratchCompanion => "scratch_companion",
-        }
-    }
-
     /// Returns the test of this file that checks the hook for every registered provider.
-    fn case(self) -> &'static str {
+    #[expect(dead_code, reason = "nothing calls it: it is the table of the cases, which must compile")]
+    fn case(self) -> fn() {
         match self {
             // Each provider has its own name, and only a provider's own code claims its family.
-            Hook::Name | Hook::Matches => "k4_a_code_family_is_its_codes_alone",
+            Hook::Matches => k4_a_code_family_is_its_codes_alone,
             // Each provider opens the token, in the session in which it manages objects, through
             // its own check of the options.
-            Hook::CheckOptions | Hook::ManagesAsSo | Hook::SessionMode => "k2_session_keys_read_back_as_built",
+            Hook::CheckOptions | Hook::ManagesAsSo | Hook::SessionMode => k2_session_keys_read_back_as_built,
             // The repairs of a read are declared and idempotent, and they do not change a compliant
             // answer.
             Hook::EcPoint | Hook::KeyType | Hook::Repairs | Hook::PolicyFlag | Hook::StandIn => {
-                "k3_repairs_are_declared_and_idempotent"
+                k3_repairs_are_declared_and_idempotent
             }
             // The templates, including a module's own templates, change no security attribute.
-            Hook::Template | Hook::Generation | Hook::BoundKeys => "k2_templates_keep_their_security_attributes",
+            Hook::Template | Hook::Generation | Hook::BoundKeys => k2_templates_keep_their_security_attributes,
             // Placement comes before creation on every path that creates an object.
-            Hook::Placement | Hook::Create | Hook::PlaintextImport => "k1_placement_comes_before_create_on_every_path",
+            Hook::Placement | Hook::Create | Hook::PlaintextImport => k1_placement_comes_before_create_on_every_path,
             // A destroy that the module reported as done but did not do is detected.
-            Hook::Destroy => "k5_a_destroy_the_module_did_not_do_keeps_the_lock",
+            Hook::Destroy => k5_a_destroy_the_module_did_not_do_keeps_the_lock,
             // A profile's "no" answer refuses the delete before the provider is asked to destroy
             // the object.
-            Hook::Deletion => "k6_a_profile_no_refuses_the_delete_before_any_destroy",
+            Hook::Deletion => k6_a_profile_no_refuses_the_delete_before_any_destroy,
             // Hints and reported facts change no outcome.
-            Hook::Hint | Hook::Attestation | Hook::ScratchCompanion => "what_a_provider_only_says_changes_no_outcome",
+            Hook::Hint | Hook::Attestation | Hook::ScratchCompanion => what_a_provider_only_says_changes_no_outcome,
         }
     }
 }
@@ -182,6 +134,7 @@ fn spied(p: &dyn Provider) -> &'static str {
     }
 }
 
+#[deny(clippy::missing_trait_methods, reason = "the spy passes every hook through, and records it")]
 impl Provider for Spy {
     fn name(&self) -> &'static str {
         spied(self.inner.as_ref())
@@ -315,7 +268,7 @@ fn config(test: &str, module: &str, provider: &str, label: &str) -> Config {
     let (pin, so) = (dir.join("pin"), dir.join("so-pin"));
     std::fs::write(&pin, "1234\n").unwrap();
     std::fs::write(&so, "5678\n").unwrap();
-    toml::from_str(&format!(
+    cakeys_core::testing::config(&format!(
         "[tokens.t]\nmodule = \"{module}\"\ntokenLabel = \"kmtest\"\npinFile = \"{}\"\nsoCredentialFile = \"{}\"\n\
          provider = \"{provider}\"\n\n\
          [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
@@ -324,7 +277,6 @@ fn config(test: &str, module: &str, provider: &str, label: &str) -> Config {
         pin.display(),
         so.display()
     ))
-    .unwrap()
 }
 
 /// Returns a label of the case's own for `provider`. It follows Cloud KMS's rule for a
@@ -334,7 +286,7 @@ fn label(case: &str, provider: &str) -> String {
 }
 
 fn open(cfg: &Config, registry: &Registry) -> Token {
-    Token::open("t", &cfg.tokens["t"], None, registry, Access::Write, ChainTime::Unchecked).unwrap()
+    Token::open("t", &cfg.tokens()["t"], None, registry, Access::Write, ChainTime::Unchecked).unwrap()
 }
 
 /// Returns the token under `provider`'s name, opened with [`Plain`].
@@ -372,14 +324,14 @@ fn k1_placement_comes_before_create_on_every_path() {
         let spy = Spy::new(&p, true);
         let registry = Registry::new().with(spy.clone());
 
-        let stack = cakeys_pkcs11::gate::stack("t", &cfg.tokens["t"], &lock).unwrap();
+        let stack = cakeys_pkcs11::gate::stack("t", &cfg.tokens()["t"], &lock).unwrap();
         let v =
             cakeys_pkcs11::gate::check(&t, ops::plan_mode(&t).unwrap(), &stack, &registry, ops::Verb::Create).unwrap();
         let rules: Vec<(u8, Rule)> = v.refusals.iter().map(|r| (r.error.exit_code(), r.rule)).collect();
         assert!(rules.contains(&(17, Rule::Placement)), "{name}: the gate refused {rules:?}");
 
         let tok = open(&cfg, &registry);
-        plain(&cfg, name).destroy(&t.object, &t.on_token.locator).unwrap();
+        plain(&cfg, name).destroy(t.object.cfg(), &t.on_token.locator).unwrap();
         let mut notes = Notes::default();
         assert_eq!(
             refused("create", ops::create(&t, &tok, &mut new_lock(), LockWrite::Record, &mut notes)),
@@ -406,7 +358,7 @@ fn k1_placement_comes_before_create_on_every_path() {
             None => assert!(made.is_err(), "{name}: made without its create: {asked:?}"),
         }
         drop(tok);
-        plain(&cfg, name).destroy(&t.object, &t.on_token.locator).unwrap();
+        plain(&cfg, name).destroy(t.object.cfg(), &t.on_token.locator).unwrap();
     }
 }
 
@@ -423,7 +375,7 @@ const OBJECTS: &str = "[tokens.t]\nmodule = \"/none\"\ntokenLabel = \"kmtest\"\n
     [objects.data]\nclass = \"CKO_DATA\"\n\n\
     [specs.ec]\nobject = \"ec\"\nattributes = { CKA_SIGN = true }\ntokens.t = { locator = { CKA_LABEL = \"contract-ec\" }, origin = \"create\" }\n\
     [specs.ed]\nobject = \"ed\"\nattributes = { CKA_SIGN = true }\ntokens.t = { locator = { CKA_LABEL = \"contract-ed\" }, origin = \"create\" }\n\
-    [specs.rsa]\nobject = \"rsa\"\nattributes = { CKA_DECRYPT = true }\ntokens.t = { locator = { CKA_LABEL = \"contract-rsa\" }, origin = \"create\" }\n\
+    [specs.rsa]\nobject = \"rsa\"\nattributes = { CKA_DECRYPT = true }\ntokens.t = { locator = { CKA_LABEL = \"contract-rsa\" }, origin = \"create\", binding = \"pop-decrypt\" }\n\
     [specs.aes]\nobject = \"aes\"\nattributes = { CKA_WRAP = true, CKA_UNWRAP = true }\ntokens.t = { locator = { CKA_LABEL = \"contract-aes\" }, origin = \"create\" }\n\
     [specs.cert]\nobject = \"cert\"\ntokens.t = { locator = { CKA_LABEL = \"contract-cert\" }, origin = \"import\" }\n\
     [specs.data]\nobject = \"data\"\ntokens.t = { locator = { CKA_LABEL = \"contract-data\" }, origin = \"import\" }\n";
@@ -439,17 +391,17 @@ fn templates_of(on: Declared<'_>) -> Vec<(Template<'_>, Vec<Attribute>)> {
     let policy = templates::policy(&on.spec.attributes, &none).unwrap();
     let public = templates::policy(&on.spec.public_attributes, &none).unwrap();
     let mut out = Vec::new();
-    match on.object.class {
+    match on.object.class() {
         Class::PrivateKey | Class::SecretKey => {
             out.push((Template::Generate(on, Half::Key), templates::generation_key(on, policy.clone()).unwrap()));
-            let params = (on.object.class == Class::PrivateKey && on.object.curve.is_some()).then_some(&P256[..]);
+            let params = (on.object.class() == Class::PrivateKey && on.object.curve().is_some()).then_some(&P256[..]);
             if let Some(t) = templates::generation_public(on, public.clone(), params).unwrap() {
                 out.push((Template::Generate(on, Half::Public), t));
             }
             for via in [Via::CreateObject, Via::Unwrap] {
                 out.push((Template::Import(on, via), templates::import_key(on, policy.clone()).unwrap()));
             }
-            if on.object.class == Class::PrivateKey {
+            if on.object.class() == Class::PrivateKey {
                 out.push((Template::PublicHalf(on), templates::public_half(on, public, None).unwrap()));
             }
         }
@@ -500,7 +452,7 @@ fn security(attrs: &[Attribute]) -> Vec<Option<&Attribute>> {
 /// generation mechanism that cakeys runs.
 #[test]
 fn k2_templates_keep_their_security_attributes() {
-    let cfg: Config = toml::from_str(OBJECTS).unwrap();
+    let cfg = cakeys_core::testing::config(OBJECTS);
     for p in providers() {
         let name = p.name();
         let mut asked = 0;
@@ -514,15 +466,15 @@ fn k2_templates_keep_their_security_attributes() {
                 check(&req, built);
                 asked += 1;
             }
-            if matches!(t.object.class, Class::PrivateKey | Class::SecretKey) {
+            if matches!(t.object.class(), Class::PrivateKey | Class::SecretKey) {
                 let copy = templates::rebind_copy(t.object, &[]).unwrap();
                 check(&Template::Session(copy.key()), copy.attributes().to_vec());
                 // A module's own generation sets the locator and no other attribute of the
                 // security set.
                 let loc = &t.on_token.locator;
-                assert!(loc.id.is_none(), "the samples are located by label");
+                assert!(loc.id().is_none(), "the samples are located by label");
                 let locator: Vec<Attribute> =
-                    loc.label.iter().map(|l| Attribute::Label(l.as_bytes().to_vec())).collect();
+                    loc.label().iter().map(|l| Attribute::Label(l.as_bytes().to_vec())).collect();
                 match p.generation(t.object, t.spec, &t.on_token.locator, None) {
                     Ok(Some(g)) => {
                         assert!(keygen_mechanism(g.keygen).is_some(), "{name}: {spec}: {:?}", g.keygen);
@@ -560,7 +512,7 @@ fn k2_templates_keep_their_security_attributes() {
 fn k2_session_keys_read_back_as_built() {
     let Some((module, _token)) = softhsm("k2_session_keys_read_back_as_built") else { return };
     let reads = [AttributeType::Token, AttributeType::Sensitive, AttributeType::Extractable];
-    let objects: Config = toml::from_str(OBJECTS).unwrap();
+    let objects = cakeys_core::testing::config(OBJECTS);
     let aes = Target::new(&objects, "aes", "t").unwrap().object;
     for p in providers() {
         let name = spied(p.as_ref());
@@ -834,7 +786,7 @@ fn k6_a_profile_no_refuses_the_delete_before_any_destroy() {
         let mut lock = new_lock();
         let mut notes = Notes::default();
         let maker = plain(&cfg, name);
-        maker.destroy(&t.object, &t.on_token.locator).unwrap();
+        maker.destroy(t.object.cfg(), &t.on_token.locator).unwrap();
         ops::create(&t, &maker, &mut lock, LockWrite::Record, &mut notes).unwrap();
         let recorded = toml::to_string(&lock).unwrap();
         let spy = Spy::new(&p, false);
@@ -848,31 +800,11 @@ fn k6_a_profile_no_refuses_the_delete_before_any_destroy() {
         assert_eq!(toml::to_string(&lock).unwrap(), recorded, "{name}: the lock is as it was");
         assert_eq!(tok.find_any(&t.on_token.locator).unwrap().len(), 2, "{name}: the key pair is there");
         drop(tok);
-        maker.destroy(&t.object, &t.on_token.locator).unwrap();
+        maker.destroy(t.object.cfg(), &t.on_token.locator).unwrap();
     }
 }
 
-// ── K-7, and the rest ────────────────────────────────────────────────────────────────────────
-
-/// K-7: every `Provider` method is in [`Hook`], and the case of each hook is a test of this file.
-#[test]
-fn k7_every_hook_has_a_case() {
-    let source = |path: &str| {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path);
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-    };
-    let provider = source("../pkcs11/src/provider.rs");
-    let body = provider.split("\npub trait Provider").nth(1).expect("the trait").split("\n}\n").next().unwrap();
-    let methods: Vec<&str> =
-        body.lines().filter_map(|l| l.strip_prefix("    fn ")).map(|l| l.split(['(', '<']).next().unwrap()).collect();
-    let hooks: Vec<&str> = Hook::ALL.iter().map(|h| h.method()).collect();
-    assert_eq!(methods, hooks, "the trait's methods, in order, and this file's hooks");
-    let own = source("tests/provider_contract.rs");
-    for h in Hook::ALL {
-        let test = format!("#[test]\nfn {}()", h.case());
-        assert!(own.contains(&test), "{h:?}: no test {}", h.case());
-    }
-}
+// ── The rest ─────────────────────────────────────────────────────────────────────────────────
 
 /// What a provider only reports (its hint, its attestation, and a scratch companion) changes no
 /// outcome. A refusal with a hint keeps its kind, its exit code and its rule. An attestation names

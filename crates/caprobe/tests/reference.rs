@@ -9,6 +9,7 @@
 mod common;
 
 use common::*;
+use std::fmt::Write as _;
 
 /// The committed module profile is probe output (docs/CAPROBE.md). A new probe of the reference
 /// token conforms to it, regenerating it changes no byte, and the write probes are refused on a
@@ -24,25 +25,27 @@ fn committed_profile_is_what_the_probe_observes(r: &Reference, test: &str) {
     w.write_config(&reference_tokens(&module, &w.dir));
     let (name, path) = r.profile;
     let scratch = w.dir.join("profile.toml");
-    assert_profile_conforms(|args| w.km(args), "ref", name, path, &scratch);
+    assert_profile_conforms(|args| w.run(args), "ref", name, path, &scratch);
     // `regenerate` takes a full profile name. A family name is refused before any token is
     // touched, with or without --accept, and nothing is written (caprobe's
     // `regenerating_is_the_one_probe_every_regeneration_runs` explains why).
     let family = name.split('/').next().unwrap();
     let before = std::fs::read(&scratch).unwrap();
-    let o = w.km(&["regenerate", family, "--token", "ref", "--out", scratch.to_str().unwrap(), "--accept"]);
+    let o = w.run(&["regenerate", family, "--token", "ref", "--out", scratch.to_str().unwrap(), "--accept"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert_eq!(std::fs::read(&scratch).unwrap(), before);
     assert!(!w.dir.join("profile.toml.new").exists());
     // Compared with the other reference token's profile, the drift is printed row by row and
     // the run exits with 15.
     let other = if r.provider == "softhsm" { KRYOPTIC.profile.0 } else { SOFTHSM.profile.0 };
-    let drift = w.km(&["probe", "--token", "ref", "--diff", other]);
+    let drift = w.run(&["probe", "--token", "ref", "--diff", other]);
     assert_eq!(code(&drift), 15, "{}", stderr(&drift));
-    assert!(stderr(&drift).contains(&format!("rows differ from profile {other}")), "{}", stderr(&drift));
-    let anon = w.km(&["probe", "--token", "ref-anon", "--write-probes", "--rsa-max-bits", "4096"]);
+    let anon = w.run(&["probe", "--token", "ref-anon", "--write-probes", "--rsa-max-bits", "4096"]);
     assert_eq!(code(&anon), 17, "{}", stderr(&anon));
-    assert!(stderr(&anon).contains("not marked scratch"), "{}", stderr(&anon));
+    assert_said!(
+        test,
+        format!("probe --diff {other}:\n{}\nprobe --token ref-anon:\n{}", stderr(&drift), stderr(&anon))
+    );
 }
 
 #[test]
@@ -66,7 +69,7 @@ fn p11kit(test: &str) -> Option<Workdir> {
 }
 
 fn caps(w: &Workdir, token: &str) -> serde_json::Value {
-    serde_json::from_str(&stdout(&w.km(&["caps", "--token", token]))).unwrap()
+    serde_json::from_str(&stdout(&w.run(&["caps", "--token", token]))).unwrap()
 }
 
 const FORWARDING_DROPS: [&str; 4] =
@@ -94,7 +97,7 @@ fn p11kit_forwards_a_filtered_view() {
     assert_eq!(caps(&w, "fwd-softhsm")["provider"], "softhsm");
     // The server exports only the token in its URI, so the other token of the same SoftHSM is
     // not visible.
-    let other = w.km(&["caps", "--token", "fwd-other"]);
+    let other = w.run(&["caps", "--token", "fwd-other"]);
     assert_eq!(code(&other), 16, "{}", stderr(&other));
 }
 
@@ -117,7 +120,7 @@ fn the_forwarder_subtracts_exactly_its_layer() {
     let module = names(&read("modules/softhsm/2.7.toml")["advertise"]);
     let layer = names(&read("layers/p11-kit.toml")["subtract"]["mechanisms"]);
     assert!(layer.is_subset(&module), "the layer subtracts what SoftHSM never advertises");
-    let out = w.km(&["probe", "--token", "fwd"]);
+    let out = w.run(&["probe", "--token", "fwd"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let probed: toml::Value = toml::from_str(&String::from_utf8_lossy(&out.stdout)).unwrap();
     let forwarded = names(&probed["advertise"]);
@@ -126,7 +129,7 @@ fn the_forwarder_subtracts_exactly_its_layer() {
     assert_eq!(probed["match"]["manufacturer"].as_str(), Some("PKCS#11 Kit"));
     // `--name` names the generated profile. The default is `<provider>/<version>`, where the
     // version is the one that p11-kit reports about itself (1.1), not its release.
-    let out = w.km(&["probe", "--token", "fwd", "--name", "mine/1.0"]);
+    let out = w.run(&["probe", "--token", "fwd", "--name", "mine/1.0"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let renamed: toml::Value = toml::from_str(&String::from_utf8_lossy(&out.stdout)).unwrap();
     assert_eq!((renamed["profile"].as_str(), probed["profile"].as_str()), (Some("mine/1.0"), Some("p11-kit/1.1")));
@@ -143,10 +146,12 @@ fn a_module_override_replaces_the_tokens_module() {
     let w = Workdir::new(test);
     w.write_config(&reference_tokens(&module, &w.dir));
     let gone = format!("ref={}", w.dir.join("libgone.so").display());
-    let o = w.km(&["--module", &gone, "probe", "--token", "ref"]);
-    assert!(code(&o) == 16 && stderr(&o).contains("libgone.so"), "{}", stderr(&o));
-    let o = w.km(&["--module", "ref", "probe", "--token", "ref"]);
-    assert!(code(&o) == 17 && stderr(&o).contains("expects TOKEN=PATH"), "{}", stderr(&o));
+    let o = w.run(&["--module", &gone, "probe", "--token", "ref"]);
+    assert_eq!(code(&o), 16, "{}", stderr(&o));
+    assert_said!(stderr(&o), @"error: unavailable: loading [TESTS]/caprobe-reference-module-override/libgone.so: libloading error ([TESTS]/caprobe-reference-module-override/libgone.so: cannot open shared object file: No such file or directory)");
+    let o = w.run(&["--module", "ref", "probe", "--token", "ref"]);
+    assert_eq!(code(&o), 17, "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"error: invalid: --module "ref": expects TOKEN=PATH"#);
 }
 
 /// Tests the scratch guard of the write probes (docs/CAPROBE.md) on the reference token,
@@ -158,9 +163,8 @@ fn a_module_override_replaces_the_tokens_module() {
 /// A slot is probed only when it is empty, or when it holds the probe's own certificate over the
 /// key in the slot, which every slot run leaves there. The guard refuses a slot with a real
 /// certificate, a slot with a key and no certificate, and a slot with ykcs11's placeholder
-/// certificate, which every key that ykcs11 generates has, including a real key (that placeholder
-/// used to pass). It also refuses a marked slot that holds another key (a key put into a probed
-/// slot once kept the mark, because the mark named a certificate, not the key).
+/// certificate, which every key that ykcs11 generates has, including a real key. It also refuses a
+/// marked slot that holds another key, because the mark names the key, not only a certificate.
 fn the_scratch_guard_names_one_slot(r: &Reference, test: &str) {
     use cryptoki::object::Attribute as A;
     let Some(module) = suite_var(r.module_var, r.require_var, test) else { return };
@@ -194,15 +198,16 @@ fn the_scratch_guard_names_one_slot(r: &Reference, test: &str) {
         ]
         .concat(),
     );
-    let refused = |name: &str, why: &str| {
-        let o = w.km(&["probe", "--token", name, "--write-probes", "--rsa-max-bits", "4096"]);
+    // What each probe said, in order: the snapshot of the test.
+    let mut said = String::new();
+    let mut refused = |name: &str| {
+        let o = w.run(&["probe", "--token", name, "--write-probes", "--rsa-max-bits", "4096"]);
         assert_eq!(code(&o), 17, "{name}: {}", stderr(&o));
-        assert!(stderr(&o).contains(why), "{name}: expected {why:?} in {}", stderr(&o));
+        let _ = write!(said, "{name}:\n{}", stderr(&o));
     };
-    refused("no-slot", "name the one slot the write probes may overwrite");
-    refused("no-admin", "set tokens.no-admin.soCredentialFile");
-    refused("user-slot", "scratchId names a slot for providers that create only as Security Officer");
-    refused("no-pin", "has no PIN configured");
+    for name in ["no-slot", "no-admin", "user-slot", "no-pin"] {
+        refused(name);
+    }
 
     // The fixture puts a real certificate in slot 06, ykcs11's placeholder in slot 95 (CKA_ID
     // 18), a key with no certificate in slot 93 (CKA_ID 16), and in slot 94 (CKA_ID 17) the
@@ -231,11 +236,11 @@ fn the_scratch_guard_names_one_slot(r: &Reference, test: &str) {
         .unwrap();
     }
     drop(s);
-    for (name, id) in [("taken", "06"), ("key-only", "16"), ("old-mark", "17"), ("placeholder", "18")] {
-        refused(name, &format!("scratchId {id} holds objects caprobe did not leave there"));
+    for name in ["taken", "key-only", "old-mark", "placeholder"] {
+        refused(name);
     }
-    // The slot was never overwritten: it holds its one certificate, as before (a check of the exit
-    // code alone once passed a probe that cleared the slot and then refused).
+    // The slot was never overwritten: it holds its one certificate, as before, so a probe that
+    // cleared the slot and then refused fails here whatever its exit code.
     let s = open_session(&module, "kmtest", "1234");
     let held: Vec<Vec<u8>> = s
         .find_objects(&[cryptoki::object::Attribute::Id(vec![0x06])])
@@ -248,25 +253,22 @@ fn the_scratch_guard_names_one_slot(r: &Reference, test: &str) {
         .collect();
     assert_eq!(held, [slot], "slot 06 was changed by a refused probe");
     drop(s);
-    a_mark_vouches_for_its_key(&w, &module);
+    a_mark_vouches_for_its_key(&w, &module, &mut said);
+    assert_said!(test, said);
 }
 
 /// Runs two write probes on the empty slot 05 of [`the_scratch_guard_names_one_slot`], and then
-/// puts another key into the slot.
-fn a_mark_vouches_for_its_key(w: &Workdir, module: &str) {
+/// puts another key into the slot. What the probes said goes to `said`.
+fn a_mark_vouches_for_its_key(w: &Workdir, module: &str, said: &mut String) {
     use cryptoki::object::Attribute as A;
     // Two write probes run on one slot. These modules destroy what the probe makes, so the
     // second probe finds only what the first one left there, its key and its mark, and the guard
     // accepts the slot. `assert_profile_conforms` runs only one probe, because tpm2-pkcs11 cannot
     // destroy everything that it makes.
     for _ in 0..2 {
-        let o = w.km(&["probe", "--token", "empty", "--write-probes", "--rsa-max-bits", "4096"]);
+        let o = w.run(&["probe", "--token", "empty", "--write-probes", "--rsa-max-bits", "4096"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
-        assert!(
-            stderr(&o).contains("in a scratch slot: no secret-key, wrap, export or delete probes"),
-            "{}",
-            stderr(&o)
-        );
+        let _ = write!(said, "empty:\n{}", stderr(&o));
     }
     // Each run leaves its slot marked as the probe's slot: a certificate over the slot's own
     // key, or over the probe's own P-256 test key where the SO generates no key (SoftHSM,
@@ -321,7 +323,7 @@ fn a_mark_vouches_for_its_key(w: &Workdir, module: &str) {
         .unwrap();
     let foreign = public(&session).unwrap();
     drop(session);
-    let o = w.km(&["probe", "--token", "empty", "--write-probes", "--rsa-max-bits", "4096"]);
+    let o = w.run(&["probe", "--token", "empty", "--write-probes", "--rsa-max-bits", "4096"]);
     // The probe is refused (17) before any write, and the slot is as it was, so the refusal
     // came from the guard and not from a failed write.
     assert_eq!(code(&o), 17, "{}", stderr(&o));

@@ -15,6 +15,8 @@ let
       opensc
       openssl
       jq
+      # tomlq, jq over TOML: what the demo reads back from keys.lock.
+      yq
       gawk
     ];
     runtimeEnv = {

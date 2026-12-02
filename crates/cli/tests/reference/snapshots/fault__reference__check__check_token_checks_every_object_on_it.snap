@@ -1,0 +1,8 @@
+---
+source: crates/cli/tests/reference/check.rs
+expression: stderr(&failed)
+---
+exit 11: 'tok-b' (spec 'tok-b-ref'): not found: 'tok-b' (spec 'tok-b-ref') on token 'ref': not under its locator; `cakeys create` makes it
+exit 18: 'tok-c' (spec 'tok-c-ref'): first use of 'tok-c' (spec 'tok-c-ref') on token 'ref': the lock pins no identity for it yet; review, then `lock` records it
+     got:    [SRI]
+error: objects failed: 2 of 3 on token 'ref', each listed above with its exit code

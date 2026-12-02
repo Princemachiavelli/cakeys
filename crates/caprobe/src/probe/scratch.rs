@@ -78,8 +78,8 @@ impl Scratch {
     /// bound labels. This run's leftover check then reports only this run's objects. Returns the
     /// labels that were cleaned.
     pub(super) fn clear_stale(session: &Session, bound_keys: &[BoundKey]) -> Vec<String> {
-        let mut cleaned = Vec::new();
-        let Ok(all) = session.find_objects(&[]) else { return cleaned };
+        let mut cleaned = std::collections::BTreeSet::new();
+        let Ok(all) = session.find_objects(&[]) else { return Vec::new() };
         for h in all {
             let label = match session.get_attributes(h, &[AttributeType::Label]) {
                 Ok(attrs) => match attrs.into_iter().next() {
@@ -90,12 +90,10 @@ impl Scratch {
             };
             let ours = label.starts_with("cakeys-probe-") || bound_keys.iter().any(|k| k.label == label);
             if ours && session.destroy_object(h).is_ok() {
-                cleaned.push(label);
+                cleaned.insert(label);
             }
         }
-        cleaned.sort();
-        cleaned.dedup();
-        cleaned
+        cleaned.into_iter().collect()
     }
 }
 
@@ -120,9 +118,8 @@ pub(super) fn write_probes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     if labels {
         match probed {
             Ok(()) => destroy_all(made, profile),
-            // The probe also destroys what the probes made before the error. Before that fix, those
-            // objects stayed for the next run's stale check, on a token that keys.toml offers as
-            // scratch.
+            // The probe also destroys what the probes made before the error, so that nothing stays
+            // for the next run's stale check on a token that keys.toml offers as scratch.
             Err(_) => made.scratch.destroy_after_failure(made.session),
         }
     }
@@ -133,8 +130,6 @@ pub(super) fn write_probes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     profile.slot = matches!(made.scratch.target, Target::Slot(_));
     let busy = ops.finish(profile);
     made.undetermined.extend(busy);
-    profile.out.add.sort();
-    profile.out.add.dedup();
     Ok(())
 }
 

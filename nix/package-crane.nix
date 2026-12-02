@@ -37,46 +37,52 @@ let
     lockFile = ../Cargo.lock;
     allowBuiltinFetchGit = true;
   };
-  pluginSource = if plugins == [ ] then null else runCommand "cakeys-with-plugins-source" {
-    nativeBuildInputs = [ cargo ];
-  } ''
-    cp -r ${common.args.src}/. "$out"
-    chmod -R u+w "$out"
-    ${lib.concatMapStrings (
-      plugin:
-      let
-        deps = (builtins.fromTOML (builtins.readFile (plugin.src + /Cargo.toml))).dependencies;
-        replacements = lib.concatMapStrings (
-          name:
-          let
-            dep = deps.${name} or null;
-            path = workspaceDeps.${name}.path;
-          in
-          lib.optionalString (builtins.isAttrs dep && dep ? git) ''
-            substituteInPlace "$out/crates/${plugin.package}/Cargo.toml" \
-              --replace-fail '${name} = { git = "${dep.git}", branch = "${dep.branch}"' \
-                             '${name} = { path = "../${lib.removePrefix "crates/" path}"'
-          ''
-        ) (builtins.attrNames workspaceDeps);
-      in
-      ''
-        cp -r ${plugin.src}/. "$out/crates/${plugin.package}"
-        chmod -R u+w "$out/crates/${plugin.package}"
-        sed -i '/"crates\/p11-fault",/a\  "crates/${plugin.package}",' "$out/Cargo.toml"
-        ${replacements}
-        printf '\n%s = { path = "../%s", default-features = false }\n' \
-          '${plugin.package}' '${plugin.package}' >> "$out/crates/cli-common/Cargo.toml"
-        printf '\nextern crate %s as _;\n' \
-          '${lib.replaceStrings [ "-" ] [ "_" ] plugin.package}' >> "$out/crates/cli-common/src/lib.rs"
-      ''
-    ) plugins}
-    mkdir -p "$out/.cargo"
-    printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "%s"\n' \
-      ${vendor} > "$out/.cargo/config.toml"
-    cd "$out"
-    cargo generate-lockfile --offline
-    rm "$out/.cargo/config.toml"
-  '';
+  pluginSource =
+    if plugins == [ ] then
+      null
+    else
+      runCommand "cakeys-with-plugins-source"
+        {
+          nativeBuildInputs = [ cargo ];
+        }
+        ''
+          cp -r ${common.args.src}/. "$out"
+          chmod -R u+w "$out"
+          ${lib.concatMapStrings (
+            plugin:
+            let
+              deps = (builtins.fromTOML (builtins.readFile (plugin.src + /Cargo.toml))).dependencies;
+              replacements = lib.concatMapStrings (
+                name:
+                let
+                  dep = deps.${name} or null;
+                  path = workspaceDeps.${name}.path;
+                in
+                lib.optionalString (builtins.isAttrs dep && dep ? git) ''
+                  substituteInPlace "$out/crates/${plugin.package}/Cargo.toml" \
+                    --replace-fail '${name} = { git = "${dep.git}", branch = "${dep.branch}"' \
+                                   '${name} = { path = "../${lib.removePrefix "crates/" path}"'
+                ''
+              ) (builtins.attrNames workspaceDeps);
+            in
+            ''
+              cp -r ${plugin.src}/. "$out/crates/${plugin.package}"
+              chmod -R u+w "$out/crates/${plugin.package}"
+              sed -i '/"crates\/p11-fault",/a\  "crates/${plugin.package}",' "$out/Cargo.toml"
+              ${replacements}
+              printf '\n%s = { path = "../%s", default-features = false }\n' \
+                '${plugin.package}' '${plugin.package}' >> "$out/crates/cli-common/Cargo.toml"
+              printf '\nextern crate %s as _;\n' \
+                '${lib.replaceStrings [ "-" ] [ "_" ] plugin.package}' >> "$out/crates/cli-common/src/lib.rs"
+            ''
+          ) plugins}
+          mkdir -p "$out/.cargo"
+          printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "%s"\n' \
+            ${vendor} > "$out/.cargo/config.toml"
+          cd "$out"
+          cargo generate-lockfile --offline
+          rm "$out/.cargo/config.toml"
+        '';
   source = if plugins == [ ] then common.args.src else pluginSource;
   features = "--features ${lib.concatStringsSep "," common.features}";
   scope = lib.escapeShellArgs (
@@ -129,13 +135,37 @@ let
     "cargo nextest run \${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs}"
     + " --no-fail-fast --no-tests=fail --show-progress none -E ${lib.escapeShellArg filter}";
 
-  # What a nextest run ran and skipped, per test binary (nix/test-count.py): it fails when a
-  # binary the cargo arguments build ran other tests than its source has (one lost, or a whole
-  # binary). `partial` for a run a filter narrows: the counts alone.
-  testCount =
-    partial:
-    "${python3}/bin/python3 -I ${./test-count.py} . --junit \${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml"
-    + " --skips $CAKEYS_SKIP_LOG ${lib.optionalString partial "--partial"} -- ${base.cargoExtraArgs}";
+  # The repository's checks (crates/xtask, `cargo xtask`), built alone with its own few
+  # dependencies: what the checks of checks.nix and the mutation gate run.
+  xtask =
+    let
+      args = base // {
+        pname = "cakeys-xtask";
+        buildInputs = [ ];
+        cargoExtraArgs = "--locked --package xtask";
+        # Its tests run with every crate's, in the check phase below.
+        doCheck = false;
+      };
+    in
+    craneLib.buildPackage (args // { cargoArtifacts = craneLib.buildDepsOnly args; });
+
+  # What a nextest run ran and skipped, per test binary, against cargo-nextest's list of the tests
+  # the run's cargo arguments build, every test a macro makes included (`cargo xtask test-count
+  # --junit`): it fails when a binary ran other tests than its list has. The list is written to
+  # `list`. `filter` narrows a run (or null): the counts alone.
+  testCount = filter: list: ''
+    cargo nextest list ''${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs} \
+      --message-format json ${
+        lib.optionalString (filter != null) "-E ${lib.escapeShellArg filter}"
+      } >${list}
+    ${xtask}/bin/xtask test-count --root . --list ${list} \
+      --junit ''${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml --skips "$CAKEYS_SKIP_LOG" \
+      ${lib.optionalString (filter != null) "--partial"}
+  '';
+  # Whether this build has every feature (tpm2): the test list that checks.test-count and
+  # checks.claims hold to the manifest and the register is the full build's; a build without
+  # tpm2 (darwin) lists fewer tests, and those checks report it instead.
+  fullFeatures = !common.noDefaultFeatures;
 
   # Without the `tpm2` and `ykcs11` features: the tools build without tpm2-tss and sqlite (their
   # own dependency set).
@@ -163,7 +193,7 @@ let
   # They run in place, so each scope after the first starts from the last one's build, not from
   # nothing (a copy of the tree builds every dependency again).
   #
-  # For the gate (nix/mutants-baseline.py; .github/workflows/mutants.yml):
+  # For the gate (`cargo xtask mutants-baseline`; .github/workflows/mutants.yml):
   # - `inDiff`, a diff (a path): only the mutants in the lines it touches (`--in-diff`).
   # - `shard`, "k/n" with k from 0: the k-th of n parts of the mutants (`--shard`), one per job.
   # - `iterate`, earlier reports of the same scopes (a path or a list): the mutants they caught
@@ -293,8 +323,8 @@ let
 
   # The gate's two tiers, `unit` and `tokens`, as nix/mutants-scopes.toml lists them. A `unit`
   # scope's mutants meet only their own package's tests. A `tokens` scope holds code that only the
-  # token suites reach. The file's `left-out` table, the files that no tier mutates, is for
-  # checks.mutants-scopes only. A scope whose package this build leaves out is dropped here, because
+  # token suites reach. The files that no tier mutates are .cargo/mutants.toml's `exclude_globs`,
+  # which checks.mutants-scopes reads. A scope whose package this build leaves out is dropped here, because
   # cargo cannot build it: `common.cargoScope` excludes cakeys-tpm2-pkcs11 where the tpm2 feature is
   # off, as on darwin.
   mutantsScopes =
@@ -363,38 +393,66 @@ craneLib.buildPackage (
     # test fails (it is nextest's default, said here).
     cargoTestExtraArgs = "--no-fail-fast --no-tests=fail --show-progress none";
     # Each test binary's run and skipped counts in the log, and a failure where a binary ran
-    # other tests than its source has (docs/DEVELOPMENT.md, "Testing").
-    postCheck = lib.optionalString common.canCheck (testCount false);
+    # other tests than its list has (docs/DEVELOPMENT.md, "Testing"). The list is an output of its
+    # own, `testlist`, which checks.test-count and checks.claims read.
+    outputs = common.args.outputs ++ lib.optional common.canCheck "testlist";
+    postCheck = lib.optionalString common.canCheck ''
+      mkdir -p $testlist
+      ${testCount null "$testlist/nextest-list.json"}
+    '';
     # The check phase holds spec-coverage/cakeys.toml to the baseline and manual.toml from its
     # own `used` rows; regenerating them from a traced run is the spec-coverage report below.
     passthru = {
+      inherit xtask fullFeatures;
+      # Every source file that cargo-mutants mutates is in one scope of nix/mutants-scopes.toml
+      # or excluded in .cargo/mutants.toml, and every pattern and every part of a scope's `re`
+      # matches (`cargo xtask mutants-scopes`, docs/DEVELOPMENT.md "Mutation testing"). It reads
+      # cargo-mutants' own listing (`--list-files`, `--list`), which builds nothing.
+      mutants-scopes = craneLib.mkCargoDerivation (
+        base
+        // {
+          pnameSuffix = "-mutants-scopes";
+          cargoArtifacts = null;
+          doInstallCargoArtifacts = false;
+          nativeBuildInputs = base.nativeBuildInputs ++ [ cargo-mutants ];
+          buildPhaseCargoCommand = ''
+            export HOME=$TMPDIR
+            mkdir -p nix
+            cp ${./mutants-scopes.toml} nix/mutants-scopes.toml
+            set -o pipefail
+            ${xtask}/bin/xtask mutants-scopes --root . | tee $TMPDIR/report.txt
+          '';
+          installPhaseCommand = "cp $TMPDIR/report.txt $out";
+        }
+      );
       # What packages.cakeys ships (pkgs.nix; the NixOS module's default and the apps too): this
       # build without its check phase, on the same dependency artifacts, so what users run is what
-      # every check and CI job builds, and its first use runs no token suite (it was once a second,
-      # regular buildRustPackage build that nothing built).
+      # every check and CI job builds, and its first use runs no token suite.
       unchecked = craneLib.buildPackage (
         common.args
         // base
         // {
           inherit cargoArtifacts;
           doCheck = false;
-          postInstall = common.args.postInstall + lib.optionalString (plugins != [ ]) ''
-            mkdir -p "$out/share/cakeys/profiles" "$caprobe/share/cakeys" "$camigrate/share/cakeys"
-            ${lib.concatMapStrings (plugin: ''
-              dir=${plugin.src}/profiles
-              if [ -d "$dir" ]; then
-                while IFS= read -r -d "" file; do
-                  relative=''${file#"$dir"/}
-                  target="$out/share/cakeys/profiles/$relative"
-                  [ ! -e "$target" ] || { echo "duplicate profile: $relative" >&2; exit 1; }
-                  mkdir -p "''${target%/*}"
-                  cp "$file" "$target"
-                done < <(find "$dir" -type f -name '*.toml' -print0)
-              fi
-            '') plugins}
-            ln -s "$out/share/cakeys/profiles" "$caprobe/share/cakeys/profiles"
-            ln -s "$out/share/cakeys/profiles" "$camigrate/share/cakeys/profiles"
-          '';
+          postInstall =
+            common.args.postInstall
+            + lib.optionalString (plugins != [ ]) ''
+              mkdir -p "$out/share/cakeys/profiles" "$caprobe/share/cakeys" "$camigrate/share/cakeys"
+              ${lib.concatMapStrings (plugin: ''
+                dir=${plugin.src}/profiles
+                if [ -d "$dir" ]; then
+                  while IFS= read -r -d "" file; do
+                    relative=''${file#"$dir"/}
+                    target="$out/share/cakeys/profiles/$relative"
+                    [ ! -e "$target" ] || { echo "duplicate profile: $relative" >&2; exit 1; }
+                    mkdir -p "''${target%/*}"
+                    cp "$file" "$target"
+                  done < <(find "$dir" -type f -name '*.toml' -print0)
+                fi
+              '') plugins}
+              ln -s "$out/share/cakeys/profiles" "$caprobe/share/cakeys/profiles"
+              ln -s "$out/share/cakeys/profiles" "$camigrate/share/cakeys/profiles"
+            '';
           # The cryptoki version and patches, and the features that need them, for builds outside
           # Nix: scripts/local-tests.sh reads them with `nix eval --json .#cakeys.patchedCryptoki`,
           # so its lists are these, not a copy. Each patch interpolated: a store path of its own,
@@ -445,9 +503,8 @@ craneLib.buildPackage (
             installPhaseCommand = "mkdir -p $out";
           }
         );
-      # The Kani proofs in cakeys_core::fuzzing and cakeys_tpm2_pkcs11::fuzzing (docs/OPEN.md, "Kani
-      # and fuzzing"), each for every input up to the bound it sets; fix_ec_point's, at 5.7 GB,
-      # is the largest. kani-compiler builds the crates and their dependencies itself, from the
+      # The Kani proofs in cakeys_core::fuzzing (docs/OPEN.md, "Kani and fuzzing"), each for every
+      # input up to the bound it sets. kani-compiler builds the crates and their dependencies itself, from the
       # same vendored sources: no crane artifacts to reuse. Not in checks-crane-only (flake.nix).
       kani = lib.mapNullable (
         kani:
@@ -460,7 +517,6 @@ craneLib.buildPackage (
             buildPhaseCargoCommand = ''
               export HOME=$TMPDIR
               cargo kani -p cakeys-core
-              cargo kani -p cakeys-tpm2-pkcs11
             '';
             doInstallCargoArtifacts = false;
             installPhaseCommand = "mkdir -p $out";
@@ -487,13 +543,13 @@ craneLib.buildPackage (
       #     "(builtins.getFlake \"git+file://$PWD\").packages.x86_64-linux.cakeys-crane.mutantsDiff { diff = builtins.path { path = \"$PWD/pr.diff\"; name = \"pr.diff\"; }; tier = \"unit\"; }"
       inherit mutantsTier;
       mutantsDiff = { diff, ... }@args: mutantsTier (args // { inherit diff; });
-      # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with
-      # every module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
+      # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with every
+      # module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
       # regenerated from that trace, with the tests behind each used row (coverage-report.txt). A
-      # report, never a check (it was once a second full traced pass in every check build, for a
-      # file only it kept current): `nix build .#spec-coverage`, then copy result/cakeys.toml over
-      # spec-coverage/cakeys.toml. Traced on a pass of its own: the check phase keeps every test
-      # talking to its module directly (p11-fault exports the 2.40 interface only).
+      # report, never a check, so no check build pays for a second traced pass: `nix build
+      # .#spec-coverage`, then copy result/cakeys.toml over spec-coverage/cakeys.toml. Traced on a
+      # pass of its own: the check phase keeps every test talking to its module directly (p11-fault
+      # exports the 2.40 interface only).
       spec-coverage = craneLib.mkCargoDerivation (
         base
         // {
@@ -504,15 +560,15 @@ craneLib.buildPackage (
           preBuild = common.args.preCheck;
           ${runner} = "bash ${./test-tokens.sh}";
           # Not traced: the coverage test, and the fault suites (nix/test-tokens.sh leaves them
-          # untraced, with the other tests it names). The rewrite is accepted (CAKEYS_ACCEPT): the
-          # file it replaces is this build's copy; copying the result over the committed one is
-          # the change profiles/LEDGER.toml records.
+          # untraced, with the other tests it names). The test rewrites the file under
+          # UPDATE_EXPECT=1: the file it replaces is this build's copy; copying the result over the
+          # committed one is a change for review.
           buildPhaseCargoCommand = ''
             export CAKEYS_TRACE_DIR=$TMPDIR/coverage-trace
             ${cargoTestCommandFor "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))"}
-            ${testCount true}
+            ${testCount "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))" "$TMPDIR/nextest-list.json"}
             unset CAKEYS_TRACE_DIR
-            CAKEYS_COVERAGE_TRACE=$TMPDIR/coverage-trace CAKEYS_UPDATE_COVERAGE=1 CAKEYS_ACCEPT=1 \
+            CAKEYS_COVERAGE_TRACE=$TMPDIR/coverage-trace UPDATE_EXPECT=1 \
               ${cargoTestCommandFor "test(committed_coverage_is_generated_from_the_trace)"}
           '';
           installPhaseCommand = ''

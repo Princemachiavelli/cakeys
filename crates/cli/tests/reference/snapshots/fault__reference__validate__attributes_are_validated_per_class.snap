@@ -1,0 +1,19 @@
+---
+source: crates/cli/tests/reference/validate.rs
+expression: said
+---
+attributes = { CKA_SIGN = true }:
+error: invalid: [TESTS]/cakeys-fault-attr-class/keys.toml: 'o' (spec 's') on token 'ref': CKA_SIGN does not apply to CKO_CERTIFICATE objects
+
+attributes = { CKA_SIGN = true, CKA_TRUSTED = true }:
+error: invalid: [TESTS]/cakeys-fault-attr-class/keys.toml: 'o' (spec 's') on token 'ref': CKA_TRUSTED does not apply to CKO_PRIVATE_KEY objects
+
+attributes = { CKA_SIGN = true }
+publicAttributes = { CKA_ALWAYS_AUTHENTICATE = true }:
+error: invalid: [TESTS]/cakeys-fault-attr-class/keys.toml: 'o' (spec 's') on token 'ref': CKA_ALWAYS_AUTHENTICATE does not apply to CKO_PUBLIC_KEY objects
+
+attributes = { CKA_ALWAYS_AUTHENTICATE = true }:
+error: invalid: [TESTS]/cakeys-fault-attr-class/keys.toml: 'o' (spec 's') on token 'ref': CKA_ALWAYS_AUTHENTICATE does not apply to CKO_SECRET_KEY objects
+
+attributes = { CKA_SIGN = true, CKA_DERIVE = ["CKM_ECDSA"] }:
+error: invalid: [TESTS]/cakeys-fault-attr-class/keys.toml: 'o' (spec 's') on token 'ref': CKA_DERIVE: only CKA_ALLOWED_MECHANISMS takes a mechanism list

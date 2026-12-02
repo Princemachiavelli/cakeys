@@ -12,7 +12,8 @@ use cakeys_pkcs11::token::Access;
 use cakeys_pkcs11::{ChainTime, Registry, Token};
 
 /// The environment variable that marks the second run of this test, which the test starts
-/// itself with the loader's search path.
+/// itself with the loader's search path. It names the file that the second run writes when its
+/// two tokens are open, so that a run that matched no test and exited 0 does not pass.
 const CHILD: &str = "CAKEYS_LIBRARY_CHILD";
 
 fn token(module: &str, pin: &std::path::Path) -> TokenCfg {
@@ -29,21 +30,25 @@ fn a_bare_name_and_a_path_share_one_library() {
     };
     let path = std::path::Path::new(&module);
     let (dir, name) = (path.parent().unwrap(), path.file_name().unwrap().to_str().unwrap());
-    if std::env::var_os(CHILD).is_none() {
+    let Some(opened) = std::env::var_os(CHILD) else {
         // The loader reads its search path when the process starts, so this test runs itself
         // again with that search path.
+        let opened = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("cakeys-pkcs11-library-opened-{}", std::process::id()));
+        let _ = std::fs::remove_file(&opened);
         let o = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["a_bare_name_and_a_path_share_one_library", "--exact", "--nocapture"])
-            .env(CHILD, "1")
+            .env(CHILD, &opened)
             .env("LD_LIBRARY_PATH", dir)
             // The macOS loader searches its own variable.
             .env("DYLD_LIBRARY_PATH", dir)
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
-        assert!(o.status.success() && said.contains("1 passed"), "{said}");
+        assert!(o.status.success(), "{said}");
+        assert!(opened.exists(), "the second run did not open both tokens: {said}");
         return;
-    }
+    };
     cakeys_profile::Set::activate_embedded().unwrap();
     let pin = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("cakeys-pkcs11-library-pin");
     std::fs::write(&pin, "1234\n").unwrap();
@@ -52,4 +57,5 @@ fn a_bare_name_and_a_path_share_one_library() {
     let pathed = Token::open("pathed", &token(&module, &pin), None, &registry, Access::Read, ChainTime::Unchecked)
         .unwrap_or_else(|e| panic!("the module by path, beside it by bare name: {e}"));
     drop((bare, pathed));
+    std::fs::write(opened, "").unwrap();
 }

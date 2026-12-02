@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: unsupported: no attestation certificate for this key on 'yk': Yubico attests only keys generated on device (imported keys have none)

@@ -90,14 +90,14 @@ fn tokens(name: &str) -> Option<(Env, String)> {
 }
 
 /// Runs camigrate under the fault plan `plan`, and returns its exit code, its standard error, and
-/// the number of rules that fired. It runs no dry-run twin, because the plan's calls are counted
+/// the number of rules that fired. It runs no dry-run check, because the plan's calls are counted
 /// for this run.
 fn faulted(e: &Env, name: &str, plan: &str, args: &[&str]) -> (i32, String, usize) {
     let (path, trace) = (e.dir.join(format!("{name}.toml")), e.dir.join(format!("{name}.jsonl")));
     std::fs::write(&path, plan).unwrap();
     let env = ref_env(&[("P11_FAULT_PLAN", path.to_str().unwrap()), ("P11_FAULT_TRACE", trace.to_str().unwrap())]);
     let r = Ref { env, ..e.refs[0].clone() };
-    let o = e.km_alone(&r, args);
+    let o = e.run_alone(&r, args);
     let text = std::fs::read_to_string(&trace).unwrap_or_default();
     let fired = text.lines().filter(|l| !l.contains("\"rule\":null")).count();
     (code(&o), stderr(&o), fired)
@@ -142,37 +142,36 @@ fn a_move_the_module_fails_is_refused_and_undone() {
     // `C_Sign` is first called for the length, so the second call of a signature is the one that
     // signs. That call fails after the real call, which ends the operation (docs/FAULT_SHIM.md). A
     // step that fails with a device error (`CKR_DEVICE_ERROR`) exits 16 and names the step. Only
-    // the module's refusal of the step exits 15 (device failures once exited 15 too).
-    let cases: Vec<(&str, &[&str], String, i32, &str)> = vec![
+    // the module's refusal of the step exits 15.
+    let cases: Vec<(&str, &[&str], String, i32)> = vec![
         // The source (softhsm) wraps. The faults hit its key-encryption key, the transport key
         // that it loads, and each wrap.
-        ("kek", out, fails("C_GenerateKey", ""), 16, "making the KEK"),
-        ("kek-refused", out, refuses("C_GenerateKey"), 15, "making the KEK"),
-        ("transport", out, fails("C_CreateObject", ""), 16, "loading the transport key"),
+        ("kek", out, fails("C_GenerateKey", ""), 16),
+        ("kek-refused", out, refuses("C_GenerateKey"), 15),
+        ("transport", out, fails("C_CreateObject", ""), 16),
         // `C_WrapKey` is also first called for the length. Calls 1 and 2 wrap the KEK to the
         // transport key (OAEP), and call 3 is the first call of the key's own wrap under the KEK
         // (RFC 5649) [run].
-        ("wrap-kek", out, fails("C_WrapKey", "call = 1\n"), 16, "wrapping the KEK"),
-        ("wrap-key", out, fails("C_WrapKey", "call = 3\n"), 16, "wrapping the key"),
+        ("wrap-kek", out, fails("C_WrapKey", "call = 1\n"), 16),
+        ("wrap-key", out, fails("C_WrapKey", "call = 3\n"), 16),
         // The target (softhsm) unwraps, after its transport key proved possession by unwrapping
         // twice (calls 1 and 2), and then proves possession of what it unwrapped. When the module
         // fails the unwrap, the run exits 16 and says that the bundle may be damaged. When the
-        // module says that the blob is invalid, the run exits 13 (every unwrap failure was once 13,
-        // "tampered with").
-        ("unwrap-kek", into, fails("C_UnwrapKey", "call = 3\n"), 16, "unwrapping the KEK"),
-        ("unwrap-key", into, fails("C_UnwrapKey", "call = 4\n"), 16, "damaged or altered bundle"),
-        ("unwrap-bad", into, bad("C_UnwrapKey", "call = 4\n"), 13, "the bundle was tampered with"),
+        // module says that the blob is invalid, the run exits 13.
+        ("unwrap-kek", into, fails("C_UnwrapKey", "call = 3\n"), 16),
+        ("unwrap-key", into, fails("C_UnwrapKey", "call = 4\n"), 16),
+        ("unwrap-bad", into, bad("C_UnwrapKey", "call = 4\n"), 13),
         // Each of the transport key's two proofs signs an HMAC of the secret that it unwrapped
         // (calls 1 to 4, first the length and then the MAC). `kk`'s own proof is then calls 5
         // and 6 (ECDSA) [run].
-        ("proof", into, fails("C_Sign", "call = 6\nwhen = \"after\"\n"), 16, "just imported for 'kk'"),
+        ("proof", into, fails("C_Sign", "call = 6\nwhen = \"after\"\n"), 16),
         // The host path into softhsm: the creation, and then the commitment of what was created.
-        ("create", host, fails("C_CreateObject", ""), 16, "creating the key"),
-        ("create-refused", host, refuses("C_CreateObject"), 15, "creating the key"),
-        ("commit", host, fails("C_Sign", "call = 2\nwhen = \"after\"\n"), 16, "just imported for 'ks'"),
+        ("create", host, fails("C_CreateObject", ""), 16),
+        ("create-refused", host, refuses("C_CreateObject"), 15),
+        ("commit", host, fails("C_Sign", "call = 2\nwhen = \"after\"\n"), 16),
         // A certificate is created on softhsm, and softhsm then reports a type other than X.509
         // for it.
-        ("cert-type", cert, wrong_type.to_owned(), 13, "just imported for 'crt'"),
+        ("cert-type", cert, wrong_type.to_owned(), 13),
     ];
     let lock = std::fs::read(e.dir.join("keys.lock")).unwrap();
     let on_target = |label: &str| {
@@ -180,16 +179,17 @@ fn a_move_the_module_fails_is_refused_and_undone() {
         open_session(module, "kmtest", "1234").labelled(label).len()
     };
     // Take a snapshot of both tokens, including the source, and of the lock. A key-encryption key
-    // or a loaded transport key that the error path left as a token object would show there (the
-    // test once checked only the target's label).
+    // or a loaded transport key that the error path left as a token object would show there, on
+    // either token.
     let before = now(&e, &real);
-    for (name, args, plan, exit, why) in &cases {
+    let mut transcript = String::new();
+    for (name, args, plan, exit) in &cases {
         let (code, said, fired) = faulted(&e, name, plan, args);
         assert_eq!(code, *exit, "{name}: {said}");
-        assert!(said.contains(why), "{name}: expected {why:?} in {said}");
+        writeln!(transcript, "{name}: {said}").unwrap();
         assert_eq!(fired, 1, "{name}: the rule fired {fired} times");
-        // The shimmed token, as the source or the target, is opened once in each run (a target was
-        // once opened read-only for the plan, and then again read-write for the move).
+        // The shimmed token, as the source or the target, is opened once in each run, for both the
+        // plan and the move.
         assert_eq!(sessions(&e, name).len(), 1, "{name}: sessions opened {:?}", sessions(&e, name));
         assert_eq!(on_target(&format!("f-{}", args[1])), 0, "{name}: left objects on the target");
         state::assert_unchanged(&before, &now(&e, &real), name);
@@ -199,14 +199,14 @@ fn a_move_the_module_fails_is_refused_and_undone() {
     let kept = fails("C_Sign", "call = 6\nwhen = \"after\"\n") + &fails("C_DestroyObject", "");
     let (code, said, _) = faulted(&e, "kept", &kept, into);
     assert_eq!(code, 16, "{said}");
-    assert!(said.contains("is still on the token"), "{said}");
+    writeln!(transcript, "kept: {said}").unwrap();
+    assert_said!(transcript);
     assert!(on_target("f-kk") > 0);
     assert_eq!(std::fs::read(e.dir.join("keys.lock")).unwrap(), lock, "kept: changed the lock");
     // The failures came only from the fault plans. Without a plan, the three moves that were not
-    // left half-done go through, and each lands where it was sent, recorded and verified (a check
-    // of exit 0 alone once passed a move that recorded nothing).
+    // left half-done go through, and each lands where it was sent, recorded and verified.
     for args in [out, host, cert] {
-        let o = e.km_alone(&e.refs[0], args);
+        let o = e.run_alone(&e.refs[0], args);
         assert_eq!(common::code(&o), 22, "{args:?}: {}", stderr(&o));
         let (spec, to) = (format!("{}-dst", args[1]), args[5]);
         let o = e.cakeys(&e.refs[0], &["check", "--spec", &spec, "--token", to]);
@@ -224,7 +224,7 @@ fn a_source_that_hands_over_another_key_writes_nothing() {
     let Some((e, real)) = tokens("fault-other-key") else { return };
     let (soft, kry) = (&e.refs[0], &e.refs[1]);
     // Put a second extractable P-256 key on the shimmed token, to hand over in place of `ek`.
-    let o = e.km_alone(soft, &["migrate", "kk", "--from", "kryoptic", "--to", "softhsm"]);
+    let o = e.run_alone(soft, &["migrate", "kk", "--from", "kryoptic", "--to", "softhsm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let (out, pass, lock) = (e.dir.join("ek.p8"), e.dir.join("pass"), e.dir.join("keys.lock"));
     std::fs::write(&pass, "correct horse\n").unwrap();
@@ -278,10 +278,10 @@ fn an_so_step_that_was_done_is_said_to_be_done() {
         faulted(&e, "so-logout", "[[rule]]\nfn = \"C_Logout\"\ncall = 2\nrv = \"CKR_DEVICE_ERROR\"\n", trust);
     assert_ne!(code, 0, "{said}");
     assert_eq!(fired, 1, "{said}");
-    assert!(said.contains("marking the transport key trusted on 'softhsm' was done"), "{said}");
-    let o = e.km_alone(&e.refs[0], trust);
+    assert_said!(said, @"error: unavailable: marking the transport key trusted on 'softhsm' was done, but the session could not be restored afterwards (unavailable: C_Logout (SO): Function::Logout: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.): what it made or changed is on the token");
+    let o = e.run_alone(&e.refs[0], trust);
     assert_eq!(common::code(&o), 0, "{}", stderr(&o));
-    assert!(stderr(&o).contains("already trusts"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"note: 'softhsm' already trusts transport key 'tk-kryoptic' of 'kryoptic'");
 }
 
 /// Checks that a run records each object as it lands. An import of a bundle that carries `kk` and
@@ -294,22 +294,26 @@ fn an_import_killed_part_way_has_recorded_what_it_made() {
     let bundle = e.dir.join("killed.bundle.toml");
     let path = bundle.to_str().unwrap();
     let export = ["export", "kk", "crt", "--from", "kryoptic", "--to", "softhsm", "--out", path];
-    let o = e.km_alone(&e.refs[1], &export);
+    let o = e.run_alone(&e.refs[1], &export);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let import: &[&str] = &["import", "--to", "softhsm", "--in", path];
     let plan = e.dir.join("killed.toml");
     std::fs::write(&plan, "[[rule]]\nfn = \"C_CreateObject\"\ncall = 2\nabort = true\n").unwrap();
     let env = ref_env(&[("P11_FAULT_PLAN", plan.to_str().unwrap())]);
-    let o = e.km_alone(&Ref { env, ..e.refs[0].clone() }, import);
+    let o = e.run_alone(&Ref { env, ..e.refs[0].clone() }, import);
     assert_eq!(o.status.code(), None, "the plan did not end the run: {}", stderr(&o));
     let on_target = |label: &str| open_session(&real, "kmtest", "1234").labelled(label).len();
     assert_eq!((on_target("f-kk"), on_target("f-crt")), (2, 0), "kk and its public half, no certificate");
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
     assert!(lock["realisations"]["kk-dst"].get("softhsm").is_some(), "made before the kill, not recorded: {lock}");
     assert!(lock["realisations"].get("crt-dst").is_none(), "{lock}");
-    let o = e.km_alone(&e.refs[0], import);
+    let o = e.run_alone(&e.refs[0], import);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert!(stderr(&o).contains("already realised and verifies"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    note: 'kk' (spec 'kk-dst') on token 'softhsm' is already realised and verifies; nothing to import
+    imported crt from kryoptic (kryoptic) into 'crt' (spec 'crt-dst') on token 'softhsm'
+    updated [TESTS]/camigrate-fault-fault-killed/keys.lock
+    ");
     assert_eq!(on_target("f-crt"), 1);
 }
 
@@ -321,15 +325,24 @@ fn an_import_killed_part_way_has_recorded_what_it_made() {
 fn a_transport_key_never_leaves() {
     let Some((e, real)) = tokens("transport-stays") else { return };
     let soft = &e.refs[0];
-    let o = e.km_alone(soft, &["migrate", "tk-kryoptic", "--from", "kryoptic", "--to", "softhsm", "--dry-run"]);
+    let o = e.run_alone(soft, &["migrate", "tk-kryoptic", "--from", "kryoptic", "--to", "softhsm", "--dry-run"]);
     assert_eq!(code(&o), 15, "{}", stdout(&o));
-    assert!(stdout(&o).contains("the transport key of token 'kryoptic'"), "{}", stdout(&o));
+    assert_said!(stdout(&o), @r#"
+    kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+      tk-kryoptic              -                          -         blocked
+          - the transport key of token 'kryoptic' (migrate.transportWith = "tk-kryoptic"): it never leaves 'kryoptic'
+          - not extractable: exportability is fixed when a key is created (CKA_EXTRACTABLE = false; docs/CAMIGRATE.md D1)
+    "#);
     let out = e.dir.join("all.bundle.toml");
-    let o = e.km_alone(soft, &["export", "--from", "kryoptic", "--to", "softhsm", "--out", out.to_str().unwrap()]);
+    let o = e.run_alone(soft, &["export", "--from", "kryoptic", "--to", "softhsm", "--out", out.to_str().unwrap()]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert!(!stderr(&o).contains("tk-kryoptic"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    warning: ks: left out of the bundle: the host path needs --allow-host-plaintext (docs/CAMIGRATE.md D2)
+    warning: transport key 'tk-softhsm' on 'softhsm' also decrypts (CKA_DECRYPT true): whoever holds the target's PIN can decrypt what is sealed to it out of the token; a transport key that only unwraps proves possession with binding = "pop-unwrap"
+    wrote [TESTS]/camigrate-fault-transport-stays/all.bundle.toml for 'softhsm' (crt by public, kk by rsa-oaep-sha1+aes-kwp)
+    "#);
     assert!(!std::fs::read_to_string(&out).unwrap().contains("tk-kryoptic"));
-    let o = e.km_alone(soft, &["migrate", "--from", "kryoptic", "--to", "softhsm", "--allow-host-plaintext"]);
+    let o = e.run_alone(soft, &["migrate", "--from", "kryoptic", "--to", "softhsm", "--allow-host-plaintext"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let on_target = |label: &str| open_session(&real, "kmtest", "1234").labelled(label).len();
     assert_eq!(on_target("tk-kryoptic"), 0);
@@ -337,8 +350,8 @@ fn a_transport_key_never_leaves() {
 }
 
 /// Checks that an export to a bundle opens its target token once. When the lock has no public key
-/// for the transport key, the plan's session reads it. Before this change, the export opened the
-/// token a second time and logged in again (`CKR_USER_ALREADY_LOGGED_IN` in the coverage trace).
+/// for the transport key, the plan's session reads it, so the export never opens the token a second
+/// time or logs in again.
 #[test]
 fn an_export_opens_its_target_once() {
     let Some((e, _)) = tokens("export-opens-once") else { return };
@@ -351,16 +364,20 @@ fn an_export_opens_its_target_once() {
     let args = ["export", "kk", "--from", "kryoptic", "--to", "softhsm", "--out", out.to_str().unwrap()];
     let (code, said, _) = faulted(&e, "export-once", "", &args);
     assert_eq!(code, 0, "{said}");
-    assert!(said.contains("the lock records no public key for it yet"), "the token was not read: {said}");
+    assert_said!(said, @r#"
+    note: transport key 'tk-softhsm' of 'softhsm': the lock records no public key for it yet; lock it again to export without 'softhsm'
+    warning: transport key 'tk-softhsm' on 'softhsm' also decrypts (CKA_DECRYPT true): whoever holds the target's PIN can decrypt what is sealed to it out of the token; a transport key that only unwraps proves possession with binding = "pop-unwrap"
+    wrote [TESTS]/camigrate-fault-export-opens-once/once.bundle.toml for 'softhsm' (kk by rsa-oaep-sha1+aes-kwp)
+    "#);
     assert_eq!(sessions(&e, "export-once").len(), 1, "the export opened its target more than once");
 }
 
 /// Checks that each object of a `migrate` moves on its own, in the same way as a bundle's keys
 /// import. The object that the module fails is undone, and its row shows the failure's code. The
 /// other objects still move, and the lock records them. Because the lock was written, the run exits
-/// 22 (it once exited with the failure's code although the lock had changed). Two certificates on
-/// kryoptic move into `SoftHSM`. `SoftHSM` reports the first one as a type other than X.509 after
-/// it is created (13), and the second one moves.
+/// 22, not with the failure's code. Two certificates on kryoptic move into `SoftHSM`. `SoftHSM`
+/// reports the first one as a type other than X.509 after it is created (13), and the second one
+/// moves.
 #[test]
 fn a_failed_move_leaves_the_others_moving() {
     let name = "fault-migrate-rest";
@@ -398,7 +415,17 @@ fn a_failed_move_leaves_the_others_moving() {
                value = \"0100000000000000\"\n";
     let (code, said, _) = faulted(&e, "rest", lie, &["migrate", "--from", "kryoptic", "--to", "softhsm"]);
     assert_eq!(code, 22, "{said}");
-    assert!(said.contains("just imported for 'c1'"), "{said}");
+    assert_said!(said, @"
+    kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+      c1                       public                     public    ready
+      c2                       public                     public    ready
+    removed 1 object(s) just imported for 'c1' (spec 'c1-dst') on token 'softhsm': conflict: CKA_CERTIFICATE_TYPE is Some(CertificateType(CertificateType { val: 1 })), not CKC_X_509
+    c1: not moved: conflict: CKA_CERTIFICATE_TYPE is Some(CertificateType(CertificateType { val: 1 })), not CKC_X_509
+    moved c2 from kryoptic to softhsm (public)
+    updated [TESTS]/camigrate-fault-fault-migrate-rest/keys.lock
+    error: conflict: CKA_CERTIFICATE_TYPE is Some(CertificateType(CertificateType { val: 1 })), not CKC_X_509
+    note: the run exits 22, not 13, because it wrote the lock before this failure. Review and commit the lock, then retry the failed pairs; each failed row shows its exit code.
+    ");
     let on_target = |label: &str| open_session(&real, "kmtest", "1234").labelled(label).len();
     assert_eq!((on_target("f-c1"), on_target("f-c2")), (0, 1), "{said}");
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
@@ -407,11 +434,10 @@ fn a_failed_move_leaves_the_others_moving() {
 }
 
 /// Checks that every entry path that would write to a write-protected target
-/// (`CKF_WRITE_PROTECTED`) refuses it (15), in the dry run as in the run. The dry runs once opened
-/// their target read-only and passed it. The entry paths are a `migrate`, whose plan takes the
-/// target from the lock when the target does not open, an `import` of a bundle, and an `import` of
-/// a key file. Nothing changes, and the injected fault fires. Without the fault, each dry run
-/// passes.
+/// (`CKF_WRITE_PROTECTED`) refuses it (15), in the dry run as in the run. The entry paths are a
+/// `migrate`, whose plan takes the target from the lock when the target does not open, an `import`
+/// of a bundle, and an `import` of a key file. Nothing changes, and the injected fault fires.
+/// Without the fault, each dry run passes.
 #[test]
 fn a_write_protected_target_is_refused_by_each_dry_run_as_by_its_run() {
     let Some((e, real)) = tokens("write-protected") else { return };
@@ -425,7 +451,7 @@ fn a_write_protected_target_is_refused_by_each_dry_run_as_by_its_run() {
         &["export", "kk", "--from", "kryoptic", "--to", "softhsm", "--out", bundle][..],
         &[&["export", "kk", "--from", "kryoptic", "--to-key-file", "pkcs8", "--out", file][..], &plaintext].concat(),
     ] {
-        let o = e.km_alone(kry, args);
+        let o = e.run_alone(kry, args);
         assert_eq!(code(&o), 0, "{args:?}: {}", stderr(&o));
     }
     let protected = "[[rule]]\nfn = \"C_GetTokenInfo\"\nset_flags = [\"CKF_WRITE_PROTECTED\"]\n";

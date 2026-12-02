@@ -100,13 +100,19 @@ pub(crate) fn supports(cfg: &Config, set: &Set, q: &Query) -> Result<Support> {
     let (module, mut resolved, notes) = match (q.profile, q.token) {
         (Some(p), _) => (Some(find_module(p, q.layers)?.clone()), vec![binding()?], Vec::new()),
         (None, Some(t)) => {
-            let token = cfg.tokens.get(t).ok_or_else(|| KmError::Validation(format!("unknown token '{t}'").into()))?;
+            let token =
+                cfg.tokens().get(t).ok_or_else(|| KmError::Validation(format!("unknown token '{t}'").into()))?;
             // This is the stack that `cakeys validate` and the gate of `create` resolve, from
             // keys.toml alone.
             let lock = Lock { version: LOCK_VERSION, ..Lock::default() };
-            let stack = cakeys_pkcs11::gate::stack(t, token, &lock)?.map_err(|why| {
-                KmError::Validation(format!("{why}; set tokens.{t}.provider or pass --profile").into())
-            })?;
+            let stack = match cakeys_pkcs11::gate::stack(t, token, &lock)? {
+                cakeys_pkcs11::gate::Lookup::Resolved(stack) => stack,
+                cakeys_pkcs11::gate::Lookup::Deferred(why) => {
+                    return Err(KmError::Validation(
+                        format!("{why}; set tokens.{t}.provider or pass --profile").into(),
+                    ));
+                }
+            };
             (stack.resolved.module, stack.resolved.layers, stack.resolved.notes)
         }
         (None, None) => (None, vec![binding()?], Vec::new()),
@@ -119,7 +125,7 @@ pub(crate) fn supports(cfg: &Config, set: &Set, q: &Query) -> Result<Support> {
         }
     }
     let stack: Vec<&Profile> = resolved.iter().collect();
-    let baseline = set.baseline().map_err(|e| KmError::Validation(e.into()))?;
+    let baseline = set.baseline();
     let eff = Effective::new(baseline, module.as_ref(), &stack);
     let verdicts = match q.ask {
         Ask::Class(class) => eff.class(class).ok_or_else(|| {

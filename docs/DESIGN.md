@@ -87,12 +87,11 @@ Deprecation:
 
 - **A changed or weakened computation gets a new scheme name, never an edit** (§10). The old
   name keeps the meaning that it had. go.sum uses the same rule for its `h1` and `h2` hashes.
-- **A deprecated scheme still verifies the identities that are already locked under it**, with a
-  warning, but
-  `lock` never records a *new* identity under it. To migrate, realise a spec that computes the
-  replacement scheme. (`gc` does not remove the old entry, because the identity is still true.)
-- **No scheme is deprecated today.** The register is `Scheme::DEPRECATED` in
-  `crates/core/src/id.rs`, and `the_deprecation_register_is_pinned` pins it as empty.
+- **No scheme is deprecated today, and cakeys has no register of deprecated schemes.** A
+  deprecation would add one, with this rule: a deprecated scheme still verifies the identities
+  that are already locked under it, with a warning, and a write of the lock adds no new identity
+  under it. To migrate, a spec that computes the replacement scheme is realised. (`gc` would not
+  remove the old entry, because the identity is still true.)
   `aes_commit_strength_order_is_pinned` pins the AES order above.
 
 ### 3.2 Public keys
@@ -204,7 +203,7 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   given, so a mistyped `--lock` never starts a second lock.
 - **Every pair that a verb reaches gets a row, and all rows have one shape** (`Outcome`,
   cli-common). The row holds the pair's outcome, its exit code, the rule
-  that refused it, and whether the device failed. A caller, and the dry-run twin of the test
+  that refused it, and whether the device failed. A caller, and the dry-run check of the test
   harness, can therefore read what happened to each pair from the rows alone. The run's exit code
   follows from the rows. It is 22 when the lock was written, even if a pair failed after the
   write. The failed pair's row then shows the failure's code, and a note on stderr says why the
@@ -213,7 +212,7 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   print the same rows (with the `method`). They exit with the code of the first failure, or
   with 22 when they recorded a move.
 - **A test checks each dry run against its run.** The test
-  harness's twin runs camigrate's moves and cakeys' `create`, `delete`, `lock` and `gc` first as
+  harness runs camigrate's moves and cakeys' `create`, `delete`, `lock` and `gc` first as
   a dry run, which must leave the lock and the tokens unchanged, and then for real. The real run
   must end as the dry run did, unless a row ends with a device failure or with a rule that the dry
   run named as deferred (in a plan's or a row's `deferred`; for example, a sealed import defers
@@ -726,26 +725,26 @@ pseudo-FOD check, the NixOS module and what real builds may reach.
 ### 8.1 Enforced (with tests)
 
 Each bullet names the tests that enforce it, and `checks.claims` fails on a bullet that names
-none. The liar matrix (`liars_<class>`, `crates/cli/tests/liars.rs`) runs each verb against a
+none. The fault matrix (`fault_matrix_<class>`, `crates/cli/tests/fault_matrix.rs`) runs each verb against a
 module that gives each kind of false answer about each kind of object.
 
 - **Identity is the CA-ID.** Every check recomputes it from the token and compares it with the
   lock. On every reference token, the identity is the one that the host computes
   (`asymmetric_material_has_one_identity_on_every_reference`). A lock that pins another ID is a
   mismatch (`observed_and_provenance_never_change_a_verdict`), and so is another object that is
-  found in its place (`liars_other`).
+  found in its place (`fault_matrix_other`).
 - **Locators never create over occupied slots** (If-None-Match), and never match more than one
   object (`never_create_over_an_occupied_locator`,
   `a_second_private_key_under_the_same_id_is_ambiguous`; a second object under the locator in
-  `liars_other`).
+  `fault_matrix_other`).
 - **The type and the policy of the live object** must match the spec
   (`the_live_object_must_be_what_the_spec_says`, `policy_drift_and_replaced_objects_are_refused`;
-  a flipped flag in `liars_flag`).
+  a flipped flag in `fault_matrix_flag`).
 - **Private keys prove possession** of the key that their identity names, unless the spec opts
   out per token. The binding is recorded and cannot weaken (§3.6;
   `derive_and_decrypt_only_keys_prove_possession`,
   `h1_a_private_key_beside_an_unbound_public_object_is_a_conflict`,
-  `binding_downgrade_is_refused`; another key that answers, for each binding, in `liars_other`).
+  `binding_downgrade_is_refused`; another key that answers, for each binding, in `fault_matrix_other`).
 - **Attestation commitments are verified evidence, never a standalone identity** (§3.7). The host
   checks the chain or the signature against the pinned anchor, the attested key must be the
   material that the object's portable scheme names, and the lock pins the attestation per
@@ -770,7 +769,7 @@ module that gives each kind of false answer about each kind of object.
   `a_creation_that_cannot_be_identified_is_undone_or_reported`,
   `a_creation_that_fails_after_the_write_is_undone`,
   `tpm2_identity_failure_after_create_leaves_nothing`, `a_move_the_module_fails_is_refused_and_undone`;
-  every refusal cell of the liar matrix asserts the lock and the token as they were).
+  every refusal cell of the fault matrix asserts the lock and the token as they were).
 - **A provider's operation runs after core's rules, never instead of them.**
   `Token::create` and `Token::destroy` ask `placement` or `deletion`, and they enter the
   SO session that `manages_as_so` asks for. They then call the provider's `create` or `destroy`
@@ -786,7 +785,9 @@ module that gives each kind of false answer about each kind of object.
   realisation (`a_delete_the_module_did_not_do_keeps_the_lock`,
   `a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete`,
   `k5_a_destroy_the_module_did_not_do_keeps_the_lock`,
-  `k6_a_profile_no_refuses_the_delete_before_any_destroy`).
+  `k6_a_profile_no_refuses_the_delete_before_any_destroy`,
+  `a_delete_the_module_does_not_do_keeps_the_lock`,
+  `tpm2_delete_is_refused_where_the_module_keeps_keys`).
 - **A provider adjusts templates and repairs reads only where it may.**
   A template comes back from `Provider::template` with its security attributes as cakeys
   built them or tightened (a restriction set to true, or a permission set to false). Any other

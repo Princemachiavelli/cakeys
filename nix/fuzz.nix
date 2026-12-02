@@ -154,8 +154,8 @@ rec {
 
   # checks.fuzz-lock: fuzz/Cargo.lock still holds every crate the fuzz crate and the workspace
   # crates it reaches need, each it shares with Cargo.lock at Cargo.lock's version. fuzz/ is its
-  # own workspace with its own lock, which only `smoke` reads, on Linux in CI's vm job: a
-  # dependency the workspace gained without that lock kept the job red from 38967ae to 61b7000.
+  # own workspace with its own lock, which only `smoke` reads, on Linux in CI's vm job, so a
+  # dependency the workspace gains without that lock would otherwise show only there.
   # `cargo metadata --locked`, offline, from the sources `smoke` vendors from that lock, needs no
   # build, so it runs in the light job and on every system.
   lock =

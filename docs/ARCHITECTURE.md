@@ -25,11 +25,11 @@ crates/
   p11-names/    p11-names        the PKCS#11 names and values from cryptoki-sys (no dependency on cakeys)
   pin-roots.rs, test-skip.rs     source files that several crates include: the providers' build-time check of the pinned roots, and the one way a test skips
 profiles/       the capability profiles: the PKCS#11 3.2 baseline (with the vendored OASIS headers), the module
-                profiles, the layers (cryptoki, p11-kit), the hardware (swtpm), and LEDGER.toml (what was
-                measured on hardware)
+                profiles, the layers (cryptoki, p11-kit), the hardware (swtpm), and REPROBE.toml (the
+                hardware and cloud profiles that are owed a run; each has its run in <file>.provenance.json)
 nix/            the crane package, lib.mkKeys, the NixOS module, the sandbox hook, the VM, module and TPM tests,
                 the token test environments, the demo, fuzzing, Kani, cargo-deny, the cryptoki patches, the cloud
-                HSM libraries, and the repository's own checks (doc references, claims, ledger, golden rows, test
+                HSM libraries, and the repository's own checks (doc references, claims, provenance, test
                 and oracle counts, mutation gate)
 fuzz/           the cargo-fuzz targets
 examples/       runnable keys.toml examples (every object, TLS, Secure Boot, programs, and a key injected into a
@@ -101,7 +101,7 @@ therefore without tpm2-tss and sqlite.
 | `pkcs11::resolution`, `gate`, `binding` | `resolution` decides which profiles apply to a token. `gate` is the static gate that `validate` runs. `binding` is the capability layer of the cryptoki binding (what an unpatched binding subtracts). |
 | `profile` | The data model of the profiles, the embedded set of profiles, the algebra that computes the effective support, and the writer of regenerated golden files (`regenerate`). |
 | `caprobe` | `probe::generate`, `supports`, the profile emitter, the diff, and two generators that only the tests run: the generator of the baseline and the generator of the coverage file. |
-| `camigrate` | The planner: the choice of method (`plan`), the capabilities of each side (`side`, `tokens`), and the rules that apply after the choice of method (`landing`: what keeps an object on its token, which pair a move lands on, and what a bundle or a key file can carry). The values that a file claims, and the transport key that the lock binds to the target (`trust`). The paths: `public`, `sealed`, `host`, `file`, the bundle, and the transport file. The CLI (`lib.rs`, `file_verbs.rs`) parses the arguments, routes the verbs, reads and writes the files, and prints the results. |
+| `camigrate` | The planner: the choice of method (`plan`), the capabilities of each side (`side`, `tokens`), and the rules that apply after the choice of method (`rules`: what keeps an object on its token, which pair a move lands on, and what a bundle or a key file can carry). The values that a file claims, and the transport key that the lock binds to the target (`trust`). The paths: `public`, `sealed`, `host`, `file`, the bundle, and the transport file. The CLI (`lib.rs`, `file_verbs.rs`) parses the arguments, routes the verbs, reads and writes the files, and prints the results. |
 
 `cakeys-core` and `cakeys-profile` never access a token. The lock rules and the profile algebra
 therefore have unit tests and property tests that run without an HSM.

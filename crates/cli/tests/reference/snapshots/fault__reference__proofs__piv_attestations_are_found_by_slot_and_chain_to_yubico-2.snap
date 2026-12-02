@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: "rows[0].error.as_deref().unwrap_or_default()"
+---
+unsupported: 'sig' (spec 'sig') on token 'yk': deleting CKO_PRIVATE_KEY on 'yk': ykcs11 clears only the slot's certificate and leaves the key in the slot; delete it with `ykman piv keys delete 9c`

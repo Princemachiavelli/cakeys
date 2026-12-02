@@ -140,8 +140,8 @@ impl Env {
         self.w.lock()
     }
 
-    fn km(&self, args: &[&str]) -> Output {
-        self.turn.checked(self.w.run().within(args, RUN_LIMIT))
+    fn run(&self, args: &[&str]) -> Output {
+        self.turn.checked(self.w.command().within(args, RUN_LIMIT))
     }
 
     /// Runs the first use, the recording, the verification, the refused delete and the repeated
@@ -157,12 +157,12 @@ impl Env {
         // First use: the key is generated into an empty slot (with an SO login), or adopted where
         // an earlier run left a key (`create` refuses a key that the lock does not pin with 19,
         // and `lock` accepts it). The key is identified, and nothing is locked yet.
-        let mut first = self.km(&r);
+        let mut first = self.run(&r);
         if code(&first) == 19 {
             // ykcs11 cannot erase a key, and the slots were not emptied first (see the module
             // doc). Print that this run adopts what the slot holds instead of generating a key.
             eprintln!("{}: the slot holds an earlier run's key; adopting it with `lock`, not generating", c.name);
-            first = self.km(&adopt);
+            first = self.run(&adopt);
         }
         assert_eq!(code(&first), 18, "{}: {}", c.name, String::from_utf8_lossy(&first.stderr));
         let got = got_hash(&first);
@@ -170,7 +170,7 @@ impl Env {
 
         // Record the key. The proof and the attestation ran in the user session, and the lock
         // records them. The run wrote the lock, so it exits 22.
-        let recorded = self.km(&record);
+        let recorded = self.run(&record);
         assert_eq!(code(&recorded), 22, "{}: {}", c.name, String::from_utf8_lossy(&recorded.stderr));
         let lock = self.lock();
         let real = &lock["realisations"][spec.as_str()]["yubikey"];
@@ -183,20 +183,20 @@ impl Env {
 
         // Verify in a new process: the proof of possession runs again, without user interaction.
         let verify = ["check", "--spec", &spec, "--token", "yubikey"];
-        let verified = self.km(&verify);
+        let verified = self.run(&verify);
         assert_eq!(code(&verified), 0, "{}: {}", c.name, String::from_utf8_lossy(&verified.stderr));
 
         // The delete is refused, because ykcs11 would clear only the slot's certificate and
         // report success while the key stays. Nothing changes: the realisation stays and still
         // verifies.
-        let deleted = self.km(&["delete", "--spec", &spec, "--token", "yubikey"]);
+        let deleted = self.run(&["delete", "--spec", &spec, "--token", "yubikey"]);
         assert_eq!(code(&deleted), 15, "{}: {}", c.name, String::from_utf8_lossy(&deleted.stderr));
         assert!(String::from_utf8_lossy(&deleted.stderr).contains("ykman piv keys delete"));
         assert!(self.lock()["realisations"][spec.as_str()]["yubikey"].is_table(), "the realisation stays");
-        assert_eq!(code(&self.km(&verify)), 0);
+        assert_eq!(code(&self.run(&verify)), 0);
 
         // A repeated lock changes nothing: the same key, the same ID, and nothing generated.
-        let again = self.km(&record);
+        let again = self.run(&record);
         assert_eq!(code(&again), 0, "{}: {}", c.name, String::from_utf8_lossy(&again.stderr));
         assert!(!String::from_utf8_lossy(&again.stderr).contains("created"), "nothing generated");
         assert_eq!(self.lock()["objects"][c.name]["ids"]["rfc7093m4"].as_str(), Some(got.as_str()), "same identity");

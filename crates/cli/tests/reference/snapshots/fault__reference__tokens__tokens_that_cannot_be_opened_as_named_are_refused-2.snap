@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/tokens.rs
+expression: stderr(&o)
+---
+error: ambiguous: several tokens labelled 'kmtest' (serials '[SERIAL]', '[SERIAL]'); name one with tokenSerial

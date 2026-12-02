@@ -19,6 +19,7 @@ use cryptoki_sys::{
     CKM_RSA_PKCS_OAEP, CKM_RSA_PKCS_PSS, CKM_SHA1_RSA_PKCS_PSS, CKM_SHA224_RSA_PKCS_PSS, CKM_SHA256_RSA_PKCS_PSS,
     CKM_SHA384_RSA_PKCS_PSS, CKM_SHA512_RSA_PKCS_PSS,
 };
+use serde::Serialize;
 use std::fmt::Write as _;
 use std::io::Write;
 use std::os::raw::c_void;
@@ -325,6 +326,116 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
+/// One line of the trace: the call, what its caller saw, and what it was about ([`Detail`]). The
+/// fields are in alphabetical order, so each line's keys are sorted. A field with no value is
+/// left out, except `exe` and `rule`, which are `null` then.
+#[derive(Serialize)]
+struct Line<'a> {
+    #[serde(skip_serializing_if = "is_empty")]
+    attributes: &'a [CK_ATTRIBUTE_TYPE],
+    #[serde(skip_serializing_if = "is_empty")]
+    certificate_type: &'a [CK_ULONG],
+    #[serde(skip_serializing_if = "is_empty")]
+    class: &'a [CK_ULONG],
+    exe: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fatal: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    flags: Option<CK_FLAGS>,
+    #[serde(rename = "fn")]
+    function: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hash: Option<CK_MECHANISM_TYPE>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    init_flags: Option<CK_FLAGS>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kdf: Option<CK_ULONG>,
+    #[serde(skip_serializing_if = "is_empty")]
+    key_type: &'a [CK_ULONG],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mechanism: Option<CK_MECHANISM_TYPE>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mechanism_flags: Option<CK_FLAGS>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mgf: Option<CK_ULONG>,
+    n: u64,
+    pid: u32,
+    rule: Option<usize>,
+    /// The name of the return value, or its number in hex when it has no name.
+    rv: String,
+    seq: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shim: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signed: Option<Signed>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slot_flags: Option<CK_FLAGS>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<CK_ULONG>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token_flags: Option<CK_FLAGS>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user: Option<CK_USER_TYPE>,
+    /// Each recorded attribute value, as its type and its bytes in hex.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    values: Vec<(CK_ATTRIBUTE_TYPE, String)>,
+}
+
+/// The recorded data and signature of `C_Sign`, in hex.
+#[derive(Serialize)]
+struct Signed {
+    data: String,
+    signature: String,
+}
+
+/// Whether a list of the line is empty, and so left out.
+fn is_empty<T>(list: &&[T]) -> bool {
+    list.is_empty()
+}
+
+impl<'a> Line<'a> {
+    fn new(
+        exe: Option<&'a str>,
+        shim: Option<&'a str>,
+        call: &Call,
+        rv: CK_RV,
+        rule: Option<usize>,
+        detail: &'a Detail,
+    ) -> Line<'a> {
+        Line {
+            attributes: &detail.attributes,
+            certificate_type: &detail.certificate_types,
+            class: &detail.classes,
+            exe,
+            fatal: detail.fatal.as_deref(),
+            flags: detail.flags,
+            function: call.function.name(),
+            hash: detail.hash,
+            init_flags: detail.init_flags,
+            kdf: detail.kdf,
+            key_type: &detail.key_types,
+            mechanism: detail.mechanism,
+            mechanism_flags: detail.mechanism_flags,
+            mgf: detail.mgf,
+            n: call.n,
+            pid: std::process::id(),
+            rule,
+            rv: crate::names::rv_name(rv).map_or_else(|| format!("{rv:#x}"), str::to_owned),
+            seq: call.seq,
+            shim,
+            signed: detail
+                .signed
+                .as_ref()
+                .map(|(data, signature)| Signed { data: hex(data), signature: hex(signature) }),
+            slot_flags: detail.slot_flags,
+            source: detail.source,
+            token_flags: detail.token_flags,
+            user: detail.user,
+            values: detail.values.iter().map(|(t, v)| (*t, hex(v))).collect(),
+        }
+    }
+}
+
 impl Trace {
     /// Opens `path`, which the variable `var` named, for appending. `shim` is this copy's tag.
     pub(crate) fn open(var: &str, path: &Path, shim: Option<String>) -> Result<Trace, Fatal> {
@@ -341,62 +452,11 @@ impl Trace {
     /// it, if any, and what the call was about. A write that fails is dropped, because the trace
     /// must never change what the caller sees.
     pub(crate) fn line(&self, call: &Call, rv: CK_RV, rule: Option<usize>, detail: &Detail) {
-        let mut line = serde_json::json!({
-            "pid": std::process::id(),
-            "seq": call.seq,
-            "exe": self.exe,
-            "fn": call.function.name(),
-            "n": call.n,
-            "rv": crate::names::rv_name(rv).map_or_else(|| format!("{rv:#x}"), str::to_owned),
-            "rule": rule,
-        });
-        let fields = line.as_object_mut().expect("a JSON object");
-        if let Some(shim) = &self.shim {
-            fields.insert("shim".into(), shim.as_str().into());
-        }
-        if let Some(fatal) = &detail.fatal {
-            fields.insert("fatal".into(), fatal.as_str().into());
-        }
-        let numbers = [
-            ("mechanism", detail.mechanism),
-            ("hash", detail.hash),
-            ("mgf", detail.mgf),
-            ("source", detail.source),
-            ("kdf", detail.kdf),
-            ("user", detail.user),
-            ("flags", detail.flags),
-            ("init_flags", detail.init_flags),
-            ("slot_flags", detail.slot_flags),
-            ("token_flags", detail.token_flags),
-            ("mechanism_flags", detail.mechanism_flags),
-        ];
-        for (name, value) in numbers {
-            if let Some(value) = value {
-                fields.insert(name.into(), value.into());
-            }
-        }
-        let lists = [
-            ("attributes", &detail.attributes),
-            ("class", &detail.classes),
-            ("key_type", &detail.key_types),
-            ("certificate_type", &detail.certificate_types),
-        ];
-        for (name, values) in lists {
-            if !values.is_empty() {
-                fields.insert(name.into(), values.as_slice().into());
-            }
-        }
-        if !detail.values.is_empty() {
-            let values: Vec<_> = detail.values.iter().map(|(t, v)| serde_json::json!([t, hex(v)])).collect();
-            fields.insert("values".into(), values.into());
-        }
-        if let Some((data, signature)) = &detail.signed {
-            fields.insert("signed".into(), serde_json::json!({"data": hex(data), "signature": hex(signature)}));
-        }
+        let line = Line::new(self.exe.as_deref(), self.shim.as_deref(), call, rv, rule, detail);
         // The line is written with one write, so the processes that share the file (O_APPEND)
         // interleave whole lines. `writeln!` makes one write for each formatted piece, and with
         // it the processes interleaved parts of lines.
-        let mut text = line.to_string();
+        let Ok(mut text) = serde_json::to_string(&line) else { return };
         text.push('\n');
         if let Ok(mut file) = self.file.lock() {
             let _ = file.write_all(text.as_bytes());

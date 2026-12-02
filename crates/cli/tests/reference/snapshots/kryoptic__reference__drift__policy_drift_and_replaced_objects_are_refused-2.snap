@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: precondition failed: 'k' (spec 'k') on token 'ref' was replaced since it was realised: CKA_LOCAL no longer true; a new object needs a new name

@@ -1,0 +1,28 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+would collide with:
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  mv                       rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 2 object(s) a CKO_PRIVATE_KEY would collide with already sit under the locator of 'mv' (spec 'mv-kry') on token 'kryoptic', and the lock records no realisation there; refusing to import over them. If a run moved the key there but could not record it, `cakeys lock --spec mv-kry --token kryoptic` records it (without how it was moved)
+      note: imported, so CKA_LOCAL is false on the target
+error: conflict: 1 of 1 objects cannot move as invoked (mv: 2 object(s) a CKO_PRIVATE_KEY would collide with already sit under the locator of 'mv' (spec 'mv-kry') on token 'kryoptic', and the lock records no realisation there; refusing to import over them. If a run moved the key there but could not record it, `cakeys lock --spec mv-kry --token kryoptic` records it (without how it was moved))
+would collide with:
+[
+  {
+    "object": "mv",
+    "spec": "",
+    "token": "kryoptic",
+    "outcome": "failed",
+    "exit": 13,
+    "rule": "locator-free",
+    "device": false,
+    "error": "conflict: mv: 2 object(s) a CKO_PRIVATE_KEY would collide with already sit under the locator of 'mv' (spec 'mv-kry') on token 'kryoptic', and the lock records no realisation there; refusing to import over them. If a run moved the key there but could not record it, `cakeys lock --spec mv-kry --token kryoptic` records it (without how it was moved)"
+  }
+]
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  mv                       rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 2 object(s) a CKO_PRIVATE_KEY would collide with already sit under the locator of 'mv' (spec 'mv-kry') on token 'kryoptic', and the lock records no realisation there; refusing to import over them. If a run moved the key there but could not record it, `cakeys lock --spec mv-kry --token kryoptic` records it (without how it was moved)
+      note: imported, so CKA_LOCAL is false on the target
+error: conflict: 1 of 1 objects cannot move as invoked (mv: 2 object(s) a CKO_PRIVATE_KEY would collide with already sit under the locator of 'mv' (spec 'mv-kry') on token 'kryoptic', and the lock records no realisation there; refusing to import over them. If a run moved the key there but could not record it, `cakeys lock --spec mv-kry --token kryoptic` records it (without how it was moved))

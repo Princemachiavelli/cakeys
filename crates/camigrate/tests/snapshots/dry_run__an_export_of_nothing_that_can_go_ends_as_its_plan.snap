@@ -1,0 +1,16 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+nothing on 'kryoptic-der' can go:
+kryoptic-der -> kryoptic (capabilities: kryoptic-der from the token, kryoptic from the token)
+error: unsupported: nothing on 'kryoptic-der' can go into a bundle
+nothing on 'kryoptic-der' can go:
+
+error: unsupported: nothing on 'kryoptic-der' can go into a bundle
+it never leaves 'kryoptic-der':
+kryoptic-der -> kryoptic (capabilities: kryoptic-der from the token, kryoptic from the token)
+  tk-kryoptic-der          -                          -         blocked
+      - the transport key of token 'kryoptic-der' (migrate.transportWith = "tk-kryoptic-der"): it never leaves 'kryoptic-der'
+      - not extractable: exportability is fixed when a key is created (CKA_EXTRACTABLE = false; docs/CAMIGRATE.md D1)
+error: unsupported: 1 of 1 objects cannot move as invoked (tk-kryoptic-der: the transport key of token 'kryoptic-der' (migrate.transportWith = "tk-kryoptic-der"): it never leaves 'kryoptic-der'; not extractable: exportability is fixed when a key is created (CKA_EXTRACTABLE = false; docs/CAMIGRATE.md D1))

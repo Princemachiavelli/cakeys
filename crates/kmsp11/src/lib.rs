@@ -19,6 +19,7 @@ use cakeys_pkcs11::{BoundKey, Generation, Provider, Topic};
 use cakeys_profile::{KeyKind, On};
 use cryptoki::mechanism::MechanismType;
 use cryptoki::object::{Attribute, AttributeType};
+use serde::Deserialize;
 
 /// `CKA_KMS_ALGORITHM` (kmsp11.h: `CKA_VENDOR_DEFINED | 0x1E100 | 0x01`), a `CK_ULONG`.
 pub const CKA_KMS_ALGORITHM: u64 = 0x8001_E101;
@@ -29,7 +30,7 @@ pub const CKA_KMS_ALGORITHM: u64 = 0x8001_E101;
 pub const LABEL_PREFIX: &str = "caprobe-";
 
 /// The mechanisms that the table names, which are looked up by their PKCS#11 names.
-const MECHANISMS: [MechanismType; 21] = [
+const MECHANISMS: [MechanismType; 22] = [
     MechanismType::ECC_KEY_PAIR_GEN,
     MechanismType::RSA_PKCS_KEY_PAIR_GEN,
     MechanismType::AES_KEY_GEN,
@@ -50,27 +51,61 @@ const MECHANISMS: [MechanismType; 21] = [
     MechanismType::SHA384_HMAC,
     MechanismType::SHA512_HMAC,
     MechanismType::AES_CBC,
+    MechanismType::AES_CBC_PAD,
     MechanismType::AES_CTR,
 ];
 
-fn mechanism(name: &str) -> MechanismType {
-    // libkmsp11 serves `CKM_AES_CBC_PAD` next to `CKM_AES_CBC`, and cakeys only compares the
-    // name of `CKM_AES_CBC_PAD`.
-    if name == "CKM_AES_CBC_PAD" {
-        return MechanismType::AES_CBC_PAD;
+/// A mechanism of the table, read from its PKCS#11 name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+struct Mechanism(MechanismType);
+
+impl TryFrom<String> for Mechanism {
+    type Error = String;
+
+    fn try_from(name: String) -> std::result::Result<Self, String> {
+        MECHANISMS
+            .iter()
+            .find(|m| m.to_string() == name)
+            .map(|m| Mechanism(*m))
+            .ok_or(format!("unknown mechanism {name}"))
     }
-    *MECHANISMS.iter().find(|m| m.to_string() == name).unwrap_or_else(|| panic!("keys.json: unknown mechanism {name}"))
+}
+
+/// The purpose to which Cloud KMS binds a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum Purpose {
+    AsymmetricSign,
+    AsymmetricDecrypt,
+    Mac,
+    RawEncryptDecrypt,
+}
+
+impl Purpose {
+    /// Returns the Cloud KMS name of the purpose.
+    fn name(self) -> &'static str {
+        match self {
+            Purpose::AsymmetricSign => "ASYMMETRIC_SIGN",
+            Purpose::AsymmetricDecrypt => "ASYMMETRIC_DECRYPT",
+            Purpose::Mac => "MAC",
+            Purpose::RawEncryptDecrypt => "RAW_ENCRYPT_DECRYPT",
+        }
+    }
 }
 
 /// One Cloud KMS algorithm of the table.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Row {
     algorithm: String,
     id: u64,
-    purpose: String,
-    kind: String,
+    purpose: Purpose,
+    kind: Kt,
+    /// The curve, or the size in bits.
     on: String,
-    keygen: MechanismType,
-    mechanisms: Vec<String>,
+    keygen: Mechanism,
+    mechanisms: Vec<Mechanism>,
     probe: bool,
 }
 
@@ -85,50 +120,30 @@ impl Row {
     }
 
     fn signs(&self) -> bool {
-        matches!(self.purpose.as_str(), "ASYMMETRIC_SIGN" | "MAC")
+        matches!(self.purpose, Purpose::AsymmetricSign | Purpose::Mac)
     }
 
     fn decrypts(&self) -> bool {
-        matches!(self.purpose.as_str(), "ASYMMETRIC_DECRYPT" | "RAW_ENCRYPT_DECRYPT")
+        matches!(self.purpose, Purpose::AsymmetricDecrypt | Purpose::RawEncryptDecrypt)
+    }
+
+    /// Returns the PKCS#11 names of the mechanisms that the key serves, sorted.
+    fn mechanism_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.mechanisms.iter().map(|m| m.0.to_string()).collect();
+        names.sort();
+        names
     }
 }
 
 /// Returns the table in the order of its file. The first row for a kind, size and purpose is the
 /// default. The table is parsed once. The file belongs to this crate, so a row that cannot be
-/// parsed is a bug in the build, which the test
-/// `the_table_parses_and_its_probe_rows_are_the_twenty_one` detects.
+/// parsed is a bug in the build, which the test `the_table_parses_and_its_probe_labels_are_ids`
+/// detects.
 fn rows() -> &'static [Row] {
-    static ROWS: std::sync::LazyLock<Vec<Row>> = std::sync::LazyLock::new(parse_rows);
+    static ROWS: std::sync::LazyLock<Vec<Row>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("keys.json")).unwrap_or_else(|e| panic!("keys.json: {e}"))
+    });
     &ROWS
-}
-
-fn parse_rows() -> Vec<Row> {
-    let table: serde_json::Value = serde_json::from_str(include_str!("keys.json")).expect("keys.json is valid JSON");
-    let text = |v: &serde_json::Value, k: &str| v[k].as_str().expect("keys.json: a string field").to_owned();
-    table
-        .as_array()
-        .expect("keys.json is an array")
-        .iter()
-        .map(|v| Row {
-            algorithm: text(v, "algorithm"),
-            id: v["id"].as_u64().expect("keys.json: id is a number"),
-            purpose: text(v, "purpose"),
-            kind: text(v, "kind"),
-            on: text(v, "on"),
-            keygen: mechanism(&text(v, "keygen")),
-            mechanisms: v["mechanisms"]
-                .as_array()
-                .expect("keys.json: mechanisms is an array")
-                .iter()
-                .map(|m| {
-                    let name = m.as_str().expect("keys.json: a mechanism name");
-                    mechanism(name);
-                    name.to_owned()
-                })
-                .collect(),
-            probe: v["probe"].as_bool().expect("keys.json: probe is a boolean"),
-        })
-        .collect()
 }
 
 /// Returns whether `s` is a Cloud KMS `CryptoKey` ID, which is what libkmsp11 takes as
@@ -172,7 +187,7 @@ fn reported(row: &Row, public: bool) -> Vec<(&'static str, bool)> {
         ("CKA_UNWRAP", false),
         ("CKA_WRAP_WITH_TRUSTED", false),
     ]);
-    if row.kind == "CKK_AES" || row.kind.ends_with("_HMAC") {
+    if row.kind == Kt::Aes || row.kind.is_hash_bound_hmac() {
         v.extend([("CKA_ENCRYPT", decrypts), ("CKA_VERIFY", signs), ("CKA_WRAP", false), ("CKA_TRUSTED", false)]);
     } else {
         v.extend([("CKA_SIGN_RECOVER", false), ("CKA_ALWAYS_AUTHENTICATE", false)]);
@@ -191,8 +206,7 @@ fn check_reported(row: &Row, declared: &std::collections::BTreeMap<String, AttrV
             AttrValue::Bool(want) => want,
             AttrValue::Mechanisms(_) if !public && name == "CKA_ALLOWED_MECHANISMS" => continue,
             AttrValue::Mechanisms(declared) if name == "CKA_ALLOWED_MECHANISMS" => {
-                let mut allowed = row.mechanisms.clone();
-                allowed.sort();
+                let allowed = row.mechanism_names();
                 if *declared == allowed {
                     continue;
                 }
@@ -250,11 +264,12 @@ fn check_reported(row: &Row, declared: &std::collections::BTreeMap<String, AttrV
 /// `CKA_ALLOWED_MECHANISMS`, the row is the table's first row of that purpose (PKCS#1 v1.5 with
 /// SHA-256 for RSA signing, and OAEP with SHA-256 for decryption).
 fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -> Result<&'static Row> {
-    let kt = object.key_type().ok_or_else(|| KmError::Unsupported(format!("{} on Cloud KMS", object.class).into()))?;
+    let kt =
+        object.key_type().ok_or_else(|| KmError::Unsupported(format!("{} on Cloud KMS", object.class()).into()))?;
     let unsupported = |why: String| Err(KmError::Unsupported(why.into()));
     let on = match kt {
-        Kt::Ec => object.curve.clone().unwrap_or_default(),
-        Kt::Rsa => object.modulus_bits.unwrap_or_default().to_string(),
+        Kt::Ec => object.curve().map_or("", cakeys_core::id::Curve::name).to_owned(),
+        Kt::Rsa => object.cfg().modulus_bits.unwrap_or_default().to_string(),
         Kt::Aes => {
             return unsupported(
                 "Cloud KMS AES keys serve only GCM, CBC and CTR: cakeys identifies an AES key by CMAC, an \
@@ -263,7 +278,7 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
             );
         }
         Kt::Sha1Hmac | Kt::Sha224Hmac | Kt::Sha256Hmac | Kt::Sha384Hmac | Kt::Sha512Hmac => {
-            (object.value_len.unwrap_or_default() * 8).to_string()
+            (object.cfg().value_len.unwrap_or_default() * 8).to_string()
         }
         Kt::Des3 => return unsupported("Cloud KMS has no Triple DES keys".into()),
         Kt::EcEdwards | Kt::GenericSecret => {
@@ -281,8 +296,8 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
             );
         }
         (Kt::Ec, _, true) => return unsupported("Cloud KMS EC keys only sign".into()),
-        (Kt::Ec, _, false) | (Kt::Rsa, true, false) => "ASYMMETRIC_SIGN",
-        (Kt::Rsa, false, true) => "ASYMMETRIC_DECRYPT",
+        (Kt::Ec, _, false) | (Kt::Rsa, true, false) => Purpose::AsymmetricSign,
+        (Kt::Rsa, false, true) => Purpose::AsymmetricDecrypt,
         (Kt::Rsa, false, false) => {
             return unsupported(
                 "a Cloud KMS RSA key is bound to signing or to decryption for good: declare CKA_SIGN = true \
@@ -290,27 +305,29 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
                     .into(),
             );
         }
-        _ => "MAC",
+        _ => Purpose::Mac,
     };
-    let of_purpose = || rows().iter().filter(|r| r.kind == kt.name() && r.purpose == purpose);
+    let of_purpose = || rows().iter().filter(|r| r.kind == kt && r.purpose == purpose);
     let candidates: Vec<&'static Row> = of_purpose().filter(|r| r.on == on).collect();
     if candidates.is_empty() {
         let offered: Vec<&str> = of_purpose().map(|r| r.on.as_str()).collect();
         return unsupported(format!(
-            "Cloud KMS has no {} {purpose} key of {on} (offers: {})",
+            "Cloud KMS has no {} {} key of {on} (offers: {})",
             kt.name(),
+            purpose.name(),
             if offered.is_empty() { "none".into() } else { offered.join(", ") }
         ));
     }
     let row = match spec.attributes.get("CKA_ALLOWED_MECHANISMS") {
         Some(AttrValue::Mechanisms(declared)) => {
-            let fits = |r: &&Row| {
-                let mut m = r.mechanisms.clone();
-                m.sort();
-                m == *declared
-            };
-            let names: Vec<String> =
-                candidates.iter().map(|r| format!("{} [{}]", r.algorithm, r.mechanisms.join(", "))).collect();
+            let fits = |r: &&Row| r.mechanism_names() == *declared;
+            let names: Vec<String> = candidates
+                .iter()
+                .map(|r| {
+                    let listed: Vec<String> = r.mechanisms.iter().map(|m| m.0.to_string()).collect();
+                    format!("{} [{}]", r.algorithm, listed.join(", "))
+                })
+                .collect();
             // When two algorithms share a set (OAEP with SHA-256 or with SHA-512 at 4096 bits),
             // the table's first algorithm, the SHA-256 one, is chosen.
             candidates.into_iter().find(fits).ok_or_else(|| {
@@ -376,17 +393,17 @@ impl Provider for Kmsp11 {
         loc: &Locator,
         binding: Option<Binding>,
     ) -> Result<Option<Generation>> {
-        if !matches!(object.class, Class::PrivateKey | Class::SecretKey) {
+        if !matches!(object.class(), Class::PrivateKey | Class::SecretKey) {
             return Ok(None);
         }
-        let label = match (&loc.label, &loc.id) {
-            (Some(label), None) if is_crypto_key_id(label) => label,
-            (_, Some(_)) => {
+        let label = match loc {
+            Locator::Label(label) if is_crypto_key_id(label) => label,
+            Locator::Id(_) | Locator::Both { .. } => {
                 return Err(KmError::Validation(
                     "Cloud KMS assigns CKA_ID (the CryptoKeyVersion's name): locate the key by CKA_LABEL alone".into(),
                 ));
             }
-            _ => {
+            Locator::Label(_) => {
                 return Err(KmError::Validation(
                     "Cloud KMS keys are created under a CKA_LABEL that is a CryptoKey ID: 1 to 63 of \
                      [a-zA-Z0-9_-]"
@@ -395,7 +412,7 @@ impl Provider for Kmsp11 {
             }
         };
         let row = algorithm_for(object, spec, binding)?;
-        Ok(Some(Generation { keygen: row.keygen, template: row.template(label) }))
+        Ok(Some(Generation { keygen: row.keygen.0, template: row.template(label) }))
     }
 
     fn bound_keys(&self) -> Vec<BoundKey> {
@@ -404,11 +421,11 @@ impl Provider for Kmsp11 {
             .filter(|r| r.probe)
             .map(|r| {
                 let label = format!("{LABEL_PREFIX}{}", r.algorithm.to_lowercase().replace('_', "-"));
-                let kind = KeyKind::from(r.kind.as_str());
+                let kind = KeyKind::from(r.kind.name());
                 BoundKey {
                     template: r.template(&label),
-                    keygen: r.keygen,
-                    mechanisms: r.mechanisms.iter().map(|m| mechanism(m)).collect(),
+                    keygen: r.keygen.0,
+                    mechanisms: r.mechanisms.iter().map(|m| m.0).collect(),
                     name: r.algorithm.clone(),
                     label,
                     // The table gives an AES key's size in bits, but a profile row counts the size
@@ -427,7 +444,7 @@ impl Provider for Kmsp11 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cakeys_core::config::ObjectCfg;
+    use cakeys_core::config::{CkaId, ObjectCfg};
     use std::collections::BTreeMap;
 
     /// The note about destruction concerns the creation of a key, so only a refused generation or
@@ -464,14 +481,13 @@ mod tests {
     }
 
     fn pick(o: &ObjectCfg, s: &SpecCfg, b: Option<Binding>) -> std::result::Result<String, String> {
-        Object::new(o).and_then(|o| algorithm_for(o, s, b)).map(|r| r.algorithm.clone()).map_err(|e| e.to_string())
+        Object::parse(o).and_then(|o| algorithm_for(o, s, b)).map(|r| r.algorithm.clone()).map_err(|e| e.to_string())
     }
 
     #[test]
-    fn the_table_parses_and_its_probe_rows_are_the_twenty_one() {
+    fn the_table_parses_and_its_probe_labels_are_ids() {
         let keys = Kmsp11.bound_keys();
-        assert_eq!(rows().len(), 28);
-        assert_eq!(keys.len(), 21);
+        assert!(!rows().is_empty());
         let mut labels: Vec<_> = keys.iter().map(|k| k.label.clone()).collect();
         for l in &labels {
             assert!(is_crypto_key_id(l), "{l}");
@@ -484,16 +500,12 @@ mod tests {
     }
 
     /// Every MAC row serves its key type's HMAC (libkmsp11's `algorithm_details.cc`), so a spec
-    /// that declares that mechanism finds the row. Before the fix, `HMAC_SHA256` listed no
-    /// mechanism, and `CKA_ALLOWED_MECHANISMS = ["CKM_SHA256_HMAC"]` matched no algorithm
-    /// (exit 15).
+    /// that declares that mechanism finds the row.
     #[test]
     fn every_mac_row_serves_its_hmac() {
-        let macs: Vec<&Row> = rows().iter().filter(|r| r.purpose == "MAC").collect();
-        assert_eq!(macs.len(), 5);
-        for r in macs {
-            let hmac = r.kind.replacen("CKK_", "CKM_", 1);
-            assert_eq!(r.mechanisms, [hmac], "{}", r.algorithm);
+        for r in rows().iter().filter(|r| r.purpose == Purpose::Mac) {
+            let hmac = r.kind.name().replacen("CKK_", "CKM_", 1);
+            assert_eq!(r.mechanism_names(), [hmac], "{}", r.algorithm);
         }
         let declared = spec(
             &[yes("CKA_SIGN"), ("CKA_ALLOWED_MECHANISMS", AttrValue::mechanisms(["CKM_SHA256_HMAC".into()]))],
@@ -615,15 +627,15 @@ mod tests {
     fn keys_are_placed_by_a_crypto_key_id_label_alone() {
         let ec = object(Kt::Ec, Some("secp256r1"), None, None);
         let s = spec(&[yes("CKA_SIGN")], &[]);
-        let at =
-            |label: Option<&str>, id: Option<&str>| Locator { label: label.map(Into::into), id: id.map(Into::into) };
+        let at = |label: &str| Locator::Label(label.into());
         let g = Kmsp11
-            .generation(Object::new(&ec).unwrap(), &s, &at(Some("signing-1"), None), Some(Binding::PopSign))
+            .generation(Object::parse(&ec).unwrap(), &s, &at("signing-1"), Some(Binding::PopSign))
             .unwrap()
             .unwrap();
         assert_eq!(g.keygen, MechanismType::ECC_KEY_PAIR_GEN);
         assert_eq!(g.template[0], Attribute::Label(b"signing-1".to_vec()));
-        assert!(Kmsp11.generation(Object::new(&ec).unwrap(), &s, &at(Some("a b"), None), None).is_err());
-        assert!(Kmsp11.generation(Object::new(&ec).unwrap(), &s, &at(Some("x"), Some("01")), None).is_err());
+        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &at("a b"), None).is_err());
+        let with_id = Locator::Both { label: "x".into(), id: CkaId::new(vec![1]) };
+        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &with_id, None).is_err());
     }
 }

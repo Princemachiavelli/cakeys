@@ -3,6 +3,10 @@
 //! pinned anchors. It checks every signature over the bytes that the issuer signed. The `YubiKey`
 //! PIV attestation (ykcs11) and the TPM's EK certificate (tpm2-pkcs11) both use this module, and
 //! each of them decides what its chain must assert.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a parser of X.509 DER: a certificate that does not parse is malformed, not a failed check"
+)]
 
 use crate::{Check, KmError, Reason, Result, id};
 use x509_cert::certificate::Certificate;
@@ -268,22 +272,28 @@ impl Cert {
 
 /// Parses every PEM `CERTIFICATE` block of `pem` (the anchor and pool files), and keeps the
 /// decoded bytes of each block as the certificate's DER. A new encoding could differ from the
-/// bytes that the issuer signed (see `Cert::tbs`). Text between the blocks is skipped.
+/// bytes that the issuer signed (see `Cert::tbs`). Text between the blocks is skipped. The blocks
+/// are found here, not by x509-cert's own PEM chain reader, because that reader keeps only the
+/// parsed certificate (whose DER is then a new encoding) and refuses text between blocks.
 ///
 /// # Errors
 ///
 /// Returns `Validation` for a block without its END line, a block that does not decode, a block
 /// of a kind other than `CERTIFICATE`, or a certificate that does not parse.
 pub fn pem_certs(pem: &str) -> Result<Vec<Cert>> {
+    const BEGIN: &str = "-----BEGIN ";
+    const END: &str = "-----END ";
+    const DASHES: &str = "-----";
     let bad = |e: String| KmError::Validation(format!("pem certificates: {e}").into());
     let mut certs = Vec::new();
     let mut rest = pem;
-    while let Some(start) = rest.find("-----BEGIN ") {
+    while let Some(start) = rest.find(BEGIN) {
         let block = &rest[start..];
         // The block ends with the dashes that close its END line.
         let end = block
-            .find("-----END ")
-            .and_then(|e| block[e + 9..].find("-----").map(|close| e + 9 + close + 5))
+            .find(END)
+            .map(|e| e + END.len())
+            .and_then(|label| block[label..].find(DASHES).map(|close| label + close + DASHES.len()))
             .ok_or_else(|| bad("a BEGIN line without its END line".into()))?;
         let (label, der) = x509_cert::der::pem::decode_vec(&block.as_bytes()[..end]).map_err(|e| bad(e.to_string()))?;
         if label != "CERTIFICATE" {

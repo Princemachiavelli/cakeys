@@ -1,0 +1,7 @@
+---
+source: crates/cli/tests/reference/delete.rs
+expression: stderr(&o)
+---
+destroyed 2 object(s) for 'k' (spec 'k') on token 'ref'
+note: left 1 public key object(s) under the locator of 'k' (spec 'k') on token 'ref': they hold another key
+updated [TESTS]/cakeys-fault-delete_identified/keys.lock

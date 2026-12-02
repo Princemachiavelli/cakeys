@@ -4,7 +4,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the ops/ split files work on the parent module's imports, as token/'s (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the ops/ split files work on the parent module's imports, as token/'s; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
 
@@ -225,7 +225,7 @@ pub fn needs(t: &Target, mode: Mode, creating: Option<bool>) -> Result<Needs> {
             // An HMAC key type that is bound to a hash is generated with its own
             // `CKM_SHA*_KEY_GEN` mechanism, unless the module generates it in its own way
             // (libkmsp11).
-            let hmac = t.object.key_type.and_then(hal::hmac_key_gen).filter(|_| !own_generation);
+            let hmac = t.object.key_type().and_then(hal::hmac_key_gen).filter(|_| !own_generation);
             Some(match (hmac, hal::key_type_of(t.object)?) {
                 (Some(m), _) => m.mechanism_type(),
                 (None, KeyType::EC) => MechanismType::ECC_KEY_PAIR_GEN,
@@ -264,7 +264,7 @@ pub(crate) fn check_attestation(
         None => {
             Err(format!("{t} opts into attestation, but provider '{}' attests nothing on this module", provider.name()))
         }
-        Some(cap) if !cap.classes.contains(&t.object.class) => Err(format!(
+        Some(cap) if !cap.classes.contains(&t.object.class()) => Err(format!(
             "{t} opts into attestation, but provider '{}' attests only {:?}",
             provider.name(),
             cap.classes.iter().map(|c| c.name()).collect::<Vec<_>>()

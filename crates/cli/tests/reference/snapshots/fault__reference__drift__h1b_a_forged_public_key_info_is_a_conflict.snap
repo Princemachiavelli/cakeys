@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: conflict: token 'ref' reports a CKA_PUBLIC_KEY_INFO ([SRI]) that disagrees with the key material ([SRI])

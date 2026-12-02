@@ -1,6 +1,5 @@
-//! Checks that nothing changed (the only such check was once private to the dry-run twin). A
-//! [`Snapshot`] records the files and the tokens that a run must leave as they were, and
-//! [`assert_unchanged`] names what changed. The dry-run twin ([`super::xref`]) takes its snapshots
+//! Checks that nothing changed, and the rows and plans that the tools print. A [`Snapshot`] records the files and the tokens that a run must leave as they were, and
+//! [`assert_unchanged`] names what changed. The dry-run check ([`super::xref`]) takes its snapshots
 //! here, and so does the refusal check ([`Workdir::refused`]), which asserts the exit code, the
 //! rule that the refused row names, and that the lock and the token are as they were. The refusal
 //! check takes only one more argument than an assertion of an exit code and a phrase of stderr, so
@@ -10,8 +9,28 @@ use super::{Suite, Workdir, code, stderr, stdout};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A row of a per-object verb (`lock`, `create`, `delete`), as the verb prints it.
+/// A row of a per-object verb (`lock`, `create`, `delete`), as the verb prints it, without the
+/// verb's own fields.
 pub type Row = cakeys_cli_common::Outcome;
+
+/// A row of `create --dry-run`, with the pair's plan.
+pub type PlanRow = cakeys_cli_common::Outcome<cakeys_cli_common::DryPlan>;
+
+/// What camigrate's dry run of an `export` prints (`--json`): its plans.
+#[derive(Debug, serde::Deserialize)]
+pub struct MovePlans {
+    pub plans: Vec<MovePlan>,
+}
+
+/// One plan of camigrate's dry run, as far as the tests read it: how the object would move, and
+/// the rules that only the run decides.
+#[derive(Debug, serde::Deserialize)]
+pub struct MovePlan {
+    pub method: Option<String>,
+    pub exposure: Option<String>,
+    #[serde(default)]
+    pub deferred: Vec<String>,
+}
 
 /// Returns the rows that a per-object verb printed on stdout (a JSON array), or no rows when it
 /// printed nothing.
@@ -42,6 +61,18 @@ pub fn refusal(
     exit: i32,
     rule: &str,
 ) -> Vec<Row> {
+    rows(&refused_run(files, tokens, what, run, exit, rule))
+}
+
+/// Does what [`refusal`] does, and returns the run's output.
+fn refused_run(
+    files: &[&Path],
+    tokens: &[TokenView],
+    what: &str,
+    run: impl FnOnce() -> Output,
+    exit: i32,
+    rule: &str,
+) -> Output {
     let before = snapshot(files, tokens);
     let out = run();
     let rows = rows(&out);
@@ -50,7 +81,7 @@ pub fn refusal(
     let got = (i32::from(refused.exit), refused.rule.as_deref());
     assert_eq!(got, (exit, Some(rule)), "{what}: the refused row: {refused:?}");
     assert_unchanged(&before, &snapshot(files, tokens), what);
-    rows
+    out
 }
 
 impl Workdir {
@@ -63,10 +94,15 @@ impl Workdir {
 
     /// Does what [`Self::refused`] does, and also checks that `tokens` are as they were.
     pub fn refused_on(&self, tokens: &[TokenView], args: &[&str], exit: i32, rule: &str) -> Vec<Row> {
+        rows(&self.refused_run(tokens, args, exit, rule))
+    }
+
+    /// Does what [`Self::refused_on`] does, and returns the run's output.
+    fn refused_run(&self, tokens: &[TokenView], args: &[&str], exit: i32, rule: &str) -> Output {
         let lock = args.iter().position(|a| *a == "--lock").and_then(|i| args.get(i + 1));
         let lock = lock.map_or_else(|| self.dir.join("keys.lock"), PathBuf::from);
         let args = [&["--json"], args].concat();
-        refusal(&[&lock], tokens, &format!("cakeys {}", args.join(" ")), || self.km(&args), exit, rule)
+        refused_run(&[&lock], tokens, &format!("cakeys {}", args.join(" ")), || self.run(&args), exit, rule)
     }
 }
 
@@ -81,6 +117,17 @@ impl Suite {
     /// ([`Self::token_view`]) is as it was. It shadows [`Workdir::refused`].
     pub fn refused(&self, args: &[&str], exit: i32, rule: &str) -> Vec<Row> {
         self.refused_on(&[self.token_view()], args, exit, rule)
+    }
+
+    /// Does what [`Self::refused`] does for a `create --dry-run` (in `args`), and returns its rows
+    /// with each pair's plan.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the refusal check fails, or when stdout holds no plan rows.
+    pub fn refused_plan(&self, args: &[&str], exit: i32, rule: &str) -> Vec<PlanRow> {
+        let out = self.refused_run(&[self.token_view()], args, exit, rule);
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is no plan rows ({e}): {}", stdout(&out)))
     }
 }
 
@@ -123,7 +170,7 @@ pub fn assert_unchanged(before: &Snapshot, after: &Snapshot, context: &str) {
 
 /// Returns what changed from `before` to `after` in `context` (the run): each item's name (a
 /// file's path, or `token <name>`) and the lines that differ. It is for a caller that judges each
-/// item separately, or that names every wrong cell of a table before it fails ([`super::liars`]).
+/// item separately, or that names every wrong cell of a table before it fails ([`super::fault_matrix`]).
 ///
 /// # Panics
 ///
@@ -145,7 +192,7 @@ pub fn changes(before: &Snapshot, after: &Snapshot, context: &str) -> Vec<(Strin
 /// Returns what a run must leave as it was on token `t`: every object as `pkcs11-tool` lists it
 /// after a login. `pkcs11-tool` runs in a process of its own, so no module is initialized twice in
 /// the test's process. kryoptic's login alone takes over a second (because of its PIN's key
-/// derivation \[run\]), which made the dry-run twin cost ten times as much time as the suite. For
+/// derivation \[run\]), which made the dry-run check cost ten times as much time as the suite. For
 /// kryoptic, the token is therefore its one database file ([`TokenView::db`]), which is compared by
 /// content instead.
 ///
@@ -183,8 +230,8 @@ pub fn objects(t: &TokenView) -> String {
 /// the kryoptic reference (`module` is `$CAKEYS_KRYOPTIC_MODULE`) has them: every `dbargs` of its
 /// `KRYOPTIC_CONF`, which is the one that `env` sets for its runs, or else the process's
 /// (nix/package-common.nix). It returns the files of every slot, because the configuration does not
-/// say which slot holds the token's label. For a reference with a configuration of its own, the
-/// process's database was once compared instead of its own.
+/// say which slot holds the token's label. A reference with a configuration of its own has its own
+/// database, not the process's.
 pub fn database(module: &str, env: &[(&str, &str)]) -> Vec<PathBuf> {
     if std::env::var_os("CAKEYS_KRYOPTIC_MODULE").is_none_or(|k| k != module) {
         return vec![];

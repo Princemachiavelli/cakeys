@@ -9,8 +9,8 @@ const ADOPT_PUBKEYHASH: &str = "sha256-8DQBv2fMc+z0Q5uxky0+5t9TS6MAHO07fNMqG9thH
 
 /// A certificate's declared attributes are checked against the token as a key's attributes are.
 /// A certificate that the spec declares public, but that the token holds as private, is refused
-/// (13), and a certificate that agrees passes. Certificates were once checked only for their
-/// type, so any declaration passed, including `CKA_TRUSTED`.
+/// (13), and a certificate that agrees passes. Every declared attribute is checked, not only the
+/// type, `CKA_TRUSTED` included.
 #[test]
 fn a_certificates_declared_attributes_are_checked() {
     let Some(e) = env("cert_policy") else { return };
@@ -29,9 +29,9 @@ fn a_certificates_declared_attributes_are_checked() {
     };
     e.config(&(spec("agrees", "pub-cert") + &spec("differs", "priv-cert")));
     assert_eq!(e.code(&["lock", "--spec", "agrees", "--token", "ref"]), 22);
-    let o = e.km(&["lock", "--spec", "differs", "--token", "ref"]);
+    let o = e.run(&["lock", "--spec", "differs", "--token", "ref"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert!(stderr(&o).contains("CKA_PRIVATE is true"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&["check", "--spec", "agrees", "--token", "ref"]), 0);
 }
 
@@ -76,11 +76,13 @@ fn a_certificate_stands_in_for_an_imported_keys_public_half() {
     let cert = <x509_cert::Certificate as x509_cert::der::Decode>::from_der(own).unwrap();
     let spki = x509_cert::der::Encode::to_der(cert.tbs_certificate().subject_public_key_info()).unwrap();
     assert_eq!(e.locked_id("k", "rfc7093m4"), sri(&spki), "the certificate's key is the identity");
+    let mut said = String::new();
     for other in ["other", "other-proven"] {
-        let o = e.km(&["lock", "--spec", other, "--token", "ref", "--dry-run"]);
+        let o = e.run(&["lock", "--spec", other, "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 13, "{other}: {}", stderr(&o));
-        assert!(stderr(&o).contains("is RSA") && stderr(&o).contains("private key is secp256r1"), "{}", stderr(&o));
+        writeln!(said, "{other}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
 }
 
 #[test]
@@ -144,7 +146,7 @@ tokens.ref-anon = { locator = { CKA_ID = "42" }, origin = "adopt" }
     assert_eq!(lock["objects"]["adopted"]["pairs"].as_array().unwrap(), &vec![toml::Value::from("adopted-cert")]);
     assert_eq!(lock["realisations"]["adopted-pub"]["ref-anon"]["publicOnly"].as_bool(), Some(true));
     assert!(lock["realisations"]["adopted-cert"]["ref-anon"].get("publicOnly").is_none());
-    let verify = e.km(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
+    let verify = e.run(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
     assert!(stdout(&verify).contains("object=adopt-key;type=private"), "consumers get the private key URI");
     // There is no private half, so without publicOnly the same locator finds nothing (11).
     assert_eq!(e.code(&["check", "--spec", "adopted-priv", "--token", "ref"]), 11);
@@ -183,9 +185,9 @@ tokens.ref-anon = { locator = { CKA_ID = "42" }, origin = "adopt" }
         unlisted["objects"][o].as_table_mut().unwrap().remove("pairs");
     }
     write(&unlisted);
-    let o = e.km(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
+    let o = e.run(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert!(stderr(&o).contains("not listed as its pairs"), "a partner not listing back is warned: {}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "adopted-pub", "--token", "ref-anon"]), 22);
     assert_eq!(e.lock(), full);
     // A listed partner that is present must also list this object, or the lock is invalid (17).
@@ -225,9 +227,8 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-paths" }, origin = "adopt", pub
 
 /// A legacy RSA key outside the `rsa` crate's limits (768 bits) has an identity. When it is
 /// adopted, it is locked from its private key and from its public key without login, the two
-/// identities agree, and it verifies. It used to be refused as a conflict (13). A proof of
-/// possession needs a verifier for the key's size, so it is refused on policy (15), and the message
-/// names the size.
+/// identities agree, and it verifies; it is no conflict (13). A proof of possession needs a
+/// verifier for the key's size, so it is refused on policy (15), and the message names the size.
 #[test]
 fn a_legacy_rsa_key_has_an_identity() {
     let Some(e) = env("rsa_legacy") else { return };
@@ -244,7 +245,7 @@ fn a_legacy_rsa_key_has_an_identity() {
         &[Attribute::Token(true), label, Attribute::Sign(true), Attribute::Sensitive(true)],
     );
     // kryoptic makes no RSA key under 1024 bits, so on kryoptic the test asserts that the creation
-    // fails, and then stops (it used to be a skip). The rest of the test runs on the other
+    // fails, and then stops without a skip. The rest of the test runs on the other
     // references, and on any of them a failed creation fails the test.
     if REF.provider == "kryoptic" {
         made.expect_err("kryoptic made an RSA-768 key: let the whole test run there");
@@ -274,9 +275,9 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-legacy" }, origin = "adopt", pu
     );
     // There is no signature verifier for that size, so the proof is refused on policy (15)
     // because of the size, and not as a conflict.
-    let o = e.km(&["lock", "--spec", "r-proved", "--token", "ref"]);
+    let o = e.run(&["lock", "--spec", "r-proved", "--token", "ref"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("an RSA key of 768 bits"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // Each `lock` records (22); each `check` only reads (0).
     for (spec, want) in [
         (&["lock", "--spec", "r-old", "--token", "ref"][..], 22),
@@ -284,7 +285,7 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-legacy" }, origin = "adopt", pu
         (&["check", "--spec", "r-old", "--token", "ref"], 0),
         (&["check", "r", "--spec", "r-pub"], 0),
     ] {
-        let o = e.km(spec);
+        let o = e.run(spec);
         assert_eq!(code(&o), want, "{spec:?}: {}", stderr(&o));
     }
 }

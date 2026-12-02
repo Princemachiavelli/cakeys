@@ -12,19 +12,19 @@ fn ec_lifecycle() {
 
     // Only `create` creates objects. `lock` and `check` find nothing (11), and the message of
     // `lock` names `cakeys create`.
-    let absent = e.km(&r);
+    let absent = e.run(&r);
     assert_eq!(code(&absent), 11);
-    assert!(stderr(&absent).contains("`cakeys create` makes it"), "{}", stderr(&absent));
+    assert_said!(stderr(&absent));
     assert_eq!(e.code(&["check", "signing"]), 11);
     assert!(e.session().labelled("ec-lifecycle").is_empty(), "lock and check never create");
     // First use: `create` creates the key and then exits 18, because the lock pins no identity
     // yet. The message gives the key's identity after `got:`.
-    let first = e.km(&c);
+    let first = e.run(&c);
     assert_eq!(code(&first), 18);
     let got = got_hash(&first);
     // A second run finds the same object with the same hash, so there is no duplicate (a
     // duplicate would give exit 12, ambiguous).
-    let again = e.km(&r);
+    let again = e.run(&r);
     assert_eq!(code(&again), 18);
     assert_eq!(got_hash(&again), got);
     assert_eq!(e.code(&["resolve", "--spec", "signing-soft", "--token", "ref"]), 0);
@@ -34,17 +34,17 @@ fn ec_lifecycle() {
     assert_eq!(e.locked_id("signing", "rfc7093m4"), got);
     assert_eq!(e.code(&r), 0);
 
-    let verify = e.km(&["check", "--spec", "signing-soft", "--token", "ref"]);
+    let verify = e.run(&["check", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&verify), 0);
     let uri = stdout(&verify);
     assert!(
         uri.starts_with("pkcs11:token=kmtest;serial=") && uri.contains(";object=ec-lifecycle;type=private"),
         "{uri}"
     );
-    let check = e.km(&["check", "signing.id.rfc7093m4"]);
+    let check = e.run(&["check", "signing.id.rfc7093m4"]);
     assert_eq!(code(&check), 0);
     // `pubkeyhash` is an input alias of rfc7093m4.
-    assert_eq!(stdout(&e.km(&["check", "signing.id.pubkeyhash"])), stdout(&check));
+    assert_eq!(stdout(&e.run(&["check", "signing.id.pubkeyhash"])), stdout(&check));
     assert_eq!(stdout(&check), stdout(&verify));
     assert_eq!(e.code(&["check", "signing.id.commitment"]), 15);
 
@@ -57,7 +57,7 @@ fn ec_lifecycle() {
     e.refused(&[&del[..], &["--if-match", "sha256-AAAA"]].concat(), 14, "if-match");
     assert_eq!(e.code(&["check", "--spec", "signing-soft", "--token", "ref"]), 0);
     // The correct identity deletes the key (only a wrong identity was tested before).
-    let right = e.km(&[&del[..], &["--if-match", &got]].concat());
+    let right = e.run(&[&del[..], &["--if-match", &got]].concat());
     assert_eq!(code(&right), 22, "{}", stderr(&right));
     assert_eq!(e.code(&del), 0, "delete of an absent object succeeds, and changes nothing");
     assert_eq!(e.code(&["check", "--spec", "signing-soft", "--token", "ref"]), 11);
@@ -72,7 +72,7 @@ fn ec_lifecycle() {
     assert!(!e.dir.join("keys.lock").exists());
     // ...but a present object with no expected identity is never deleted without a check, and a
     // dry run does not plan its deletion either.
-    let fresh = e.km(&[&["--new-lock"][..], &c].concat());
+    let fresh = e.run(&[&["--new-lock"][..], &c].concat());
     assert_eq!(code(&fresh), 18);
     let unlocked = ["--new-lock", "delete", "--spec", "signing-soft", "--token", "ref"];
     e.refused(&unlocked, 14, "if-match");
@@ -80,7 +80,7 @@ fn ec_lifecycle() {
     assert_eq!(e.code(&["check", "--spec", "signing-soft", "--token", "ref"]), 17, "no lock");
     assert_eq!(e.code(&["--new-lock", "check", "--spec", "signing-soft", "--token", "ref"]), 18);
     // `--if-match` gives the expected identity when no lock gives one.
-    let o = e.km(&[&unlocked[..], &["--if-match", &got_hash(&fresh)]].concat());
+    let o = e.run(&[&unlocked[..], &["--if-match", &got_hash(&fresh)]].concat());
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert_eq!(e.session().labelled("ec-lifecycle"), []);
     // Restore the original locked identity for the final check.
@@ -113,7 +113,7 @@ fn gc_prints_then_removes_stale_entries() {
 
     // When nothing is stale, `gc` prints nothing and writes nothing.
     for args in [&["gc", "--dry-run"][..], &["gc"][..]] {
-        let o = e.km(args);
+        let o = e.run(args);
         assert_eq!(code(&o), 0, "{args:?}");
         assert_eq!(stdout(&o), "");
     }
@@ -125,11 +125,11 @@ fn gc_prints_then_removes_stale_entries() {
     // the object's ids, because the material may still exist elsewhere.
     e.config(object);
     let stale = format!("realisations.signing-soft.ref\nobservations.\"{}\"", key());
-    let o = e.km(&["gc", "--dry-run"]);
+    let o = e.run(&["gc", "--dry-run"]);
     assert_eq!(code(&o), 0);
     assert_eq!(stdout(&o), stale);
     assert!(e.lock()["realisations"]["signing-soft"]["ref"].is_table(), "not removed by --dry-run");
-    let o = e.km(&["gc"]);
+    let o = e.run(&["gc"]);
     assert_eq!(code(&o), 22);
     assert_eq!(stdout(&o), stale);
     assert!(e.lock().get("realisations").and_then(|r| r.get("signing-soft")).is_none());
@@ -146,17 +146,17 @@ fn gc_prints_then_removes_stale_entries() {
     assert_eq!(e.code(&["lock", "--spec", "signing-soft", "--token", "ref"]), 22);
     e.config(&format!("{object}\n{spec_no_token}"));
     let stale = format!("realisations.signing-soft.ref\nobservations.\"{}\"", key());
-    assert_eq!(stdout(&e.km(&["gc", "--dry-run"])), stale);
+    assert_eq!(stdout(&e.run(&["gc", "--dry-run"])), stale);
     assert_eq!(e.code(&["gc"]), 22);
     assert!(e.lock().get("realisations").and_then(|r| r.get("signing-soft")).is_none());
 
     // When the object is also gone from keys.toml, `gc` collects its record too.
     e.config("");
-    assert_eq!(stdout(&e.km(&["gc", "--dry-run"])), "objects.signing");
+    assert_eq!(stdout(&e.run(&["gc", "--dry-run"])), "objects.signing");
     assert!(e.lock()["objects"]["signing"].is_table(), "not removed by --dry-run");
     assert_eq!(e.code(&["gc"]), 22);
     assert!(e.lock().get("objects").and_then(|o| o.get("signing")).is_none());
-    assert_eq!(stdout(&e.km(&["gc", "--dry-run"])), "");
+    assert_eq!(stdout(&e.run(&["gc", "--dry-run"])), "");
 }
 
 /// A public key object of another key under a private key's locator is a conflict (13) for every
@@ -211,20 +211,22 @@ tokens.ref = { locator = { CKA_LABEL = "del-other" }, origin = "create" }
     planted.extend(s.get_attributes(other, &[AttributeType::Modulus, AttributeType::PublicExponent]).unwrap());
     s.create_object(&planted).unwrap();
     assert_eq!(of_class(ObjectClass::PUBLIC_KEY, "del-rsa").len(), 2);
+    let mut said = String::new();
     for verb in ["check", "resolve"] {
-        let o = e.km(&[verb, "--spec", "k", "--token", "ref"]);
+        let o = e.run(&[verb, "--spec", "k", "--token", "ref"]);
         assert_eq!(code(&o), 13, "{verb}: {}", stderr(&o));
-        assert!(stderr(&o).contains("holds another key"), "{verb}");
+        writeln!(said, "{verb}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
     assert_eq!(e.code(&["check", "k", "--token", "ref"]), 13);
 
-    let del = |token| e.km(&["delete", "--spec", "k", "--token", token]);
+    let del = |token| e.run(&["delete", "--spec", "k", "--token", token]);
     // Nothing is deleted without being seen, so the token stays as it was.
     e.refused(&["delete", "--spec", "k", "--token", "ref-anon"], 16, "needs-login");
 
     let o = del("ref");
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert!(stderr(&o).contains("left 1 public key object(s)"));
+    assert_said!(stderr(&o));
     assert_eq!(of_class(ObjectClass::PRIVATE_KEY, "del-rsa").len(), 0, "the identified private key is gone");
     let left = of_class(ObjectClass::PUBLIC_KEY, "del-rsa");
     assert_eq!(left.len(), 1);

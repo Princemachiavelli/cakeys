@@ -1,0 +1,56 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+pl-label:
+softhsm -> piv (capabilities: softhsm from the token, piv from the token)
+  pl                       piv-import                 host      blocked
+      - 'pl' (spec 'pl-label') on token 'piv': provider 'ykcs11': ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)
+      note: not sealed: piv (ykcs11) unwraps nothing
+      note: an imported PIV key is never attested; `attestation = true` is refused there
+error: invalid: 1 of 1 objects cannot move as invoked (pl: 'pl' (spec 'pl-label') on token 'piv': provider 'ykcs11': ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95))
+pl-label:
+[
+  {
+    "object": "pl",
+    "spec": "",
+    "token": "piv",
+    "outcome": "failed",
+    "exit": 17,
+    "rule": "placement",
+    "device": false,
+    "error": "invalid: pl: 'pl' (spec 'pl-label') on token 'piv': provider 'ykcs11': ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)"
+  }
+]
+softhsm -> piv (capabilities: softhsm from the token, piv from the token)
+  pl                       piv-import                 host      blocked
+      - 'pl' (spec 'pl-label') on token 'piv': provider 'ykcs11': ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)
+      note: not sealed: piv (ykcs11) unwraps nothing
+      note: an imported PIV key is never attested; `attestation = true` is refused there
+error: invalid: 1 of 1 objects cannot move as invoked (pl: 'pl' (spec 'pl-label') on token 'piv': provider 'ykcs11': ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95))
+pl-f9:
+softhsm -> piv (capabilities: softhsm from the token, piv from the token)
+  pl                       piv-import                 host      blocked
+      - 'pl' (spec 'pl-f9') on token 'piv': provider 'ykcs11': ykcs11 generates into the PIV slot named by CKA_ID; "19" names none (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)
+      note: not sealed: piv (ykcs11) unwraps nothing
+      note: an imported PIV key is never attested; `attestation = true` is refused there
+error: invalid: 1 of 1 objects cannot move as invoked (pl: 'pl' (spec 'pl-f9') on token 'piv': provider 'ykcs11': ykcs11 generates into the PIV slot named by CKA_ID; "19" names none (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95))
+pl-f9:
+[
+  {
+    "object": "pl",
+    "spec": "",
+    "token": "piv",
+    "outcome": "failed",
+    "exit": 17,
+    "rule": "placement",
+    "device": false,
+    "error": "invalid: pl: 'pl' (spec 'pl-f9') on token 'piv': provider 'ykcs11': ykcs11 generates into the PIV slot named by CKA_ID; \"19\" names none (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)"
+  }
+]
+softhsm -> piv (capabilities: softhsm from the token, piv from the token)
+  pl                       piv-import                 host      blocked
+      - 'pl' (spec 'pl-f9') on token 'piv': provider 'ykcs11': ykcs11 generates into the PIV slot named by CKA_ID; "19" names none (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)
+      note: not sealed: piv (ykcs11) unwraps nothing
+      note: an imported PIV key is never attested; `attestation = true` is refused there
+error: invalid: 1 of 1 objects cannot move as invoked (pl: 'pl' (spec 'pl-f9') on token 'piv': provider 'ykcs11': ykcs11 generates into the PIV slot named by CKA_ID; "19" names none (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95))

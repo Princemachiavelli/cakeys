@@ -64,15 +64,19 @@ fn another_client_loads_the_shim_and_meets_its_plan() {
     let (ok, said) = list(false);
     assert!(ok && said.contains("kmtest"), "{said}");
     let (ok, said) = list(true);
-    assert!(!ok && said.contains("CKR_DEVICE_ERROR"), "{said}");
+    assert!(!ok, "{said}");
+    assert_said!(said, @"
+    error: PKCS11 function C_GetSlotList(NULL) failed: rv = CKR_DEVICE_ERROR (0x30)
+    Aborting.
+    ");
     let fired = fired(&trace);
     assert_eq!((fired.len(), fired[0]["fn"].as_str()), (1, Some("C_GetSlotList")), "{fired:?}");
 }
 
 /// A copy named `libp11_fault-<tag>.so` reads only its own variables, so shims can be stacked: a
 /// tagged copy in front of the untagged shim in front of `SoftHSM` lists the token and writes a
-/// trace through both. A shim that is configured to forward to itself reports that and fails,
-/// where it used to wait forever.
+/// trace through both. A shim that is configured to forward to itself reports that and fails
+/// instead of waiting forever.
 #[test]
 fn tagged_copies_stack_and_a_shim_cannot_load_itself() {
     let Some((w, _, trace)) = faulted("fault-tagged", "") else { return };
@@ -101,16 +105,26 @@ fn tagged_copies_stack_and_a_shim_cannot_load_itself() {
     // Untagged variables do not reach a tagged copy, so without its own variable it forwards to
     // nothing.
     let (ok, said) = list(&tagged, &[]);
-    assert!(!ok && said.contains("P11_FAULT_MODULE_OUTER names no module"), "{said}");
+    assert!(!ok, "{said}");
+    assert_said!(said, @"
+    p11-fault: P11_FAULT_MODULE_OUTER names no module to forward to
+    C_GetFunctionList failed 5error: Failed to load pkcs11 module
+    Aborting.
+    ");
     // A shim in front of itself fails at once and gives the reason.
     let (ok, said) = list(fault_shim().as_ref(), &[("P11_FAULT_MODULE", fault_shim().as_ref())]);
-    assert!(!ok && said.contains("is this shim itself"), "{said}");
+    assert!(!ok, "{said}");
+    assert_said!(said, @"
+    p11-fault: P11_FAULT_MODULE [BINS]/libp11_fault.so is this shim itself
+    C_GetFunctionList failed 5error: Failed to load pkcs11 module
+    Aborting.
+    ");
 }
 
 /// A module whose `C_DestroyObject` returns `CKR_OK` and destroys nothing (the shim returns the
 /// value without forwarding the call). `delete` searches again, finds the key under its locator,
-/// and reports it (`delete-kept`, 16), and the lock keeps the realisation. It once removed the
-/// realisation and exited 22. The key is still there and still passes `check`.
+/// and reports it (`delete-kept`, 16), and the lock keeps the realisation. The key is still there
+/// and still passes `check`.
 #[test]
 fn a_delete_the_module_does_not_do_keeps_the_lock() {
     let plan = "[[rule]]\nfn = \"C_DestroyObject\"\nrv = \"CKR_OK\"\n";
@@ -118,22 +132,22 @@ fn a_delete_the_module_does_not_do_keeps_the_lock() {
     assert_eq!(w.code(&["create", "--spec", "k", "--token", "ref"]), 22, "no plan: transparent");
     let lock = w.dir.join("keys.lock");
     let before = std::fs::read(&lock).unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["delete", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)],
     );
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("still under its locator"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"error: unavailable: 2 of the 2 object(s) of CKO_PRIVATE_KEY deleted on 'ref' are still under its locator { CKA_LABEL = "fault-destroy-kept" }: the module said it destroyed them"#);
     assert!(fired(&trace).iter().any(|l| l["fn"].as_str() == Some("C_DestroyObject")), "the rule fired");
     assert_eq!(std::fs::read(&lock).unwrap(), before, "the lock keeps the realisation");
     assert_eq!(w.code(&["check", "--spec", "k", "--token", "ref"]), 0, "the key is there and checks");
 }
 
 /// A module whose `C_Login` returns `CKR_OK` and leaves the session public (the shim returns the
-/// value without forwarding the call) hides every private object. `delete` once read the key as
-/// absent and dropped its realisation (22), and `check` reported it as not found (11). Now the
-/// session's state is read after every login, and a login that the state does not show is
-/// unavailable (16), with the lock unchanged.
+/// value without forwarding the call) hides every private object. The session's state is read
+/// after every login, and a login that the state does not show is unavailable (16), with the lock
+/// unchanged: `delete` does not read the key as absent, and `check` does not report it as not
+/// found.
 #[test]
 fn a_login_the_session_does_not_show_is_unavailable() {
     let plan = "[[rule]]\nfn = \"C_Login\"\nrv = \"CKR_OK\"\n";
@@ -141,11 +155,16 @@ fn a_login_the_session_does_not_show_is_unavailable() {
     assert_eq!(w.code(&["create", "--spec", "k", "--token", "ref"]), 22, "no plan: transparent");
     let lock = w.dir.join("keys.lock");
     let before = std::fs::read(&lock).unwrap();
+    let mut said = String::new();
     for verb in [["delete", "--spec", "k", "--token", "ref"], ["check", "--spec", "k", "--token", "ref"]] {
-        let o = w.km_env(&verb, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(&verb, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
         assert_eq!(code(&o), 16, "{verb:?}: {}", stderr(&o));
-        assert!(stderr(&o).contains("the session is not logged in"), "{verb:?}: {}", stderr(&o));
+        let _ = write!(said, "{}: {}", verb[0], stderr(&o));
     }
+    assert_said!(said, @"
+    delete: error: unavailable: token 'ref': C_Login (User) succeeded, but the session is not logged in (C_GetSessionInfo: RwPublic): the module would hide every private object, so nothing it finds or misses is trusted
+    check: error: unavailable: token 'ref': C_Login (User) succeeded, but the session is not logged in (C_GetSessionInfo: RoPublic): the module would hide every private object, so nothing it finds or misses is trusted
+    ");
     assert!(fired(&trace).iter().all(|l| l["fn"].as_str() == Some("C_Login")), "only the login lied");
     assert_eq!(std::fs::read(&lock).unwrap(), before, "the lock keeps the realisation");
     assert_eq!(w.code(&["check", "--spec", "k", "--token", "ref"]), 0, "the key is there and checks");
@@ -162,7 +181,7 @@ fn a_failing_module_call_is_unavailable() {
                 [[rule]]\nfn = \"C_Login\"\nwhen = \"after\"\nrv = \"CKR_PIN_INCORRECT\"\n";
     let Some((w, plan_path, trace)) = faulted("fault-module-fails", plan) else { return };
     assert_eq!(w.code(&["create", "--spec", "k", "--token", "ref"]), 22, "no plan: transparent");
-    let o = w.km_env(
+    let o = w.run_env(
         &["check", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)],
     );
@@ -170,27 +189,27 @@ fn a_failing_module_call_is_unavailable() {
     let said = stderr(&o);
     // The message names the return value by its constant, which the `YubiKey` suites' latch
     // reads (`YubikeyTurn::checked`).
-    assert!(said.contains("C_Login: CKR_PIN_INCORRECT"), "{said}");
     assert_eq!(failed_login(&said).as_deref(), Some("CKR_PIN_INCORRECT"), "{said}");
+    assert_said!(said, @"error: unavailable: C_Login: CKR_PIN_INCORRECT");
     assert_eq!(fired(&trace).last().unwrap()["fn"].as_str(), Some("C_Login"));
     // When the login is not refused, the search fails instead.
     let find_only = w.dir.join("find.toml");
     std::fs::write(&find_only, "[[rule]]\nfn = \"C_FindObjects\"\nrv = \"CKR_DEVICE_ERROR\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["check", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &find_only), ("P11_FAULT_TRACE", &trace)],
     );
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("C_FindObjects"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"error: unavailable: C_FindObjects: Function::FindObjects: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.");
     assert_eq!(fired(&trace).last().unwrap()["rv"].as_str(), Some("CKR_DEVICE_ERROR"));
     let refused = w.dir.join("refused.toml");
     std::fs::write(&refused, "[[rule]]\nfn = \"C_SignInit\"\nrv = \"CKR_MECHANISM_INVALID\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["check", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &refused), ("P11_FAULT_TRACE", &trace)],
     );
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("refused to sign") && stderr(&o).contains("token-asserted"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"error: unsupported: token 'ref' refused to sign with the private key (CKR_MECHANISM_INVALID: Function::SignInit: PKCS11 error: An invalid mechanism was specified to the cryptographic operation.  This error code is an appropriate return value if an unknown mechanism was specified or if the mechanism specified cannot be used in the selected token with the selected function.); proving possession needs CKA_SIGN, or opt in with binding = "token-asserted""#);
     assert_eq!(fired(&trace).last().unwrap()["rv"].as_str(), Some("CKR_MECHANISM_INVALID"));
 }
 
@@ -223,7 +242,7 @@ fn lying(name: &str) -> Option<Workdir> {
         .concat(),
     );
     for spec in ["k", "d", "r", "u", "a"] {
-        let o = w.km(&["create", "--spec", spec, "--token", "ref"]);
+        let o = w.run(&["create", "--spec", spec, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{spec}, no plan: {}", stderr(&o));
     }
     // The other keys are made on the real module itself.
@@ -252,9 +271,9 @@ fn lying(name: &str) -> Option<Workdir> {
 }
 
 /// A rule that does nothing is never traced as fired. A `use_label` that names no object fails the
-/// call with an error, as `from_label` does, and no trace line names the rule. The shim once ran
-/// the caller's own key under a rule traced as fired, so a test of an injected fault passed
-/// although no fault was injected.
+/// call with an error, as `from_label` does, and no trace line names the rule. Otherwise the shim
+/// would run the caller's own key under a rule traced as fired, and a test of an injected fault
+/// would pass although no fault was injected.
 #[test]
 fn a_substitution_of_nothing_is_the_plans_mistake() {
     let Some((w, plan, trace)) =
@@ -263,12 +282,17 @@ fn a_substitution_of_nothing_is_the_plans_mistake() {
         return;
     };
     assert_eq!(w.code(&["create", "--spec", "k", "--token", "ref"]), 22);
-    let o = w
-        .km_env(&["check", "--spec", "k", "--token", "ref"], &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(
+        &["check", "--spec", "k", "--token", "ref"],
+        &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
+    );
     // The shim returns CKR_GENERAL_ERROR, which is unavailable (16) like any failed call
     // (docs/FAULT_SHIM.md).
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("p11-fault: use_label: no object labelled no-such-key"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    p11-fault: use_label: no object labelled no-such-key of the key's class
+    error: unavailable: C_Sign (proof of possession) on token 'ref': CKR_GENERAL_ERROR: Function::SignInit: PKCS11 error: Some horrible, unrecoverable error has occurred.  In the worst case, it is possible that the function only partially succeeded, and that the computer and/or token is in an inconsistent state.
+    ");
     assert_eq!(fired(&trace), [] as [serde_json::Value; 0], "a rule that substituted nothing is traced as fired");
 }
 
@@ -285,7 +309,7 @@ fn an_ecdh_proof_falls_back_to_the_extractable_secret() {
     let run = |name: &str, plan: &str| {
         let (path, trace) = (w.dir.join(format!("{name}.toml")), w.dir.join(format!("{name}.jsonl")));
         std::fs::write(&path, plan).unwrap();
-        let o = w.km_env(
+        let o = w.run_env(
             &["check", "--spec", "d", "--token", "ref"],
             &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)],
         );
@@ -304,16 +328,21 @@ fn an_ecdh_proof_falls_back_to_the_extractable_secret() {
     assert_eq!((exit, fired), (0, 1), "{said}");
     let (exit, said, _) = run("both", &format!("[[rule]]\nfn = \"C_DeriveKey\"\n{refused}\n"));
     assert_eq!(exit, 16, "{said}");
-    assert!(said.contains("C_DeriveKey (proof of possession)") && said.contains("(sealed: "), "{said}");
+    assert_said!(said, @"error: unavailable: C_DeriveKey (proof of possession) on token 'ref': CKR_ATTRIBUTE_VALUE_INVALID: Function::DeriveKey: PKCS11 error: An invalid value was specified for a particular attribute in a template.  See Section 4.1 for more information. (sealed: unavailable: C_DeriveKey (proof of possession) on token 'ref': CKR_ATTRIBUTE_VALUE_INVALID: Function::DeriveKey: PKCS11 error: An invalid value was specified for a particular attribute in a template.  See Section 4.1 for more information.)");
     let (exit, said, _) = run("other", "[[rule]]\nfn = \"C_DeriveKey\"\nof_label = \"d\"\nuse_label = \"d-other\"\n");
     assert_eq!(exit, 13, "{said}");
     // Every C_DeriveKey fails in the same way, so the first derivation fires the rule, and the
     // extractable derivation is never tried.
+    let mut failed = String::new();
     for (rv, want) in [("CKR_DEVICE_ERROR", 16), ("CKR_KEY_FUNCTION_NOT_PERMITTED", 15)] {
         let (exit, said, fired) = run(rv, &format!("[[rule]]\nfn = \"C_DeriveKey\"\nrv = \"{rv}\"\n"));
         assert_eq!((exit, fired), (want, 1), "{rv}: {said}");
-        assert!(said.contains(rv) && !said.contains("(sealed: "), "{rv}: {said}");
+        let _ = write!(failed, "{rv}: {said}");
     }
+    assert_said!(failed, @r#"
+    CKR_DEVICE_ERROR: error: unavailable: C_DeriveKey (proof of possession) on token 'ref': CKR_DEVICE_ERROR: Function::DeriveKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+    CKR_KEY_FUNCTION_NOT_PERMITTED: error: unsupported: token 'ref' refused to derive with the private key (CKR_KEY_FUNCTION_NOT_PERMITTED: Function::DeriveKey: PKCS11 error: An attempt has been made to use a key for a cryptographic purpose that the key’s attributes are not set to allow it to do.  For example, to use a key for performing encryption, that key MUST have its CKA_ENCRYPT attribute set to CK_TRUE (the fact that the key MUST have a CKA_ENCRYPT attribute implies that the key cannot be a private key).  This return value has lower priority than CKR_KEY_TYPE_INCONSISTENT.); proving possession needs CKA_DERIVE, or opt in with binding = "token-asserted"
+    "#);
 }
 
 /// An OAEP proof tries the next hash (SHA-1, SHA-256, SHA-512) only when the token refuses a
@@ -327,7 +356,8 @@ fn an_oaep_proof_tries_the_next_hash_only_when_refused_before_it_began() {
     let run = |name: &str, spec: &str, plan: &str| {
         let (path, trace) = (w.dir.join(format!("{name}.toml")), w.dir.join(format!("{name}.jsonl")));
         std::fs::write(&path, plan).unwrap();
-        let o = w.km_env(&["check", spec, "--token", "ref"], &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
+        let o =
+            w.run_env(&["check", spec, "--token", "ref"], &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
         (code(&o), stderr(&o), calls(&trace, "C_DecryptInit"), calls(&trace, "C_UnwrapKey"))
     };
     // The rule refuses every hash, not only the first, so the exit code comes from the rule,
@@ -355,7 +385,7 @@ fn a_creation_that_cannot_be_identified_is_undone_or_reported() {
     let run = |name: &str, plan: &str| {
         let (path, trace) = (w.dir.join(format!("{name}.toml")), w.dir.join(format!("{name}.jsonl")));
         std::fs::write(&path, plan).unwrap();
-        let o = w.km_env(
+        let o = w.run_env(
             &["create", "--spec", "new", "--token", "ref", "--no-update-lock"],
             &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)],
         );
@@ -368,23 +398,34 @@ fn a_creation_that_cannot_be_identified_is_undone_or_reported() {
     // and refuse the cleanup's search.
     let sign_fails = "[[rule]]\nfn = \"C_Sign\"\ncall = 2\nwhen = \"after\"\nrv = \"CKR_DEVICE_ERROR\"\n";
     let (said, fired_rules) = run("undone", sign_fails);
-    assert!(said.contains("removed 2 object(s) just created"), "{said}");
+    assert_said!(said, @"
+    created 'new' (spec 'new') on token 'ref'
+    removed 2 object(s) just created for 'new' (spec 'new') on token 'ref': its identity could not be established
+    error: unavailable: C_Sign (proof of possession) on token 'ref': CKR_DEVICE_ERROR: Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+    ");
     assert_eq!((left(), fired_rules), (0, 1));
     let (said, fired_rules) =
         run("kept", &format!("{sign_fails}\n[[rule]]\nfn = \"C_DestroyObject\"\nrv = \"CKR_DEVICE_ERROR\"\n"));
-    assert!(said.contains("is still on the token"), "{said}");
+    assert_said!(said, @"
+    created 'new' (spec 'new') on token 'ref'
+    the key just created for 'new' (spec 'new') on token 'ref' is still on the token (its identity could not be established, and removing it failed: unavailable: C_DestroyObject: Function::DestroyObject: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.)
+    error: unavailable: C_Sign (proof of possession) on token 'ref': CKR_DEVICE_ERROR: Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+    ");
     assert!(left() == 2 && fired_rules >= 2, "{} left, {fired_rules} fired", left());
     // When the key is hidden from every search after it is made, the result is not found (11), and
     // a second key is never made: the trace shows one generation, and the token holds only the kept
-    // pair and this run's pair (a retry that generated again once also ended in 11).
+    // pair and this run's pair.
     let (hidden, trace) = (w.dir.join("hidden.toml"), w.dir.join("hidden.jsonl"));
     std::fs::write(&hidden, "[[rule]]\nfn = \"C_FindObjects\"\nhide_label = \"new\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["create", "--spec", "new", "--token", "ref", "--no-update-lock"],
         &[("P11_FAULT_PLAN", &hidden), ("P11_FAULT_TRACE", &trace)],
     );
     assert_eq!(code(&o), 11, "{}", stderr(&o));
-    assert!(stderr(&o).contains("vanished after creation"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    created 'new' (spec 'new') on token 'ref'
+    error: not found: 'new' (spec 'new') on token 'ref' vanished after creation
+    ");
     assert_eq!(calls(&trace, "C_GenerateKeyPair"), 1, "generated again");
     assert_eq!(left(), 4, "the kept pair and this run's, nothing more");
 }
@@ -414,13 +455,13 @@ fn a_create_killed_part_way_has_recorded_what_it_made() {
     let real = std::env::var(REF.module_var).unwrap();
     let on_token = |n: &str| open_session(&real, "kmtest", "1234").labelled(&format!("killed-{n}")).len();
     let create = ["create", "--token", "ref"];
-    let o = w.km_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
     assert_eq!(o.status.code(), None, "the plan did not end the run: {}", stderr(&o));
     assert_eq!((on_token("k1"), on_token("k2")), (2, 0), "the first pair's key, both halves");
     let lock = w.lock();
     assert!(lock["realisations"]["k1"].get("ref").is_some(), "made before the kill, not recorded: {lock}");
     assert!(lock["realisations"].get("k2").is_none(), "{lock}");
-    let o = w.km(&create);
+    let o = w.run(&create);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!((on_token("k1"), on_token("k2")), (2, 2));
 }
@@ -436,14 +477,18 @@ fn a_creation_that_fails_after_the_write_is_undone() {
     let real = std::env::var(REF.module_var).unwrap();
     let left = || open_session(&real, "kmtest", "1234").labelled("fault-late-error").len();
     let create = ["create", "--spec", "k", "--token", "ref"];
-    let o = w.km_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
     // The module's CKR_DEVICE_ERROR is returned after the undo.
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert_eq!(fired(&trace).len(), 1, "the generation, once");
-    assert!(stderr(&o).contains("removed 2 object(s) just created"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    note: create: 'k' (spec 'k') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    removed 2 object(s) just created for 'k' (spec 'k') on token 'ref': the creation failed
+    error: unavailable: generating key on 'ref': CKR_DEVICE_ERROR (Function::GenerateKeyPair: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.)
+    ");
     assert_eq!(left(), 0, "the pair the module made is still under the locator");
     // Nothing is left under the locator, so the next run creates the key.
-    let o = w.km(&create);
+    let o = w.run(&create);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(left(), 2);
 }
@@ -462,12 +507,15 @@ fn a_refused_curve_is_tried_by_name_only_where_the_profile_says_so() {
                [specs.k]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
                tokens.ref = { locator = { CKA_LABEL = \"fault-by-name\" }, origin = \"create\" }\n"),
     );
-    let o = w.km_env(
+    let o = w.run_env(
         &["create", "--spec", "k", "--token", "ref", "--no-update-lock"],
         &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
     );
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("CKR_DOMAIN_PARAMS_INVALID"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    note: create: 'k' (spec 'k') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    error: unsupported: generating key on 'ref': CKR_DOMAIN_PARAMS_INVALID (Function::GenerateKeyPair: PKCS11 error: Invalid or unsupported domain parameters were supplied to the function.  Which representation methods of domain parameters are supported by a given mechanism can vary from token to token.)
+    ");
     let text = std::fs::read_to_string(&trace).unwrap();
     let generations = text.lines().filter(|l| l.contains("\"C_GenerateKeyPair\"")).count();
     assert_eq!(generations, 1, "{text}");
@@ -502,7 +550,7 @@ fn a_curve_the_lock_records_by_name_is_tried_by_name() {
     let by_name: toml::Table = toml::from_str("answer = \"yes\"\nvia = \"by-name\"").unwrap();
     answers.as_table_mut().unwrap().insert(row.into(), by_name.into());
     std::fs::write(&lock_path, toml::to_string(&lock).unwrap()).unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["create", "--spec", "e", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
     );
@@ -537,7 +585,7 @@ fn a_resolve_reads_the_public_key_once() {
         [(&["check", "--spec", "k", "--token", "ref"][..], 5), (&["check", "k", "--token", "ref"][..], 5)]
     {
         let _ = std::fs::remove_file(&trace);
-        let o = w.km_env(args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
         assert_eq!(code(&o), 0, "{args:?}: {}", stderr(&o));
         let text = std::fs::read_to_string(&trace).unwrap();
         let point_reads = text
@@ -551,12 +599,12 @@ fn a_resolve_reads_the_public_key_once() {
 
 /// A failed attribute read is unavailable (16) wherever it happens in the run, and it is never
 /// taken as a value. Each `C_GetAttributeValue` of `resolve`, `check` and `lock` fails in turn with
-/// `CKR_DEVICE_ERROR` until the rule no longer fires, and every run exits 16. Earlier, a policy
-/// flag whose read failed was left out (14, "changed since it was realised", and `lock` would
-/// record it as missing), and a public key object's point whose read failed gave "no key material"
-/// (13). A module that refuses only the attribute (`CKR_ARGUMENTS_BAD`, as ykcs11 refuses
-/// `CKA_PUBLIC_KEY_INFO`) still leaves an optional attribute out: there the run passes, and `lock`
-/// writes what a run without faults writes. (A policy flag that is refused in this way is not
+/// `CKR_DEVICE_ERROR` until the rule no longer fires, and every run exits 16. A policy flag whose
+/// read failed is not left out (that would read as 14, "changed since it was realised", and
+/// `lock` would record it as missing), and a public key object's point whose read failed is not
+/// "no key material" (13). A module that refuses only the attribute (`CKR_ARGUMENTS_BAD`, as
+/// ykcs11 refuses `CKA_PUBLIC_KEY_INFO`) still leaves an optional attribute out: there the run
+/// passes, and `lock` writes what a run without faults writes. (A policy flag that is refused in this way is not
 /// something that the token can show, and `lock` records that.)
 #[test]
 fn a_failed_attribute_read_is_never_an_answer() {
@@ -589,7 +637,7 @@ fn a_failed_attribute_read_is_never_an_answer() {
                     let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join(format!("trace-{verb}-{spec}-{n}.jsonl")));
                     let rule = format!("[[rule]]\nfn = \"C_GetAttributeValue\"\ncall = {n}\nrv = \"{rv}\"\n");
                     std::fs::write(&plan, rule).unwrap();
-                    let o = w.km_env(&args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+                    let o = w.run_env(&args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
                     let Some(hit) = fired(&trace).pop() else {
                         assert!(n > 5, "{verb} {spec}: only {n} reads");
                         break;
@@ -649,7 +697,7 @@ fn told(name: &str) -> Option<(Workdir, String)> {
         .concat(),
     );
     for spec in TOLD {
-        let o = w.km(&["create", "--spec", spec, "--token", "ref"]);
+        let o = w.run(&["create", "--spec", spec, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{spec}, no plan: {}", stderr(&o));
     }
     Some((w, real))
@@ -795,7 +843,7 @@ fn public_values_recorded(w: &Workdir, real: &str) -> Vec<String> {
     let values = w.dir.join("values.jsonl");
     let record = |value: &'static str| {
         let env = [("P11_FAULT_TRACE", values.as_path()), ("P11_FAULT_RECORD_VALUES", std::path::Path::new(value))];
-        w.km_env(&told_check("k"), &env)
+        w.run_env(&told_check("k"), &env)
     };
     let o = record("public");
     let text = std::fs::read_to_string(&values).unwrap_or_default();
@@ -914,7 +962,7 @@ fn each_lie_kind_fires() {
     // Find the run's first `C_SignInit` in a run without faults. The calls up to it are the same
     // under a plan.
     let honest = w.dir.join("honest.jsonl");
-    assert_eq!(code(&w.km_env(&check("k"), &[("P11_FAULT_TRACE", &honest)])), 0);
+    assert_eq!(code(&w.run_env(&check("k"), &[("P11_FAULT_TRACE", &honest)])), 0);
     let lines = std::fs::read_to_string(&honest).unwrap();
     let lines = lines.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap());
     let signs = lines.filter(|l| l["fn"] == "C_SignInit").map(|l| l["seq"].as_u64().unwrap()).next().unwrap();
@@ -925,7 +973,7 @@ fn each_lie_kind_fires() {
     for (i, Lie { rule, run, exit, says, fires, n, from_seq }) in rows.enumerate() {
         let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join(format!("lie-{i}.jsonl")));
         std::fs::write(&plan, format!("[[rule]]\n{rule}\n")).unwrap();
-        let o = w.km_env(&run, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(&run, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
         let lines = fired(&trace);
         let fired: Vec<String> = lines.iter().map(|l| l["fn"].as_str().unwrap_or("?").to_owned()).collect();
         let said = stderr(&o);
@@ -952,7 +1000,7 @@ fn each_lie_kind_fires() {
     wrong.extend(public_values_recorded(&w, &real));
     // With no plan, the same token still verifies, so every effect above came from the fault.
     for spec in TOLD {
-        let o = w.km(&check(spec));
+        let o = w.run(&check(spec));
         if code(&o) != 0 {
             wrong.push(format!("{spec} with no plan: exit {}: {}", code(&o), stderr(&o)));
         }
@@ -962,7 +1010,7 @@ fn each_lie_kind_fires() {
     // last, because the lock may change. The test does not check the exit code of cakeys here.
     let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join("destroy.jsonl"));
     std::fs::write(&plan, "[[rule]]\nfn = \"C_DestroyObject\"\nof_label = \"k2\"\nrv = \"CKR_OK\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["delete", "--spec", "k2", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
     );

@@ -111,9 +111,8 @@ impl PartialEq<&str> for Msg {
 /// [`Reason::malformed`], and there is no `From<String>`, so every place that creates one of
 /// these three errors must say which check refused. The JSON rows print that name
 /// ([`KmError::check`]), and a malformed input names none. `Reason::malformed` is allowed only in
-/// the modules that parse a structure (`malformed_only_in_parsers` in
-/// crates/core/tests/checks.rs). A `Reason` dereferences to its [`Msg`], so `m.contains(…)` reads
-/// its text.
+/// the modules that parse a structure (clippy.toml's `disallowed-methods`). A `Reason`
+/// dereferences to its [`Msg`], so `m.contains(…)` reads its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reason(Msg);
 
@@ -257,8 +256,8 @@ impl KmError {
     }
 
     /// Returns one error of every variant, with the variant's name. The exit-code tests check the
-    /// docs and the tables against this list. The match below has no wildcard, so a new variant
-    /// does not compile until it is also listed here. The tests once read this file as text.
+    /// tables against this list. The match below has no wildcard, so a new variant does not
+    /// compile until it is also listed here.
     #[doc(hidden)]
     #[must_use]
     pub fn every_variant() -> Vec<(&'static str, KmError)> {

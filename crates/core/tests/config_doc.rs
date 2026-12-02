@@ -1,5 +1,5 @@
-//! This test checks that the annotated example in docs/CONFIG.md loads as written. The document
-//! once said that it loads, but no test loaded it.
+//! This test checks that the annotated example in docs/CONFIG.md loads as written, as the document
+//! says it does.
 
 use std::path::Path;
 
@@ -15,5 +15,5 @@ fn the_annotated_config_example_loads() {
     let text = &after[start..start + after[start..].find("```").expect("the block ends")];
     let cfg = cakeys_core::config::parse_config_with(text, Path::new("keys.toml"), &|_| None)
         .unwrap_or_else(|e| panic!("docs/CONFIG.md's example does not load: {e}"));
-    assert!(!cfg.specs.is_empty() && !cfg.tokens.is_empty(), "the example names no specs or tokens");
+    assert!(!cfg.specs().is_empty() && !cfg.tokens().is_empty(), "the example names no specs or tokens");
 }

@@ -12,6 +12,7 @@ mod common;
 use common::state;
 use common::xref::{Env, Ref};
 use common::*;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 const FROM_FILE: &str = ", origin = \"file\"";
@@ -96,11 +97,11 @@ fn undeclared_data_objects_count_as_private() {
     let soft = &e.refs[0];
     e.config(&body(&[soft], "p256.bundle.pem"));
     let lock = || std::fs::read(e.dir.join("keys.lock")).ok();
-    let o = e.km(soft, &["import", "note", "--to", "softhsm"]);
+    let o = e.run(soft, &["import", "note", "--to", "softhsm"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(open_session(&soft.module, soft.token_label, "1234").labelled("ff-note").is_empty(), "made");
     assert_eq!(lock().as_deref(), Some(EMPTY_LOCK.as_bytes()), "a refused import wrote the lock");
-    let o = e.km(soft, &["import", "note", "--to", "softhsm", "--allow-host-plaintext"]);
+    let o = e.run(soft, &["import", "note", "--to", "softhsm", "--allow-host-plaintext"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
     let origin = &lock["realisations"]["note"]["softhsm"]["provenance"]["origin"];
@@ -122,24 +123,29 @@ fn files_populate_tokens_with_their_material() {
     e.config(&body(&refs, "p256.bundle.pem"));
 
     // A key from a file is plaintext in this process, so it is refused (15) without the flag,
-    // nothing is made, and no lock is written (the test once checked only the exit code and the
-    // message).
+    // nothing is made, and no lock is written.
     let lock_bytes = || std::fs::read(e.dir.join("keys.lock")).ok();
-    let o = e.km(soft, &["import", "web", "--to", "softhsm"]);
+    let o = e.run(soft, &["import", "web", "--to", "softhsm"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("--allow-host-plaintext"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    'web' (spec 'web') on token 'softhsm': not imported: unsupported: 'web' (spec 'web') on token 'softhsm': its file's CKO_PRIVATE_KEY passes through this process's memory as plaintext; pass --allow-host-plaintext (docs/CAMIGRATE.md D2, file)
+    error: unsupported: 'web' (spec 'web') on token 'softhsm': its file's CKO_PRIVATE_KEY passes through this process's memory as plaintext; pass --allow-host-plaintext (docs/CAMIGRATE.md D2, file)
+    ");
     // A certificate read from a file next to a key is refused in the same way, because finding
     // the certificate decodes the key.
-    let o = e.km(soft, &["import", "web-cert", "--to", "softhsm"]);
+    let o = e.run(soft, &["import", "web-cert", "--to", "softhsm"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("holds a private key"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    'web-cert' (spec 'web-cert') on token 'softhsm': not imported: unsupported: 'web-cert' (spec 'web-cert') on token 'softhsm': [ROOT]/crates/camigrate/tests/fixtures/keyfiles/p256.bundle.pem holds a private key, which reading its CKO_CERTIFICATE decodes in this process's memory; pass --allow-host-plaintext (docs/CAMIGRATE.md D2, file)
+    error: unsupported: 'web-cert' (spec 'web-cert') on token 'softhsm': [ROOT]/crates/camigrate/tests/fixtures/keyfiles/p256.bundle.pem holds a private key, which reading its CKO_CERTIFICATE decodes in this process's memory; pass --allow-host-plaintext (docs/CAMIGRATE.md D2, file)
+    ");
     assert!(
         open_session(&soft.module, soft.token_label, "1234").labelled("ff-web").is_empty(),
         "a refused key left objects"
     );
     assert_eq!(lock_bytes().as_deref(), Some(EMPTY_LOCK.as_bytes()), "a refused import wrote the lock");
 
-    let o = e.km(soft, &["import", "--to", "softhsm", "--allow-host-plaintext"]);
+    let o = e.run(soft, &["import", "--to", "softhsm", "--allow-host-plaintext"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
     let spki = cakeys_core::id::spki_canonical(&std::fs::read(fixture("p256.pub.der")).unwrap()).unwrap();
@@ -168,15 +174,20 @@ fn files_populate_tokens_with_their_material() {
 
     // A re-run imports nothing and leaves the lock's bytes unchanged.
     let before = lock_bytes();
-    let o = e.km(soft, &["import", "--to", "softhsm", "--allow-host-plaintext"]);
+    let o = e.run(soft, &["import", "--to", "softhsm", "--allow-host-plaintext"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert!(stderr(&o).contains("already realised"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    note: 'kek' (spec 'kek') on token 'softhsm' is already realised and verifies; nothing to import
+    note: 'web' (spec 'web') on token 'softhsm' is already realised and verifies; nothing to import
+    note: 'note' (spec 'note') on token 'softhsm' is already realised and verifies; nothing to import
+    note: 'web-cert' (spec 'web-cert') on token 'softhsm' is already realised and verifies; nothing to import
+    ");
     assert_eq!(lock_bytes(), before, "a re-run changed the lock");
 
     // The same material goes on a second token, and it is checked against the lock that the first
     // import wrote.
     if let Some(kry) = kry {
-        let o = e.km(kry, &["import", "--to", "kryoptic", "--allow-host-plaintext"]);
+        let o = e.run(kry, &["import", "--to", "kryoptic", "--allow-host-plaintext"]);
         assert_eq!(code(&o), 22, "{}", stderr(&o));
         for spec in ["web", "web-cert", "kek", "note"] {
             assert_eq!(code(&e.cakeys(kry, &["check", "--spec", spec, "--token", "kryoptic"])), 0, "{spec}");
@@ -189,7 +200,7 @@ fn files_populate_tokens_with_their_material() {
         + &Env::spec("web-2", "web", "attributes = { CKA_SIGN = true }\n", &[soft], "ff-web2", FROM_FILE);
     e.config(&other);
     let before = std::fs::read(e.dir.join("keys.lock")).unwrap();
-    let o = e.km(soft, &["import", "web", "--to", "softhsm", "--spec", "web-2", "--allow-host-plaintext"]);
+    let o = e.run(soft, &["import", "web", "--to", "softhsm", "--spec", "web-2", "--allow-host-plaintext"]);
     assert_eq!(code(&o), 10, "{}", stderr(&o));
     assert!(
         open_session(&soft.module, soft.token_label, "1234").labelled("ff-web2").is_empty(),
@@ -233,13 +244,16 @@ fn every_file_format_imports_as_the_same_key() {
     let import = |i: usize, extra: &[&str]| {
         let spec = format!("k{i}");
         let args = ["import", "k", "--to", "softhsm", "--spec", &spec, "--allow-host-plaintext"];
-        e.km(soft, &[&args[..], extra].concat())
+        e.run(soft, &[&args[..], extra].concat())
     };
 
     config(0, "p256.legacy.p12", "");
     let o = import(0, &["--passphrase-file", pass.to_str().unwrap()]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert!(stderr(&o).contains("openssl pkcs12 -in old.p12 -legacy"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    'k' (spec 'k0') on token 'softhsm': not imported: invalid: [ROOT]/crates/camigrate/tests/fixtures/keyfiles/p256.legacy.p12: the key file: a PKCS#12 MAC by 1.3.14.3.2.26, not SHA-256: a PKCS#12 from before OpenSSL 3 or `-legacy`; re-export it: openssl pkcs12 -in old.p12 -legacy -nodes | openssl pkcs12 -export -out new.p12
+    error: invalid: [ROOT]/crates/camigrate/tests/fixtures/keyfiles/p256.legacy.p12: the key file: a PKCS#12 MAC by 1.3.14.3.2.26, not SHA-256: a PKCS#12 from before OpenSSL 3 or `-legacy`; re-export it: openssl pkcs12 -in old.p12 -legacy -nodes | openssl pkcs12 -export -out new.p12
+    ");
     assert!(
         open_session(&soft.module, soft.token_label, "1234").labelled("fmt-0").is_empty(),
         "a refused file left objects"
@@ -258,7 +272,11 @@ fn every_file_format_imports_as_the_same_key() {
             // The passphrase of this file is given only on the command line.
             let o = import(i, &[]);
             assert_eq!(code(&o), 17, "{}", stderr(&o));
-            assert!(stderr(&o).contains("no passphrase is given"), "{}", stderr(&o));
+            // One format only, so the snapshot is asserted once.
+            assert_said!(stderr(&o), @"
+            'k' (spec 'k3') on token 'softhsm': not imported: invalid: [ROOT]/crates/camigrate/tests/fixtures/keyfiles/p256.p12: a PKCS#12, and no passphrase is given for it
+            error: invalid: [ROOT]/crates/camigrate/tests/fixtures/keyfiles/p256.p12: a PKCS#12, and no passphrase is given for it
+            ");
         }
         let o = import(i, &["--passphrase-file", pass.to_str().unwrap()]);
         assert_eq!(code(&o), 22, "{file}: {}", stderr(&o));
@@ -275,9 +293,12 @@ fn every_file_format_imports_as_the_same_key() {
     let vars: Vec<_> = soft.env.iter().copied().chain([("CAKEYS_TEST_EMPTY_PASS", "")]).collect();
     let empty = Ref { env: ref_env(&vars), ..soft.clone() };
     let spec = format!("k{last}");
-    let o = e.km(&empty, &["import", "k", "--to", "softhsm", "--spec", &spec, "--allow-host-plaintext"]);
+    let o = e.run(&empty, &["import", "k", "--to", "softhsm", "--spec", &spec, "--allow-host-plaintext"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert!(stderr(&o).contains("env var CAKEYS_TEST_EMPTY_PASS: the passphrase is empty"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    'k' (spec 'k5') on token 'softhsm': not imported: invalid: object 'k': env var CAKEYS_TEST_EMPTY_PASS: the passphrase is empty
+    error: invalid: object 'k': env var CAKEYS_TEST_EMPTY_PASS: the passphrase is empty
+    ");
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
     let spki = cakeys_core::id::spki_canonical(&std::fs::read(fixture("p256.pub.der")).unwrap()).unwrap();
     assert_eq!(lock["objects"]["k"]["ids"]["rfc7093m4"].as_str(), Some(cakeys_core::id::sri(&spki).as_str()));
@@ -313,7 +334,7 @@ fn every_spelling_of_a_secret_key_imports_as_the_same_key() {
     };
     let import = |i: usize| {
         let spec = format!("k{i}");
-        e.km(soft, &["import", "k", "--to", "softhsm", "--spec", &spec, "--allow-host-plaintext"])
+        e.run(soft, &["import", "k", "--to", "softhsm", "--spec", &spec, "--allow-host-plaintext"])
     };
 
     let spellings = [
@@ -342,7 +363,10 @@ fn every_spelling_of_a_secret_key_imports_as_the_same_key() {
     config(i, "aes256.hex", ", encoding = \"base64\"");
     let o = import(i);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert!(stderr(&o).contains("48 bytes of base64, and the key is 32"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"
+    'k' (spec 'k5') on token 'softhsm': not imported: invalid: [ROOT]/crates/camigrate/tests/fixtures/keyfiles/aes256.hex: it holds 48 bytes of base64, and the key is 32
+    error: invalid: [ROOT]/crates/camigrate/tests/fixtures/keyfiles/aes256.hex: it holds 48 bytes of base64, and the key is 32
+    ");
     assert!(
         open_session(&soft.module, soft.token_label, "1234").labelled(&format!("spell-{i}")).is_empty(),
         "a refused file left objects"
@@ -386,15 +410,22 @@ fn an_import_the_provider_cannot_attest_is_refused_before_the_write() {
         key = fixture("p256.pkcs8.pem").display(),
     );
     e.config(&body);
+    let mut said = String::new();
     for dry_run in [true, false] {
         let mut args = vec!["import", "pk", "--to", "piv", "--allow-host-plaintext"];
         if dry_run {
             args.push("--dry-run");
         }
-        let o = e.km_alone(soft, &args);
+        let o = e.run_alone(soft, &args);
         assert_eq!(code(&o), 15, "dry run {dry_run}: {}", stderr(&o));
-        assert!(stderr(&o).contains("attests only keys the device generated"), "dry run {dry_run}: {}", stderr(&o));
+        write!(said, "dry run {dry_run}: {}", stderr(&o)).unwrap();
     }
+    assert_said!(said, @"
+    dry run true: 'pk' (spec 'pk') on token 'piv': not imported: unsupported: 'pk' (spec 'pk') on token 'piv' asks for an attestation, and provider 'ykcs11' attests only keys the device generated, never an imported one
+    error: unsupported: 'pk' (spec 'pk') on token 'piv' asks for an attestation, and provider 'ykcs11' attests only keys the device generated, never an imported one
+    dry run false: 'pk' (spec 'pk') on token 'piv': not imported: unsupported: 'pk' (spec 'pk') on token 'piv' asks for an attestation, and provider 'ykcs11' attests only keys the device generated, never an imported one
+    error: unsupported: 'pk' (spec 'pk') on token 'piv' asks for an attestation, and provider 'ykcs11' attests only keys the device generated, never an imported one
+    ");
     // ykcs11 locates objects by CKA_ID alone (a CKA_LABEL is refused first, 17), so the test looks
     // for the key by its CKA_ID.
     let id = cryptoki::object::Attribute::Id(vec![0x18]);
@@ -405,12 +436,11 @@ fn an_import_the_provider_cannot_attest_is_refused_before_the_write() {
 }
 
 /// Checks that a file import that ends before its first object still prints a row for each object,
-/// with the exit code of the refusal. The bundle's import and `migrate` once printed no row in that
-/// case, and the imports from files had the same early returns. A `--spec` that selects nothing is
-/// refused (17) before the target opens. The table holds both entry paths from files: the objects
-/// born in files (`import --to`), where each object has a row, and a key file (`import --in`),
-/// where the key, which is the only object, has a row. Each dry run is first checked in the same
-/// way ([`Env::km`]).
+/// with the exit code of the refusal, as the bundle's import and `migrate` do. A `--spec` that
+/// selects nothing is refused (17) before the target opens. The table holds both entry paths from
+/// files: the objects born in files (`import --to`), where each object has a row, and a key file
+/// (`import --in`), where the key, which is the only object, has a row. Each dry run is first
+/// checked in the same way ([`Env::run`]).
 #[test]
 fn a_file_import_that_ends_before_its_objects_prints_a_row_for_each() {
     let Some(e) = env("from-files-rows") else { return };
@@ -429,12 +459,12 @@ fn a_file_import_that_ends_before_its_objects_prints_a_row_for_each() {
     ];
     // A key file's key must be the key that the lock pins, so the objects are first imported from
     // their own files.
-    let o = e.km(soft, &["import", "--to", "softhsm", "--allow-host-plaintext"]);
+    let o = e.run(soft, &["import", "--to", "softhsm", "--allow-host-plaintext"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     for (what, input, objects) in table {
         let mut args = vec!["import", "--to", "softhsm", "--spec", "no-such-spec", "--allow-host-plaintext"];
         args.extend_from_slice(input);
-        let o = e.km(soft, &args);
+        let o = e.run(soft, &args);
         assert_eq!(code(&o), 17, "{what}: {}", stderr(&o));
         assert_eq!(rows(&o), failed(objects), "{what}: {}", stderr(&o));
     }

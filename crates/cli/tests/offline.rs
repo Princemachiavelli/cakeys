@@ -5,9 +5,18 @@
 mod common;
 
 use common::*;
+use std::fmt::Write as _;
 use std::process::Output;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+/// A row of `validate --json`: a pair and its identity mode.
+#[derive(serde::Deserialize)]
+struct Planned {
+    spec: String,
+    token: String,
+    mode: cakeys_core::config::Mode,
+}
 
 fn stdout_lines(o: &Output) -> Vec<String> {
     String::from_utf8_lossy(&o.stdout).lines().map(str::to_owned).collect()
@@ -21,18 +30,22 @@ fn stdout_lines(o: &Output) -> Vec<String> {
 fn an_override_that_cannot_apply_is_invalid() {
     let w = Workdir::new("module-override-invalid");
     w.write_config("[tokens.ref]\ntokenLabel = \"ref\"\nmodule = \"/nonexistent/libref.so\"\n");
-    for (args, why) in [
-        (&["ref"][..], "expects TOKEN=PATH"),
-        (&["=/lib/x.so"][..], "neither of them empty"),
-        (&["ref="][..], "neither of them empty"),
-        (&["rfe=/lib/x.so"][..], "keys.toml names no token 'rfe'"),
-        (&["ref=/lib/one.so", "ref=/lib/two.so"][..], "given a module twice"),
-    ] {
+    let mut said = String::new();
+    for args in [&["ref"][..], &["=/lib/x.so"], &["ref="], &["rfe=/lib/x.so"], &["ref=/lib/one.so", "ref=/lib/two.so"]]
+    {
         let mut cmd: Vec<&str> = args.iter().flat_map(|a| ["--module", a]).collect();
         cmd.push("validate");
-        let o = w.km(&cmd);
-        assert!(code(&o) == 17 && stderr(&o).contains(why), "{args:?}: {}", stderr(&o));
+        let o = w.run(&cmd);
+        assert_eq!(code(&o), 17, "{args:?}: {}", stderr(&o));
+        let _ = write!(said, "{args:?}: {}", stderr(&o));
     }
+    assert_said!(said, @r#"
+    ["ref"]: error: invalid: --module "ref": expects TOKEN=PATH
+    ["=/lib/x.so"]: error: invalid: --module "=/lib/x.so": expects TOKEN=PATH, neither of them empty
+    ["ref="]: error: invalid: --module "ref=": expects TOKEN=PATH, neither of them empty
+    ["rfe=/lib/x.so"]: error: invalid: --module "rfe=/lib/x.so": keys.toml names no token 'rfe'
+    ["ref=/lib/one.so", "ref=/lib/two.so"]: error: invalid: --module "ref=/lib/two.so": the token 'ref' is given a module twice
+    "#);
 }
 
 /// A `validate` run that passes prints one `<spec> on <token>: mode <mode>` line per pair on
@@ -44,69 +57,61 @@ fn validate_prints_the_modes_only_when_it_passes() {
     let passed = run("keys.toml");
     assert_eq!(code(&passed), 0, "{}", stderr(&passed));
     let lines = stdout_lines(&passed);
-    assert_ne!(lines, Vec::<String>::new());
-    for l in &lines {
-        let (pair, mode) = l.split_once(": mode ").unwrap_or_else(|| panic!("not a mode line: {l:?}"));
-        assert!(pair.contains(" on ") && !mode.is_empty(), "{l:?}");
-    }
+    assert_said!(lines.join("\n"), @"
+    shared-nosign on softhsm: mode wrap-rebind
+    shared-sign on softhsm: mode commitment
+    signing-cert on softhsm: mode direct
+    signing-soft on softhsm: mode direct
+    ");
     let json = Run::new(BIN, std::path::Path::new(&format!("{FIXTURES}/keys.toml"))).output(&["--json", "validate"]);
     assert_eq!(code(&json), 0, "{}", stderr(&json));
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&json.stdout).unwrap();
-    let as_lines: Vec<String> = rows
-        .iter()
-        .map(|r| {
-            format!(
-                "{} on {}: mode {}",
-                r["spec"].as_str().unwrap(),
-                r["token"].as_str().unwrap(),
-                r["mode"].as_str().unwrap()
-            )
-        })
-        .collect();
+    let rows: Vec<Planned> = serde_json::from_slice(&json.stdout).unwrap();
+    let as_lines: Vec<String> = rows.iter().map(|r| format!("{} on {}: mode {}", r.spec, r.token, r.mode)).collect();
     assert_eq!(as_lines, lines);
     // Several refusals exit 20, and each one is listed with its own code (the exit is the one
-    // refusal's code, or 20 for several; it used to be 15 whatever the codes were).
+    // refusal's code, or 20 for several).
     let refused = run("gate.toml");
     assert_eq!(code(&refused), 20, "{}", stderr(&refused));
-    assert!(stderr(&refused).lines().any(|l| l.starts_with("exit 15: ")), "{}", stderr(&refused));
+    assert_said!(stderr(&refused), @"
+    note: validate: 'p256' (spec 'p256-kry') on token 'unknown': token 'unknown': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: token 'fwd' (keys.toml's provider): module profile softhsm/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: validate: token 'kry' (keys.toml's provider): module profile kryoptic/1.5 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    exit 15: unsupported: 'aes' (spec 'aes-kw') on token 'fwd': token 'fwd' cannot do what mode 'commitment' needs (CKM_AES_KEY_WRAP: no — p11-kit/0.26: the RPC does not marshal these mechanisms [run])
+    exit 15: unsupported: 'k1' (spec 'k1-kry') on token 'kry': token 'kry' cannot generate it: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+    error: objects failed: 2 refusals by the static gate, each listed above with its exit code
+    ");
     assert_eq!(stdout_lines(&refused), Vec::<String>::new());
 }
 
 /// `gc` prints the stale entries on stdout (as an array with `--json`). It reports what it did
 /// through the run's notes, as every writing verb does: it removes the entries, saves the lock with
-/// the same `updated <lock>` line, and exits 22. `--dry-run` only prints the entries (`gc` was once
-/// the one verb that wrote only when asked).
+/// the same `updated <lock>` line, and exits 22. `--dry-run` only prints the entries and leaves
+/// the lock as it was.
 #[test]
 fn gc_says_what_it_did_through_the_notes() {
     let w = Workdir::new("gc-notes");
     let lock = w.dir.join("keys.lock");
     std::fs::copy(format!("{FIXTURES}/keys.lock"), &lock).unwrap();
     w.write_config("");
-    let looked = w.km(&["gc", "--dry-run"]);
+    let before = std::fs::read(&lock).unwrap();
+    let looked = w.run(&["gc", "--dry-run"]);
     assert_eq!(code(&looked), 0, "{}", stderr(&looked));
     let stale = stdout_lines(&looked);
     assert!(stale.iter().any(|l| l == "objects.signing"), "{stale:?}");
-    assert_eq!(
-        stderr(&looked).lines().collect::<Vec<_>>(),
-        [format!("note: gc: {} stale entries; run without --dry-run to remove them", stale.len())]
-    );
-    let json = w.km(&["--json", "gc", "--dry-run"]);
+    assert_eq!(std::fs::read(&lock).unwrap(), before, "gc --dry-run changed the lock");
+    let json = w.run(&["--json", "gc", "--dry-run"]);
     assert_eq!(serde_json::from_slice::<Vec<String>>(&json.stdout).unwrap(), stale);
-    let applied = w.km(&["gc"]);
+    let applied = w.run(&["gc"]);
     assert_eq!(code(&applied), 22, "{}", stderr(&applied));
     assert_eq!(stdout_lines(&applied), stale);
-    assert_eq!(
-        stderr(&applied).lines().collect::<Vec<_>>(),
-        [format!("gc: removed {} stale entries", stale.len()), format!("updated {}", lock.display())]
-    );
+    let updated = format!("updated {}", lock.display());
+    assert!(stderr(&applied).lines().any(|l| l == updated), "{}", stderr(&applied));
     let left = w.lock();
     let empty = |k: &str| left.get(k).is_none_or(|t| t.as_table().is_some_and(toml::Table::is_empty));
     assert!(empty("objects") && empty("realisations") && empty("observations"), "{left:?}");
-    let again = w.km(&["gc"]);
-    assert_eq!(code(&again), 0);
+    let collected = std::fs::read(&lock).unwrap();
+    let again = w.run(&["gc"]);
+    assert_eq!(code(&again), 0, "{}", stderr(&again));
     assert_eq!(stdout_lines(&again), Vec::<String>::new());
-    assert_eq!(
-        stderr(&again).lines().collect::<Vec<_>>(),
-        ["note: gc: nothing to collect: every lock entry is named by the config"]
-    );
+    assert_eq!(std::fs::read(&lock).unwrap(), collected, "a gc with nothing to collect changed the lock");
 }

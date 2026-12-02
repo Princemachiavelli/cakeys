@@ -1,5 +1,5 @@
 # Mutation testing as a gate (docs/DEVELOPMENT.md, "Mutation testing"): the mutants no test
-# catches, held by nix/mutants-baseline.py (`packages.mutants-gate`) to
+# catches, held by `cargo xtask mutants-baseline` (`packages.mutants-gate`) to
 # nix/mutants-baseline.toml. Two tiers, which nix/mutants-scopes.toml lists:
 # - `unit`: code whose package's own tests are its tests, seconds a mutant;
 # - the token tier: its files under their package's own tests first (`tokens-first`), then what
@@ -18,7 +18,7 @@
 # The gate is in report mode until the first sweep seeds the baseline (`enforce = false`): it
 # prints what would fail and passes, and the sweep uploads the seeded baseline to commit.
 # Every gate also writes missed.md, the survivors grouped by file and function with their baseline
-# status (nix/mutants-baseline.py --missed). A pull request's and a week's missed.md go into the
+# status (`mutants-gate --missed`). A pull request's and a week's missed.md go into the
 # job summary. A sweep's is uploaded as the artifact `mutants-missed`, which a review starts from
 # (docs/REVIEWING.md).
 #

@@ -1,6 +1,6 @@
 //! Secrets from the environment or from a file. This module is the only reader of the PIN, the SO
-//! credential and camigrate's passphrases for key files. Before, camigrate read the first line of a
-//! file and exited with 1 or 17, where the PIN's reader took the whole file and exited with 16.
+//! credential and camigrate's passphrases for key files, so each secret is read, and refused, in
+//! the same way.
 
 use crate::{KmError, Result};
 use std::path::Path;

@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/adoption.rs
+expression: stderr(&o)
+---
+error: conflict: CKA_PRIVATE is true on token 'ref', spec wants false

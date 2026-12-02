@@ -1,0 +1,30 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "examples/yubikey-secureboot.lock",
+      "digest": {
+        "sha256": "0fe11a07680dbb1cba1975237d2afc008afa33b5632b7355076e193cde44e08d"
+      }
+    }
+  ],
+  "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
+  "predicate": {
+    "command": "cakeys --config examples/yubikey-secureboot.toml --module yubikey=<libykcs11.so> --new-lock lock --spec <spec> --token yubikey, once per spec into an empty lock (read-only: publicOnly, no PIN); byte-identical to the committed lock",
+    "commit": "ef19b935ce675f2808dc7f7bc2651fbcbc027c54",
+    "date": "2026-12-02",
+    "tool": {
+      "cakeys": "0.1.0",
+      "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",
+      "cryptoki-patches": [
+        "cryptoki-hmac-key-types.patch",
+        "cryptoki-aes-key-wrap-kwp.patch",
+        "cryptoki-rsa-aes-key-wrap.patch",
+        "cryptoki-allowed-mechanisms-unnamed.patch",
+        "0003-Add-RvError-to-CK_RV-and-its-name.patch",
+        "cryptoki-nonzero-info-flags.patch"
+      ]
+    },
+    "device": "YubiKey 5C NFC FIPS, firmware 5.7.4, through ykcs11 2.7.3: the secure-boot keys and certificates in slots 82-84"
+  }
+}

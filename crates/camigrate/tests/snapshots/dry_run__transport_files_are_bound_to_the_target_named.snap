@@ -1,0 +1,41 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+a transport file of 'kryoptic-der', not of 'kryoptic':
+
+error: invalid: [TESTS]/camigrate-dry_run-xref-bound-file/dev.transport.toml: a transport file of 'kryoptic-der', not of 'kryoptic' (--to): an export seals only to the transport key of the token it names
+a transport file of 'kryoptic-der', not of 'kryoptic':
+
+error: invalid: [TESTS]/camigrate-dry_run-xref-bound-file/dev.transport.toml: a transport file of 'kryoptic-der', not of 'kryoptic' (--to): an export seals only to the transport key of the token it names
+for 'kryoptic-der':
+
+wrote [TESTS]/camigrate-dry_run-xref-bound-file/dev.bundle.toml for 'kryoptic-der' (mv by rsa-oaep-sha1+aes-kwp)
+the bundle is for 'kryoptic-der', not 'kryoptic':
+[
+  {
+    "object": "mv",
+    "spec": "",
+    "token": "kryoptic",
+    "outcome": "failed",
+    "exit": 14,
+    "rule": "import.transport",
+    "device": false,
+    "error": "precondition failed: [TESTS]/camigrate-dry_run-xref-bound-file/dev.bundle.toml: the bundle is for 'kryoptic-der', not 'kryoptic': import it there, or export it again for 'kryoptic'"
+  }
+]
+error: precondition failed: [TESTS]/camigrate-dry_run-xref-bound-file/dev.bundle.toml: the bundle is for 'kryoptic-der', not 'kryoptic': import it there, or export it again for 'kryoptic'
+the bundle is for 'kryoptic-der', not 'kryoptic':
+[
+  {
+    "object": "mv",
+    "spec": "",
+    "token": "kryoptic",
+    "outcome": "failed",
+    "exit": 14,
+    "rule": "import.transport",
+    "device": false,
+    "error": "precondition failed: [TESTS]/camigrate-dry_run-xref-bound-file/dev.bundle.toml: the bundle is for 'kryoptic-der', not 'kryoptic': import it there, or export it again for 'kryoptic'"
+  }
+]
+error: precondition failed: [TESTS]/camigrate-dry_run-xref-bound-file/dev.bundle.toml: the bundle is for 'kryoptic-der', not 'kryoptic': import it there, or export it again for 'kryoptic'

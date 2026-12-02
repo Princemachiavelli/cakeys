@@ -17,6 +17,7 @@
 
 use base64::Engine as _;
 use cakeys_core::config::{Config, ObjectCfg};
+use cakeys_core::id::{SchemeKey, Sri};
 use cakeys_core::migrate::{Exposure, Method};
 use cakeys_core::types::ObjectClass;
 use cakeys_core::{KmError, Result};
@@ -99,7 +100,7 @@ pub(crate) struct Entry {
     #[serde(rename = "type")]
     pub(crate) object_type: ObjectCfg,
     /// The object's IDs, as in the source's lock. The import must reproduce them.
-    pub(crate) ids: BTreeMap<String, String>,
+    pub(crate) ids: BTreeMap<SchemeKey, Sri>,
 }
 
 /// Where the material came from. This is provenance, as the source realisation records it.
@@ -119,7 +120,7 @@ pub(crate) struct TransportRef {
     /// The transport key's object name.
     pub(crate) object: String,
     /// Its locked identity: the SPKI's `rfc7093m4`.
-    pub(crate) rfc7093m4: String,
+    pub(crate) rfc7093m4: Sri,
 }
 
 impl Bundle {
@@ -139,7 +140,7 @@ impl Bundle {
     /// bundle. The shared KEK must be present exactly when a composed method needs it, and all the
     /// keys under it must use one OAEP hash. A transport key must be present exactly when a key is
     /// wrapped. Each exposure must be one that its method can have. The blobs must be valid
-    /// base64, and the IDs must be SRI digests. A commitment label may appear only on a secret
+    /// base64 (the IDs read only as SRI digests). A commitment label may appear only on a secret
     /// key, and a public key only on a private key, where its hash must be the `rfc7093m4` that the
     /// entry claims. The import later checks that the IDs are the lock's, that the bundle's target
     /// is the importing token, and that its transport key is that target's (`trust::BoundBundle`).
@@ -224,9 +225,6 @@ impl Bundle {
                 (false, ..) => return Err(invalid(format!("method {} needs a wrapped key and no value", e.method))),
                 (true, ..) => return Err(invalid("a public object needs a value and no wrapped key".into())),
             }
-            if let Some(v) = e.ids.values().find(|v| !cakeys_core::id::is_sri(v)) {
-                return Err(invalid(format!("\"{v}\" is not a sha256 SRI digest")));
-            }
             if let Some(spki) = e.public_spki().map_err(invalid)? {
                 let id = cakeys_core::id::sri(&spki);
                 if e.ids.get(cakeys_core::id::Scheme::Rfc7093m4.name()) != Some(&id) {
@@ -242,12 +240,8 @@ impl Bundle {
         }
         b.wrapped_kek().map_err(invalid)?;
         let wraps = b.keys.iter().any(|e| e.wrapped.is_some());
-        match &b.transport {
-            Some(t) if !cakeys_core::id::is_sri(&t.rfc7093m4) => {
-                return Err(invalid(format!("\"{}\" is not a sha256 SRI digest", t.rfc7093m4)));
-            }
-            None if wraps => return Err(invalid("wrapped keys, but no transport key they are wrapped to".into())),
-            _ => {}
+        if wraps && b.transport.is_none() {
+            return Err(invalid("wrapped keys, but no transport key they are wrapped to".into()));
         }
         Ok(b)
     }
@@ -261,7 +255,7 @@ impl Bundle {
     ///
     /// `Validation` (17) for a source token that `cfg` does not name.
     pub(crate) fn check_source(&self, cfg: &Config) -> Result<()> {
-        if cfg.tokens.contains_key(&self.source.token) {
+        if cfg.tokens().contains_key(&self.source.token) {
             return Ok(());
         }
         Err(KmError::Validation(
@@ -371,7 +365,7 @@ pub(crate) mod tests {
             wrapped: Some(encode(b"key")),
             value: None,
             object_type: ty,
-            ids: [("cmac".to_owned(), cakeys_core::id::sri(object.as_bytes()))].into(),
+            ids: [(cakeys_core::id::Scheme::Cmac.into(), cakeys_core::id::sri(object.as_bytes()))].into(),
         }
     }
 
@@ -550,11 +544,9 @@ pub(crate) mod tests {
         assert_eq!(cert.public_value().unwrap(), b"der");
         assert!(cert.wrapped_key().is_err());
         assert_eq!(sample().wrapped_kek().unwrap().as_deref(), Some(&b"kek"[..]));
-        let unpinned = TransportRef { object: "import-kek".into(), rfc7093m4: "sha256-short".into() };
-        let e = Bundle::read(
-            &Bundle { transport: Some(unpinned), ..sample() }.to_toml().unwrap(),
-            std::path::Path::new("b"),
-        );
+        let pinned = sample().transport.unwrap().rfc7093m4;
+        let unpinned = sample().to_toml().unwrap().replace(pinned.as_str(), "sha256-short");
+        let e = Bundle::read(&unpinned, std::path::Path::new("b"));
         assert!(e.unwrap_err().to_string().contains("is not a sha256 SRI digest"));
     }
 

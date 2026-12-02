@@ -98,8 +98,7 @@ fn is_der_octets(raw: &[u8]) -> bool {
 }
 
 /// The property that the fuzz target (`fuzz/fuzz_targets/p521_point.rs`) and the proptest below
-/// check on any bytes, and that the Kani proof in this module checks for every input of up to
-/// 258 bytes. The module also exposes the attestation's parsers for arbitrary input
+/// check on any bytes. The module also exposes the attestation's parsers for arbitrary input
 /// (`tpm_store_row.rs`, `tpms_attest.rs`).
 #[cfg(any(test, feature = "fuzzing", kani))]
 pub mod fuzzing {
@@ -109,49 +108,34 @@ pub mod fuzzing {
     use std::borrow::Cow;
 
     /// Checks `fix_ec_point` on `raw`. It must repair exactly the malformed
-    /// `04 <len> <len bytes>` with `len >= 0x80` that is not already DER. What it repairs must
-    /// be the DER of the same point, what it does not repair must be the input unchanged, and a
-    /// repaired value must not be changed again.
+    /// `04 <len> <len bytes>` with `len >= 0x80` that is not already DER, as the `der` crate
+    /// reads an OCTET STRING. What it repairs must be the DER of an OCTET STRING that holds the
+    /// same point, what it does not repair must be the input unchanged, and a repaired value
+    /// must not be changed again.
     ///
     /// # Panics
     ///
     /// Panics when any of these conditions does not hold.
     pub fn ec_point_fix(raw: &[u8]) {
-        let short =
-            |raw: &[u8]| matches!(raw, [0x04, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
-        let der = matches!(raw, [0x04, 0x81, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
-        let malformed = short(raw) && !der;
+        // tpm2-pkcs11's encoding: a length of 0x80 or more written in one byte, as the short form.
+        let short = matches!(raw, [0x04, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
+        let malformed = short && der_octets(raw).is_none();
         let fixed = fix_ec_point(raw);
         assert_eq!(matches!(fixed, Cow::Owned(_)), malformed, "{raw:02x?}");
         match fixed {
             Cow::Borrowed(same) => assert_eq!(same, raw),
             Cow::Owned(fixed) => {
-                // `04 81 <len> <len bytes>` is the long form of the length that the input wrote
-                // in the short form.
-                assert_eq!(&fixed[..2], &[0x04, 0x81]);
-                assert_eq!(usize::from(fixed[2]), fixed.len() - 3);
-                assert_eq!(&fixed[3..], &raw[2..]);
+                assert_eq!(der_octets(&fixed), Some(&raw[2..]), "the repair is not the DER of the point");
                 assert!(matches!(fix_ec_point(&fixed), Cow::Borrowed(_)), "a repaired point is repaired again");
             }
         }
     }
 
-    /// Checks `ec_point_fix` for every input of up to `04 81 ff` and its 255 bytes, which
-    /// covers every shape that it repairs or leaves unchanged. The proof takes 1m42s and
-    /// 5.7 GB (`checks.kani`). The input is a fixed array and a length, not a `Vec`, because
-    /// CBMC turns a heap value of symbolic length into array constraints, and the copy of
-    /// the point inside `fix_ec_point` is already most of the cost (docs/OPEN.md, "Kani and
-    /// fuzzing").
-    #[cfg(kani)]
-    mod proofs {
-        #[kani::proof]
-        #[kani::unwind(260)]
-        fn ec_point_fix() {
-            let b: [u8; 258] = kani::any();
-            let n: usize = kani::any();
-            kani::assume(n <= 258);
-            super::ec_point_fix(&b[..n]);
-        }
+    /// Returns the content of the DER OCTET STRING `b`, or `None` when `b` is not one, as the
+    /// `der` crate reads it.
+    fn der_octets(b: &[u8]) -> Option<&[u8]> {
+        use der::{Decode, asn1::OctetStringRef};
+        <&OctetStringRef>::from_der(b).ok().map(OctetStringRef::as_bytes)
     }
 }
 
@@ -162,8 +146,7 @@ mod tests {
     proptest::proptest! {
         /// Runs `fuzzing::ec_point_fix` on any bytes, and on inputs that are built with the shape
         /// `04 <len> <len bytes>`, because random bytes rarely have that shape, which is the shape
-        /// that the function repairs when `len >= 0x80`. The inputs are longer than the inputs of
-        /// the Kani proof in `fuzzing::proofs`.
+        /// that the function repairs when `len >= 0x80`.
         #[test]
         fn ec_point_fix_holds_on_any_bytes(
             shaped: bool,

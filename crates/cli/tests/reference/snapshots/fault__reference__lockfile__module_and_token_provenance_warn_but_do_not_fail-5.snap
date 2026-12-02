@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&e.run(&verify))
+---
+warning: 'signing' (spec 'signing-soft') on token 'ref' was realised on token Other #[SERIAL] (firmware 2.7), now SoftHSM v2 #[SERIAL] (firmware 2.7)

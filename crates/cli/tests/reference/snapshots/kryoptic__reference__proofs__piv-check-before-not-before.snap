@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: conflict: attestation chain: 'CN=Test PIV Device Attestation 452000752' is not valid at 2026-01-01T00:00:00Z (valid from 2026-11-12T08:27:42Z to 2036-11-09T08:27:42Z); `check --at <time>` judges the chain at another time, `--ignore-validity` skips the dates

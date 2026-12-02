@@ -2,7 +2,10 @@
 //! PKCS#11 objects. It is built as a library, so that a downstream binary can link extra provider
 //! crates: `cakeys::main(&cakeys::default_registry().with(MyProvider))`.
 
-use cakeys_cli_common::{DeferredRow, Opener, Outcome, print, read_lock, refused, save_changed, token_cfg};
+use cakeys_cli_common::{
+    DeferredRow, DryPlan, Opener, Outcome, Ran, Realisation, RefusalRow, print, read_lock, refused, save_changed,
+    token_cfg,
+};
 use cakeys_core::KmError;
 use cakeys_core::config::{Config, Lock, gc, save_lock};
 use cakeys_core::types::ObjectClass;
@@ -250,7 +253,7 @@ impl Addresses {
         }
         let mut units = Vec::new();
         for o in &self.objects {
-            let mut specs = self.spec.iter().filter(|s| cfg.specs.get(s.as_str()).is_some_and(|c| c.object == *o));
+            let mut specs = self.spec.iter().filter(|s| cfg.specs().get(s.as_str()).is_some_and(|c| c.object == *o));
             match specs.next() {
                 None => units.push((Some(o.as_str()), None)),
                 Some(first) => {
@@ -262,7 +265,7 @@ impl Addresses {
         // A --spec that realises none of the named objects is refused. An unknown spec gets the
         // error that `Config::address` gives for it, as the pair of that spec alone would.
         if let Some(s) = self.spec.iter().find(|s| !units.iter().any(|(_, u)| *u == Some(s.as_str()))) {
-            let Some(c) = cfg.specs.get(s.as_str()) else {
+            let Some(c) = cfg.specs().get(s.as_str()) else {
                 cfg.address(None, Some(s), self.token.as_deref())?;
                 return Err(KmError::Validation(format!("unknown spec '{s}'").into()));
             };
@@ -336,8 +339,23 @@ pub fn main(registry: &Registry) -> ExitCode {
 /// Parses the arguments, loads keys.toml and the lock, and runs the verb. Before any token is
 /// opened, it refuses a run that would write a lock that it cannot write, and it refuses a
 /// missing lock file unless --new-lock is given.
-fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
+fn dispatch(registry: &Registry, notes: &mut Notes) -> Ran {
     let cli: Cli = cakeys_cli_common::parse(command());
+    let (mut run, _update_guard) = match start(&cli, registry, notes) {
+        Ok(started) => started,
+        Err(e) => return Err(e).into(),
+    };
+    let result = run.verb(&cli.cmd, notes);
+    Ran { wrote_lock: run.wrote_lock, result }
+}
+
+/// Loads keys.toml and the lock for `cli`'s verb. It also returns the guard that holds the lock
+/// file for a verb that writes it, which the run keeps until its end.
+fn start<'a>(
+    cli: &Cli,
+    registry: &'a Registry,
+    notes: &mut Notes,
+) -> anyhow::Result<(Run<'a>, Option<cakeys_core::config::UpdateGuard>)> {
     let mut opener = Opener::load(&cli.config, &cli.modules, registry, notes)?;
     let lock_path = cli.lock.clone().unwrap_or_else(|| cli.config.with_extension("lock"));
     let (writes, instead) = match &cli.cmd {
@@ -349,15 +367,14 @@ fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
         }
         _ => (false, ""),
     };
-    // The update guard is held until the end of the run.
-    let (lock, _update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
+    let (lock, update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
     // `create`'s gate and its generation decide by what earlier runs on the token itself
     // demonstrated (the observations in the lock), as `validate` does. No other verb's verdict
     // uses an observation (docs/LOCK.md).
     if matches!(cli.cmd, Cmd::Create { .. }) {
         opener.recall(&lock);
     }
-    Run { opener, lock, lock_path, json: cli.json }.verb(&cli.cmd, notes)
+    Ok((Run { opener, lock, lock_path, json: cli.json, wrote_lock: false }, update_guard))
 }
 
 /// The state that a verb works with after the arguments are parsed: keys.toml, the lock, the path
@@ -368,6 +385,8 @@ struct Run<'a> {
     lock_path: PathBuf,
     /// `--json`: print the reports as JSON.
     json: bool,
+    /// Whether the run has written the lock.
+    wrote_lock: bool,
 }
 
 impl Run<'_> {
@@ -392,7 +411,8 @@ impl Run<'_> {
                     let tok = opener.open(t.token_name, Access::Scratch, notes)?;
                     let (r, changed) = ops::lock(t, &tok, lock, write, notes)?;
                     let word = if *dry_run { "compared" } else { "locked" };
-                    Ok((Outcome::passed(t.object_name, t.spec_name, t.token_name, word).with(&r)?, changed))
+                    let row = Outcome::passed(t.object_name, t.spec_name, t.token_name, word);
+                    Ok((row.with(Some(Realisation::from(r))), changed))
                 });
                 print(&locked)?;
                 result
@@ -475,9 +495,9 @@ impl Run<'_> {
         // before any token is opened.
         let object = reference.map(|r| ops::split_reference(r).0);
         let (spec_name, token_name) = cfg.address(object, spec, token)?;
-        let object = &cfg.specs[&spec_name].object;
+        let object = &cfg.specs()[&spec_name].object;
         let key_file = format == Format::Pkcs11ProviderPem;
-        if key_file && cfg.objects.get(object).is_some_and(|o| o.class != ObjectClass::PrivateKey) {
+        if key_file && cfg.object(object).is_some_and(|o| o.class() != ObjectClass::PrivateKey) {
             return Err(KmError::Unsupported(
                 format!(
                     "--format pkcs11-provider-pem for '{object}': pkcs11-provider's key files name private keys only"
@@ -502,7 +522,7 @@ impl Run<'_> {
         // pkcs11-provider finds a private key's public half by CKA_ID alone. Without a CKA_ID, a
         // module whose private key holds no public point (SoftHSM) gives OpenSSL no public key.
         let t = Target::new(cfg, &r.spec, &r.token)?;
-        if tok.key_id(&t.object, &t.on_token.locator, t.on_token.public_only)?.is_none() {
+        if tok.key_id(t.object.cfg(), &t.on_token.locator, t.on_token.public_only)?.is_none() {
             notes.warn(format!(
                 "'{object}' on '{}' has no CKA_ID: pkcs11-provider finds a private key's public half by \
                  CKA_ID, so unless the module puts the public key on the private object, OpenSSL cannot \
@@ -539,8 +559,9 @@ impl Run<'_> {
     }
 
     /// Save the lock if the verb changed it.
-    fn save(&self, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
-        save_changed(&self.lock_path, &self.lock, changed, notes)
+    fn save(&mut self, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
+        self.wrote_lock |= save_changed(&self.lock_path, &self.lock, changed, notes)?;
+        Ok(())
     }
 
     /// Runs `verb` on each pair that `at` names, in order. For each pair, it pushes the pair's row
@@ -549,25 +570,25 @@ impl Run<'_> {
     /// row is pushed too ([`Outcome::failed`]). The caller therefore prints every pair's outcome in
     /// the same form, whatever ended the run. If an earlier pair wrote the lock and a later pair
     /// fails, the run exits 22, and the failed pair's row holds the failure's code
-    /// (`cakeys_cli_common::main`).
-    fn each(
+    /// (`cakeys_cli_common::main`). A failed row holds the default of the verb's own fields `X`.
+    fn each<X: Default>(
         &mut self,
         at: &Addresses,
-        out: &mut Vec<Outcome>,
+        out: &mut Vec<Outcome<X>>,
         notes: &mut Notes,
-        mut verb: impl FnMut(&Opener<'_>, &mut Lock, &Target, &mut Notes) -> anyhow::Result<(Outcome, bool)>,
+        mut verb: impl FnMut(&Opener<'_>, &mut Lock, &Target, &mut Notes) -> anyhow::Result<(Outcome<X>, bool)>,
     ) -> anyhow::Result<()> {
-        let Run { opener, lock, lock_path, .. } = self;
+        let Run { opener, lock, lock_path, wrote_lock, .. } = self;
         for (spec, token) in at.pairs(&opener.cfg)? {
             let t = Target::new(&opener.cfg, &spec, &token)?;
             let done = verb(opener, lock, &t, notes).and_then(|(v, changed)| {
-                save_changed(lock_path, lock, changed, notes)?;
+                *wrote_lock |= save_changed(lock_path, lock, changed, notes)?;
                 Ok(v)
             });
             match done {
                 Ok(v) => out.push(v),
                 Err(e) => {
-                    out.push(Outcome::failed(t.object_name, &spec, &token, &e));
+                    out.push(Outcome::failed(t.object_name, &spec, &token, &e).with(X::default()));
                     return Err(e);
                 }
             }
@@ -580,7 +601,7 @@ impl Run<'_> {
     /// capability profiles, which are resolved from keys.toml and the lock. No token is opened.
     /// Each pair's mode is printed on stdout only when the run passes.
     fn validate(&self, notes: &mut Notes) -> anyhow::Result<()> {
-        for (name, t) in &self.opener.cfg.tokens {
+        for (name, t) in self.opener.cfg.tokens() {
             let Some(p) = t.named_provider() else { continue };
             // A named provider also checks the token's options here. An auto-detected provider is
             // known only after the token is opened, so it can check the options only then.
@@ -598,11 +619,11 @@ impl Run<'_> {
         // A token whose stack does not resolve also goes through the gate. Each pair on it defers
         // its rules by name and says why.
         let mut stacks = BTreeMap::new();
-        for (name, t) in &self.opener.cfg.tokens {
+        for (name, t) in self.opener.cfg.tokens() {
             stacks.insert(name.as_str(), cakeys_pkcs11::gate::stack(name, t, &self.lock)?);
         }
         let (mut refusals, mut modes) = (Vec::new(), Vec::new());
-        for (spec_name, spec) in &self.opener.cfg.specs {
+        for (spec_name, spec) in self.opener.cfg.specs() {
             for token in spec.tokens.keys() {
                 let t = Target::new(&self.opener.cfg, spec_name, token)?;
                 let mode = ops::plan_mode(&t)?;
@@ -615,14 +636,15 @@ impl Run<'_> {
                 refusals.extend(v.refusals.into_iter().map(KmError::from));
             }
         }
-        for (name, stack) in stacks.iter().filter_map(|(name, s)| Some((name, s.as_ref().ok()?))) {
+        for (name, stack) in stacks.iter().filter_map(|(name, s)| Some((name, s.resolved()?))) {
             for n in &stack.resolved.notes {
                 notes.note(format_args!("validate: token '{name}' ({}): {n}", stack.source));
             }
         }
         // stdout holds only the result: the modes of a run that passes, and nothing for a run
         // that fails.
-        if refusals.is_empty() {
+        let mut refusals = refusals.into_iter();
+        let Some(first) = refusals.next() else {
             if self.json {
                 let rows: Vec<serde_json::Value> = modes
                     .iter()
@@ -634,10 +656,10 @@ impl Run<'_> {
                 println!("{spec} on {token}: mode {mode}");
             }
             return Ok(());
-        }
+        };
         // The exit code is the refusal's own code when there is one refusal, or 20 when there are
         // several, and then each refusal is listed with its code.
-        Err(refused(refusals, "refusals by the static gate").map_or_else(|| anyhow::anyhow!("no refusal"), Into::into))
+        Err(refused(first, refusals, "refusals by the static gate").into())
     }
 
     /// `create`: decides what each selected pair gets before any token is opened
@@ -656,7 +678,15 @@ impl Run<'_> {
             }
         }
         let refusing = planned.iter().filter(|p| p.action == ops::Action::Refuse).count();
-        let stopped = refusing > 0 && !how.skip_unsupported;
+        // The profiles' refusals stop the run unless --skip-unsupported is given: the first one,
+        // and the others after it.
+        let stop = if how.skip_unsupported {
+            None
+        } else {
+            let mut errors = planned.iter().flat_map(|p| &p.refusals).map(|r| r.error.clone());
+            errors.next().map(|first| (first, errors.collect::<Vec<_>>()))
+        };
+        let stopped = stop.is_some();
         for p in &planned {
             for r in &p.reasons() {
                 match p.action {
@@ -686,13 +716,13 @@ impl Run<'_> {
                 let open = |name: &str, notes: &mut Notes| opener.open(name, Access::DryWrite, notes);
                 ops::plan_on_tokens(cfg, &mut planned, &open, &self.lock, notes);
             }
-            let rows: Vec<Outcome> = planned.iter().map(dry_row).collect::<anyhow::Result<_>>()?;
+            let rows: Vec<Outcome<DryPlan>> = planned.iter().map(dry_row).collect();
             print(&rows)?;
             if let Some(e) = planned.iter_mut().find_map(|p| p.failed.take()) {
                 return Err(e.into());
             }
         }
-        if stopped {
+        if let Some((first, rest)) = stop {
             let one = refusing == 1;
             notes.note(format_args!(
                 "create: {refusing} pair{} cannot be created, as the capability profiles say{}; pass \
@@ -700,8 +730,7 @@ impl Run<'_> {
                 if one { "" } else { "s" },
                 if how.dry_run { "" } else { ": nothing was created" }
             ));
-            let errors = planned.into_iter().flat_map(|p| p.refusals).map(KmError::from).collect();
-            return Err(refused(errors, "refusals").map_or_else(|| anyhow::anyhow!("no refusal"), Into::into));
+            return Err(refused(first, rest, "refusals").into());
         }
         if how.dry_run {
             // The first refusal that the run would meet ends the dry run with its own exit code.
@@ -722,20 +751,22 @@ impl Run<'_> {
         let mut persist = |lock: &Lock| save_lock(lock_path, lock).map_err(cakeys_cli_common::lock_rule);
         let done = ops::create_selected(cfg, &ready, &open, &mut self.lock, how.write, &mut persist, notes);
         if done.changed {
-            notes.lock_written(lock_path);
+            self.wrote_lock = true;
+            cakeys_cli_common::updated(lock_path, notes);
         }
         // One row for each pair that the run reached, including the pair that failed.
         let (mut rows, mut failure) = (Vec::new(), None);
         for r in done.reached {
             let object = Target::new(cfg, r.spec, r.token)?.object_name;
-            let mut row = match &r.made {
-                Some(ops::Made::Created(res, _)) => Outcome::passed(object, r.spec, r.token, "created").with(res)?,
-                Some(ops::Made::Verified(res)) => Outcome::passed(object, r.spec, r.token, "verified").with(res)?,
-                None => Outcome::passed(object, r.spec, r.token, "failed"),
+            let (word, made) = match r.made {
+                Some(ops::Made::Created(res, _)) => ("created", Some(Realisation::from(res))),
+                Some(ops::Made::Verified(res)) => ("verified", Some(Realisation::from(res))),
+                None => ("failed", None),
             };
+            let mut row = Outcome::passed(object, r.spec, r.token, word).with(made);
             if let Some(e) = r.failed {
                 let e = anyhow::Error::from(e);
-                row = Outcome { more: row.more, ..Outcome::failed(object, r.spec, r.token, &e) };
+                row = Outcome::failed(object, r.spec, r.token, &e).with(row.more);
                 failure = Some(e);
             }
             rows.push(row);
@@ -749,7 +780,7 @@ impl Run<'_> {
 /// refusal applies, it holds the first refusal's exit code, rule and message. When the pair's
 /// token failed, it holds `failed` with the failure's exit code, rule and device bit, as the
 /// run's row would. It also holds the rules that only the run decides.
-fn dry_row(p: &ops::Planned<'_>) -> anyhow::Result<Outcome> {
+fn dry_row(p: &ops::Planned<'_>) -> Outcome<DryPlan> {
     let mut row = Outcome::passed(p.object, p.spec, p.token, p.action.name());
     if let Some(r) = p.refusals.first() {
         row = Outcome { error: Some(r.error.to_string()), ..row.refused_by(Some(&r.error)) };
@@ -759,12 +790,12 @@ fn dry_row(p: &ops::Planned<'_>) -> anyhow::Result<Outcome> {
     }
     row.deferred =
         p.deferred.iter().map(|d| DeferredRow { rule: d.rule.name().to_owned(), why: d.why.clone() }).collect();
-    let refusals: Vec<serde_json::Value> = p
+    let refusals = p
         .refusals
         .iter()
-        .map(|r| serde_json::json!({"rule": r.rule.name(), "exit": r.error.exit_code(), "error": r.error.to_string()}))
+        .map(|r| RefusalRow { error: r.error.to_string(), exit: r.error.exit_code(), rule: r.rule.name().to_owned() })
         .collect();
-    row.with(&serde_json::json!({"action": p.action.name(), "reasons": p.reasons(), "refusals": refusals}))
+    row.with(DryPlan { action: p.action.name().to_owned(), reasons: p.reasons(), refusals })
 }
 
 /// How `create` runs: its flags.

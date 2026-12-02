@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+note: 'k' (spec 'k') on token 'ref' also reports ["CKA_ALLOWED_MECHANISMS"], which the lock does not record; `lock` adds them
