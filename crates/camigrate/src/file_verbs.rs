@@ -20,10 +20,7 @@ impl Run<'_> {
         // The source is opened once, for both the plan and the extraction of the key.
         let source = self.opener.open(from, Access::Scratch, notes);
         let (moves, source, _) = self.plan(ctx, super::Show::No, source, Access::Read, notes)?;
-        moves.verdict(ctx.take(), from)?;
-        let [p @ plan::Plan { status: plan::Status::Ready { method, .. }, .. }] = moves.plans.as_slice() else {
-            unreachable!("the verdict takes one plan, ready")
-        };
+        let (p, method) = moves.one(from)?;
         let cfg = &self.opener.cfg;
         let pass = read_passphrase(pass)?;
         let src = source_target(cfg, &self.lock, &p.object, from)?;

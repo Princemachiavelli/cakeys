@@ -46,9 +46,9 @@ impl Claimed<Transport> {
     /// # Errors
     ///
     /// `Validation` (17) for a file of another token.
-    pub(crate) fn check_target(&self, path: &std::path::Path, to: &str) -> Result<()> {
+    pub(crate) fn check_target<'a>(self, path: &'a std::path::Path, to: &'a str) -> Result<CheckedTransport<'a>> {
         if self.0.token == to {
-            return Ok(());
+            return Ok(CheckedTransport { path, to, file: self.0 });
         }
         Err(KmError::Validation(
             format!(
@@ -59,6 +59,34 @@ impl Claimed<Transport> {
             )
             .into(),
         ))
+    }
+}
+
+/// A transport file that [`Claimed::check_target`] found to be the file of the target that the
+/// operator named. Only its token was checked: the key in it binds only through
+/// [`BoundTransport::from_file`], so its content stays unverified.
+#[derive(Debug)]
+pub(crate) struct CheckedTransport<'a> {
+    path: &'a std::path::Path,
+    to: &'a str,
+    file: Transport,
+}
+
+impl<'a> CheckedTransport<'a> {
+    /// The file's path, for messages.
+    pub(crate) fn path(&self) -> &'a std::path::Path {
+        self.path
+    }
+
+    /// The token that the operator named (`--to`), which is the token that the file names.
+    pub(crate) fn to(&self) -> &'a str {
+        self.to
+    }
+
+    /// Returns the content apart from its token, unverified, for planning steps that the target
+    /// will check again. A name from it must never be used to select an object.
+    pub(crate) fn unverified(&self) -> &Transport {
+        &self.file
     }
 }
 
@@ -179,26 +207,23 @@ impl BoundTransport {
         }
     }
 
-    /// Returns `to`'s transport key from its transport file. The file must be `to`'s
-    /// ([`Claimed::check_target`]), and it must name the key that [`Self::from_lock`] binds there,
-    /// with that key's identity. The public key in the file must have that identity.
+    /// Returns the transport key of the file's token from its transport file, which
+    /// [`Claimed::check_target`] found to be that token's. The file must name the key that
+    /// [`Self::from_lock`] binds there, with that key's identity. The public key in the file must
+    /// have that identity.
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::from_lock`], each prefixed with the file's path. `Validation` (17)
-    /// for a file of another token. `PreconditionFailed` (14) for a file that names another object
-    /// or another identity.
+    /// The errors of [`Self::from_lock`], each prefixed with the file's path. `PreconditionFailed`
+    /// (14) for a file that names another object or another identity.
     pub(crate) fn from_file(
-        file: &Claimed<Transport>,
-        path: &std::path::Path,
+        file: &CheckedTransport,
         cfg: &Config,
         lock: &Lock,
-        to: &str,
         spec: Option<&str>,
     ) -> Result<BoundTransport> {
-        file.check_target(path, to)?;
-        let t = &file.0;
-        let shown = path.display();
+        let (t, to) = (&file.file, file.to);
+        let shown = file.path.display();
         let bound = Self::from_lock(cfg, lock, to, spec).map_err(|e| e.prefixed(&shown))?;
         if t.object != bound.object {
             return Err(KmError::PreconditionFailed(Reason::check(
@@ -578,14 +603,17 @@ mod tests {
             let t = Transport::new(token, "kryoptic", object, spki, &[]).unwrap();
             Transport::parse(&t.to_toml().unwrap(), path).unwrap()
         };
-        let b = BoundTransport::from_file(&file("tok", "t", &key), path, &cfg, &l, "tok", Some("tr")).unwrap();
+        let bind = |file: Claimed<Transport>| {
+            BoundTransport::from_file(&file.check_target(path, "tok").unwrap(), &cfg, &l, Some("tr"))
+        };
+        let b = bind(file("tok", "t", &key)).unwrap();
         assert_eq!(b.spki(), Some(&key[..]));
-        let e = BoundTransport::from_file(&file("tok", "t", &key), path, &cfg, &l, "other", Some("tr")).unwrap_err();
+        let e = file("tok", "t", &key).check_target(path, "other").unwrap_err();
         assert!(e.exit_code() == 17 && e.to_string().contains("a transport file of 'tok', not of 'other'"), "{e}");
-        let e = BoundTransport::from_file(&file("tok", "u", &key), path, &cfg, &l, "tok", Some("tr")).unwrap_err();
+        let e = bind(file("tok", "u", &key)).unwrap_err();
         assert!(e.exit_code() == 14 && e.to_string().contains("its object 'u' is not the transport key"), "{e}");
         let other = spki(384);
-        let e = BoundTransport::from_file(&file("tok", "t", &other), path, &cfg, &l, "tok", Some("tr")).unwrap_err();
+        let e = bind(file("tok", "t", &other)).unwrap_err();
         assert!(e.exit_code() == 14 && e.to_string().contains("the lock pins for 't'"), "{e}");
     }
 

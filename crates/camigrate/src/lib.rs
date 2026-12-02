@@ -33,8 +33,7 @@ use cakeys_pkcs11::{Registry, Token};
 use clap::{Parser, Subcommand};
 use file_verbs::FileImport;
 use landing::{
-    FROM_FILE, KEY_FILE, MOVE, import_checks, import_target, in_bundle, source_target, spec_for, specs_import,
-    specs_select,
+    FROM_FILE, KEY_FILE, MOVE, import_checks, import_target, source_target, spec_for, specs_import, specs_select,
 };
 use plan::FileFormat;
 use std::collections::BTreeMap;
@@ -159,46 +158,7 @@ enum Cmd {
     /// the exposure of the material during the move, and the reason when the object cannot move.
     /// Named objects export all or nothing: if one of them cannot move, the export fails and
     /// writes nothing.
-    #[command(group(clap::ArgGroup::new("destination").args(["to", "to_key_file"]).required(true)))]
-    Export {
-        /// The objects to export. The default is every object realised on --from that can move.
-        /// The export warns about each object that cannot move, except an object whose spec sets
-        /// `noExport` and a token's transport key.
-        objects: Vec<String>,
-        /// The token the objects are on.
-        #[arg(long)]
-        from: String,
-        /// The token in keys.toml that the bundle is for. Its capabilities are read from the open
-        /// token, or else from what the lock recorded for the token, or else from its transport
-        /// file.
-        #[arg(long)]
-        to: Option<String>,
-        /// The transport file (written by `camigrate transport`) of --to, for a token that this
-        /// host cannot reach. The file must belong to that token, and it must name the transport
-        /// key that the lock pins on that token.
-        #[arg(long, value_name = "FILE", requires = "to")]
-        to_transport_file: Option<PathBuf>,
-        /// Export one key to a passphrase-protected key file of this format. This needs --out and
-        /// --passphrase-file.
-        #[arg(long, value_enum)]
-        to_key_file: Option<FileArg>,
-        /// The file to write the bundle to (the default is stdout), or the key file to write.
-        #[arg(long)]
-        out: Option<PathBuf>,
-        /// A file that holds the passphrase (one line) under which the key file is encrypted.
-        #[arg(long, value_name = "FILE", requires = "to_key_file")]
-        passphrase_file: Option<PathBuf>,
-        /// The spec of the transport key on the destination token. The default is that token's
-        /// `transportWith`.
-        #[arg(long, value_name = "SPEC", conflicts_with = "to_key_file")]
-        transport_spec: Option<String>,
-        /// Allow the key's plaintext in this process's memory. A key file needs this flag.
-        #[arg(long, requires = "to_key_file")]
-        allow_host_plaintext: bool,
-        /// Print the plan and write nothing.
-        #[arg(long)]
-        dry_run: bool,
-    },
+    Export(ExportArgs),
     /// Import objects onto --to. With --in and a bundle that `export` wrote, import each key under
     /// the spec that realises its object on --to, and unwrap it with the transport key that is
     /// realised there. With --in and a key file, import its key as the object that the lock pins
@@ -286,6 +246,96 @@ enum Cmd {
     },
 }
 
+/// The arguments of `export`.
+#[derive(clap::Args)]
+struct ExportArgs {
+    /// The objects to export. The default is every object realised on --from that can move.
+    /// The export warns about each object that cannot move, except an object whose spec sets
+    /// `noExport` and a token's transport key.
+    objects: Vec<String>,
+    /// The token the objects are on.
+    #[arg(long)]
+    from: String,
+    #[command(flatten)]
+    dest: ExportDest,
+    /// The file to write the bundle to (the default is stdout), or the key file to write.
+    #[arg(long)]
+    out: Option<PathBuf>,
+    /// A file that holds the passphrase (one line) under which the key file is encrypted.
+    #[arg(long, value_name = "FILE", requires = "to_key_file")]
+    passphrase_file: Option<PathBuf>,
+    /// The spec of the transport key on the destination token. The default is that token's
+    /// `transportWith`.
+    #[arg(long, value_name = "SPEC", conflicts_with = "to_key_file")]
+    transport_spec: Option<String>,
+    /// Allow the key's plaintext in this process's memory. A key file needs this flag.
+    #[arg(long, requires = "to_key_file")]
+    allow_host_plaintext: bool,
+    /// Print the plan and write nothing.
+    #[arg(long)]
+    dry_run: bool,
+}
+
+/// Where `export` sends the objects: a bundle for a token, or one key file. Clap requires one of
+/// `--to` and `--to-key-file` ([`ExportDestArgs`]), and this type holds the one that was given.
+enum ExportDest {
+    /// A bundle for the token `to`, sealed to the transport key in `transport_file` when one is
+    /// given.
+    Bundle { to: String, transport_file: Option<PathBuf> },
+    /// One key in a key file of this format.
+    KeyFile(FileArg),
+}
+
+/// The flags of [`ExportDest`], as clap parses them.
+#[derive(clap::Args)]
+#[group(skip)]
+#[command(group(clap::ArgGroup::new("destination").args(["to", "to_key_file"]).required(true)))]
+struct ExportDestArgs {
+    /// The token in keys.toml that the bundle is for. Its capabilities are read from the open
+    /// token, or else from what the lock recorded for the token, or else from its transport
+    /// file.
+    #[arg(long)]
+    to: Option<String>,
+    /// The transport file (written by `camigrate transport`) of --to, for a token that this
+    /// host cannot reach. The file must belong to that token, and it must name the transport
+    /// key that the lock pins on that token.
+    #[arg(long, value_name = "FILE", requires = "to")]
+    to_transport_file: Option<PathBuf>,
+    /// Export one key to a passphrase-protected key file of this format. This needs --out and
+    /// --passphrase-file.
+    #[arg(long, value_enum)]
+    to_key_file: Option<FileArg>,
+}
+
+impl clap::FromArgMatches for ExportDest {
+    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        let ExportDestArgs { to, to_transport_file, to_key_file } = ExportDestArgs::from_arg_matches(matches)?;
+        match (to_key_file, to) {
+            (Some(format), _) => Ok(ExportDest::KeyFile(format)),
+            (None, Some(to)) => Ok(ExportDest::Bundle { to, transport_file: to_transport_file }),
+            (None, None) => Err(clap::Error::raw(
+                clap::error::ErrorKind::MissingRequiredArgument,
+                "export needs --to or --to-key-file\n",
+            )),
+        }
+    }
+
+    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+        *self = Self::from_arg_matches(matches)?;
+        Ok(())
+    }
+}
+
+impl clap::Args for ExportDest {
+    fn augment_args(cmd: clap::Command) -> clap::Command {
+        ExportDestArgs::augment_args(cmd)
+    }
+
+    fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
+        ExportDestArgs::augment_args_for_update(cmd)
+    }
+}
+
 /// The flags that control how `migrate` may move material. `export` takes the same flags.
 #[derive(clap::Args)]
 struct MoveArgs {
@@ -352,7 +402,7 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, notes: &mut Notes) -> an
     // lock, but it is also an admin operation (D8).
     let writes = matches!(&cli.cmd, Cmd::Migrate { how, .. } if !how.dry_run)
         || matches!(&cli.cmd, Cmd::Import { dry_run: false, .. });
-    let exports = matches!(&cli.cmd, Cmd::Export { dry_run: false, .. });
+    let exports = matches!(&cli.cmd, Cmd::Export(ExportArgs { dry_run: false, .. }));
     // A key file is decrypted into this process's memory, even when the run only checks it
     // (--dry-run). An `import` without --in also decrypts each object's own file.
     let reads_key_file = key_file.is_some() || matches!(&cli.cmd, Cmd::Import { input: None, .. });
@@ -365,7 +415,7 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, notes: &mut Notes) -> an
     let (lock, _update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
     let mut run = Run { opener, lock, lock_path, wrote_lock };
     match &cli.cmd {
-        Cmd::Export { .. } => run.export_verb(&cli.cmd, cli.json, notes),
+        Cmd::Export(args) => run.export_verb(args, cli.json, notes),
         Cmd::Import { objects, to, spec, input: None, dry_run, passphrase_file, allow_host_plaintext, .. } => {
             let how =
                 FileImport { pass: passphrase_file.as_deref(), plaintext: *allow_host_plaintext, dry_run: *dry_run };
@@ -430,53 +480,54 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, notes: &mut Notes) -> an
 impl Run<'_> {
     /// Runs `export`. It prints a plan (`--dry-run`), writes a bundle for a token or for a
     /// transport file, or writes one key file.
-    fn export_verb(&mut self, cmd: &Cmd, json: bool, notes: &mut Notes) -> anyhow::Result<()> {
-        let Cmd::Export {
-            objects,
-            from,
-            to,
-            to_transport_file,
-            to_key_file,
-            out,
-            passphrase_file,
-            transport_spec,
-            allow_host_plaintext,
-            dry_run,
-        } = cmd
-        else {
-            unreachable!("export_verb is called for export only")
-        };
-        let dest = match (to, to_transport_file, to_key_file) {
-            (_, _, Some(FileArg::Pkcs8)) => tokens::Dest::File(FileFormat::Pkcs8),
-            (_, _, Some(FileArg::Pkcs12)) => tokens::Dest::File(FileFormat::Pkcs12),
-            (Some(to), Some(path), None) => tokens::Dest::transport(path, to)?,
-            (Some(to), None, None) => tokens::Dest::Bundle(to),
-            (None, _, None) => unreachable!("clap requires --to or --to-key-file, and --to with --to-transport-file"),
-        };
+    fn export_verb(&mut self, args: &ExportArgs, json: bool, notes: &mut Notes) -> anyhow::Result<()> {
         let how = MoveArgs {
-            dry_run: *dry_run,
-            transport_spec: transport_spec.clone(),
+            dry_run: args.dry_run,
+            transport_spec: args.transport_spec.clone(),
             json,
-            allow_host_plaintext: *allow_host_plaintext,
+            allow_host_plaintext: args.allow_host_plaintext,
         };
-        let objects: Vec<&str> = objects.iter().map(String::as_str).collect();
-        let ctx = MoveCtx { objects: &objects, from, dest: &dest, specs: &[], how: &how };
-        if how.dry_run {
-            return self.plan_moves(&ctx, notes);
+        let objects: Vec<&str> = args.objects.iter().map(String::as_str).collect();
+        let ctx = |dest| MoveCtx { objects: &objects, from: &args.from, dest, specs: &[], how: &how };
+        // A real export prints no plan, so it refuses --json.
+        let json_refused =
+            || KmError::Validation("--json is the plan's form: a real export writes the bundle or the key file".into());
+        match &args.dest {
+            ExportDest::KeyFile(format) => {
+                let dest = tokens::Dest::File(match format {
+                    FileArg::Pkcs8 => FileFormat::Pkcs8,
+                    FileArg::Pkcs12 => FileFormat::Pkcs12,
+                });
+                let ctx = ctx(&dest);
+                if how.dry_run {
+                    return self.plan_moves(&ctx, notes);
+                }
+                if json {
+                    return Err(json_refused().into());
+                }
+                let (Some(out), Some(pass)) = (&args.out, &args.passphrase_file) else {
+                    return Err(
+                        KmError::Validation("writing a key file needs --out and --passphrase-file".into()).into()
+                    );
+                };
+                self.export_file(&ctx, out, pass, notes)
+            }
+            ExportDest::Bundle { to, transport_file } => {
+                let bundle = match transport_file {
+                    Some(path) => tokens::BundleFor::transport(path, to)?,
+                    None => tokens::BundleFor::Token(to),
+                };
+                let dest = tokens::Dest::Bundle(&bundle);
+                let ctx = ctx(&dest);
+                if how.dry_run {
+                    return self.plan_moves(&ctx, notes);
+                }
+                if json {
+                    return Err(json_refused().into());
+                }
+                self.export(&ctx, &bundle, args.out.as_deref(), notes)
+            }
         }
-        if json {
-            return Err(KmError::Validation(
-                "--json is the plan's form: a real export writes the bundle or the key file".into(),
-            )
-            .into());
-        }
-        if let tokens::Dest::File(_) = &dest {
-            let (Some(out), Some(pass)) = (out, passphrase_file) else {
-                return Err(KmError::Validation("writing a key file needs --out and --passphrase-file".into()).into());
-            };
-            return self.export_file(&ctx, out, pass, notes);
-        }
-        self.export(&ctx, out.as_deref(), notes)
     }
 }
 
@@ -790,8 +841,15 @@ impl Run<'_> {
     /// the export before anything is wrapped. Without names, every key that can move is exported,
     /// and the export warns about the others. The bundle is written whole or not at all, and
     /// nothing changes on either token.
-    fn export(&self, ctx: &MoveCtx, out: Option<&Path>, notes: &mut Notes) -> anyhow::Result<()> {
-        let MoveCtx { from, dest, how, .. } = *ctx;
+    /// `ctx.dest` is [`tokens::Dest::Bundle`] of `bundle`.
+    fn export(
+        &self,
+        ctx: &MoveCtx,
+        bundle: &tokens::BundleFor,
+        out: Option<&Path>,
+        notes: &mut Notes,
+    ) -> anyhow::Result<()> {
+        let MoveCtx { from, how, .. } = *ctx;
         // The source is opened once, for both the plan and the wrap. A bundle's target token is
         // also opened once, for both the plan and the read of its transport key.
         let source = self.opener.open(from, Access::Scratch, notes);
@@ -808,12 +866,10 @@ impl Run<'_> {
         }
         moves.verdict(take, from)?;
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
+        // The plan blocks a method that a bundle cannot carry (`limit_bundle_plans`), and the
+        // sealing code refuses one too (15), whatever the plan allowed.
         let mut items = Vec::new();
         for (p, (method, exposure)) in moves.plans.iter().filter_map(|p| p.ready().map(|way| (p, way))) {
-            // A ready plan's method is one that a bundle can carry (`limit_bundle_plans`).
-            if !in_bundle(method) {
-                unreachable!("{}: the plan blocks what a bundle cannot carry", p.object)
-            }
             items.push(sealed::Item {
                 src: source_target(cfg, &self.lock, &p.object, from)?,
                 method: method.clone(),
@@ -826,9 +882,10 @@ impl Run<'_> {
         // sealing code binds the key again, so no key is wrapped to a key that the lock does not
         // bind to that target, whatever the plan allowed.
         let spec = how.transport_spec.as_deref();
-        let transport = match dest {
+        let to = bundle.to();
+        let transport = match bundle {
             _ if !wraps => None,
-            tokens::Dest::Bundle(to) => {
+            tokens::BundleFor::Token(to) => {
                 let bound = BoundTransport::from_lock(cfg, &self.lock, to, spec)?;
                 Some(if bound.spki().is_some() {
                     bound
@@ -845,17 +902,11 @@ impl Run<'_> {
                     bound.read(cfg, &target, &self.lock, notes)?
                 })
             }
-            tokens::Dest::Transport(path, to, t) => {
-                Some(BoundTransport::from_file(t, path, cfg, &self.lock, to, spec)?)
-            }
-            tokens::Dest::Token(_) | tokens::Dest::File(_) => {
-                unreachable!("an export makes a bundle or a key file, and a file plan is never sealed")
-            }
+            tokens::BundleFor::Transport(file) => Some(BoundTransport::from_file(file, cfg, &self.lock, spec)?),
         };
         if let Some(bound) = &transport {
             bound.warn_decrypting(&self.lock, notes);
         }
-        let Some(to) = dest.to() else { unreachable!("a bundle is for the token --to names") };
         let bundle = sealed::export(&items, &source, &self.lock, to, transport.as_ref(), notes)?;
         let text = bundle.to_toml()?;
         let what = bundle.keys.iter().map(|k| format!("{} by {}", k.object, k.method)).collect::<Vec<_>>().join(", ");
@@ -1060,13 +1111,14 @@ impl Run<'_> {
                     .ok_or_else(|| KmError::Unavailable(format!("the target token '{to}' is not open").into()))?;
                 match p.way() {
                     Some((method @ (Method::RsaOaepAesKwp(_) | Method::RsaOaep(_)), exposure)) => {
-                        if sealing.is_none() {
+                        let bound = if let Some(bound) = sealing {
+                            &*bound
+                        } else {
                             let bound = BoundTransport::from_lock(cfg, lock, to, how.transport_spec.as_deref())?;
                             let bound = bound.read(cfg, target, lock, notes)?;
                             bound.warn_decrypting(lock, notes);
-                            *sealing = Some(bound);
-                        }
-                        let Some(bound) = sealing.as_ref() else { unreachable!("set just above") };
+                            sealing.insert(bound)
+                        };
                         let item = sealed::Item { src, method: method.clone(), exposure };
                         let bundle = sealed::export(&[item], &source, lock, to, Some(bound), notes)?;
                         let bundle = BoundBundle::made(bundle, bound, cfg)?;
@@ -1112,12 +1164,10 @@ impl Run<'_> {
         // and the result here is `false`. A malformed transport key (a recorded key that does not
         // decode, or that is too small) is an error.
         let bound = match dest {
-            tokens::Dest::Token(name) | tokens::Dest::Bundle(name) => {
+            tokens::Dest::Token(name) => {
                 trust::planned(BoundTransport::from_lock(cfg, lock, name, transport_spec))?.ok()
             }
-            tokens::Dest::Transport(path, to, t) => {
-                trust::planned(BoundTransport::from_file(t, path, cfg, lock, to, transport_spec))?.ok()
-            }
+            tokens::Dest::Bundle(bundle) => trust::planned(bundle.bound(cfg, lock, transport_spec))?.ok(),
             tokens::Dest::File(_) => None,
         };
         let spki = bound.as_ref().and_then(BoundTransport::spki);
