@@ -2,7 +2,7 @@
 (packages.mutants-gate runs them first).
 
 Usage: python3 -I nix/mutants-baseline-tests.py [SCRIPT [BASELINE]]. SCRIPT, nix/mutants-baseline.py by
-default, is the script under test: a changed copy shows which test holds which rule. BASELINE,
+default, is the script under test (with nix/rust-lexer.py beside it): a changed copy shows which test holds which rule. BASELINE,
 nix/mutants-baseline.toml by default, is the committed baseline, which the `Committed` tests seed
 in a copy.
 """
@@ -279,10 +279,11 @@ class Committed(Case):
                 self.assertEqual(re.findall(r'(?m)^  \S+: "(.*)"$', got.stdout), [SAME_EQ])
 
 
-# `same` names a Check and two Rules, one of them the list of every rule, and a comment names
-# another Check; `small` names none.
+# `same` names a Check and two Rules, one of them the list of every rule, after a string that
+# holds `//`, and comments name another Check and Rule; `small` names none.
 DECIDING = (
-    "pub fn same(a: u32, b: u32) -> bool {\n    let _ = (Check::PopSign, Rule::Placement, Rule::ALL); // not Check::InComment\n"
+    "pub fn same(a: u32, b: u32) -> bool {\n"
+    "    let _ = (\"http://x\", Check::PopSign, /* Rule::InBlock */ Rule::Placement, Rule::ALL); // not Check::InComment\n"
     "    a == b\n}\n\n"
     "pub fn small(a: u32) -> bool {\n    a == 1 || a == 2\n}\n"
 )
@@ -311,6 +312,7 @@ class Missed(Case):
         self.assertIn("names: `Check::PopSign`, `Rule::Placement`.", same)
         self.assertNotIn("Rule::ALL", same)
         self.assertNotIn("Check::InComment", same)
+        self.assertNotIn("Rule::InBlock", same)
         self.assertIn("| 3 | `BinaryOperator ==→!=` | new |", same)
         self.assertIn("| 3 | `FnValue →true` | not reviewed: seeded 2026-12-07 |", same)
         self.assertIn("names no `Check` and no `Rule`", small)

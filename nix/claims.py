@@ -46,11 +46,10 @@ SUBJECT = re.compile(
 )
 # The section held to its heading: (document, heading), each bullet naming a test.
 ENFORCED = ("docs/DESIGN.md", "### 8.1 Enforced (with tests)")
-# A test: a fn whose attributes include `#[test]` or a runtime's `#[tokio::test]`.
-TEST = re.compile(
-    r"#\s*\[\s*(?:\w+\s*::\s*)?test\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*"
-    r"(?:pub(?:\s*\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)"
-)
+# A test: a fn whose attributes include `#[test]` or a runtime's `#[tokio::test]` (`test_names`),
+# with these before its `fn`, each at most once and in this order.
+QUALIFIERS = ("const", "async", "unsafe")
+WORD = re.compile(r"\w+")
 NAMED = re.compile(r"`([A-Za-z_]\w*)(?:\(\))?`")
 # The flake's checks, and a bullet's name of one.
 CHECKS = "checks.nix"
@@ -78,12 +77,40 @@ def claims(text):
     return out
 
 
+def test_names(toks):
+    """The names of the tests in a source's tokens (nix/doc-references.py's `code`): each `fn`
+    after `#[test]` or `#[<runtime>::test]`, then any other attributes, a `pub` or `pub(…)`, and
+    the QUALIFIERS."""
+    out = []
+    for i in range(len(toks)):
+        if toks[i : i + 2] != ["#", "["]:
+            continue
+        j = i + 2
+        if toks[j + 1 : j + 2] == ["::"] and WORD.fullmatch(toks[j]):
+            j += 2
+        if toks[j : j + 2] != ["test", "]"]:
+            continue
+        j += 2
+        while toks[j : j + 2] == ["#", "["] and "]" in toks[j:]:
+            j = toks.index("]", j) + 1
+        if toks[j : j + 1] == ["pub"]:
+            j += 1
+            if toks[j : j + 1] == ["("] and ")" in toks[j:]:
+                j = toks.index(")", j) + 1
+        for q in QUALIFIERS:
+            if toks[j : j + 1] == [q]:
+                j += 1
+        if toks[j : j + 1] == ["fn"] and j + 1 < len(toks) and WORD.fullmatch(toks[j + 1]):
+            out.append(toks[j + 1])
+    return out
+
+
 def tests(root):
-    """The names of the tests in crates/ and fuzz/ (TEST)."""
+    """The names of the tests in crates/ and fuzz/ (`test_names`)."""
     return {
         name
         for p in doc_references.rust_sources(root)
-        for name in TEST.findall(doc_references.NOT_CODE.sub(" ", p.read_text(errors="replace")))
+        for name in test_names(doc_references.code(p.read_text(errors="replace")))
     }
 
 

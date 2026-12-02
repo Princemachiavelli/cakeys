@@ -14,15 +14,16 @@ The check fails in these cases:
   (`Draft::`), as cargo-mutants names a mutant. The old name of a renamed function fails this way.
 - A `left-out` entry has an empty reason.
 
-The function names come from the source text with every `#[cfg(test)]` item removed
-(cargo-mutants does not mutate test code), not from a parser: every `fn` name, and the type of
-every `impl` block.
+The function names come from the source tokens (nix/rust-lexer.py, so not from comments or
+strings) with every `#[cfg(test)]` item removed (cargo-mutants does not mutate test code), not
+from a parser: every `fn` name, and the type of every `impl` block.
 
 Usage: python3 -I nix/mutants-scopes.py ROOT. Prints each failure and exits 1 if there is one,
 and exits 2 when nix/mutants-scopes.toml or a Cargo.toml cannot be read. Its tests are
 nix/mutants-scopes-tests.py.
 """
 
+import importlib.util
 import pathlib
 import re
 import sys
@@ -31,10 +32,17 @@ import tomllib
 SCOPES = "nix/mutants-scopes.toml"
 TIERS = ("unit", "tokens")
 SCOPE_KEYS = {"package", "files", "re", "name"}
-FN = re.compile(r"\bfn\s+([A-Za-z_]\w*)")
-# `impl Type`, `impl<T> Type<T>`, `impl Trait for Type`: the type is the last path segment
-# before the generics or the opening brace.
-IMPL = re.compile(r"(?m)^\s*(?:unsafe\s+)?impl\b(?:\s*<[^{]*?>)?\s+(?:[^{]*?\bfor\s+)?(?:[\w:]+::)?([A-Za-z_]\w*)")
+# The attribute of an item that only the tests compile, as tokens.
+CFG_TEST = ["#", "[", "cfg", "(", "test", ")", "]"]
+# What an item's `impl` comes after (or nothing: the file's start). An `impl` after anything
+# else is a type's (`-> impl Iterator`, `f: impl Fn()`).
+ITEM_START = {"{", "}", ";", "]"}
+
+# Read-only in the Nix sandbox, and no file to leave in a checkout.
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("rust_lexer", pathlib.Path(__file__).with_name("rust-lexer.py"))
+rust_lexer = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rust_lexer)
 
 
 class Bad(Exception):
@@ -88,25 +96,60 @@ def sources(root, members):
     return sorted(p.relative_to(root).as_posix() for d in members.values() for p in (root / d / "src").rglob("*.rs"))
 
 
-def without_tests(text):
-    """The source text with each `#[cfg(test)]` item removed, from the attribute to the closing
-    brace that matches the item's first opening brace, or to the first `;` of an item that has no
-    body. An item inside a module removes only that item, so the functions after it stay."""
+def without_tests(toks):
+    """A source's tokens (comments left out) with each `#[cfg(test)]` item removed, from the
+    attribute to the `}` that closes the item's first `{`, or to the first `;` of an item that has
+    no body. An item inside a module removes only that item, so the functions after it stay."""
+    texts = [t.text if t.kind == "punct" or t.kind == "ident" else None for t in toks]
     out, i = [], 0
-    while (j := text.find("#[cfg(test)]", i)) != -1:
-        out.append(text[i:j])
-        brace, semi = text.find("{", j), text.find(";", j)
-        if brace == -1 or (semi != -1 and semi < brace):
-            i = len(text) if semi == -1 else semi + 1
+    while i < len(toks):
+        if texts[i : i + len(CFG_TEST)] != CFG_TEST:
+            out.append(toks[i])
+            i += 1
             continue
-        depth, k = 0, brace
-        for k in range(brace, len(text)):
-            depth += {"{": 1, "}": -1}.get(text[k], 0)
+        j = i + len(CFG_TEST)
+        while j < len(toks) and texts[j] not in ("{", ";"):
+            j += 1
+        if j < len(toks) and texts[j] == "{":
+            depth = 0
+            for j in range(j, len(toks)):
+                depth += {"{": 1, "}": -1}.get(texts[j], 0)
+                if depth == 0:
+                    break
+        i = j + 1
+    return out
+
+
+def impl_type(toks, i):
+    """The type of the `impl` block whose `impl` is `toks[i]`, or None: `impl Type`, `impl<T>
+    Type<T>`, `impl Trait for Type`, the last segment of the type's path."""
+    j = i + 1
+    if j < len(toks) and toks[j].text == "<":
+        depth = 0
+        for j in range(j, len(toks)):
+            depth += {"<": 1, ">": -1}.get(toks[j].text, 0)
             if depth == 0:
                 break
-        i = k + 1
-    out.append(text[i:])
-    return "".join(out)
+        j += 1
+
+    def last_segment(k):
+        if k < len(toks) and toks[k].text == "::":
+            k += 1
+        if k >= len(toks) or toks[k].kind != "ident":
+            return None
+        while k + 2 < len(toks) and toks[k + 1].text == "::" and toks[k + 2].kind == "ident":
+            k += 2
+        return toks[k].text.removeprefix("r#")
+
+    for k in range(j, len(toks)):
+        if toks[k].text in ("{", ";"):
+            break
+        if toks[k].kind == "ident" and toks[k].text == "for":
+            found = last_segment(k + 1)
+            if found:
+                return found
+            break
+    return last_segment(j)
 
 
 def functions(root, files):
@@ -114,9 +157,20 @@ def functions(root, files):
     of an `impl` block, with every `#[cfg(test)]` item removed."""
     names = set()
     for f in files:
-        text = without_tests((root / f).read_text(encoding="utf-8"))
-        names |= set(FN.findall(text))
-        names |= {f"{t}::" for t in IMPL.findall(text)}
+        toks = rust_lexer.code_tokens((root / f).read_text(encoding="utf-8"))
+        toks = rust_lexer.glue(without_tests(toks), ["::", "->"])
+        for i, t in enumerate(toks):
+            if t.kind != "ident":
+                continue
+            nxt = toks[i + 1] if i + 1 < len(toks) else None
+            if t.text == "fn" and nxt is not None and nxt.kind == "ident":
+                names.add(nxt.text.removeprefix("r#"))
+            elif t.text == "impl":
+                before = i - 2 if i > 0 and toks[i - 1].text == "unsafe" else i - 1
+                if before < 0 or toks[before].text in ITEM_START:
+                    found = impl_type(toks, i)
+                    if found:
+                        names.add(f"{found}::")
     return names
 
 
