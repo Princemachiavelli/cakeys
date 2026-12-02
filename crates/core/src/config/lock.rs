@@ -3,7 +3,7 @@
 
 use super::{AttrValue, Config, Locator, ObjectCfg, Observation, Observed, Provenance, TokenObservation};
 use crate::error::{KmError, Result};
-use crate::id::Scheme;
+use crate::id::{Scheme, SchemeKey, Sri};
 use crate::known::{Known, Why};
 use crate::types::ObjectClass;
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub struct Lock {
     /// What the realisations saw of their tokens, with each distinct observation stored once and
     /// keyed by [`Observation::digest`]. A realisation names the entry with which it was recorded.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub observations: BTreeMap<String, Observation>,
+    pub observations: BTreeMap<Sri, Observation>,
 }
 
 /// The identity of one object: the IDs of its material and the object type for which they were
@@ -47,7 +47,7 @@ pub struct LockObject {
     pub object_type: Option<ObjectCfg>,
     /// The CA-IDs of the material, as a map from the scheme name to the SRI hash.
     #[serde(default)]
-    pub ids: BTreeMap<String, String>,
+    pub ids: BTreeMap<SchemeKey, Sri>,
     /// The other objects with the same public key (the same `rfc7093m4` ID), such as a key and its
     /// certificate, or a private key object and a public key object. cakeys records the pairs,
     /// each object of a pair lists the other one, and the load checks both.
@@ -63,7 +63,7 @@ pub struct LockObject {
 
 impl LockObject {
     fn has_commitments(&self) -> bool {
-        self.ids.keys().any(|s| Scheme::from_name(s).is_some_and(Scheme::is_commitment))
+        self.ids.keys().any(|s| s.scheme().is_some_and(Scheme::is_commitment))
     }
 }
 
@@ -113,13 +113,10 @@ impl Lock {
             if !o.ids.is_empty() && o.object_type.is_none() {
                 return Err(format!("object '{name}' has IDs but no type"));
             }
-            if let Some((s, v)) = o.ids.iter().find(|(_, v)| !crate::id::is_sri(v)) {
-                return Err(format!("object '{name}': {s} = \"{v}\" is not a sha256 SRI digest"));
-            }
             // An attestation ID belongs to one device (docs/DESIGN.md §3.7). The same material
             // attested on two TPMs has two attestation IDs, so each ID is stored on its realisation
             // and never in the object's `ids`, which every token shares.
-            if let Some(s) = o.ids.keys().find(|s| Scheme::from_name(s).is_some_and(Scheme::is_attestation)) {
+            if let Some(s) = o.ids.keys().find(|s| s.scheme().is_some_and(Scheme::is_attestation)) {
                 return Err(format!(
                     "object '{name}' records the attestation scheme {s}: an attestation ID is per device \
                      and belongs to the realisation that computed it (realisations.<spec>.<token>.attestation)"
@@ -159,9 +156,6 @@ impl Lock {
         for (spec, by_token) in &self.realisations {
             for (token, r) in by_token {
                 let what = format!("realisation of '{spec}' on '{token}'");
-                if !crate::id::is_sri(&r.spec_digest) {
-                    return Err(format!("{what}: specDigest \"{}\" is not a sha256 SRI digest", r.spec_digest));
-                }
                 let Some(o) = self.objects.get(&r.object) else {
                     return Err(format!("{what}: object '{}' is not in the lock", r.object));
                 };
@@ -180,8 +174,8 @@ impl Lock {
                 {
                     return Err(format!("{what}: provenance origin method '{}' is unknown", o.method));
                 }
-                // Attestation evidence (docs/DESIGN.md §3.7) must have a known kind and SRI
-                // digests, and it must not be the only scheme. The realisation must also have
+                // Attestation evidence (docs/DESIGN.md §3.7) must have a known kind, and it must not
+                // be the only scheme. The realisation must also have
                 // matched a portable scheme, because only a portable scheme links the same material
                 // on another token.
                 let Some(a) = &r.attestation else { continue };
@@ -191,11 +185,6 @@ impl Lock {
                         a.kind,
                         Scheme::ALL.into_iter().filter_map(Scheme::attestation_kind).collect::<Vec<_>>()
                     ));
-                }
-                if let Some((field, v)) =
-                    [("root", &a.root), ("id", &a.id)].into_iter().find(|(_, v)| !crate::id::is_sri(v))
-                {
-                    return Err(format!("{what}: attestation {field} \"{v}\" is not a sha256 SRI digest"));
                 }
                 if r.schemes.is_empty() {
                     return Err(format!(
@@ -213,14 +202,6 @@ impl Lock {
     /// observation that the lock has. The key is not computed again here, because an entry may
     /// hold fields of a newer cakeys (`extra`) that this version cannot hash.
     fn check_observations(&self) -> std::result::Result<(), String> {
-        if let Some(k) = self.observations.keys().find(|k| !crate::id::is_sri(k)) {
-            return Err(format!("observation key \"{k}\" is not a sha256 SRI digest"));
-        }
-        if let Some(h) =
-            self.observations.values().filter_map(|o| o.module.as_ref()?.hash.as_ref()).find(|h| !crate::id::is_sri(h))
-        {
-            return Err(format!("observation module hash \"{h}\" is not a sha256 SRI digest"));
-        }
         for (spec, by_token) in &self.realisations {
             for (token, r) in by_token {
                 if let Some(k) = r.observation.as_ref().filter(|k| !self.observations.contains_key(*k)) {
@@ -237,9 +218,9 @@ impl Lock {
     /// observation, the lock treats it as the observation of that token.
     #[must_use]
     pub fn token_observation(&self, token: &str) -> TokenObservation<'_> {
-        let mut named: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        let mut named: BTreeMap<&Sri, Vec<&str>> = BTreeMap::new();
         for (spec, by_token) in &self.realisations {
-            if let Some(k) = by_token.get(token).and_then(|r| r.observation.as_deref()) {
+            if let Some(k) = by_token.get(token).and_then(|r| r.observation.as_ref()) {
                 named.entry(k).or_default().push(spec);
             }
         }
@@ -258,15 +239,15 @@ impl Lock {
 
     /// Returns the observation keys that no realisation names. Only the realisations that `keep`
     /// accepts (given the spec name and the token name) are counted.
-    fn unreferenced_observations(&self, keep: &dyn Fn(&str, &str) -> bool) -> Vec<String> {
-        let named: BTreeSet<&str> = self
+    fn unreferenced_observations(&self, keep: &dyn Fn(&str, &str) -> bool) -> Vec<Sri> {
+        let named: BTreeSet<&Sri> = self
             .realisations
             .iter()
             .flat_map(|(spec, by_token)| {
-                by_token.iter().filter(|(t, _)| keep(spec, t)).filter_map(|(_, r)| r.observation.as_deref())
+                by_token.iter().filter(|(t, _)| keep(spec, t)).filter_map(|(_, r)| r.observation.as_ref())
             })
             .collect();
-        self.observations.keys().filter(|k| !named.contains(k.as_str())).cloned().collect()
+        self.observations.keys().filter(|k| !named.contains(k)).cloned().collect()
     }
 
     /// Removes the observations that no realisation names. Returns whether it removed any.
@@ -283,13 +264,11 @@ impl Lock {
     /// the key that the certificate certifies, and several certificates may share that key, so
     /// that ID is not compared between certificates.
     fn check_one_object_per_material(&self) -> std::result::Result<(), String> {
-        let mut seen: BTreeMap<(&str, &str, &str), &str> = BTreeMap::new();
+        let mut seen: BTreeMap<(&SchemeKey, &str, &Sri), &str> = BTreeMap::new();
         for (name, o) in &self.objects {
             let class = o.object_type.as_ref().map_or("", |t| t.class.name());
-            for (s, v) in o
-                .ids
-                .iter()
-                .filter(|(s, _)| !(class == ObjectClass::Certificate.name() && *s == Scheme::Rfc7093m4.name()))
+            for (s, v) in
+                o.ids.iter().filter(|(s, _)| !(class == ObjectClass::Certificate.name() && **s == Scheme::Rfc7093m4))
             {
                 if let Some(other) = seen.insert((s, class, v), name) {
                     return Err(format!(
@@ -388,14 +367,14 @@ pub struct LockRealisation {
     pub(crate) locator: Locator,
     /// The SRI digest of the spec (the object type and the policy attributes) under which the
     /// realisation was recorded. A different digest means that the spec changed.
-    pub(crate) spec_digest: String,
+    pub(crate) spec_digest: Sri,
     /// The identity mode in which the realisation was established. A weaker mode in a later run
     /// is a downgrade (exit 14).
     pub(crate) mode: Mode,
     /// The identity schemes that this realisation computed and matched. A later run that computes
     /// fewer of them is a downgrade. The field also shows which realisation established which
     /// locked ID.
-    pub schemes: BTreeSet<String>,
+    pub schemes: BTreeSet<SchemeKey>,
     /// True when the object was adopted through its public key object only (`publicOnly`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) public_only: bool,
@@ -419,7 +398,7 @@ pub struct LockRealisation {
     pub immutables: Immutables,
     /// The key of the `observations` entry with which this realisation was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub observation: Option<String>,
+    pub observation: Option<Sri>,
     /// What the run saw of the object when it recorded the realisation. It is never compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) observed: Option<Observed>,
@@ -454,9 +433,9 @@ pub struct AttestationRecord {
     /// The attestation kind (`yubico-piv`, `tpm-certify`).
     pub kind: String,
     /// The SRI digest of the trust anchor to which the attestation was verified.
-    pub root: String,
+    pub root: Sri,
     /// The attestation commitment of this device.
-    pub id: String,
+    pub id: Sri,
 }
 
 /// The key attributes that the token sets when the key is created. No later operation can set
@@ -772,28 +751,13 @@ pub(super) mod tests {
             f(lock.realisations.get_mut("s").unwrap().get_mut("t").unwrap());
         };
         let mut lock = attestable_lock();
-        set(&mut lock, &|r| r.observation = Some(sri.into()));
+        set(&mut lock, &|r| r.observation = Some(sri.parse().unwrap()));
         let err = lock.check(path).unwrap_err();
         assert!(err.to_string().contains("is not in the lock"), "{err}");
-        lock.observations.insert(sri.into(), Observation::default());
-        lock.observations.insert("sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=".into(), Observation::default());
+        lock.observations.insert(sri.parse().unwrap(), Observation::default());
+        lock.observations
+            .insert("sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=".parse().unwrap(), Observation::default());
         lock.check(path).unwrap();
-        // The module hash of every observation is checked, not only the first one's. The test puts
-        // a valid hash first and a malformed hash after it.
-        let module = |hash: &str| ModuleInfo {
-            path: "/m.so".into(),
-            hash: Some(hash.into()),
-            description: String::new(),
-            manufacturer: String::new(),
-            version: String::new(),
-            cryptoki: String::new(),
-        };
-        let mut hashed = lock.clone();
-        let mut entries = hashed.observations.values_mut();
-        entries.next().unwrap().module = Some(module(sri));
-        entries.next().unwrap().module = Some(module("sha256-x"));
-        let err = hashed.check(path).unwrap_err();
-        assert!(err.to_string().contains("module hash \"sha256-x\""), "{err}");
         assert!(matches!(lock.token_observation("t"), TokenObservation::One(_)));
         assert!(matches!(lock.token_observation("other"), TokenObservation::None));
 
@@ -893,7 +857,7 @@ pub(super) mod tests {
     /// refuse it.
     pub(crate) fn attestable_lock() -> Lock {
         let mut ids = BTreeMap::new();
-        ids.insert("rfc7093m4".to_owned(), "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".to_owned());
+        ids.insert(Scheme::Rfc7093m4.into(), "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".parse().unwrap());
         let mut lock = Lock { version: LOCK_VERSION, ..Default::default() };
         lock.objects.insert(
             "k".into(),
@@ -913,9 +877,9 @@ pub(super) mod tests {
                 LockRealisation {
                     object: "k".into(),
                     locator: Locator::Label("k".into()),
-                    spec_digest: "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".into(),
+                    spec_digest: "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".parse().unwrap(),
                     mode: Mode::Direct,
-                    schemes: ["rfc7093m4".to_owned()].into_iter().collect(),
+                    schemes: [Scheme::Rfc7093m4.into()].into(),
                     public_only: false,
                     binding: Some(Binding::PopSign),
                     attestation: None,
@@ -940,7 +904,8 @@ pub(super) mod tests {
     fn attestation_is_per_realisation_and_never_alone() {
         let path = Path::new("test.lock");
         let sri = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
-        let record = |kind: &str| AttestationRecord { kind: kind.into(), root: sri.into(), id: sri.into() };
+        let record =
+            |kind: &str| AttestationRecord { kind: kind.into(), root: sri.parse().unwrap(), id: sri.parse().unwrap() };
         let real = |lock: &mut Lock| lock.realisations.get_mut("s").unwrap().get_mut("t").unwrap().clone();
         let set = |lock: &mut Lock, r: LockRealisation| {
             lock.realisations.get_mut("s").unwrap().insert("t".into(), r);
@@ -948,7 +913,7 @@ pub(super) mod tests {
 
         // An attestation ID in the object's `ids` is refused, wherever it came from.
         let mut lock = attestable_lock();
-        lock.objects.get_mut("k").unwrap().ids.insert("tpm-certify".to_owned(), sri.to_owned());
+        lock.objects.get_mut("k").unwrap().ids.insert("tpm-certify".into(), sri.parse().unwrap());
         let err = lock.check(path).unwrap_err();
         assert!(err.to_string().contains("belongs to the realisation"), "{err}");
 
@@ -974,9 +939,9 @@ pub(super) mod tests {
         r3.attestation = Some(record("vendor-x"));
         set(&mut bad, r3);
         assert!(bad.check(path).unwrap_err().to_string().contains("unknown attestation kind"));
-        let mut bad = lock;
-        r.attestation.as_mut().unwrap().id = "nope".into();
         set(&mut bad, r);
-        assert!(bad.check(path).unwrap_err().to_string().contains("attestation id"));
+        let text = toml::to_string(&bad).unwrap().replace(&format!("id = \"{sri}\""), "id = \"nope\"");
+        let err = super::super::parse_lock(&text, path).unwrap_err();
+        assert!(err.to_string().contains("\"nope\" is not a sha256 SRI digest"), "{err}");
     }
 }

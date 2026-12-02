@@ -153,7 +153,7 @@ pub(crate) fn export(
         target,
         transport: Some(TransportRef {
             object: transport.object().to_owned(),
-            rfc7093m4: transport.rfc7093m4().to_owned(),
+            rfc7093m4: transport.rfc7093m4().clone(),
         }),
         keys,
     })
@@ -553,7 +553,7 @@ fn check_against_lock(b: &Bundle, e: &Entry, dst: &Target, tr: Option<&Target>, 
     if named.object != tr.object_name || tr_id != Some(&named.rfc7093m4) {
         return Err(mismatch(
             "transport key",
-            format!("{} {}", tr.object_name, tr_id.map_or("<none>", String::as_str)),
+            format!("{} {}", tr.object_name, tr_id.map_or("<none>", cakeys_core::id::Sri::as_str)),
             format!("{} {}", named.object, named.rfc7093m4),
         ));
     }

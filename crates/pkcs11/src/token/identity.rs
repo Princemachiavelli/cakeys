@@ -32,15 +32,15 @@ impl Token {
         commitment_label: &str,
         binding: Option<Binding>,
         spki: Option<&[u8]>,
-    ) -> Result<BTreeMap<String, String>> {
+    ) -> Result<BTreeMap<cakeys_core::id::SchemeKey, cakeys_core::id::Sri>> {
         let mut ids = BTreeMap::new();
         match mode {
             Mode::Direct if class_of(object.cfg()) == ObjectClass::CERTIFICATE => {
                 let Some(Attribute::Value(der)) = self.attr(h, AttributeType::Value)? else {
                     return Err(KmError::Unsupported("certificate has no readable CKA_VALUE".into()));
                 };
-                ids.insert(Scheme::Certhash.name().into(), id::sri(&der));
-                ids.insert(Scheme::Rfc7093m4.name().into(), id::sri(&id::cert_spki(&der)?));
+                ids.insert(Scheme::Certhash.into(), id::sri(&der));
+                ids.insert(Scheme::Rfc7093m4.into(), id::sri(&id::cert_spki(&der)?));
             }
             Mode::Direct if class_of(object.cfg()) == ObjectClass::DATA => {
                 // The ID is the SHA-256 hash of the content, which is the same SRI hash as a
@@ -48,23 +48,23 @@ impl Token {
                 let Some(Attribute::Value(value)) = self.attr(h, AttributeType::Value)? else {
                     return Err(KmError::Unsupported("data object has no readable CKA_VALUE".into()));
                 };
-                ids.insert(Scheme::Valuehash.name().into(), id::sri(&value));
+                ids.insert(Scheme::Valuehash.into(), id::sri(&value));
             }
             Mode::Direct => {
                 let spki = spki.map_or_else(|| self.spki(h, loc), |s| Ok(s.to_vec()))?;
                 if let Some(b) = binding {
                     self.prove_binding(h, object, &spki, b)?;
                 }
-                ids.insert(Scheme::Rfc7093m4.name().into(), id::sri(&spki));
+                ids.insert(Scheme::Rfc7093m4.into(), id::sri(&spki));
             }
             Mode::Commitment => {
                 for c in commits {
-                    ids.insert(c.scheme().name().into(), id::sri(&self.commit(h, object.cfg(), *c, commitment_label)?));
+                    ids.insert(c.scheme().into(), id::sri(&self.commit(h, object.cfg(), *c, commitment_label)?));
                 }
             }
             Mode::WrapRebind => {
                 for (c, out) in self.wrap_rebind(h, object, commits, commitment_label)? {
-                    ids.insert(c.scheme().name().into(), id::sri(&out));
+                    ids.insert(c.scheme().into(), id::sri(&out));
                 }
             }
         }

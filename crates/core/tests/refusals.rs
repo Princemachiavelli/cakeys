@@ -317,12 +317,12 @@ fn locks_that_contradict_themselves_are_invalid() {
         format!(
             "version = 1\n[observations.\"{sri}\"]\nmechanisms = []\nmodule = {{ path = \"/m.so\", hash = \"md5-x\", description = \"\", manufacturer = \"\", version = \"\", cryptoki = \"\" }}\n"
         ),
-        "module hash",
+        "\"md5-x\" is not a sha256 SRI digest",
     );
     // The load checks the module hash of every observation, not only of the first one with a
     // hash. Before, a valid hash that sorted first allowed an invalid hash after it to load.
     let (first, second) = {
-        let (a, b) = (cakeys_core::id::sri(b"a"), cakeys_core::id::sri(b"b"));
+        let (a, b) = (cakeys_core::id::sri(b"a").to_string(), cakeys_core::id::sri(b"b").to_string());
         if a < b { (a, b) } else { (b, a) }
     };
     let observation = |key: &str, hash: &str| {
@@ -331,8 +331,8 @@ fn locks_that_contradict_themselves_are_invalid() {
         )
     };
     refused(
-        format!("version = 1\n{}{}", observation(&first, &sri), observation(&second, "md5-x")),
-        "module hash \"md5-x\"",
+        format!("version = 1\n{}{}", observation(&first, sri.as_str()), observation(&second, "md5-x")),
+        "\"md5-x\" is not a sha256 SRI digest",
     );
     refused("version = 1\n[observations.short]\nmechanisms = []\n".into(), "is not a sha256 SRI digest");
     // A directory is not a lock file, so the load fails with an I/O error and does not return an
@@ -597,7 +597,7 @@ const AES_TYPE: &str = "type = { class = \"CKO_SECRET_KEY\", keyType = \"CKK_AES
 #[test]
 fn lock_objects_keep_their_invariants() {
     use base64::Engine as _;
-    let (a, b, c) = (cakeys_core::id::sri(b"a"), cakeys_core::id::sri(b"b"), cakeys_core::id::sri(b"c"));
+    let [a, b, c] = [b"a", b"b", b"c"].map(|m| cakeys_core::id::sri(m).to_string());
     let lock = |objects: &[String]| format!("version = 1\n{}", objects.concat());
     let loaded = |objects: &[String]| {
         let text = lock(objects);

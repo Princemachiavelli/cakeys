@@ -361,7 +361,7 @@ impl Run<'_> {
 /// `PreconditionFailed` (14) when the lock pins no `rfc7093m4` for `object`.
 fn local_key_id(lock: &Lock, object: &str) -> cakeys_core::Result<String> {
     let scheme = cakeys_core::id::Scheme::Rfc7093m4.name();
-    lock.objects.get(object).and_then(|o| o.ids.get(scheme)).cloned().ok_or_else(|| {
+    lock.objects.get(object).and_then(|o| o.ids.get(scheme)).map(ToString::to_string).ok_or_else(|| {
         KmError::PreconditionFailed(Reason::check(
             Check::ImportLocked,
             format!("the lock pins no {scheme} for '{object}', which a PKCS#12 pairs its key and certificate by"),
@@ -476,8 +476,8 @@ fn from_its_file(
         {
             return Err(KmError::HashMismatch {
                 what: format!("{dst}: the material in {}", path.display()),
-                expected: want.clone(),
-                got: got.clone(),
+                expected: want.to_string(),
+                got: got.to_string(),
                 check: Check::IdentityMaterial,
             });
         }
@@ -513,7 +513,7 @@ fn from_its_file(
     if first_use && !ids.is_empty() {
         let entry = lock.objects.entry(dst.object_name.to_owned()).or_default();
         entry.object_type = Some(dst.object.cfg().clone());
-        entry.ids.extend(ids.iter().map(|(s, v)| (s.name().to_owned(), v.clone())));
+        entry.ids.extend(ids.iter().map(|(s, v)| ((*s).into(), v.clone())));
     }
     let method = m.method.name();
     let origin = Origin { from: "file".into(), method: method.clone(), exposure: m.exposure, declared: false };
@@ -550,7 +550,7 @@ mod tests {
         let mut object = cakeys_core::config::LockObject::default();
         object.ids.insert("rfc7093m4".into(), id.clone());
         lock.objects.insert("k".into(), object);
-        assert_eq!(local_key_id(&lock, "k").unwrap(), id);
+        assert_eq!(local_key_id(&lock, "k").unwrap(), id.as_str());
         lock.objects.insert("bare".into(), cakeys_core::config::LockObject::default());
         for unpinned in ["bare", "absent"] {
             let e = local_key_id(&lock, unpinned).unwrap_err();

@@ -49,7 +49,7 @@ impl Transport {
             token: token.into(),
             provider: provider.into(),
             object: object.into(),
-            rfc7093m4: cakeys_core::id::sri(&spki),
+            rfc7093m4: cakeys_core::id::sri(&spki).to_string(),
             spki: base64::engine::general_purpose::STANDARD.encode(&spki),
             mechanisms: mechanisms.to_vec(),
         })
@@ -136,7 +136,7 @@ mod tests {
         let text = t.to_toml().unwrap();
         let path = std::path::Path::new("t.toml");
         assert_eq!(*Transport::parse(&text, path).unwrap().unverified(), t);
-        let other = text.replace(&t.rfc7093m4, &cakeys_core::id::sri(b"another key"));
+        let other = text.replace(&t.rfc7093m4, cakeys_core::id::sri(b"another key").as_str());
         assert!(Transport::parse(&other, path).unwrap_err().to_string().contains("is not the identity"));
         let old = text.replace("version = 1", "version = 2");
         assert_eq!(Transport::parse(&old, path).unwrap_err().exit_code(), 17);
@@ -148,7 +148,7 @@ mod tests {
         // not read either. The dry run refuses it as the export would.
         let edited = Transport {
             spki: base64::engine::general_purpose::STANDARD.encode(&small),
-            rfc7093m4: cakeys_core::id::sri(&cakeys_core::id::spki_canonical(&small).unwrap()),
+            rfc7093m4: cakeys_core::id::sri(&cakeys_core::id::spki_canonical(&small).unwrap()).to_string(),
             ..t
         };
         let e = Transport::parse(&edited.to_toml().unwrap(), path).unwrap_err();

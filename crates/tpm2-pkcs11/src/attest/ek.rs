@@ -210,7 +210,7 @@ mod tests {
     /// their file hashes, so a substituted root fails twice.
     #[test]
     fn the_amd_ftpm_roots_are_pinned() {
-        let sri: Vec<String> = ROOTS.iter().map(|c| cakeys_core::id::sri(&c.spki().unwrap())).collect();
+        let sri: Vec<String> = ROOTS.iter().map(|c| cakeys_core::id::sri(&c.spki().unwrap()).to_string()).collect();
         assert_eq!(
             sri,
             [

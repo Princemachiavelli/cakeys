@@ -8,7 +8,7 @@ use crate::config::{
     AttestationRecord, AttrValue, Binding, Immutables, KeyOrigin, Lock, LockRealisation, Mode, ModuleInfo, Observation,
     Observed, Origin, Provenance, Session,
 };
-use crate::id::{self, Scheme};
+use crate::id::{self, Scheme, SchemeKey, Sri};
 use crate::plan::Target;
 use crate::types::ObjectClass as Class;
 use crate::{Check, KmError, Reason, Result};
@@ -34,9 +34,9 @@ pub struct Resolved {
     pub public_only: bool,
     /// The SRI digest of the spec (the object type and the policy attributes).
     #[serde(rename = "specDigest")]
-    pub spec_digest: String,
+    pub spec_digest: Sri,
     /// The IDs that the run computed, as a map from the scheme name to the SRI hash.
-    pub ids: BTreeMap<String, String>,
+    pub ids: BTreeMap<SchemeKey, Sri>,
     /// For a private key: how the run bound the private object to `ids`. The binding is proven
     /// when it is `pop-sign`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -370,8 +370,8 @@ fn no_downgrade(t: &Target, r: &Resolved, prev: &LockRealisation, update: bool, 
         (Some(was), Some(now)) if was.id != now.id => {
             return Err(KmError::HashMismatch {
                 what: format!("{} ({} attestation)", t, was.kind),
-                expected: was.id.clone(),
-                got: now.id.clone(),
+                expected: was.id.to_string(),
+                got: now.id.to_string(),
                 check: Check::LockAttestationId,
             });
         }
@@ -392,7 +392,7 @@ fn no_downgrade(t: &Target, r: &Resolved, prev: &LockRealisation, update: bool, 
         }
         _ => {}
     }
-    let lost: Vec<&String> = prev.schemes.iter().filter(|s| !r.ids.contains_key(*s)).collect();
+    let lost: Vec<&SchemeKey> = prev.schemes.iter().filter(|s| !r.ids.contains_key(*s)).collect();
     if !lost.is_empty() {
         return Err(KmError::PreconditionFailed(Reason::check(
             Check::LockSchemesKept,
@@ -485,8 +485,8 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
             Some(want) => {
                 return Err(KmError::HashMismatch {
                     what: t.to_string(),
-                    expected: want.clone(),
-                    got: got.clone(),
+                    expected: want.to_string(),
+                    got: got.to_string(),
                     check: Check::IdentityMaterial,
                 });
             }
@@ -500,7 +500,7 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
     // fails with `FirstUse`, which reports the computed ID, as a Nix fixed-output derivation
     // reports the hash that it got.
     if let Some((_, got)) = unlocked.first().filter(|_| !matched) {
-        return Err(KmError::FirstUse { what: t.to_string(), got: (*got).clone() });
+        return Err(KmError::FirstUse { what: t.to_string(), got: got.to_string() });
     }
     // The material matches, but the lock does not record that this spec is realised on this
     // token. The lock records where each object is, not only what it is, so the comparison fails.
@@ -521,7 +521,7 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
     // know them (for example, a newer version recorded them), or they cannot be computed for this
     // spec on this token.
     for scheme in locked.into_iter().flat_map(|ids| ids.keys()).filter(|s| !r.ids.contains_key(*s)) {
-        if Scheme::from_name(scheme).is_some() {
+        if scheme.scheme().is_some() {
             notes.note(format_args!(
                 "{t} is not checked by its {scheme} identity here (not computable for this spec on this token)"
             ));
@@ -602,7 +602,7 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
         if let Some((s, _)) = r
             .ids
             .iter()
-            .find(|(s, v)| !(class == Class::Certificate && *s == Scheme::Rfc7093m4.name()) && o.ids.get(*s) == Some(v))
+            .find(|(s, v)| !(class == Class::Certificate && **s == Scheme::Rfc7093m4) && o.ids.get(*s) == Some(v))
         {
             return Err(KmError::PreconditionFailed(Reason::check(
                 Check::LockOneName,
@@ -798,7 +798,7 @@ mod tests {
             mode: Mode::Direct,
             public_only: false,
             spec_digest: id::spec_digest(t.object.cfg(), t.spec),
-            ids: [("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
+            ids: [("rfc7093m4".into(), SRI_A.parse().unwrap())].into(),
             binding: Some(Binding::PopSign),
             assurance: crate::plan::Assurance::Proof,
             policy: [("CKA_SIGN".to_owned(), AttrValue::Bool(true))].into(),
@@ -870,7 +870,7 @@ mod tests {
         reconcile(&t, &base, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap();
         let check = |r: &Resolved, write| compare(&t, r, &lock, &facts("1"), write, &mut Notes::default());
 
-        let drifted = Resolved { spec_digest: SRI_B.into(), ..resolved(&t) };
+        let drifted = Resolved { spec_digest: SRI_B.parse().unwrap(), ..resolved(&t) };
         assert!(
             matches!(check(&drifted, LockWrite::Compare), Err(KmError::PreconditionFailed(m)) if m.contains("changed in keys.toml"))
         );
@@ -884,7 +884,7 @@ mod tests {
 
         let weaker = Resolved { binding: Some(Binding::TokenAsserted), ..resolved(&t) };
         let replaced = Resolved { immutables: Immutables { local: Some(false), ..Default::default() }, ..resolved(&t) };
-        let other = Resolved { ids: [("rfc7093m4".to_owned(), SRI_B.to_owned())].into(), ..resolved(&t) };
+        let other = Resolved { ids: [("rfc7093m4".into(), SRI_B.parse().unwrap())].into(), ..resolved(&t) };
         for write in [LockWrite::Compare, LockWrite::Record] {
             assert!(
                 matches!(check(&weaker, write), Err(KmError::PreconditionFailed(m)) if m.contains("binding downgrade"))
@@ -906,7 +906,7 @@ mod tests {
         let mut lock = empty_lock();
         reconcile(&t, &resolved(&t), &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         let drifted = Resolved {
-            spec_digest: SRI_B.into(),
+            spec_digest: SRI_B.parse().unwrap(),
             policy: [("CKA_SIGN".to_owned(), AttrValue::Bool(false)), ("CKA_UNWRAP".to_owned(), AttrValue::Bool(true))]
                 .into(),
             ..resolved(&t)
@@ -934,7 +934,11 @@ mod tests {
         let cfg = config();
         let t = Target::new(&cfg, "s", "t").unwrap();
         let attested = |root: &str, id: &str| Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: root.into(), id: id.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: root.parse().unwrap(),
+                id: id.parse().unwrap(),
+            }),
             ..resolved(&t)
         };
         let mut lock = empty_lock();
@@ -969,7 +973,11 @@ mod tests {
         let (s, s2, copy) = (target("s"), target("s2"), target("copy"));
         let plain = |t: &Target| Resolved { spec: t.spec_name.to_owned(), ..resolved(t) };
         let attested = |t: &Target| Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: SRI_A.into(), id: SRI_A.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_A.parse().unwrap(),
+            }),
             ..plain(t)
         };
         let mut lock = empty_lock();
@@ -1031,7 +1039,7 @@ mod tests {
             "k".into(),
             crate::config::LockObject {
                 object_type: Some(t.object.cfg().clone()),
-                ids: [("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
+                ids: [("rfc7093m4".into(), SRI_A.parse().unwrap())].into(),
                 ..Default::default()
             },
         );
@@ -1132,7 +1140,7 @@ mod tests {
             let mut f = facts("1");
             let m = f.observation.module.as_mut().unwrap();
             m.path = path.into();
-            m.hash = Some(hash.into());
+            m.hash = Some(hash.parse().unwrap());
             f
         };
         let mut lock = empty_lock();
@@ -1167,7 +1175,11 @@ mod tests {
         now.observed.session = Session::Public;
         now.observation.mechanisms.clear();
         let attested = Resolved {
-            attestation: Some(AttestationRecord { kind: "tpm-certify".into(), root: SRI_A.into(), id: SRI_B.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "tpm-certify".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_B.parse().unwrap(),
+            }),
             ..resolved(&t)
         };
         let mut notes = Notes::default();
@@ -1242,7 +1254,11 @@ mod tests {
             compare(&t, r, lock, &facts("1"), write, &mut notes).map(|()| notes.lines().join("\n"))
         };
         let attested = Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: SRI_A.into(), id: SRI_B.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_B.parse().unwrap(),
+            }),
             ..resolved(&t)
         };
         let lock = record(&attested);
@@ -1283,13 +1299,17 @@ mod tests {
         let (a, b) = (Target::new(&was, "s", "t").unwrap(), Target::new(&now, "s", "t").unwrap());
         let mut lock = empty_lock();
         let attested = Resolved {
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: SRI_A.into(), id: SRI_A.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: SRI_A.parse().unwrap(),
+                id: SRI_A.parse().unwrap(),
+            }),
             ..resolved(&a)
         };
         reconcile(&a, &attested, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         let other = Resolved {
             object: "k2".into(),
-            ids: [("rfc7093m4".to_owned(), SRI_B.to_owned())].into(),
+            ids: [("rfc7093m4".into(), SRI_B.parse().unwrap())].into(),
             binding: Some(Binding::TokenAsserted),
             immutables: Immutables { local: Some(false), ..Default::default() },
             ..resolved(&b)
@@ -1370,7 +1390,7 @@ mod tests {
             let r = Resolved {
                 object: name.into(),
                 spec: name.into(),
-                ids: ids.iter().map(|(s, v)| ((*s).to_owned(), (*v).to_owned())).collect(),
+                ids: ids.iter().map(|(s, v)| ((*s).into(), v.parse().unwrap())).collect(),
                 binding: key.then_some(Binding::PopSign),
                 policy: BTreeMap::new(),
                 immutables: Immutables::default(),
@@ -1390,7 +1410,7 @@ mod tests {
         write(&mut lock, "c", &cert).unwrap();
         same(write(&mut lock, "c2", &cert).unwrap_err(), "c", "certhash");
         // Another certificate of the same key, and another key.
-        write(&mut lock, "c2", &[("certhash", &sri_c), ("rfc7093m4", SRI_A)]).unwrap();
+        write(&mut lock, "c2", &[("certhash", sri_c.as_str()), ("rfc7093m4", SRI_A)]).unwrap();
         write(&mut lock, "k2", &[("rfc7093m4", SRI_B)]).unwrap();
         let pairs = |lock: &Lock, name: &str| lock.objects[name].pairs.iter().cloned().collect::<Vec<_>>();
         assert_eq!(pairs(&lock, "k"), ["c", "c2"]);
@@ -1419,7 +1439,7 @@ mod tests {
         reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         let cert = crate::config::LockObject {
             object_type: Some(cfg.object("c").unwrap().cfg().clone()),
-            ids: [("certhash".to_owned(), SRI_B.to_owned()), ("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
+            ids: [("certhash".into(), SRI_B.parse().unwrap()), ("rfc7093m4".into(), SRI_A.parse().unwrap())].into(),
             ..Default::default()
         };
         lock.objects.insert("c".into(), cert);

@@ -4,6 +4,7 @@
 //! ([`DryPlan`]).
 
 use cakeys_core::config::{AttestationRecord, AttrValue, Binding, Immutables, Mode};
+use cakeys_core::id::{SchemeKey, Sri};
 use cakeys_core::plan::Assurance;
 use cakeys_core::reconcile::Resolved;
 use cakeys_core::{Check, KmError, Rule};
@@ -83,9 +84,9 @@ pub struct Realisation {
     /// True when the run adopted the object through its public key object only.
     pub public_only: bool,
     /// The SRI digest of the spec.
-    pub spec_digest: String,
+    pub spec_digest: Sri,
     /// The IDs that the run computed, by scheme.
-    pub ids: BTreeMap<String, String>,
+    pub ids: BTreeMap<SchemeKey, Sri>,
     /// For a private key: how the run bound the private object to `ids`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<Binding>,
@@ -289,8 +290,11 @@ mod tests {
             uri: "pkcs11:object=o".into(),
             mode: Mode::WrapRebind,
             public_only: false,
-            spec_digest: SRI_A.into(),
-            ids: BTreeMap::from([("rfc7093m4".into(), SRI_A.into()), ("certhash".into(), SRI_B.into())]),
+            spec_digest: SRI_A.parse().unwrap(),
+            ids: BTreeMap::from([
+                ("rfc7093m4".into(), SRI_A.parse().unwrap()),
+                ("certhash".into(), SRI_B.parse().unwrap()),
+            ]),
             binding: Some(Binding::PopSign),
             assurance: Assurance::Proof,
             policy: BTreeMap::from([
@@ -304,7 +308,11 @@ mod tests {
                 key_gen_mechanism: Some("CKM_EC_KEY_PAIR_GEN".into()),
             },
             commitment_label: Some("lbl".into()),
-            attestation: Some(AttestationRecord { kind: "yubico-piv".into(), root: SRI_B.into(), id: SRI_A.into() }),
+            attestation: Some(AttestationRecord {
+                kind: "yubico-piv".into(),
+                root: SRI_B.parse().unwrap(),
+                id: SRI_A.parse().unwrap(),
+            }),
             public_key: None,
         }
     }
