@@ -446,7 +446,7 @@ fn profile_rules(
         out.refusals.push(Refusal::new(Rule::Capability, unsupported(refusal)));
     }
     let set = Set::active().map_err(|e| KmError::Validation(e.into()))?;
-    let baseline = set.baseline().map_err(|e| KmError::Validation(e.into()))?;
+    let baseline = set.baseline();
     let layers: Vec<&cakeys_profile::Profile> = profiles.layers.iter().collect();
     let eff = Effective::new(baseline, profiles.module.as_ref(), &layers);
     // The templates that the verb will send, after the provider adjusts them. When the provider

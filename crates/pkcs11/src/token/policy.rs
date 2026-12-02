@@ -385,7 +385,7 @@ pub(crate) fn mechanism_namer() -> impl Fn(MechanismType) -> String {
         let by_value: &std::collections::HashMap<u64, &'static str> = by_value.get_or_init(|| {
             cakeys_profile::Set::active()
                 .ok()
-                .and_then(|set| set.baseline().ok())
+                .map(cakeys_profile::Set::baseline)
                 .map(|b| b.mechanisms.iter().map(|(n, id)| (*id, n.as_str())).collect())
                 .unwrap_or_default()
         });
