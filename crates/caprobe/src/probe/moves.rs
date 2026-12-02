@@ -1283,7 +1283,7 @@ mod tests {
 
     /// The slot's mark is a certificate for the key that it is given, signed by the P-256 test
     /// key. It has the same bytes each time, because the guard builds it again from the slot's
-    /// key, and it differs for another key, so it never matches whatever key the slot holds.
+    /// key, and it differs for another key, so it matches only the key that it was made for.
     #[test]
     fn the_slot_mark_names_its_key() {
         use cakeys_core::sig::{self, Encoding};
