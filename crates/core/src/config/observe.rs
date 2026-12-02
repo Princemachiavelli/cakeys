@@ -194,7 +194,7 @@ pub enum TokenObservation<'a> {
     One(&'a Observation),
     /// The realisations on the token were recorded with different observations, so it is not
     /// known which observation is current. The value holds the specs, grouped by the entry that
-    /// they name.
+    /// they name, the specs and the groups in name order.
     Several(Vec<Vec<String>>),
 }
 
