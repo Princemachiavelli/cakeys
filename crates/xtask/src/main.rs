@@ -55,7 +55,7 @@ enum Check {
     /// Each test binary keeps its tests, and a test run ran what its binaries list
     /// (checks.test-count).
     TestCount(test_count::Args),
-    /// Each universal claim of the docs names the tests that hold it (checks.claims).
+    /// Each security promise of the docs names the tests that hold it (checks.claims).
     Claims(claims::Args),
     /// Every source file cargo-mutants mutates is in one scope of the mutation gate
     /// (checks.mutants-scopes).

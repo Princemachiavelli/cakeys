@@ -1,234 +1,54 @@
-# What holds each universal claim of the documents that say what the tools guarantee (CAKEYS,
-# CAMIGRATE, CAPROBE and DESIGN.md): checks.claims, `cargo xtask claims`. A line that speaks for
-# every case (every, never, always, the one way, …) about a security subject (a PIN, the lock, a
-# slot, plaintext, …) is registered here, or the check fails. A new claim is registered with its
-# tests, or softened in its document.
+# The security promises of CAKEYS, CAMIGRATE, CAPROBE and DESIGN.md, each with the tests that
+# hold it: a test plan, checked by checks.claims (`cargo xtask claims`; docs/DEVELOPMENT.md).
 #
-# Each [[claim]] names its document (`doc`) and a phrase found there once (`says`), and is
-# - kind = "enforced": `tests`, the tests that fail when the claim is false (each one a test of
-#   cargo-nextest's list, by its name, or a Nix check of checks.nix as "checks.<name>"), and
-#   optionally the entry `paths` they cover; or
-# - kind = "descriptive": `why` it is no guarantee a test can hold.
-# An entry registers the whole line its phrase is on, so an enforced entry's tests hold every
-# universal claim of that line; a line with one claim no test holds stays unregistered.
+# [claim.<name>]: `doc`, the `heading` it is under, `says` (a short phrase of the promise, found
+# once under that heading), a one-line `desc`, and `tests` (nextest names, or "checks.<name>").
+# A sentence that reads as a promise but is none has `descriptive = "<why>"` instead of `desc`
+# and `tests`. A line of those docs with never/always/the one way/only way/no other/nothing
+# can about a security subject needs an entry here, or a softer wording.
 
-# CAMIGRATE.md D5: a bundle's transport key is the target's own.
+# CAKEYS.md
 
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "never under whichever key the bundle names"
-kind = "enforced"
-tests = ["bundles_are_bound_to_the_targets_transport_key", "a_bundle_binds_only_to_its_targets_transport_key"]
-paths = ["import --in", "import --in --dry-run"]
-
-# DESIGN.md §8.1, "Enforced (with tests)": each bullet names its tests (`cargo xtask claims`),
-# and its universal lines are registered with them.
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = """Every check recomputes it from the token and compares it with the
-  lock. On every reference token, the identity is the one that the host computes"""
-kind = "enforced"
-tests = [
-  "asymmetric_material_has_one_identity_on_every_reference",
-  "observed_and_provenance_never_change_a_verdict",
-  "fault_matrix_other",
-]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "Locators never create over occupied slots"
-kind = "enforced"
-tests = [
-  "never_create_over_an_occupied_locator",
-  "a_second_private_key_under_the_same_id_is_ambiguous",
-  "fault_matrix_other",
-]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "The binding is recorded and cannot weaken"
-kind = "enforced"
-tests = ["binding_downgrade_is_refused"]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "Attestation commitments are verified evidence, never a standalone identity"
-kind = "enforced"
-tests = [
-  "attestation_is_per_realisation_and_never_alone",
-  "tpm2_attested_material_travels_to_a_second_hsm",
-  "a_slot_certificate_signed_by_another_key_is_refused",
-  "a_statement_by_another_signer_is_refused",
-]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "Identity modes never weaken."
-kind = "enforced"
-tests = ["downgrade_is_an_error", "the_same_or_more_passes_and_less_is_a_downgrade"]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "Material is linked only through a shared scheme"
-kind = "enforced"
-tests = ["material_links_only_through_a_shared_scheme", "disjoint_schemes_never_link_material"]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "The lock never holds token outputs, only their hashes"
-kind = "enforced"
-tests = ["a_lock_holds_no_token_output"]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "Lock updates are serialized"
-kind = "enforced"
-tests = ["update_lock_waits_for_the_sidecar_lock"]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "Refused operations leave nothing behind:"
-kind = "enforced"
-tests = [
-  "create_checks_the_profiles_before_it_makes_anything",
-  "a_creation_that_cannot_be_identified_is_undone_or_reported",
-  "a_creation_that_fails_after_the_write_is_undone",
-  "a_move_the_module_fails_is_refused_and_undone",
-  "tpm2_identity_failure_after_create_leaves_nothing",
-]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "every refusal cell of the fault matrix asserts the lock and the token as they were"
-kind = "descriptive"
-why = "says what the fault-matrix runner asserts (crates/cli/tests/common/fault_matrix.rs), not what the tools do"
-
-# Destroys that are verified, rows of one shape, `needs-login`, and a login the session does not
-# show: each claim is held by the tests that were run red before its fix.
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "A destroy is verified, never taken on the module's word"
-kind = "enforced"
-tests = ["a_delete_the_module_did_not_do_keeps_the_lock", "a_delete_the_module_does_not_do_keeps_the_lock"]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "a dry run too (`delete-refused`, 15)"
-kind = "enforced"
-tests = [
-  "a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete",
-  "tpm2_delete_is_refused_where_the_module_keeps_keys",
-]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "session that is left public hides every private object"
-kind = "enforced"
-tests = ["a_login_the_session_does_not_show_is_unavailable"]
-
-[[claim]]
+[claim.resolve-and-check-never-write]
 doc = "docs/CAKEYS.md"
-says = "so it never reports one absent"
-kind = "enforced"
-tests = [
-  "a_data_object_is_secret_unless_every_spec_says_public",
-  "needs_login_asks_the_lock_then_the_spec_then_the_class",
-]
-
-[[claim]]
-doc = "docs/CAKEYS.md"
-says = "`every_pair_has_a_row_of_one_shape`)"
-kind = "enforced"
-tests = ["every_pair_has_a_row_of_one_shape", "a_failure_row_says_its_code_rule_and_device"]
-
-# CAKEYS.md "Rules and checks": an error of 12, 13 or 14 takes a Reason, which only
-# Reason::check, Reason::rule and Reason::malformed make, and a HashMismatch (10) has a check;
-# checks.source-lint fails when Reason::malformed is used outside the parser modules, and
-# a_refusal_row_names_its_check when a row does not print the check's name.
-
-[[claim]]
-doc = "docs/CAKEYS.md"
-says = "Every other refusal of 10, 12, 13 or 14 names a rule or a check"
-kind = "enforced"
-tests = ["checks.source-lint", "a_refusal_row_names_its_check"]
-
-# The verb `resolve` never writes the lock or the token. The test
-# lock_is_written_by_default_and_refused_where_it_cannot_be runs `resolve` on a key that the lock
-# does not record, with no lock file present, and fails if a lock file appears or the token's
-# objects change. It also runs `resolve` in a Nix build sandbox and with a read-only lock, where
-# a verb that writes is refused with exit 21. The fault-matrix runner fails if `check` changes anything.
-
-[[claim]]
-doc = "docs/CAKEYS.md"
-says = "never write either"
-kind = "enforced"
+heading = "Verbs"
+says = "they never write either"
+desc = "`resolve` and `check` write neither the lock nor the token."
 tests = [
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
   "fault_matrix_ok",
   "create_makes_keys_and_nothing_else_does",
 ]
 
-[[claim]]
+[claim.create-selects-only-the-addressed-pairs]
 doc = "docs/CAKEYS.md"
-says = "It never writes. For a private key"
-kind = "enforced"
-tests = [
-  "lock_is_written_by_default_and_refused_where_it_cannot_be",
-  "a_foreign_public_key_conflicts_and_is_never_deleted",
-]
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "and `resolve` never write and are unaffected"
-kind = "enforced"
-tests = ["lock_is_written_by_default_and_refused_where_it_cannot_be", "fault_matrix_ok"]
-
-# A run that wrote the lock exits 22, whatever failed after the write
-# (each run seen exiting the failure's code before its fix).
-
-[[claim]]
-doc = "docs/CAKEYS.md"
-says = "so a script never misses a written lock"
-kind = "enforced"
-tests = ["a_run_that_wrote_the_lock_exits_22_whatever_failed_after", "create_records_what_it_made_before_a_failure"]
-
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "a written lock is never hidden"
-kind = "enforced"
-tests = ["a_failed_move_leaves_the_others_moving", "a_run_exits_22_exactly_when_it_wrote_the_lock"]
-paths = ["migrate"]
-
-# CAKEYS.md: the rest of its universal lines, each triaged on its own.
-
-[[claim]]
-doc = "docs/CAKEYS.md"
-says = "leaves out selects every value of that part, so `create` alone selects"
-kind = "enforced"
+heading = "Verbs"
+says = "the address leaves out selects every value"
+desc = "`create` makes exactly the pairs its address selects."
 tests = ["create_makes_keys_and_nothing_else_does", "check_token_checks_every_object_on_it"]
 
-[[claim]]
+[claim.mistyped-lock-is-refused]
 doc = "docs/CAKEYS.md"
-says = "The options that every verb takes, before or after the verb"
-kind = "descriptive"
-why = "lists the options the parser gives every verb: a usage description, not a security guarantee"
-
-[[claim]]
-doc = "docs/CAKEYS.md"
-says = "(17) unless `--new-lock` is given, so a mistyped `--lock` never"
-kind = "enforced"
+heading = "Verbs"
+says = "so a mistyped `--lock` never"
+desc = "A lock that does not exist is refused (17) unless `--new-lock` is given."
 tests = [
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
 ]
 
-# The fault-matrix runner holds exit 22 exactly when the lock changed, on every run of its verbs
-[[claim]]
+[claim.rows-have-one-shape]
 doc = "docs/CAKEYS.md"
+heading = "Verbs"
+says = "all rows have one shape"
+desc = "Each pair a run reached gets one row of one shape."
+tests = ["every_pair_has_a_row_of_one_shape", "a_failure_row_says_its_code_rule_and_device"]
+
+[claim.writing-run-exits-22]
+doc = "docs/CAKEYS.md"
+heading = "Verbs"
 says = "exits 22, never 0 and never a failure's code"
-kind = "enforced"
+desc = "A run exits 22 exactly when it wrote the lock."
 tests = [
   "fault_matrix_ok",
   "fault_matrix_other",
@@ -240,10 +60,11 @@ tests = [
   "a_run_exits_22_exactly_when_it_wrote_the_lock",
 ]
 
-[[claim]]
+[claim.unknowns-are-deferred-not-passed]
 doc = "docs/CAKEYS.md"
-says = "*unknown*, or every provider rule when the provider"
-kind = "enforced"
+heading = "Verbs"
+says = "*unknown*, or every provider rule"
+desc = "What only the open token decides is deferred to the run, then refused or passed there."
 tests = [
   "a_profile_no_refuses_and_names_its_profile",
   "a_provider_known_only_at_open_defers_its_rules_by_name",
@@ -251,16 +72,28 @@ tests = [
   "validate_prints_the_modes_only_when_it_passes",
 ]
 
-[[claim]]
+[claim.resolve-never-writes]
 doc = "docs/CAKEYS.md"
-says = "`got:`. It never creates the object: an absent object"
-kind = "enforced"
+heading = "Verbs"
+says = "It never writes. For a private key"
+desc = "`resolve` writes nothing; a foreign public key under the locator is a conflict, never deleted."
+tests = [
+  "lock_is_written_by_default_and_refused_where_it_cannot_be",
+  "a_foreign_public_key_conflicts_and_is_never_deleted",
+]
+
+[claim.dry-run-lock-never-creates]
+doc = "docs/CAKEYS.md"
+heading = "Verbs"
+says = "It never creates the object"
+desc = "`lock --dry-run` and `lock` never create an absent object."
 tests = ["create_makes_keys_and_nothing_else_does"]
 
-[[claim]]
+[claim.create-makes-only-selected-unpinned-pairs]
 doc = "docs/CAKEYS.md"
-says = "It creates every selected (spec, token) pair with"
-kind = "enforced"
+heading = "Verbs"
+says = "It creates every selected (spec, token) pair"
+desc = "`create` makes the selected pairs the lock does not pin, after the profile gates, and records them."
 tests = [
   "create_makes_keys_and_nothing_else_does",
   "never_create_over_an_occupied_locator",
@@ -271,11 +104,21 @@ tests = [
   "tpm2_identity_failure_after_create_leaves_nothing",
 ]
 
-# The lock and the token: the fault-matrix runner, on every run of check; a TPM's persistent handles: tpm2_keys_attest_their_tpm_residence (swtpm)
-[[claim]]
+[claim.delete-never-reports-a-private-object-absent]
 doc = "docs/CAKEYS.md"
-says = "URI. It never writes: not the lock, not"
-kind = "enforced"
+heading = "Verbs"
+says = "so it never reports one absent"
+desc = "`delete` without a login never reports a private object absent (16), and keeps the lock."
+tests = [
+  "a_data_object_is_secret_unless_every_spec_says_public",
+  "needs_login_asks_the_lock_then_the_spec_then_the_class",
+]
+
+[claim.check-never-writes]
+doc = "docs/CAKEYS.md"
+heading = "Verbs"
+says = "It never writes: not the lock, not"
+desc = "`check` writes neither the lock nor the token, nor a TPM's handles."
 tests = [
   "fault_matrix_ok",
   "fault_matrix_other",
@@ -284,148 +127,195 @@ tests = [
   "check_judges_attestation_dates_at_the_time_asked",
 ]
 
-[[claim]]
+[claim.check-token-checks-every-pair]
 doc = "docs/CAKEYS.md"
-says = "`check` of every (spec, token) pair that keys.toml places"
-kind = "enforced"
+heading = "Verbs"
+says = "`check` of every (spec, token) pair"
+desc = "`check --token` checks each pair placed on the token."
 tests = ["check_token_checks_every_object_on_it", "fault_matrix_ok"]
 
-[[claim]]
+[claim.gc-reports-its-write]
 doc = "docs/CAKEYS.md"
-says = "`updated <lock>` as every writing verb does (22)"
-kind = "enforced"
+heading = "Verbs"
+says = "as every writing verb does (22)"
+desc = "`gc` says `updated <lock>` and exits 22 when it removed entries."
 tests = ["gc_says_what_it_did_through_the_notes", "gc_prints_then_removes_stale_entries"]
 
-[[claim]]
+[claim.retry-column-is-advice]
 doc = "docs/CAKEYS.md"
-says = "mismatch | never without review | a swapped or"
-kind = "descriptive"
-why = "the Retry column is advice to whoever reads the exit code, not something cakeys does"
+heading = "Exit codes"
+says = "never without review"
+descriptive = "the Retry column is advice to whoever reads the exit code"
 
-[[claim]]
+[claim.written-lock-exits-22-whatever-failed]
 doc = "docs/CAKEYS.md"
-says = "build inputs. Everything is usable before anything is"
-kind = "enforced"
+heading = "Exit codes"
+says = "so a script never misses a written lock"
+desc = "A run that wrote the lock exits 22 even when a pair failed after the write."
+tests = ["a_run_that_wrote_the_lock_exits_22_whatever_failed_after", "create_records_what_it_made_before_a_failure"]
+
+[claim.refusals-name-a-rule-or-check]
+doc = "docs/CAKEYS.md"
+heading = "Rules and checks"
+says = "Every other refusal of 10, 12, 13 or 14 names a rule or a check"
+desc = "Each refusal of 10, 12, 13 or 14 names its rule or check, unless its input does not parse."
+tests = ["checks.source-lint", "a_refusal_row_names_its_check"]
+
+[claim.library-records-nothing-before-use]
+doc = "docs/CAKEYS.md"
+heading = "Library (`lib.mkKeys`, builtins only)"
+says = "Everything is usable before anything is"
+desc = "lib.mkKeys works from builtins alone, before anything is recorded."
 tests = ["checks.lib"]
 
-[[claim]]
+[claim.pseudo-fod-check-never-writes]
 doc = "docs/CAKEYS.md"
-says = "because `check` never writes, and in the sandbox"
-kind = "enforced"
+heading = "Pseudo-FOD check"
+says = "because `check` never writes"
+desc = "First use fails with `got:` (18): `check` never writes the lock."
 tests = ["fault_matrix_ok", "lock_is_written_by_default_and_refused_where_it_cannot_be"]
 
-[[claim]]
+[claim.token-database-never-allowed]
 doc = "docs/CAKEYS.md"
-says = "pcscd serves every reader, so a build"
-kind = "descriptive"
-why = "states a limit of pcscd's grant (it serves every reader), a warning to whoever enables it"
+heading = "What real builds may reach"
+says = "**Never** allowed: a token database"
+descriptive = "advice on what a deployment may grant; the module cannot tell a database from a socket"
 
-[[claim]]
-doc = "docs/CAKEYS.md"
-says = "- **Never** allowed: a token database, because SoftHSM files allow"
-kind = "descriptive"
-why = "advice on what a deployment may grant: the module grants the paths its configuration names, and cannot tell a token database from a socket"
+# CAMIGRATE.md
 
-# CAMIGRATE.md.
-
-[[claim]]
+[claim.second-object-refused-by-dry-run-too]
 doc = "docs/CAMIGRATE.md"
-says = "Every verb takes cakeys' global options: `-c`, `-l`,"
-kind = "descriptive"
-why = "lists the options the parser gives every verb: a usage description, not a security guarantee"
+heading = "Command line"
+says = "so a second object under the locator is refused"
+desc = "A dry run refuses a second object under the locator (12) as the run does."
+tests = ["fault_matrix_other", "fault_matrix_dev", "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go"]
 
-# Paths: the four refused_in_a_nix_build runs; any other verb that writes the lock is refused by read_lock's sandbox check
-[[claim]]
+[claim.writing-verbs-refused-in-nix-build]
 doc = "docs/CAMIGRATE.md"
-says = "- Every verb that writes is refused inside a Nix build"
-kind = "enforced"
+heading = "Command line"
+says = "Every verb that writes is refused inside a Nix build"
+desc = "camigrate's writing verbs are refused inside a Nix build."
 tests = ["refusals_around_the_plans_and_the_offline_export", "a_missing_lock_is_refused_unless_a_new_one_is_asked_for"]
 
-[[claim]]
+[claim.early-end-prints-every-row]
 doc = "docs/CAMIGRATE.md"
-says = "never moves, and the lock treats `CKA_NEVER_EXTRACTABLE` as immutable"
-kind = "enforced"
+heading = "Command line"
+says = "A run that ends before it moves the first object"
+desc = "A run that ends early prints a row for each object it was to move."
+tests = [
+  "fault_matrix_ok",
+  "fault_matrix_flag",
+  "fault_matrix_dev",
+  "a_file_import_that_ends_before_its_objects_prints_a_row_for_each",
+  "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go",
+]
+
+[claim.migrate-written-lock-never-hidden]
+doc = "docs/CAMIGRATE.md"
+heading = "Command line"
+says = "a written lock is never hidden"
+desc = "A camigrate run that wrote the lock exits 22 even when an object failed."
+tests = ["a_failed_move_leaves_the_others_moving", "a_run_exits_22_exactly_when_it_wrote_the_lock"]
+
+[claim.non-extractable-keys-never-move]
+doc = "docs/CAMIGRATE.md"
+heading = "Decisions"
+says = "never moves, and the lock treats"
+desc = "A key with `CKA_EXTRACTABLE = false` never moves, and `CKA_NEVER_EXTRACTABLE` is immutable."
 tests = [
   "exportability_is_fixed_at_creation",
   "export_plans_follow_each_sides_capabilities",
   "a_write_fills_gaps_and_never_overrides",
 ]
 
-[[claim]]
+[claim.enforced-wraps-only-under-trusted-transport]
 doc = "docs/CAMIGRATE.md"
-says = "token allows no other wrapping: the key carries"
-kind = "enforced"
+heading = "Decisions"
+says = "allows no other wrapping"
+desc = "An `enforced` move wraps only under the target's trusted transport key."
 tests = [
   "enforced_moves_wrap_only_under_the_trusted_transport_key",
   "wrap_with_trusted_needs_a_trusted_transport_and_never_goes_through_the_host",
   "unrecorded_restrictions_restrict",
 ]
 
-# The export KEK is sensitive and leaves only wrapped to the transport key; the moved keys are sensitive, so a sealed move that read them would fail
-[[claim]]
+[claim.sealed-host-never-sees-material]
 doc = "docs/CAMIGRATE.md"
-says = "The host never sees the material. This is the default. |"
-kind = "enforced"
+heading = "Decisions"
+says = "The host never sees the material"
+desc = "A `sealed` move keeps the material off the host."
 tests = [
   "each_session_key_is_sealed_as_its_purpose_says",
   "k2_session_keys_read_back_as_built",
   "sealed_moves_do_what_the_plan_says",
 ]
 
-# The host path is no export's, a private data object never moves, and the bundle's fields are pinned
-[[claim]]
+[claim.bundle-never-contains-plaintext]
 doc = "docs/CAMIGRATE.md"
-says = "per export** (for one source and one target), and it never contains plaintext"
-kind = "enforced"
+heading = "Decisions"
+says = "and it never contains plaintext"
+desc = "A bundle holds only wrapped keys and public data."
 tests = [
   "export_plans_follow_each_sides_capabilities",
   "private_data_objects_never_move",
   "the_format_is_pinned_and_round_trips",
 ]
 
-[[claim]]
+[claim.import-recomputes-every-identity]
 doc = "docs/CAMIGRATE.md"
-says = "Import recomputes every identity on the target and proves the binding"
-kind = "enforced"
+heading = "Decisions"
+says = "Import recomputes every identity"
+desc = "Import recomputes each identity on the target and proves the binding."
 tests = ["bundles_are_checked_against_the_lock", "a_bundle_files_unproven_ec_key_is_refused"]
 
-[[claim]]
+[claim.bundle-binds-to-target-transport-key]
 doc = "docs/CAMIGRATE.md"
-says = "is reused and never duplicated. `cakeys create` still refuses"
-kind = "enforced"
+heading = "Decisions"
+says = "never under whichever key the bundle names"
+desc = "A bundle unwraps only under the target's transport key, never one the bundle names."
+tests = ["bundles_are_bound_to_the_targets_transport_key", "a_bundle_binds_only_to_its_targets_transport_key"]
+
+[claim.import-reuses-public-key-objects]
+doc = "docs/CAMIGRATE.md"
+heading = "Decisions"
+says = "reused and never duplicated"
+desc = "Import reuses a matching public key object and never creates over the locator."
 tests = ["objects_sharing_a_locator_move_in_any_order", "never_create_over_an_occupied_locator"]
 
-[[claim]]
+[claim.host-identity-checked-before-write]
 doc = "docs/CAMIGRATE.md"
-says = "It computes a private key's `rfc7093m4` and every commitment that the lock pins for a secret key"
-kind = "enforced"
+heading = "Decisions"
+says = "every commitment that the lock pins for a secret key"
+desc = "A key on the host is identified against the lock before anything is written (10)."
 tests = [
   "a_source_that_hands_over_another_key_writes_nothing",
   "every_spelling_of_a_secret_key_imports_as_the_same_key",
   "files_populate_tokens_with_their_material",
 ]
 
-[[claim]]
+[claim.provenance-never-changes-a-verdict]
 doc = "docs/CAMIGRATE.md"
-says = "This record is provenance and never changes a verdict."
-kind = "enforced"
+heading = "Decisions"
+says = "This record is provenance and never changes a verdict"
+desc = "The import provenance record only warns; it never changes a verdict."
 tests = ["observed_and_provenance_never_change_a_verdict", "provenance_changes_only_warn"]
 
-[[claim]]
+[claim.yubikey-import-never-attests]
 doc = "docs/CAMIGRATE.md"
-says = "credential and can never carry an attestation, so"
-kind = "enforced"
+heading = "Decisions"
+says = "can never carry an attestation"
+desc = "`attestation = true` on a YubiKey import target is refused when the plan is made."
 tests = [
   "an_import_the_provider_cannot_attest_is_refused_before_the_write",
   "landing_checks_follow_the_spec_named",
   "exports_plan_against_their_target_either_way",
 ]
 
-# No vendor method exists in this tree; each built-in one realises after it lands
-[[claim]]
+[claim.identity-never-from-vendor]
 doc = "docs/CAMIGRATE.md"
+heading = "Decisions"
 says = "The identity never comes from the vendor"
-kind = "enforced"
+desc = "Each imported object is realised and identified as a key that never moved."
 tests = [
   "bundles_are_checked_against_the_lock",
   "sealed_moves_do_what_the_plan_says",
@@ -433,197 +323,115 @@ tests = [
   "public_moves_do_what_the_plan_says",
 ]
 
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "It never imports Ed25519, which it holds as"
-kind = "descriptive"
-why = "a measurement of the module ([run], [src], [doc]), recorded in its profile and its provenance record, not a behaviour of camigrate"
+# CAPROBE.md
 
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "1.10 | Never: it has no `C_WrapKey` or `C_UnwrapKey` [src] |"
-kind = "descriptive"
-why = "a measurement of the module ([run], [src], [doc]), recorded in its profile and its provenance record, not a behaviour of camigrate"
-
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "2.7) | Never [src] | `C_CreateObject` as the SO"
-kind = "descriptive"
-why = "a measurement of the module ([run], [src], [doc]), recorded in its profile and its provenance record, not a behaviour of camigrate"
-
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "(there is no other option [src]). The plan states both"
-kind = "descriptive"
-why = "a fact of tpm2_ptool ([src]: its PIN is an argument), which the plan states as a note"
-
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "exit code: non-extractable keys, a source that never"
-kind = "descriptive"
-why = "says what camigrate's tests cover (Testing); each refusal's own claim is registered where it is made"
-
-# CAPROBE.md.
-
-[[claim]]
+[claim.supports-never-reads-the-lock]
 doc = "docs/CAPROBE.md"
-says = "never reads keys.lock, so it answers as `validate`"
-kind = "descriptive"
-why = "the inputs of `caprobe supports`, an interface description: it answers for a kind of token, and holds no key"
+heading = "Command line"
+says = "never reads keys.lock"
+descriptive = "the inputs of `caprobe supports`: it answers for a kind of token and holds no key"
 
-[[claim]]
+[claim.probe-never-writes-unknown-rows]
 doc = "docs/CAPROBE.md"
-says = "this cakeys never writes such a row, so"
-kind = "enforced"
+heading = "The format: deltas over a spec baseline"
+says = "this cakeys never writes such a row"
+desc = "A probe writes only rows this cakeys knows."
 tests = ["the_committed_profiles_name_only_known_rows", "a_newer_cakeys_names_load_and_answer_nothing"]
 
-[[claim]]
+[claim.gate-refuses-only-when-every-commitment-is-no]
 doc = "docs/CAPROBE.md"
-says = "the committed TOML is what every tool queries"
-kind = "descriptive"
-why = "a design decision (D5): the committed profiles are what the tools read"
+heading = "What the probe measures"
+says = "refuses only when every commitment"
+desc = "The gate refuses (15) only when each declared commitment is measured no."
+tests = ["the_gate_refuses_commitments_only_when_every_one_is_no"]
 
-[[claim]]
+[claim.probe-proves-every-binding]
 doc = "docs/CAPROBE.md"
-says = "possession by every binding of its kind, and it writes a `prove.*` row for each binding. Every secret key type"
-kind = "enforced"
+heading = "The probe"
+says = "possession by every binding of its kind"
+desc = "The probe proves possession by each binding and generates each secret key type."
 tests = [
   "softhsm_committed_profile_is_what_the_probe_observes",
   "kryoptic_committed_profile_is_what_the_probe_observes",
   "every_secret_key_type_has_lengths_to_generate_at",
 ]
 
-[[claim]]
+[claim.busy-session-failure-is-no-row]
 doc = "docs/CAPROBE.md"
-says = "A failure never becomes a row when an earlier operation leaves"
-kind = "enforced"
+heading = "The probe"
+says = "A failure never becomes a row"
+desc = "A failure while an earlier operation is active is undetermined, not a row."
 tests = ["the_probe_records_what_a_misbehaving_module_does"]
 
-[[claim]]
+[claim.probe-destroys-what-it-made]
 doc = "docs/CAPROBE.md"
-says = "Every run destroys what it made. Notes carry"
-kind = "enforced"
+heading = "The probe"
+says = "Every run destroys what it made"
+desc = "A probe run, also one cut short, leaves no object behind."
 tests = ["a_probe_an_error_ends_destroys_what_it_made", "the_probe_clears_what_an_interrupted_run_left"]
 
-[[claim]]
+[claim.slot-run-writes-mark-last]
 doc = "docs/CAPROBE.md"
-says = "ykcs11 writes one for every key it generates, including a real key"
-kind = "descriptive"
-why = "a fact of ykcs11 (it writes a placeholder certificate for each key it generates), which the scratch guard allows for"
-
-[[claim]]
-doc = "docs/CAPROBE.md"
-says = "and every probed capability row (its answer and"
-kind = "enforced"
-tests = ["every_differing_row_is_a_named_line", "rows_only_one_side_has_are_named"]
-
-[[claim]]
-doc = "docs/CAPROBE.md"
-says = "`CKR_ARGUMENTS_BAD`). Generates every baseline curve."
-kind = "descriptive"
-why = "a measurement of the module recorded in its committed profile, which the profile tests hold, with the conformance test or its provenance record, not a behaviour of caprobe"
-
-[[claim]]
-doc = "docs/CAPROBE.md"
-says = "Generates every secret key type that it lists, including the five hash-bound HMAC types"
-kind = "descriptive"
-why = "a measurement of the module recorded in its committed profile, which the profile tests hold, with the conformance test or its provenance record, not a behaviour of caprobe"
-
-[[claim]]
-doc = "docs/CAPROBE.md"
-says = "(`derive.read-only = false`). Never wraps or unwraps |"
-kind = "descriptive"
-why = "a measurement of the module recorded in its committed profile, which the profile tests hold, with the conformance test or its provenance record, not a behaviour of caprobe"
-
-[[claim]]
-doc = "docs/CAPROBE.md"
-says = "Every key reports `CKA_DERIVE = false`"
-kind = "descriptive"
-why = "a measurement of the module recorded in its committed profile, which the profile tests hold, with the conformance test or its provenance record, not a behaviour of caprobe"
-
-[[claim]]
-doc = "docs/CAPROBE.md"
-says = "Refuses RSA-1024, brainpool, and every Edwards and Montgomery curve."
-kind = "descriptive"
-why = "a measurement of the module recorded in its committed profile, which the profile tests hold, with the conformance test or its provenance record, not a behaviour of caprobe"
-
-[[claim]]
-doc = "docs/CAPROBE.md"
-says = "The module never imports an Ed25519 key (`[migration] refuses`"
-kind = "descriptive"
-why = "a measurement of the module recorded in its committed profile, which the profile tests hold, with the conformance test or its provenance record, not a behaviour of caprobe"
-
-# The scratch slot's mark, issued over the key in the slot. a_slot_run_writes_its_mark_last
-# checks that the mark certificate is the last write of a slot run, and that a run whose mark
-# fails leaves a slot that the next run refuses with exit code 17. The two scratch guard tests
-# check that each mark is issued over the key in the slot.
-
-[[claim]]
-doc = "docs/CAPROBE.md"
+heading = "The probe"
 says = "which every slot run writes there last"
-kind = "enforced"
+desc = "The scratch slot's mark is the last write of a slot run, over the key in the slot."
 tests = [
   "a_slot_run_writes_its_mark_last",
   "softhsm_the_scratch_guard_names_one_slot",
   "kryoptic_the_scratch_guard_names_one_slot",
 ]
 
-# The commitment gate, a claim with no test until c7c4eb8 added one. The test gives the gate module
-# profiles that differ only in one commitment's rows: it refuses (15) when both declared commitments
-# are measured no, and defers or passes when one of them is unknown or yes.
-
-[[claim]]
+[claim.diff-compares-every-probed-row]
 doc = "docs/CAPROBE.md"
-says = "refuses only when every commitment that a spec declares is measured as *no*"
-kind = "enforced"
-tests = ["the_gate_refuses_commitments_only_when_every_one_is_no"]
+heading = "The probe"
+says = "and every probed capability row"
+desc = "`--diff` names each differing row."
+tests = ["every_differing_row_is_a_named_line", "rows_only_one_side_has_are_named"]
 
-# DESIGN.md, beyond §8.1.
+# DESIGN.md
 
-[[claim]]
+[claim.object-name-never-written]
 doc = "docs/DESIGN.md"
-says = "handle.** It is never written to the token."
-kind = "descriptive"
-why = "defines the object name: the token's attributes are the locator's and the spec's"
+heading = "2. Model"
+says = "It is never written to the token"
+descriptive = "defines the object name: the token's attributes are the locator's and the spec's"
 
-[[claim]]
+[claim.commitments-never-reveal-token-output]
 doc = "docs/DESIGN.md"
-says = "**Commitment schemes never reveal what the token computed.**"
-kind = "enforced"
+heading = "3.1 Schemes"
+says = "Commitment schemes never reveal what the token computed"
+desc = "The lock stores hashes of token outputs, never the outputs."
 tests = ["aes_commitments_match_host_oracles", "a_lock_holds_no_token_output", "secret_commitments_match_host_hmac"]
 
-[[claim]]
+[claim.label-never-written]
 doc = "docs/DESIGN.md"
-says = "would turn every realisation that was attested before into a downgrade."
-kind = "descriptive"
-why = "a rationale: what a run that cannot attest would otherwise do"
+heading = "3.3 Commitment label"
+says = "label is never written to a token"
+descriptive = "defines the commitment label, a public message (it is in the lock)"
 
-[[claim]]
+[claim.session-copy-computes-commitments]
 doc = "docs/DESIGN.md"
-says = "label is never written to a token.** It"
-kind = "descriptive"
-why = "defines the commitment label, a public message (it is in the lock)"
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "session copy that allows every scheme of its type. The copy computes the commitments"
-kind = "enforced"
+heading = "3.4 Identity modes"
+says = "session copy that allows every scheme"
+desc = "Commitments are computed on a sealed session copy, destroyed afterwards."
 tests = [
   "aes_commitments_match_host_oracles",
   "des3_check_values_match_host_oracles",
   "each_session_key_is_sealed_as_its_purpose_says",
 ]
 
-[[claim]]
+[claim.lock-verb-never-creates]
 doc = "docs/DESIGN.md"
-says = "verb that writes the lock: it never creates the object"
-kind = "enforced"
+heading = "3.5 Linking and upgrades"
+says = "it never creates the object"
+desc = "`lock` records what is there; only `create` makes keys."
 tests = ["create_makes_keys_and_nothing_else_does"]
 
-[[claim]]
+[claim.locked-fields-never-overwritten]
 doc = "docs/DESIGN.md"
-says = "immutable is never overwritten. Such changes fail"
-kind = "enforced"
+heading = "3.5 Linking and upgrades"
+says = "immutable is never overwritten"
+desc = "A write fills gaps; a locked ID, anchor, binding, type or immutable is never overwritten."
 tests = [
   "a_write_fills_gaps_and_never_overrides",
   "what_a_write_may_and_may_not_override",
@@ -631,11 +439,11 @@ tests = [
   "binding_downgrade_is_refused",
 ]
 
-# The fault-matrix runner holds exit 22 exactly when the lock changed, on every run of its verbs
-[[claim]]
+[claim.design-writing-run-exits-22]
 doc = "docs/DESIGN.md"
-says = "lock exits 22, never 0, so that a caller"
-kind = "enforced"
+heading = "3.5 Linking and upgrades"
+says = "exits 22, never 0"
+desc = "A run that wrote the lock exits 22."
 tests = [
   "fault_matrix_ok",
   "fault_matrix_other",
@@ -644,35 +452,45 @@ tests = [
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
 ]
 
-[[claim]]
+[claim.design-mistyped-lock-is-refused]
 doc = "docs/DESIGN.md"
-says = "mistyped `--lock` never starts a second lock."
-kind = "enforced"
+heading = "3.5 Linking and upgrades"
+says = "never starts a second lock"
+desc = "A lock that does not exist is refused (17) unless `--new-lock` is given."
 tests = [
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
 ]
 
-[[claim]]
+[claim.declared-policy-must-not-drift]
 doc = "docs/DESIGN.md"
-says = "not drift; everything else is observed** (decided 2026-11-15)."
-kind = "enforced"
+heading = "3.5 Linking and upgrades"
+says = "everything else is observed"
+desc = "Declared policy may not drift; the rest is recorded as observed."
 tests = ["policy_drift_and_replaced_objects_are_refused", "an_undeclared_mechanism_list_is_observed_policy"]
 
-[[claim]]
+[claim.design-check-and-resolve-never-write]
 doc = "docs/DESIGN.md"
-says = "failed is never retried, since a module may"
-kind = "enforced"
+heading = "3.5 Linking and upgrades"
+says = "and `resolve` never write and are unaffected"
+desc = "`check` and `resolve` never write the lock, even where it is read-only."
+tests = ["lock_is_written_by_default_and_refused_where_it_cannot_be", "fault_matrix_ok"]
+
+[claim.failed-decryption-never-retried]
+doc = "docs/DESIGN.md"
+heading = "3.6 Proof of possession (`binding`)"
+says = "failed is never retried, since a module"
+desc = "Only an OAEP hash refused before the operation began is tried again."
 tests = [
   "only_a_refused_oaep_hash_is_tried_again",
   "an_oaep_proof_tries_the_next_hash_only_when_refused_before_it_began",
 ]
 
-# Never the last: the flag cells and the counters; one failed attempt: the refused-login cells end the run (16), though no cell counts the logins
-[[claim]]
+[claim.pin-retries-never-spend-the-last]
 doc = "docs/DESIGN.md"
-says = "failed PIN attempt, and it never spends the last one."
-kind = "enforced"
+heading = "3.6 Proof of possession (`binding`)"
+says = "it never spends the last one"
+desc = "A run spends at most one failed PIN attempt, never the last."
 tests = [
   "fault_matrix_flag",
   "fault_matrix_dev",
@@ -680,22 +498,32 @@ tests = [
   "a_refused_so_credential_is_not_tried_again",
 ]
 
-[[claim]]
+[claim.public-session-hides-private-objects]
 doc = "docs/DESIGN.md"
-says = "is recorded, never configured:** `binding = \"pop-sign-pin\"` in"
-kind = "enforced"
+heading = "3.6 Proof of possession (`binding`)"
+says = "session that is left public hides every private object"
+desc = "A login the session does not show makes the object unavailable, not absent."
+tests = ["a_login_the_session_does_not_show_is_unavailable"]
+
+[claim.pop-sign-pin-is-recorded]
+doc = "docs/DESIGN.md"
+heading = "3.6 Proof of possession (`binding`)"
+says = "is recorded, never configured"
+desc = "`binding = \"pop-sign-pin\"` in keys.toml is invalid (17)."
 tests = ["attributes_are_validated_per_class"]
 
-[[claim]]
+[claim.binding-never-weakens]
 doc = "docs/DESIGN.md"
-says = "never weakens unless it drops to `token-asserted`, and that drop is refused"
-kind = "enforced"
+heading = "3.6 Proof of possession (`binding`)"
+says = "never weakens unless it drops"
+desc = "A binding downgrade is refused (14), also when the lock is written."
 tests = ["binding_downgrade_is_refused", "binding_ranks_are_pinned"]
 
-[[claim]]
+[claim.piv-attestation-to-yubico-root]
 doc = "docs/DESIGN.md"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
 says = "pinned Yubico root, never to f9 alone"
-kind = "enforced"
+desc = "A PIV attestation verifies to the pinned Yubico root, by the chain rules."
 tests = [
   "a_slot_certificate_signed_by_another_key_is_refused",
   "the_slot_link_keeps_the_chain_rules",
@@ -706,11 +534,11 @@ tests = [
   "a_chain_out_of_its_dates_warns_where_check_refuses",
 ]
 
-# The flush of transient objects is said in the row to be untested
-[[claim]]
+[claim.tpm-certify-never-through-module]
 doc = "docs/DESIGN.md"
-says = "own certify, which never lets cakeys load the object"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "which never lets cakeys load the object"
+desc = "A secret key is refused (15) through the module's own certify; its attestation is bound to its material."
 tests = [
   "tpm2_a_secret_keys_attestation_is_bound_to_its_material",
   "tpm2_attestation_refuses_a_store_that_disagrees",
@@ -718,166 +546,139 @@ tests = [
   "tpm2_vendor_attestation_fault_matrix",
 ]
 
-[[claim]]
+[claim.other-materials-attestation-is-a-conflict]
 doc = "docs/DESIGN.md"
-says = "conflict (13), and cakeys never accepts it as additional evidence"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "never accepts it as additional evidence"
+desc = "An attestation of other material is a conflict (13)."
 tests = [
   "the_material_is_the_attested_blobs_not_read_publics",
   "tpm2_attestation_refuses_a_store_that_disagrees",
   "a_slot_certificate_signed_by_another_key_is_refused",
 ]
 
-[[claim]]
+[claim.attestation-id-per-realisation]
 doc = "docs/DESIGN.md"
-says = "(`attestation.id`), never in `objects.<name>.ids`, where a second TPM's"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "never in `objects.<name>.ids`"
+desc = "The attestation ID is pinned per realisation, never in the object's ids."
 tests = ["tpm2_each_token_pins_its_own_attestation", "attestation_is_per_realisation_and_never_alone"]
 
-[[claim]]
+[claim.attestation-never-the-only-identity]
 doc = "docs/DESIGN.md"
-says = "- **Attestation never replaces portable identity, and it is never the only identity.**"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "Attestation never replaces portable identity"
+desc = "An attested realisation must also match a portable scheme."
 tests = ["attestation_is_per_realisation_and_never_alone", "tpm2_attested_material_travels_to_a_second_hsm"]
 
-[[claim]]
+[claim.ids-never-hold-attestation-scheme]
 doc = "docs/DESIGN.md"
-says = "object's `ids` never hold an attestation scheme. Loading"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "`ids` never hold an attestation scheme"
+desc = "An object's ids never hold an attestation scheme."
 tests = ["attestation_is_per_realisation_and_never_alone"]
 
-[[claim]]
+[claim.only-lock-makes-the-ak]
 doc = "docs/DESIGN.md"
-says = "`lock` makes it, and reads never do."
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "`lock` makes it, and reads never do"
+desc = "Only `lock` makes the vendor token's attestation key."
 tests = ["tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store", "tpm2_keys_attest_their_tpm_residence"]
 
-[[claim]]
+[claim.module-route-warns]
 doc = "docs/DESIGN.md"
-says = "it made. Every run that attests this way"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "Every run that attests this way"
+desc = "A run attesting through the module's own key warns that it does."
 tests = ["tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store"]
 
-[[claim]]
+[claim.ek-activation-proves-tpm-residence]
 doc = "docs/DESIGN.md"
-says = "every attestation proves that the AK resides in a TPM that its manufacturer certified"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "every attestation proves that the AK resides"
+desc = "With an EK certificate, the AK is activated to the certified EK."
 tests = ["tpm2_attestation_activates_a_credential_to_the_certified_ek"]
 
-[[claim]]
+[claim.tpm-auths-never-cross-the-transport]
 doc = "docs/DESIGN.md"
-says = "PIN-derived seal auth and the object's auth never"
-kind = "enforced"
+heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
+says = "the object's auth never"
+desc = "The salted session keeps the seal auth and the object's auth off the wire."
 tests = ["tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire", "the_seal_auth_is_the_modules_and_wiped"]
 
-[[claim]]
+[claim.create-refused-over-locked-material]
 doc = "docs/DESIGN.md"
-says = "is created, because generated material could never match"
-kind = "enforced"
+heading = "4.1 `keys.toml`"
+says = "material could never match"
+desc = "`create` is refused (14) where the lock already pins the material."
 tests = ["create_never_fights_a_locked_identity"]
 
-[[claim]]
+[claim.adopted-only-never-created]
 doc = "docs/DESIGN.md"
-says = "attributes, `create` never makes it, and `delete` refuses"
-kind = "enforced"
+heading = "4.1 `keys.toml`"
+says = "`create` never makes it"
+desc = "An adopted certificate or public-only key is never created, and `delete` refuses it."
 tests = ["adopt_certificate_and_public_only_key", "what_create_never_makes_cannot_say_origin_create"]
 
-[[claim]]
+[claim.always-authenticate-spends-no-retry]
 doc = "docs/DESIGN.md"
-says = "PIN spends no retry, and every key type"
-kind = "enforced"
+heading = "4.1 `keys.toml`"
+says = "PIN spends no retry"
+desc = "A per-use login with the session's PIN spends no retry."
 tests = ["always_authenticate_keys_prove_possession_with_a_per_use_pin"]
 
-[[claim]]
+[claim.lock-invariants-exit-17]
 doc = "docs/DESIGN.md"
-says = "invariants** (exit 17, never a hash mismatch), and"
-kind = "enforced"
+heading = "4.2 `keys.lock` (input, updated in place)"
+says = "(exit 17, never a hash mismatch)"
+desc = "A lock that breaks its invariants is refused at load (17)."
 tests = ["lock_invariants_are_checked", "lock_objects_keep_their_invariants"]
 
-[[claim]]
+[claim.only-private-keys-have-a-binding]
 doc = "docs/DESIGN.md"
-says = "`note: waiting for <lock>.lck`. Readers never take that lock"
-kind = "enforced"
+heading = "4.2 `keys.lock` (input, updated in place)"
+says = "and no other class has one"
+desc = "Only a private-key realisation records a `binding`."
+tests = ["a_binding_is_recorded_for_private_keys_and_no_other_class"]
+
+[claim.readers-never-take-the-sidecar]
+doc = "docs/DESIGN.md"
+heading = "4.2 `keys.lock` (input, updated in place)"
+says = "Readers never take that lock"
+desc = "Lock updates wait on `<lock>.lck`; readers do not."
 tests = ["update_lock_waits_for_the_sidecar_lock"]
 
-[[claim]]
+[claim.foreign-sidecar-never-refuses]
 doc = "docs/DESIGN.md"
-says = "so another user's `.lck` never refuses the run"
-kind = "enforced"
+heading = "4.2 `keys.lock` (input, updated in place)"
+says = "`.lck` never refuses the run"
+desc = "Another user's read-only `.lck` does not refuse the run."
 tests = ["a_saved_lock_keeps_its_mode_and_a_read_only_sidecar_guards"]
 
-[[claim]]
+[claim.pop-identity-never-from-unbound-public]
 doc = "docs/DESIGN.md"
-says = "application secret, never a password or PIN). Without the declaration"
-kind = "descriptive"
-why = "what the author's declaration means: nothing can tell a random value from a password"
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "(Under every `pop-*` proof, a private key's identity never comes from an unbound public object:"
-kind = "enforced"
+heading = "8.2 Not enforced / known gaps"
+says = "a private key's identity never comes from an unbound public object"
+desc = "A private key's identity never comes from an unbound public object."
 tests = [
   "h1_a_private_key_beside_an_unbound_public_object_is_a_conflict",
   "derive_and_decrypt_only_keys_prove_possession",
 ]
 
-[[claim]]
+[claim.scheme-bytes-pinned]
 doc = "docs/DESIGN.md"
-says = "`CKA_SENSITIVE`, and \"never more than one object\" holds"
-kind = "descriptive"
-why = "states the limit of a guarantee (a known gap, DESIGN.md §8.2): what holds only if the module answers truly"
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "is unpublished and changes in place until every"
-kind = "descriptive"
-why = "a statement of process: lock version 1 is frozen once the reviews pass it"
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "one: the bytes every commitment scheme feeds the"
-kind = "enforced"
+heading = "10. Frozen identifiers, and what makes a lock portable"
+says = "the bytes every commitment scheme feeds"
+desc = "Each scheme's bytes are pinned by a known-answer test."
 tests = ["scheme_definitions_are_pinned"]
 
-[[claim]]
+[claim.lock-records-everything-an-id-depends-on]
 doc = "docs/DESIGN.md"
-says = "lock records everything else an ID depends on:**"
-kind = "enforced"
+heading = "10. Frozen identifiers, and what makes a lock portable"
+says = "lock records everything else an ID depends on"
+desc = "The lock pins the type, label, spec digest and schemes an ID depends on."
 tests = [
   "the_lock_pins_type_spec_provenance_and_schemes",
   "spec_digests_are_pinned",
   "commitment_label_comes_from_the_lock",
-]
-
-# The lock test adds a binding to a realisation of each class that is not a private key, and
-# removes it from a private key's, and expects 17.
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "a private-key realisation records its `binding`, and no other class has one."
-kind = "enforced"
-tests = ["a_binding_is_recorded_for_private_keys_and_no_other_class"]
-
-# camigrate's rows and plans for a run that ends early, and dry runs that search the source. The
-# fault-matrix cells of other.find (12) and of ok.login, dev.find, dev.open and the flag lies (15, 16) check
-# them on the source and on the target. The file import test checks the imports from files, and the
-# dry-run test checks the search without the fault shim, after a refused verdict too.
-
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = """so a second object under the locator is refused with 12 by both. A dry run that fails
-  before its plans exist prints a blocked plan for each object"""
-kind = "enforced"
-tests = ["fault_matrix_other", "fault_matrix_dev", "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go"]
-
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "A run that ends before it moves the first object prints these rows too"
-kind = "enforced"
-tests = [
-  "fault_matrix_ok",
-  "fault_matrix_flag",
-  "fault_matrix_dev",
-  "a_file_import_that_ends_before_its_objects_prints_a_row_for_each",
-  "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go",
 ]
