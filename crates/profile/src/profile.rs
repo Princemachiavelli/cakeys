@@ -357,11 +357,11 @@ pub struct Profile {
     /// about whether the module has a mechanism then answers unknown instead of guessing.
     #[serde(default)]
     pub partial: bool,
-    /// True for a passthrough (p11-kit) that hides the module behind it. No claim about that
-    /// module applies until keys.toml names its `provider`, so a plan through the passthrough
-    /// warns. `notes."requires-provider"` says what the passthrough does forward.
+    /// Set for a passthrough (p11-kit) that hides the module behind it, to what the passthrough
+    /// forwards and why that hides the module. No claim about that module applies until keys.toml
+    /// names its `provider`, so a plan through the passthrough warns with this text.
     #[serde(default, rename = "requires-provider")]
-    pub requires_provider: bool,
+    pub requires_provider: Option<String>,
     /// How the profile is matched to a token (`[match]`).
     #[serde(default)]
     pub r#match: MatchInfo,
@@ -420,7 +420,7 @@ impl Profile {
             profile,
             mode,
             partial: false,
-            requires_provider: false,
+            requires_provider: None,
             r#match: MatchInfo::default(),
             advertise: Vec::new(),
             untested: UntestedTable::default(),

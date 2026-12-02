@@ -176,8 +176,8 @@ pub(crate) fn profile(p: &Profile) -> String {
             Mode::Delta => "delta",
         }
     );
-    if p.requires_provider {
-        let _ = writeln!(s, "requires-provider = true");
+    if let Some(why) = &p.requires_provider {
+        let _ = writeln!(s, "requires-provider = \"{}\"", toml_str(why));
     }
     if p.partial {
         let _ = writeln!(s, "partial = true");
@@ -412,7 +412,7 @@ mod tests {
     /// restrictions.
     #[test]
     fn layers_flags_and_restrictions_round_trip() {
-        let layer = "profile = \"l/1\"\nmode = \"delta\"\nrequires-provider = true\n\n\
+        let layer = "profile = \"l/1\"\nmode = \"delta\"\nrequires-provider = \"hides m\"\n\n\
                      [subtract]\nmechanisms = [\"CKM_EDDSA\"]\nkey-types = [\"CKK_SHA512_HMAC\"]\nnote = \"dropped by the layer\"\n";
         let layer = Profile::from_toml(layer).unwrap();
         assert_eq!(Profile::from_toml(&super::profile(&layer)).unwrap(), layer);
@@ -466,7 +466,7 @@ mod tests {
         };
         let mut bodies: Vec<String> = [
             "partial = true\n",
-            "requires-provider = true\n",
+            "requires-provider = \"hides m\"\n",
             "advertise = [\"CKM_EC_KEY_PAIR_GEN\"]\n",
             "add = [\"CKM_EDDSA\"]\n",
             "[match]\nmanufacturer = \"m\"\n",

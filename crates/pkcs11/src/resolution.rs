@@ -333,9 +333,10 @@ impl Resolved {
 /// the provider that an observation records) says what that module is.
 fn hidden_module(cfg: &TokenCfg, layers: &[Profile]) -> Option<String> {
     let named = |l: &Profile| cfg.named_provider().is_some_and(|p| p != l.family() && p != l.profile);
-    let l = layers.iter().find(|l| l.requires_provider && !named(l))?;
-    let why = l.notes.get("requires-provider").map_or("it hides the module behind it", String::as_str);
-    Some(format!("{}: {why}", l.profile))
+    layers
+        .iter()
+        .filter(|l| !named(l))
+        .find_map(|l| l.requires_provider.as_ref().map(|why| format!("{}: {why}", l.profile)))
 }
 
 /// Returns a match key in the form in which a note quotes it.
