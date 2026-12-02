@@ -75,7 +75,6 @@ pub struct Resolved {
 pub struct Notes {
     lines: Vec<String>,
     streaming: bool,
-    lock_written: bool,
 }
 
 impl Notes {
@@ -112,20 +111,6 @@ impl Notes {
     #[must_use]
     pub fn lines(&self) -> &[String] {
         &self.lines
-    }
-
-    /// Records that the run wrote (created or changed) the lock at `path`, and adds an `updated`
-    /// line. The run then exits with [`LOCK_WRITTEN`](crate::LOCK_WRITTEN) (22) instead of 0, even
-    /// if a later step of the run fails.
-    pub fn lock_written(&mut self, path: &std::path::Path) {
-        self.lock_written = true;
-        self.say(format!("updated {}", path.display()));
-    }
-
-    /// Returns whether the run called [`Self::lock_written`].
-    #[must_use]
-    pub fn wrote_lock(&self) -> bool {
-        self.lock_written
     }
 }
 

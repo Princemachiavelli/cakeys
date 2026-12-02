@@ -20,7 +20,7 @@ mod trust;
 
 use anyhow::Context as _;
 use bundle::Bundle;
-use cakeys_cli_common::{Opener, print, read_lock};
+use cakeys_cli_common::{Opener, Ran, print, read_lock};
 use cakeys_core::config::{
     ALLOW_NIX_STORE_KEYS, Config, KeyOrigin, Lock, Origin, in_nix_build, save_lock, write_whole,
 };
@@ -320,13 +320,18 @@ pub fn command() -> clap::Command {
 /// Runs the command line with the given providers, and maps errors to the documented exit codes.
 #[must_use]
 pub fn main(registry: &Registry) -> ExitCode {
-    cakeys_cli_common::main(|notes| dispatch(registry, notes))
+    cakeys_cli_common::main(|notes| {
+        let mut wrote_lock = false;
+        let result = dispatch(registry, &mut wrote_lock, notes);
+        Ran { wrote_lock, result }
+    })
 }
 
 /// Parses the arguments, loads keys.toml and the lock, and runs the verb. Before the verb runs,
 /// it refuses a run that would write a lock that it cannot write, and an admin operation inside a
 /// Nix build, where camigrate never writes (docs/CAMIGRATE.md D8).
-fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
+/// It sets `wrote_lock` when the run writes the lock, which it can do before a failure.
+fn dispatch(registry: &Registry, wrote_lock: &mut bool, notes: &mut Notes) -> anyhow::Result<()> {
     let mut cli: Cli = cakeys_cli_common::parse(command());
     if let Cmd::Migrate { how, .. } = &mut cli.cmd {
         how.json = cli.json;
@@ -358,7 +363,7 @@ fn dispatch(registry: &Registry, notes: &mut Notes) -> anyhow::Result<()> {
     }
     let instead = "run it outside a Nix build sandbox, or pass --dry-run";
     let (lock, _update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
-    let mut run = Run { opener, lock, lock_path };
+    let mut run = Run { opener, lock, lock_path, wrote_lock };
     match &cli.cmd {
         Cmd::Export { .. } => run.export_verb(&cli.cmd, cli.json, notes),
         Cmd::Import { objects, to, spec, input: None, dry_run, passphrase_file, allow_host_plaintext, .. } => {
@@ -555,6 +560,8 @@ struct Run<'a> {
     opener: Opener<'a>,
     lock: Lock,
     lock_path: PathBuf,
+    /// Whether the run has written the lock: set by [`Tally::finish`].
+    wrote_lock: &'a mut bool,
 }
 
 /// The parts of one move command, as the command line provides them: the objects that move, the
@@ -710,11 +717,12 @@ impl Tally {
     /// then returns the first failure. `cakeys_cli_common::main` turns that failure into exit 22 if
     /// any object moved, because the lock was then written. Each move has already saved the lock
     /// ([`Tally::record`]), so this function does not write it again.
-    fn finish(self, run: &Run<'_>, notes: &mut Notes) -> anyhow::Result<()> {
-        print(&self.results)?;
+    fn finish(self, run: &mut Run<'_>, notes: &mut Notes) -> anyhow::Result<()> {
         if self.changed {
-            notes.lock_written(&run.lock_path);
+            *run.wrote_lock = true;
+            cakeys_cli_common::updated(&run.lock_path, notes);
         }
+        print(&self.results)?;
         self.failed.map_or(Ok(()), |e| Err(e.into()))
     }
 }
