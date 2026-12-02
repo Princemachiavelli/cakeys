@@ -17,42 +17,23 @@ pub fn rv_name(e: &CkError) -> String {
     }
 }
 
-/// Returns the name of the `CKR_*` constant that an `RvError` stands for. For a variant, the
-/// name is derived from the variant (`GeneralError` -> `CKR_GENERAL_ERROR`). For a value for
-/// which cryptoki has no variant (for example, a 3.2 code that an unpatched binding lacks), the
-/// name comes from the table of `p11-names`, or is `CKR 0x…` when the table has no name.
+/// Returns the name of the `CKR_*` constant that an `RvError` stands for ([`rv_value_name`] of
+/// its [`rv_value`]), or `CKR 0x…` for a value that the table of `p11-names` does not name.
 pub(super) fn rv_error_name(rv: RvError) -> String {
-    match rv {
-        RvError::VendorDefined(v) | RvError::UnknownErrorCode(v) => rv_value_name(v),
-        rv => derived_name(rv),
-    }
+    rv_value(rv).map_or_else(|| format!("{rv:?}"), rv_value_name)
 }
 
-/// Returns the return value behind cryptoki's `RvError`. The value of the constant comes from
-/// the table of `p11-names`, which `cryptoki-sys` defines, so every build has it, whether or not
-/// the binding is patched. The test `every_variant_has_its_value` checks that the table is
-/// complete.
+/// Returns the return value behind cryptoki's `RvError`. For a variant, it is the value in the
+/// table of `p11-names` that cryptoki itself turns into that variant (`Rv::from`). The table
+/// comes from `cryptoki-sys`, so every build has it, whether or not the binding is patched: an
+/// unpatched cryptoki has no way back from a variant to its value. The test
+/// `every_variant_has_its_value` checks that the table covers every variant.
 #[must_use]
 pub fn rv_value(rv: RvError) -> Option<cryptoki_sys::CK_RV> {
     match rv {
         RvError::VendorDefined(v) | RvError::UnknownErrorCode(v) => Some(v),
-        rv => p11_names::rv(&derived_name(rv)),
+        rv => p11_names::RV.iter().map(|(_, v)| *v).find(|v| Rv::from(*v) == Rv::Error(rv)),
     }
-}
-
-/// Derives a name from the variant of `RvError` (`GeneralError` -> `CKR_GENERAL_ERROR`). This
-/// works because every variant is named after its constant. Only naming a variant uses it: an
-/// unpatched cryptoki has no way back from a variant to its value, and the device-failure checks
-/// compare values instead.
-pub(super) fn derived_name(rv: RvError) -> String {
-    let mut out = String::from("CKR");
-    for c in format!("{rv:?}").chars() {
-        if c.is_ascii_uppercase() {
-            out.push('_');
-        }
-        out.push(c.to_ascii_uppercase());
-    }
-    out
 }
 
 /// Returns the return value of a failed module call, for [`KmError::with_rv`]. Code matches on
@@ -104,19 +85,19 @@ pub(super) fn ck(context: &str) -> impl FnOnce(CkError) -> KmError + '_ {
 }
 
 /// Returns whether `e` says that the device, the token or the session failed, as opposed to a
-/// problem with the requested object or attribute. The function matches on cryptoki's error
-/// variant.
+/// problem with the requested object or attribute: [`device_failed_rv`] of its return value.
 #[must_use]
 pub fn device_failed(e: &CkError) -> bool {
-    matches!(e, CkError::Pkcs11(rv, _) if device_error(*rv))
+    rv_of(e).is_some_and(device_failed_rv)
 }
 
 /// Returns whether the return value `rv`, as an error carries it ([`KmError::rv`]), is one of
-/// the values that [`device_failed`] matches. This is what a row's `device` field means: a
-/// failure that no dry run can predict.
+/// the device-failure values that the names table lists (`cakeys_names::DEVICE_FAILED_RV`), so
+/// that a profile row that cites one of them and the token's own error agree. This is what a
+/// row's `device` field means: a failure that no dry run can predict.
 #[must_use]
 pub fn device_failed_rv(rv: u64) -> bool {
-    device_failure_values().any(|v| v == rv)
+    cakeys_names::DEVICE_FAILED_RV.into_iter().filter_map(p11_names::rv).any(|v| v == rv)
 }
 
 /// Returns the error for a module's refusal of a request. `msg` carries the failed call's return
@@ -127,19 +108,6 @@ pub fn device_failed_rv(rv: u64) -> bool {
 /// through this one mapping (a commitment's device failure was once reported as unsupported).
 pub fn refused_unless_device(msg: Msg, refused: impl FnOnce(Msg) -> KmError) -> KmError {
     if msg.rv().is_some_and(device_failed_rv) { KmError::Unavailable(msg) } else { refused(msg) }
-}
-
-/// Returns the values of the device-failure return values that the names table lists
-/// (`cakeys_names::DEVICE_FAILED_RV`), so that a profile row that cites one of them and the
-/// token's own error agree. `p11-names` gives each name's value in every build.
-fn device_failure_values() -> impl Iterator<Item = cryptoki_sys::CK_RV> {
-    cakeys_names::DEVICE_FAILED_RV.into_iter().filter_map(p11_names::rv)
-}
-
-/// Returns whether `rv` is one of the return values that [`device_failed`] matches. cryptoki
-/// turns each listed value into its variant (`Rv::from`), and the variants are compared.
-fn device_error(rv: RvError) -> bool {
-    device_failure_values().any(|v| Rv::from(v) == Rv::Error(rv))
 }
 
 /// Reads an optional attribute. Returns `None` when the object lacks the attribute or when the
@@ -176,9 +144,22 @@ mod tests {
         assert_eq!(read_attribute("CKA_LABEL", Ok(vec![label.clone()])).unwrap(), Some(label));
     }
 
-    /// Every return value for which cryptoki has a variant converts back to itself through the
-    /// name derived from the variant, and that name is its name. This shows that the table of
-    /// `p11-names` covers every variant in every build.
+    /// Derives a name from the variant of `RvError` (`GeneralError` -> `CKR_GENERAL_ERROR`),
+    /// which works because every variant is named after its constant.
+    fn derived_name(rv: RvError) -> String {
+        let mut out = String::from("CKR");
+        for c in format!("{rv:?}").chars() {
+            if c.is_ascii_uppercase() {
+                out.push('_');
+            }
+            out.push(c.to_ascii_uppercase());
+        }
+        out
+    }
+
+    /// Every return value for which cryptoki has a variant converts back to itself, and its name
+    /// is the name derived from the variant. This shows that the table of `p11-names` covers
+    /// every variant in every build, and that a failure is named by its own constant.
     #[test]
     fn every_variant_has_its_value() {
         for v in 1..0x1000 {
@@ -188,6 +169,7 @@ mod tests {
             }
             assert_eq!(rv_value(rv), Some(v), "{rv:?} ({v:#x})");
             assert_eq!(rv_value_name(v), derived_name(rv), "{v:#x}");
+            assert_eq!(rv_error_name(rv), derived_name(rv), "{v:#x}");
         }
     }
 
