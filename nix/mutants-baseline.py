@@ -188,35 +188,69 @@ def toml_string(s):
     return json.dumps(s, ensure_ascii=False)
 
 
+class Table:
+    """A table of the baseline as lines: its header (none before the first table), and the lines
+    under it, each a comment, a blank line, or one entry. `last` is the index after its last
+    entry, where an added entry goes, or None when it has no entry."""
+
+    def __init__(self, file, header):
+        self.file, self.header, self.lines, self.last = file, header, [], None
+
+    def blank(self):
+        return all(not line.strip() for line in self.lines)
+
+
 def rewrite(path, remove, add, ceiling):
     """The baseline with the entries `remove` names dropped, `add` ({file: [(key, line)]})
     appended to their tables, and `max` set: line by line, so the comments stay."""
-    out, table, last = [], None, {}
+    tables = [Table(None, "")]
     for line in path.read_text().splitlines(keepends=True):
         s = line.strip()
         if s.startswith("["):
-            table = next(iter(tomllib.loads(s)))
-        elif table is None and re.match(r"max\s*=", s):
-            line = re.sub(r"^(\s*max\s*=\s*)\d+", rf"\g<1>{ceiling}", line)
-        elif table is not None and s and not s.startswith("#"):
+            tables.append(Table(next(iter(tomllib.loads(s))), line))
+            continue
+        table = tables[-1]
+        if s and not s.startswith("#"):
             try:
-                (key,) = tomllib.loads(s)
+                ((key, value),) = tomllib.loads(s).items()
             except (tomllib.TOMLDecodeError, ValueError):
                 raise Bad(f"{path}: one entry per line: {s}") from None
-            if (table, key) in remove:
+            if table.file is None and key == "max":
+                # The number after `=`, written as the gate writes it; the rest of the line stays.
+                name, eq, rest = line.partition("=")
+                if not isinstance(value, int) or str(value) not in rest:
+                    raise Bad(f"{path}: `max = <entries>`, a plain number: {s}")
+                line = name + eq + rest.replace(str(value), str(ceiling), 1)
+            elif (table.file, key) in remove:
                 continue
-            last[table] = len(out)
-        out.append(line)
+            table.last = len(table.lines) + 1
+        table.lines.append(line)
+    # An added entry goes after the last entry of its file's table. A file whose table has no
+    # entry left gets a new table at the end (the old one goes below), the last file name first.
+    with_entries = {t.file: t for t in tables[1:] if t.last is not None}
     for file in sorted(add, reverse=True):
         lines = [f"{line}\n" for _, line in add[file]]
-        if file in last:
-            out[last[file] + 1 : last[file] + 1] = lines
+        if file in with_entries:
+            t = with_entries[file]
+            t.lines[t.last : t.last] = lines
+            continue
+        end = tables[-1].lines or [tables[-1].header]
+        if end[-1].strip():
+            tables[-1].lines.append("\n")
+        t = Table(file, f"[{toml_string(file)}]\n")
+        t.lines = lines
+        tables.append(t)
+    # A table left with nothing but blank lines goes: its header, and the blank lines before it.
+    kept = [tables[0]]
+    for t in tables[1:]:
+        if t.blank():
+            before = kept[-1].lines
+            while before and before[-1] == "\n":
+                before.pop()
+            before += t.lines
         else:
-            out += ["\n" if out and out[-1].strip() else "", f"[{toml_string(file)}]\n", *lines]
-    # A table left with no entry goes, with the blank lines before it.
-    text = "".join(out)
-    for _ in range(2):
-        text = re.sub(r'(?m)\n*^\[[^\n]*\]\n(?=\s*(\[|\Z))', "\n", text)
+            kept.append(t)
+    text = "".join(t.header + "".join(t.lines) for t in kept)
     path.write_text(text.rstrip("\n") + "\n")
     tomllib.loads(path.read_text())
 
