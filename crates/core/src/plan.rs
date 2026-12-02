@@ -141,7 +141,7 @@ pub fn expected_binding(t: &Target) -> Option<Binding> {
 /// What the check of a realisation establishes when the module or the token may return false data.
 /// It is derived from the class, the recorded binding and the attestation kind, and it is never
 /// stored, because the lock already holds all three.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Assurance {
     /// Possession is proven with a fresh challenge that the host verifies: a `pop-*` binding, or
