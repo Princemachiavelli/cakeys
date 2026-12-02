@@ -1,11 +1,20 @@
 # Draft PR for tpm2-software/tpm2-pkcs11
 
-Status: **draft, not filed.** Before opening it:
+Status: **filed** as [#957](https://github.com/tpm2-software/tpm2-pkcs11/pull/957)
+(2026-11-12, branch `jhoffer_fix_p521_point` of Princemachiavelli/tpm2-pkcs11, one signed-off
+commit). The review (moritzbuhl) asked for strict parsing in CI instead of the C test: the test
+is now in `test/integration/pkcs11-tool.sh`, which makes a key on every curve the TPM supports
+with both `pkcs11-tool --keypairgen` and `tpm2_ptool addkey`, reads it back and parses it with
+`openssl pkey`. That turned up a second bug, fixed in the same commit: `tpm2_ptool` could not
+make P-521 keys at all, because tpm2-tools names the curve `NIST 521`. The PR body below is the
+one first filed; the PR's thread has the rest.
 
-- The commit (branch `jhoffer_fix_p521_point` of ~/srcs/tpm2-pkcs11, pushed) is signed off; the
-  patch file is that commit. Its message says nothing of `C_SignInit`, which also parses the point
-  (P-521 keys could not sign, `CKR_HOST_MEMORY`, found 2026-11-11): the PR body below says it, so
-  the pushed commit is not rewritten.
+- Its ubuntu-26.04 job failed on an unrelated TLS race in `tls-tests.sh`, fixed by
+  [#962](https://github.com/tpm2-software/tpm2-pkcs11/pull/962) (approved, not merged yet). The
+  maintainer asked that such fixes be prepended to the PR as a separate commit, so #957 is to be
+  rebased onto #962's commit (`db48618`), which drops out when #962 merges.
+- The patch file `0001-…` is that commit as first filed, before the review; nothing builds with
+  it.
 - Upstream requires the PR to pass their CI. The checks below ran through
   nixpkgs' build with `--enable-integration`, not their Docker image.
 

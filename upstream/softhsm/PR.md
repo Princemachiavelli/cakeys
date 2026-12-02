@@ -1,9 +1,9 @@
 # PR for softhsm/SoftHSMv2: `CKA_VALUE_LEN` on unwrapped secret keys
 
-Status: **filed** as [#925](https://github.com/softhsm/SoftHSMv2/pull/925) (2026-11-14, open;
-CodeRabbit had no actionable comments). It fixes
-[#628](https://github.com/softhsm/SoftHSMv2/issues/628); the older PR #650 has the same core
-change, unmerged.
+Status: **merged** as [#925](https://github.com/softhsm/SoftHSMv2/pull/925) (filed 2026-11-14,
+approved and merged 2026-11-25), not yet in a release: the latest is 2.7.0 (checked
+2026-12-02). It fixes [#628](https://github.com/softhsm/SoftHSMv2/issues/628); the older PR #650
+has the same core change, unmerged.
 
 - When a release with the fix is out, drop `nix/softhsm-unwrap-value-len.nix`,
   `checks.softhsm-unwrap-value-len` and this directory's patch, and read the `[manual]` entry

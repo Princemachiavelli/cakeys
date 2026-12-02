@@ -6,11 +6,14 @@ two-match first version and the table with the ten 3.x variants squashed), which
 rustfmt- and clippy-clean, on main as of 2e4ff5d (`rv.rs` and `rv_error.rs` as in 0.12.1). The
 title and body below are the PR's, the commit message without its trailers.
 
-- cakeys builds with this file as it is, no local copy: `nix/package-common.nix` lists it among
-  the cryptoki patches (and `scripts/local-tests.sh` applies it from there). cakeys no longer
-  uses it (review 2026-11-23 B-6): `cakeys_pkcs11::token`'s `rv_value` and `rv_name` find a
-  failure's value and name in `p11-names`' table, in every build. The patch line can go when
+- Worth landing upstream for its own sake: a caller that gets an `RvError` cannot recover the
+  `CK_RV` value or the `CKR_*` name from cryptoki today, and the ten 3.x return values arrive as
+  `UnknownErrorCode`. cakeys works around the first in its own code (review 2026-11-23 B-6:
+  `cakeys_pkcs11::token`'s `rv_value` and `rv_name` read `p11-names`' table, in every build), so
+  it no longer needs the patch itself. `nix/package-common.nix` still lists this file among the
+  cryptoki patches, and `scripts/local-tests.sh` applies it from there. The patch line can go when
   nothing else wants the binding patched for it.
+- Next: rebase onto main (for #388's CI fixes) and mark it ready for review.
 - The patch: `0003-Add-RvError-to-CK_RV-and-its-name.patch`, against 0.12.1's
   `cryptoki/src/error/rv.rs` and `rv_error.rs`, paths relative to the crate as 0002's are. It
   turns upstream's one list (the `From<CK_RV> for Rv` match) into a `macro_rules!` table,

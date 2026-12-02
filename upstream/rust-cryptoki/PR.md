@@ -1,16 +1,18 @@
 # Draft PR for parallaxsecond/rust-cryptoki
 
 Status: **filed** as [#373](https://github.com/parallaxsecond/rust-cryptoki/pull/373)
-(2026-11-12, open).
+(2026-11-12, open), approved by wiktor-k and Jakuje on 2026-11-12 and not merged yet. Its four
+red jobs were a kryoptic regression (latchset/kryoptic#581) and the i686 SoftHSM jobs, which #388
+fixed on main (merged): a rebase onto main clears them.
 
 - When a release with the fix is out, drop `nix/patches/cryptoki-hmac-key-types.patch` and its
   line in `nix/package-common.nix`.
 
-Checked on 2026-11-11 against main `2e4ff5d` and release 0.12.1 (the bug is in both; cakeys uses
-0.12.1). There is no existing issue or PR for `SHA384_HMAC`.
+Checked on 2026-11-11 against main `2e4ff5d` and release 0.12.1: the bug is in both. cakeys
+builds against main at `2e4ff5d` (`Cargo.toml`). There is no existing issue or PR for
+`SHA384_HMAC`.
 
-Local equivalent: `nix/patches/cryptoki-hmac-key-types.patch` (the same three constants, against
-0.12.1).
+Local equivalent: `nix/patches/cryptoki-hmac-key-types.patch` (the same three constants).
 
 ---
 

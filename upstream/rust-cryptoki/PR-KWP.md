@@ -1,7 +1,8 @@
 # Draft PR for parallaxsecond/rust-cryptoki: `CKM_AES_KEY_WRAP_KWP`
 
 Status: **filed** as [#376](https://github.com/parallaxsecond/rust-cryptoki/pull/376)
-(2026-11-14, open).
+(2026-11-14, open, awaiting a review). Its four red jobs are the CI breakage #388 fixed on main
+(merged): a rebase onto main clears them.
 
 - The review asked for a test that uses the mechanism; it is in the PR's one commit (squashed,
   `2cde156`): a wrap and unwrap like `wrap_and_unwrap_key_rsa_aes` in #377
