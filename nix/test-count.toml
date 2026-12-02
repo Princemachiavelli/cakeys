@@ -5,7 +5,7 @@
 # needs no edit here; `--write` records the list as it is.
 
 cakeys-aws-cloudhsm = 4
-cakeys-cli-common = 11
+cakeys-cli-common = 10
 "cakeys-cli-common::provider_contract" = 8
 cakeys-core = 108
 "cakeys-core::config_doc" = 1
@@ -21,7 +21,7 @@ cakeys-pkcs11 = 67
 "cakeys-pkcs11::logins" = 2
 "cakeys-pkcs11::patched_cryptoki" = 1
 "cakeys-pkcs11::templates" = 4
-cakeys-profile = 45
+cakeys-profile = 44
 "cakeys-profile::answers" = 2
 "cakeys-profile::properties" = 2
 cakeys-tpm2-pkcs11 = 37
