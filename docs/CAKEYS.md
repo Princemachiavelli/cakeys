@@ -47,7 +47,8 @@ for a `create --dry-run` row, `create`, `verify`, `skip` or `refuse`; or `failed
 or the failure's code), `rule` (the rule that refused the pair, where one did), `device`
 (whether the PKCS#11 return value says that the device, the token or the session failed),
 `error`, a dry run's `deferred`, and the verb's own fields beside them (the realisation that
-`lock` recorded or that `create` made, as `resolve` prints it). The exit code of a run follows
+`lock` recorded or that `create` made, as `resolve` prints it, in its order, after the row's own
+fields). The exit code of a run follows
 from its rows. It is 22 if the run wrote the lock, even if a pair failed after the write. The
 failed pair's row then shows the failure's code, and a note on stderr says why the run exits
 22. Otherwise, the exit code is 0, the code of the one failure, or 20 for several refusals of a
@@ -122,7 +123,7 @@ check is a comparison that a run makes of what a token, the lock, an attestation
 says. A first use (18) names no check, because nothing was compared. A refusal whose input does
 not parse as the structure it should be (a certificate that is not DER, a TPM structure that
 does not unmarshal, a damaged store row) names neither, and its row has no `rule`.
-Every other refusal of 10, 12, 13 or 14 names a rule or a check (`malformed_only_in_parsers`).
+Every other refusal of 10, 12, 13 or 14 names a rule or a check (`checks.clippy`: only the parsers may call `Reason::malformed`).
 Scripts may match on these names: they are stable, and
 `check_names_are_stable_and_disjoint_from_rules` holds the two tables below to the code, in
 order. The exit code is the refusing error's own; the tables give the usual one.

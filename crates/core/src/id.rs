@@ -17,20 +17,176 @@ use sha2::{Digest, Sha256};
 type Bp256 = p256::elliptic_curve::PublicKey<bp256::BrainpoolP256r1>;
 type Bp384 = p256::elliptic_curve::PublicKey<bp384::BrainpoolP384r1>;
 
-/// Returns the SRI form `sha256-<base64>` of the SHA-256 of `bytes`. A Nix `outputHash` accepts
-/// this form as it is, but no code depends on that.
+/// Returns the SRI digest of `bytes`: the SHA-256 of `bytes`, in the form `sha256-<base64>`. A Nix
+/// `outputHash` accepts this form as it is, but no code depends on that.
 #[must_use]
-pub fn sri(bytes: &[u8]) -> String {
-    format!("sha256-{}", base64::engine::general_purpose::STANDARD.encode(Sha256::digest(bytes)))
+pub fn sri(bytes: &[u8]) -> Sri {
+    Sri(format!("sha256-{}", base64::engine::general_purpose::STANDARD.encode(Sha256::digest(bytes))))
 }
 
-/// Returns whether `s` is an SRI SHA-256 digest in the form that `sri` writes: `sha256-` followed
-/// by 32 bytes in padded standard base64.
-#[must_use]
-pub fn is_sri(s: &str) -> bool {
-    s.strip_prefix("sha256-")
-        .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
-        .is_some_and(|d| d.len() == 32)
+/// An SRI SHA-256 digest: `sha256-` followed by 32 bytes in padded standard base64, as [`sri`]
+/// writes it. The lock records every ID, spec digest and observation key in this form, and a
+/// text in any other form does not read. Digests order as their text does.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Sri(String);
+
+impl Sri {
+    /// The digest's text (`sha256-…`).
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::str::FromStr for Sri {
+    type Err = String;
+
+    /// Reads a digest, and refuses a text that is not in the form that [`sri`] writes.
+    fn from_str(s: &str) -> std::result::Result<Sri, String> {
+        let digest = s.strip_prefix("sha256-").and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+        match digest {
+            Some(d) if d.len() == 32 => Ok(Sri(s.to_owned())),
+            _ => Err(format!("\"{s}\" is not a sha256 SRI digest")),
+        }
+    }
+}
+
+impl std::fmt::Display for Sri {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::fmt::Debug for Sri {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl std::borrow::Borrow<str> for Sri {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl PartialEq<&str> for Sri {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<String> for Sri {
+    fn eq(&self, other: &String) -> bool {
+        &self.0 == other
+    }
+}
+
+impl serde::Serialize for Sri {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Sri {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Sri, D::Error> {
+        String::deserialize(deserializer)?.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// The name under which the lock records an ID: a [`Scheme`] of this version, or the name of a
+/// scheme that this version does not know (from a newer cakeys). A lock with such a scheme still
+/// loads and writes it back as it was, and the run reports the scheme as not checked. Keys order
+/// by their names, as the lock writes them.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SchemeKey(Key);
+
+/// A [`SchemeKey`]: `Other` never holds the name of a known scheme.
+#[derive(Clone, PartialEq, Eq)]
+enum Key {
+    Known(Scheme),
+    Other(String),
+}
+
+impl SchemeKey {
+    /// The scheme's name, as the lock records it.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match &self.0 {
+            Key::Known(s) => s.name(),
+            Key::Other(name) => name,
+        }
+    }
+
+    /// The scheme, when this version knows it.
+    #[must_use]
+    pub fn scheme(&self) -> Option<Scheme> {
+        match self.0 {
+            Key::Known(s) => Some(s),
+            Key::Other(_) => None,
+        }
+    }
+}
+
+impl From<Scheme> for SchemeKey {
+    fn from(s: Scheme) -> SchemeKey {
+        SchemeKey(Key::Known(s))
+    }
+}
+
+/// The key of the scheme named `name`. An input alias is not a scheme name, so its key is unknown
+/// (the lock refuses it).
+impl From<&str> for SchemeKey {
+    fn from(name: &str) -> SchemeKey {
+        SchemeKey(Scheme::from_name(name).map_or_else(|| Key::Other(name.to_owned()), Key::Known))
+    }
+}
+
+impl PartialEq<Scheme> for SchemeKey {
+    fn eq(&self, other: &Scheme) -> bool {
+        self.0 == Key::Known(*other)
+    }
+}
+
+impl Ord for SchemeKey {
+    fn cmp(&self, other: &SchemeKey) -> std::cmp::Ordering {
+        self.name().cmp(other.name())
+    }
+}
+
+impl PartialOrd for SchemeKey {
+    fn partial_cmp(&self, other: &SchemeKey) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl std::borrow::Borrow<str> for SchemeKey {
+    fn borrow(&self) -> &str {
+        self.name()
+    }
+}
+
+impl std::fmt::Display for SchemeKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl std::fmt::Debug for SchemeKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.name(), f)
+    }
+}
+
+impl serde::Serialize for SchemeKey {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for SchemeKey {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<SchemeKey, D::Error> {
+        Ok(SchemeKey::from(String::deserialize(deserializer)?.as_str()))
+    }
 }
 
 /// Returns the SRI hash of the canonical JSON (RFC 8785, JCS) of the object type, the policy
@@ -41,14 +197,14 @@ pub fn is_sri(s: &str) -> bool {
 /// Never panics, because the document holds only strings, booleans and small integers, which
 /// always canonicalize.
 #[must_use]
-pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> String {
+pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> Sri {
     let mut doc = serde_json::json!({
         "v": 1,
         "type": object,
         "attributes": spec.attributes,
     });
-    // The public attributes are added only when the spec declares them, so that the digests of
-    // the specs without them did not change when this field was introduced.
+    // The public attributes are added only when the spec declares them, so that the pinned
+    // digests of the specs without them stay the same.
     if !spec.public_attributes.is_empty() {
         doc["publicAttributes"] = serde_json::json!(spec.public_attributes);
     }
@@ -65,9 +221,9 @@ pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> String {
 pub const DEFAULT_COMMITMENT_LABEL: &str = "key-management/v1";
 
 /// The identity schemes that this version defines (docs/DESIGN.md §3.1). The lock keys its IDs by
-/// [`Scheme::name`]. It stores the keys as strings, so that a lock with a scheme from a newer
-/// cakeys still loads, and the run reports that scheme as not checked instead of refusing the whole
-/// lock.
+/// [`Scheme::name`], as [`SchemeKey`]s, which also hold the name of a scheme from a newer cakeys.
+/// So such a lock still loads, and the run reports that scheme as not checked instead of refusing
+/// the whole lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scheme {
     /// RFC 7093 §2 method 4: the SHA-256 of the canonical `SubjectPublicKeyInfo`.
@@ -111,12 +267,6 @@ impl Scheme {
         Scheme::TpmCertify,
     ];
 
-    /// The schemes whose computation is deprecated (docs/DESIGN.md §3.1). An identity that the lock
-    /// already records under such a scheme still verifies, with a warning, but `lock` never records
-    /// a new one. A changed or weakened computation gets a *new* scheme name (docs/DESIGN.md §10).
-    /// The list is empty because nothing is deprecated now, and a test checks that.
-    pub const DEPRECATED: [Scheme; 0] = [];
-
     /// The aliases that only the input accepts (the command line and the Nix library). A lock
     /// always uses the scheme name.
     pub const ALIASES: [(&str, Scheme); 1] = [("pubkeyhash", Scheme::Rfc7093m4)];
@@ -141,7 +291,7 @@ impl Scheme {
     /// Returns the scheme with exactly this name. Aliases are not accepted, because the lock
     /// refuses them.
     #[must_use]
-    pub fn from_name(name: &str) -> Option<Scheme> {
+    fn from_name(name: &str) -> Option<Scheme> {
         Scheme::ALL.into_iter().find(|s| s.name() == name)
     }
 
@@ -189,36 +339,6 @@ impl Scheme {
     pub fn from_attestation_kind(kind: &str) -> Option<Scheme> {
         Scheme::ALL.into_iter().find(|s| s.attestation_kind() == Some(kind))
     }
-
-    /// Returns whether the scheme is listed in [`Scheme::DEPRECATED`]. Such a scheme verifies with
-    /// a warning, and the lock never records a new ID of it.
-    #[must_use]
-    pub(crate) fn is_deprecated(self) -> bool {
-        Scheme::DEPRECATED.contains(&self) || deprecated_in_test(self)
-    }
-}
-
-/// Whether a unit test of this crate marked `scheme` deprecated on its own thread
-/// (`DEPRECATED_IN_TEST`, which only the unit tests compile). [`Scheme::DEPRECATED`] is empty, so
-/// without this mark no test could reach the rule that a deprecated scheme is never newly
-/// recorded. Outside this crate's unit tests the function always returns false.
-#[cfg(not(test))]
-fn deprecated_in_test(_scheme: Scheme) -> bool {
-    false
-}
-
-/// See the other definition of this function, which every build outside this crate's unit tests
-/// uses.
-#[cfg(test)]
-fn deprecated_in_test(scheme: Scheme) -> bool {
-    DEPRECATED_IN_TEST.with(|d| d.get() == Some(scheme))
-}
-
-#[cfg(test)]
-thread_local! {
-    /// The scheme that a unit test treats as deprecated on its own thread. Each test runs on its
-    /// own thread, so a mark that one test sets does not reach another test.
-    pub(crate) static DEPRECATED_IN_TEST: std::cell::Cell<Option<Scheme>> = const { std::cell::Cell::new(None) };
 }
 
 impl std::fmt::Display for Scheme {
@@ -260,7 +380,7 @@ pub fn piv_attestation_id(
     serial: &[u8],
     pin_touch_policy: &[u8],
     formfactor: &[u8],
-) -> String {
+) -> Sri {
     sri(&attest_encoding(
         b"cakeys/piv-attestation/v1\0",
         &[issuer_spki, subject_spki, firmware, serial, pin_touch_policy, formfactor],
@@ -274,7 +394,7 @@ pub fn piv_attestation_id(
 /// host's nonce) proves that the statement is fresh. It is used only during verification and is
 /// never part of the ID.
 #[must_use]
-pub fn tpm_certify_id(name: &[u8], qualified_name: &[u8]) -> String {
+pub fn tpm_certify_id(name: &[u8], qualified_name: &[u8]) -> Sri {
     sri(&attest_encoding(b"cakeys/tpm-certify/v1\0", &[name, qualified_name]))
 }
 
@@ -838,8 +958,8 @@ mod tests {
     use crate::config::AttrValue;
 
     /// The OIDs of a key determine its type (ISSUES.md Q20). The P-256 parser refuses a P-256 key
-    /// whose point is not on the curve, and the error names P-256; earlier, such a key was passed
-    /// on to the RSA parser. The error for an algorithm that cakeys does not read names its OID.
+    /// whose point is not on the curve, and the error names P-256; such a key never reaches the
+    /// RSA parser. The error for an algorithm that cakeys does not read names its OID.
     /// The key of every curve is read as a key of that curve.
     #[test]
     fn a_key_is_read_by_the_parser_its_oids_name() {
@@ -1081,9 +1201,8 @@ mod tests {
                 };
                 spec_digest(&o, &s)
             };
-        // The certificate type is in `certificateType`. This digest changed when the field was
-        // introduced and is pinned since then. The RSA, EC and generic-secret digests below must
-        // not change.
+        // The certificate type is in `certificateType`, and the certificate's digest covers it. The
+        // RSA, EC and generic-secret digests below must not change.
         let cert = ObjectCfg { certificate_type: Some("CKC_X_509".into()), ..cfg("CKO_CERTIFICATE", "") };
         let none = SpecCfg {
             object: "x".into(),
@@ -1215,14 +1334,6 @@ mod tests {
         );
     }
 
-    /// The list of deprecated schemes (docs/DESIGN.md §3.1) is empty today, so the addition of a
-    /// name must be a deliberate change that a person reviews. A deprecated name must be a scheme
-    /// that this cakeys knows.
-    #[test]
-    fn the_deprecation_register_is_pinned() {
-        assert!(Scheme::DEPRECATED.is_empty(), "deprecating a scheme is a design decision; see docs/DESIGN.md §3.1");
-    }
-
     /// Scheme names are keys in the lock, so a renamed scheme breaks every lock that records it
     /// (docs/DESIGN.md §10).
     #[test]
@@ -1291,9 +1402,8 @@ mod tests {
         assert_eq!(curve(fixture!("adopt-cert-ed25519.der")), Some(Curve::Ed25519));
     }
 
-    /// There was once a second dispatcher, which read some SPKI forms that `KeyAlg::of_spki` does
-    /// not read. Both `KeyAlg::of_spki` and `spki_canonical` refuse each of those forms. Every SPKI
-    /// that a caller passes has gone through `spki_canonical`, so one dispatcher decides both.
+    /// Both `KeyAlg::of_spki` and `spki_canonical` refuse the same SPKI forms. Every SPKI that a
+    /// caller passes has gone through `spki_canonical`, so one dispatcher decides both.
     #[test]
     fn spki_curve_reads_what_canonical_spkis_hold() {
         let tlv = |tag: u8, body: &[&[u8]]| {

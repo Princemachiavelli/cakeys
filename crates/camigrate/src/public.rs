@@ -58,7 +58,7 @@ pub(crate) fn import(
 pub(crate) fn material(src: &Target, from: &Token, lock: &Lock, notes: &mut Notes) -> Result<Vec<u8>> {
     ops::verify(src, from, lock, notes)?;
     let h = one(from, src)?;
-    match src.object.class {
+    match src.object.class() {
         Class::Certificate => {
             let der = value(from, h)?;
             x509_cert::Certificate::from_der(&der).map_err(|e| {
@@ -159,7 +159,7 @@ pub(crate) fn already_there(dst: &Target, to: &Token, lock: &Lock, notes: &mut N
 /// because other objects may share the locator. It reports what happened, and it returns the
 /// failure `err`.
 pub(crate) fn roll_back(dst: &Target, to: &Token, made: &[ObjectHandle], err: KmError, notes: &mut Notes) -> KmError {
-    match to.destroy_handles(&dst.object, &dst.on_token.locator, made) {
+    match to.destroy_handles(dst.object.cfg(), &dst.on_token.locator, made) {
         Ok(0) => {}
         Ok(n) => notes.say(format!("removed {n} object(s) just imported for {dst}: {err}")),
         Err(d) => notes.say(format!("what was just imported for {dst} is still on the token ({d})")),
@@ -176,7 +176,7 @@ pub(crate) fn roll_back(dst: &Target, to: &Token, made: &[ObjectHandle], err: Km
 ///
 /// The errors of [`free_locator`].
 pub(crate) fn preflight(dst: &Target, to: &Token, bytes: &[u8]) -> Result<Option<ObjectHandle>> {
-    let spki = (dst.object.class == Class::PublicKey).then_some(bytes);
+    let spki = (dst.object.class() == Class::PublicKey).then_some(bytes);
     Ok(free_locator(dst, to, spki)?.public_half)
 }
 
@@ -192,7 +192,7 @@ pub(crate) fn preflight(dst: &Target, to: &Token, bytes: &[u8]) -> Result<Option
 ///
 /// `Conflict` (13) for a colliding object.
 pub(crate) fn free_locator(dst: &Target, to: &Token, spki: Option<&[u8]>) -> Result<Occupied> {
-    let occupied = to.occupied(&dst.object, &dst.on_token.locator, spki)?;
+    let occupied = to.occupied(dst.object.cfg(), &dst.on_token.locator, spki)?;
     if occupied.colliding > 0 {
         return Err(KmError::Conflict(Reason::rule(
             ops::Rule::LocatorFree,
@@ -200,7 +200,7 @@ pub(crate) fn free_locator(dst: &Target, to: &Token, spki: Option<&[u8]>) -> Res
                 "{} object(s) a {} would collide with already sit under the locator of {dst}, and the lock records \
                  no realisation there; refusing to import over them. {}",
                 occupied.colliding,
-                dst.object.class,
+                dst.object.class(),
                 unrecorded_hint(dst)
             ),
         )));
@@ -246,7 +246,7 @@ fn prefixed(t: &Target, e: KmError) -> KmError {
 
 /// Returns the one object of `t`'s class under its locator, which the caller verified just before.
 fn one(tok: &Token, t: &Target) -> Result<ObjectHandle> {
-    match tok.find(class_of(&t.object), &t.on_token.locator)?.as_slice() {
+    match tok.find(class_of(t.object.cfg()), &t.on_token.locator)?.as_slice() {
         [h] => Ok(*h),
         [] => Err(KmError::NotFound(t.to_string().into())),
         _ => Err(KmError::Ambiguous(Reason::check(

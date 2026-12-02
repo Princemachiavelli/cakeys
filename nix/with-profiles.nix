@@ -1,11 +1,11 @@
 # Bundle tool outputs and additional profile packages without recompiling the tools.
 {
- runCommand,
- makeWrapper,
+  runCommand,
+  makeWrapper,
 }:
 {
- tools,
- profiles,
+  tools,
+  profiles,
 }:
 runCommand "cakeys-with-profiles" { nativeBuildInputs = [ makeWrapper ]; } ''
   mkdir -p "$out/bin" "$out/share/cakeys/profiles"

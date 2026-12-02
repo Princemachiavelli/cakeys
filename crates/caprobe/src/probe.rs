@@ -15,7 +15,7 @@
 //! module in order to measure the module (a bare key pair, a derive without a default, the keys
 //! of a wrap probe), and the probe sends them without the provider's adjustment.
 
-use cakeys_core::config::{AttrValue, Binding, Locator, Object, ObjectCfg, SpecCfg, TokenCfg};
+use cakeys_core::config::{AttrValue, Binding, CkaId, Locator, Object, ObjectCfg, SpecCfg, TokenCfg};
 use cakeys_core::id::Curve;
 use cakeys_core::migrate::OaepHash;
 use cakeys_core::pop::{self, RsaPadding};
@@ -106,7 +106,7 @@ enum Target {
     /// Security Officer, into device slots that it selects by `CKA_ID` (ykcs11). Each generation
     /// replaces the slot's key in an SO session. The probe destroys nothing, because PIV cannot
     /// erase a key, so the last key generated stays in the slot.
-    Slot(Vec<u8>),
+    Slot(CkaId),
 }
 
 /// Probes `tok`. The read-only probes always run. When `write` is set, the write probes also run
@@ -182,7 +182,7 @@ pub(crate) fn probe(tok: &Token, cfg: &TokenCfg, write: Option<u32>) -> Result<P
         ));
     }
     if let Target::Slot(id) = &target {
-        check_slot(tok, id)?;
+        check_slot(tok, id.as_bytes())?;
     }
     let mut made = Made {
         tok,
@@ -226,10 +226,7 @@ fn target(tok: &Token, cfg: &TokenCfg) -> Result<Target> {
                 .into(),
             ));
         }
-        // The config loader has already validated it.
-        let id = cakeys_core::hex::decode(id)
-            .ok_or_else(|| KmError::Validation(format!("probe.scratchId {id:?} is not hex").into()))?;
-        return Ok(Target::Slot(id));
+        return Ok(Target::Slot(id.clone()));
     }
     if cfg.probe.scratch_id.is_some() {
         return Err(KmError::Validation(
@@ -350,9 +347,9 @@ pub(crate) struct Draft {
     unwrap_refused: Option<Vec<String>>,
     /// The results of the ECDH probes.
     derive: Derived,
-    /// The evidence for each generation row's answer: the refusal, or the reason why nothing was
-    /// tried.
-    evidence: BTreeMap<Capability, String>,
+    /// The evidence for each generation row that the module refused, with the return value of the
+    /// refusal by name ([`rv_name`]).
+    evidence: BTreeMap<Capability, (Option<String>, String)>,
     /// The mechanisms that the operation probes tried. It is `None` for a read-only probe, which
     /// tries no mechanism and therefore records no `[untested]` table.
     tried: Option<BTreeSet<String>>,
@@ -435,18 +432,18 @@ impl Draft {
 
     /// Records that `c` worked, as `checked` showed.
     fn yes(&mut self, c: Capability, checked: Checked, via: Option<String>) {
-        self.out.set(c, Row { answer: Answer::Yes, by: Some(checked.by()), evidence: None, via });
+        self.out.set(c, Row { answer: Answer::Yes, by: Some(checked.by()), rv: None, evidence: None, via });
     }
 
     /// Records a no by the host's finding: the module answered, and the host found the answer
     /// wrong (another key or another value).
     fn wrong(&mut self, c: Capability, why: String) {
-        self.out.set(c, Row { answer: Answer::No, by: Some(By::Host), evidence: Some(why), via: None });
+        self.out.set(c, Row { answer: Answer::No, by: Some(By::Host), rv: None, evidence: Some(why), via: None });
     }
 
     /// Records that the input for `c` failed with the return value `rv`, and `evidence`
     /// describes the failure. The row is the module's no only when the module refused
-    /// ([`Refusal::Module`]). A device failure, or a refusal before the module was asked, becomes
+    /// ([`Refusal::Module`]), and it records `rv` by name. A device failure, or a refusal before the module was asked, becomes
     /// an `[untested]` entry, and a busy session produces nothing. Every outcome except the
     /// module's no also adds a line to the run's `undetermined` list. A refusal answers only for
     /// the input that produced it: a site never passes the refusal of one capability for another
@@ -454,7 +451,14 @@ impl Draft {
     fn refused(&mut self, undetermined: &mut Vec<String>, c: Capability, rv: Option<u64>, evidence: String) {
         match Refusal::of(rv) {
             Refusal::Module => {
-                self.out.set(c, Row { answer: Answer::No, by: Some(By::Module), evidence: Some(evidence), via: None });
+                let row = Row {
+                    answer: Answer::No,
+                    by: Some(By::Module),
+                    rv: rv_name(rv),
+                    evidence: Some(evidence),
+                    via: None,
+                };
+                self.out.set(c, row);
             }
             class => {
                 undetermined.push(format!("no {c} row: {evidence}{}", undecided_why(class)));
@@ -496,11 +500,11 @@ impl Draft {
         match Refusal::of(rv) {
             Refusal::Module => {
                 match &on {
-                    On::Item(i) => row.cannot.push(i.clone()),
-                    On::Bits(b) if matches!(key_type, KeyKind::Rsa) => row.cannot_bits.push(*b),
-                    On::Bits(b) | On::Bytes(b) => row.cannot_bytes.push(*b),
-                }
-                self.evidence.insert(c, evidence);
+                    On::Item(i) => row.cannot.insert(i.clone()),
+                    On::Bits(b) if matches!(key_type, KeyKind::Rsa) => row.cannot_bits.insert(*b),
+                    On::Bits(b) | On::Bytes(b) => row.cannot_bytes.insert(*b),
+                };
+                self.evidence.insert(c, (rv_name(rv), evidence));
             }
             class => {
                 undetermined.push(format!("no {c} row: {evidence}{}", undecided_why(class)));
@@ -529,7 +533,7 @@ impl Draft {
                 (true, false, _) | (false, _, true) => By::Host,
                 (false, _, false) => By::Module,
             };
-            p.set(c, Row { answer: Answer::of(yes), by: Some(by), evidence: None, via: None });
+            p.set(c, Row { answer: Answer::of(yes), by: Some(by), rv: None, evidence: None, via: None });
         };
         let mut oaep = |worked: Option<Vec<String>>, tried: &[&str], cap: fn(String) -> Capability| {
             for h in tried.iter().filter(|_| worked.is_some()) {
@@ -561,11 +565,16 @@ impl Draft {
             }
             p.capabilities.remove(&c);
             if let Some(entry) = entry {
-                p.untested.insert(c.to_string(), entry);
+                p.untested.capabilities.insert(c, entry);
             }
         }
-        for (c, why) in self.evidence {
+        for (c, (rv, why)) in self.evidence {
             if let Some(row) = p.capabilities.get_mut(&c) {
+                // A size that generated under another binding keeps its yes, which no refusal
+                // names.
+                if row.answer == Answer::No {
+                    row.rv = rv;
+                }
                 row.evidence = Some(why);
             }
         }
@@ -589,13 +598,13 @@ impl Draft {
                     continue;
                 }
                 let (why, note) = untested_why(m, self.slot);
-                p.untested.insert(m.clone(), Untested { why, note: Some(note.into()) });
+                p.untested.mechanisms.insert(m.clone(), Untested { why, note: Some(note.into()) });
             }
             // A mechanism that was tried and worked only where the host had no check is unknown,
             // and never a yes.
             for m in p.advertise.iter().filter(|m| self.unchecked.contains(*m) && !measured.contains(*m)) {
                 let note = "signs, but the host has no verifier for its signatures: only the module says it works";
-                p.untested.insert(m.clone(), Untested { why: Why::Unverified, note: Some(note.into()) });
+                p.untested.mechanisms.insert(m.clone(), Untested { why: Why::Unverified, note: Some(note.into()) });
             }
         }
         p
@@ -607,6 +616,11 @@ impl Draft {
 /// the module's no only when the module refused every way.
 fn worst(rvs: &[Option<u64>]) -> Option<u64> {
     rvs.iter().copied().find(|rv| Refusal::of(*rv) != Refusal::Module).or_else(|| rvs.first().copied()).flatten()
+}
+
+/// Returns the `CKR_*` name of the return value `rv`, which a row of the module's refusal records.
+fn rv_name(rv: Option<u64>) -> Option<String> {
+    rv.map(token::rv_value_name)
 }
 
 /// Returns the text that the run's undetermined line adds for a failure of the class `class`.
@@ -742,7 +756,7 @@ impl Ops {
                 );
                 continue;
             }
-            profile.out.add.push(mech.clone());
+            profile.out.add.insert(mech.clone());
             profile.note(mech.clone(), "not listed; works".into());
         }
         for (mech, why) in self.failed {
@@ -755,7 +769,7 @@ impl Ops {
                 continue;
             }
             if !self.worked.contains(&mech) {
-                profile.out.subtract.mechanisms.push(mech.clone());
+                profile.out.subtract.mechanisms.insert(mech.clone());
             }
             let why = why.join("; ");
             profile
@@ -768,8 +782,6 @@ impl Ops {
                 })
                 .or_insert(why);
         }
-        profile.out.subtract.mechanisms.sort();
-        profile.out.subtract.mechanisms.dedup();
         self.busy
     }
 }
@@ -883,7 +895,7 @@ impl Made<'_> {
         let session = self.session;
         let locator = match &self.scratch.target {
             Target::Labels => None,
-            Target::Slot(id) => Some(Attribute::Id(id.clone())),
+            Target::Slot(id) => Some(Attribute::Id(id.as_bytes().to_vec())),
         };
         let Some(id) = locator else {
             let label = self.scratch.label();
@@ -953,16 +965,16 @@ impl Made<'_> {
     fn create(&mut self, object: &ObjectCfg, spec: &SpecCfg) -> Result<Created> {
         // The probe does not ask the module for a type that cakeys cannot parse (a curve that no
         // crate encodes). That case is undecided, like any refusal without a `CKR_*` value.
-        let object = match Object::new(object) {
+        let object = match Object::parse(object) {
             Ok(o) => o,
             Err(e) => return Ok(Created::Undecided(e)),
         };
         let (loc, label) = match &self.scratch.target {
             Target::Labels => {
                 let label = self.scratch.label();
-                (Locator { label: Some(label.clone()), id: None }, Some(label))
+                (Locator::Label(label.clone()), Some(label))
             }
-            Target::Slot(id) => (Locator { label: None, id: Some(cakeys_core::hex::encode(id)) }, None),
+            Target::Slot(id) => (Locator::Id(id.clone()), None),
         };
         let note = match self.tok.create(object, spec, &loc, None) {
             Ok(note) => note,
@@ -997,12 +1009,12 @@ impl Made<'_> {
         object: &ObjectCfg,
         spec: &SpecCfg,
     ) -> Result<std::result::Result<ObjectHandle, KmError>> {
-        let object = match Object::new(object) {
+        let object = match Object::parse(object) {
             Ok(o) => o,
             Err(e) => return Ok(Err(e)),
         };
         let label = self.scratch.label();
-        let loc = Locator { label: Some(label.clone()), id: None };
+        let loc = Locator::Label(label.clone());
         match self.tok.create(object, spec, &loc, None) {
             Ok(_) => {}
             Err(e) if so_login(&e) => return Err(e),
@@ -1170,7 +1182,7 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
                 ObjectCfg { value_len: value_len.map(Into::into), ..ObjectCfg::new(Class::SecretKey, Some(kt)) };
             match made.create_secret(&object, &usage)? {
                 Ok(h) => {
-                    row.can_bytes.push(bytes);
+                    row.can_bytes.insert(bytes);
                     if kt == Kt::Aes && bytes == 32 && aes.is_none() {
                         aes = Some(h);
                     }
@@ -1198,7 +1210,7 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
         if row.can_bytes.is_empty()
             && let Some(why) = first_refusal
         {
-            profile.out.subtract.mechanisms.push(mech.to_string());
+            profile.out.subtract.mechanisms.insert(mech.to_string());
             profile.note(mech.to_string(), format!("advertised but generation fails: {why}"));
         }
         profile.generate.insert(kind, row);
@@ -1216,8 +1228,8 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
 /// Returns the provider's refusal.
 fn secret_template(tok: &Token, key_type: Kt, label: &str, template: Vec<Attribute>) -> Result<Vec<Attribute>> {
     let object = ObjectCfg { value_len: Some(32u32.into()), ..ObjectCfg::new(Class::SecretKey, Some(key_type)) };
-    let locator = Locator { label: Some(label.to_owned()), id: None };
-    let declared = Declared { object: Object::new(&object)?, spec: &spec(&[], &[]), locator: &locator };
+    let locator = Locator::Label(label.to_owned());
+    let declared = Declared { object: Object::parse(&object)?, spec: &spec(&[], &[]), locator: &locator };
     tok.provider.adjusted(&Template::Generate(declared, Half::Key), template)
 }
 
@@ -1244,7 +1256,7 @@ pub(crate) struct Request<'a> {
 /// - a build without the `kwp` feature does not probe the key wraps that only the patched binding
 ///   names.
 ///
-/// A failure's `CK_RV` is no longer in this list, because every build carries it.
+/// A failure's `CK_RV` is not in this list, because every build carries it.
 fn build_lacks(patched: bool, kwp: bool) -> Vec<&'static str> {
     let mut lacks = Vec::new();
     if !patched {
@@ -1466,7 +1478,7 @@ mod tests {
         ops.record(MechanismType::RSA_PKCS_OAEP, "RSA-2048 decrypt SHA-256", Err("CKR_ARGUMENTS_BAD".into()));
         let mut profile = Draft::new(Profile::from_toml("profile = \"t\"\nmode = \"observed\"\n").unwrap());
         ops.finish(&mut profile);
-        assert_eq!(profile.out.subtract.mechanisms, ["CKM_ECDSA_SHA1"]);
+        assert_eq!(profile.out.subtract.mechanisms, BTreeSet::from(["CKM_ECDSA_SHA1".to_owned()]));
         assert_eq!(profile.out.notes["CKM_ECDSA_SHA1"], "secp256r1: CKR_MECHANISM_INVALID");
         // OAEP worked with one hash, so the mechanism is usable, and the other hash's failure is
         // only a note.
@@ -1477,8 +1489,8 @@ mod tests {
     /// An unlisted mechanism becomes an `add` row only when the host verified one of its
     /// signatures. A mechanism that signed only where the host has no verifier (SHA-1 here)
     /// becomes a note. A mechanism whose signature the host verified once is added, even if it
-    /// also signed where the host could not check (before the fix, any returned bytes produced an
-    /// `add` row).
+    /// also signed where the host could not check. Returned bytes alone never produce an `add`
+    /// row.
     #[test]
     fn only_a_verified_signature_adds_a_mechanism() {
         let mut ops = Ops::default();
@@ -1491,9 +1503,9 @@ mod tests {
         ops.record_signed(MechanismType::SHA224_RSA_PKCS, "RSA-3072", Ok(true));
         let mut profile = Draft::new(Profile::from_toml("profile = \"t\"\nmode = \"observed\"\n").unwrap());
         ops.finish(&mut profile);
-        assert_eq!(profile.out.add, ["CKM_ECDSA_SHA224", "CKM_SHA224_RSA_PKCS"]);
+        assert_eq!(profile.out.add, BTreeSet::from(["CKM_ECDSA_SHA224".to_owned(), "CKM_SHA224_RSA_PKCS".to_owned()]));
         assert!(profile.out.notes["CKM_SHA1_RSA_PKCS"].contains("cannot verify its signatures"));
-        assert_eq!(profile.out.subtract.mechanisms, [] as [String; 0]);
+        assert!(profile.out.subtract.mechanisms.is_empty());
     }
 
     /// One classifier decides every failure. A failure is the module's no only when its return
@@ -1527,7 +1539,7 @@ mod tests {
             let p = draft.finish();
             for c in [cap(), generate()] {
                 assert!(!p.capabilities.contains_key(&c), "{rv:?}: {c} written as a row");
-                assert_eq!(p.untested.get(&c.to_string()).map(|u| u.why), why, "{rv:?}: {c}");
+                assert_eq!(p.untested.capabilities.get(&c).map(|u| u.why), why, "{rv:?}: {c}");
             }
             assert_eq!(undetermined.len(), 2, "{rv:?}: {undetermined:?}");
             assert_eq!(p.untested_problems(), Vec::<String>::new());
@@ -1548,7 +1560,8 @@ mod tests {
         let p = draft.finish();
         for c in [cap(), generate()] {
             let r = &p.capabilities[&c];
-            assert_eq!((r.answer, r.by), (Answer::No, Some(By::Module)), "{c}");
+            let rv = Some("CKR_MECHANISM_INVALID");
+            assert_eq!((r.answer, r.by, r.rv.as_deref()), (Answer::No, Some(By::Module), rv), "{c}");
         }
         assert!(undetermined.is_empty() && p.untested.is_empty());
         // Of the failures of several ways, one failure that is not the module's own refusal
@@ -1562,7 +1575,7 @@ mod tests {
         draft.refused(&mut Vec::new(), cap(), Some(device[0]), "device".into());
         draft.yes(cap(), Checked::same(&1, &1).unwrap(), None);
         let p = draft.finish();
-        assert!(p.capabilities[&cap()].answer.yes() && !p.untested.contains_key(&cap().to_string()));
+        assert!(p.capabilities[&cap()].answer.yes() && !p.untested.capabilities.contains_key(&cap()));
     }
 
     /// A listed mechanism that worked only where the host has no verifier becomes an
@@ -1583,8 +1596,8 @@ mod tests {
         assert!(busy.iter().any(|b| b.contains("the device failed")), "{busy:?}");
         let p = draft.finish();
         assert!(p.subtract.mechanisms.is_empty(), "{:?}", p.subtract.mechanisms);
-        assert_eq!(p.untested.get("CKM_SHA1_RSA_PKCS").map(|u| u.why), Some(Why::Unverified));
-        assert!(!p.untested.contains_key("CKM_SHA256_RSA_PKCS"));
+        assert_eq!(p.untested.mechanisms.get("CKM_SHA1_RSA_PKCS").map(|u| u.why), Some(Why::Unverified));
+        assert!(!p.untested.mechanisms.contains_key("CKM_SHA256_RSA_PKCS"));
         assert_eq!(p.untested_problems(), Vec::<String>::new());
     }
 

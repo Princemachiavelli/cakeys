@@ -352,9 +352,9 @@ EOF
   if [[ -f $out ]]; then
     runner install -D -m 644 /dev/stdin /run/caprobe/profile.toml <"$out"
   fi
-  # The flags every regeneration shares are the verb's (profiles/LEDGER.toml, [regen]); it diffs
-  # against the committed profile when there is one. The module profiles alone: profiles/ also
-  # holds LEDGER.toml, which is no profile (17).
+  # The flags every regeneration shares are the verb's; it diffs against the committed profile
+  # when there is one. The module profiles alone: profiles/ also holds REPROBE.toml, which is no
+  # profile (17).
   runner "$(realpath "$bin")" --config /run/caprobe/keys.toml regenerate "$name" --profiles /run/caprobe/profiles/modules \
     --token cloudhsm --out /run/caprobe/profile.toml --accept || rc=$?
   runner rm -f /run/caprobe/pin
@@ -363,9 +363,12 @@ EOF
   mkdir -p "$(dirname "$out")"
   # The runner's copy is accepted above; the committed profile is replaced only with
   # CAKEYS_ACCEPT=1, else the profile goes beside it (docs/DEVELOPMENT.md, "Golden files").
-  [[ -f $out && -z ${CAKEYS_ACCEPT:-} ]] && out=$out.new
-  runner cat /run/caprobe/profile.toml >"$out"
-  echo "wrote $out"
+  local written=$out
+  [[ -f $out && -z ${CAKEYS_ACCEPT:-} ]] && written=$out.new
+  runner cat /run/caprobe/profile.toml >"$written"
+  echo "wrote $written"
+  PROVENANCE_FROM=$written "$repo/scripts/provenance.sh" "profiles/modules/$name.toml" \
+    "AWS CloudHSM $mode cluster, us-west-1, through ${p11#*-}" "CAKEYS_AWS_MODE=$mode scripts/cloud/aws.sh probe $name"
   return "$rc"
 }
 

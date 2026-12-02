@@ -23,7 +23,7 @@ fn module_and_token_provenance_warn_but_do_not_fail() {
     assert_ne!(seen["module"]["version"].as_str().unwrap(), "");
     assert_eq!(seen["token"]["model"].as_str(), Some(REF.model));
     assert!(!real["observed"]["uri"].as_str().unwrap().contains("module-path"), "URI is a pure locator");
-    assert!(!stderr(&e.km(&verify)).contains("warning"));
+    assert_said!(stderr(&e.run(&verify)));
 
     let path = e.dir.join("keys.lock");
     let original = std::fs::read_to_string(&path).unwrap();
@@ -32,28 +32,28 @@ fn module_and_token_provenance_warn_but_do_not_fail() {
     // A different module version still verifies (the identity is the CA-ID), with a warning.
     // The test does not use 0.0, because kryoptic reports that as its library version.
     std::fs::write(&path, original.replace(&format!("version = \"{version}\""), "version = \"99.99\"")).unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert!(stderr(&o).contains("warning:") && stderr(&o).contains("with module"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // The same build identity in a different file causes only a note.
     std::fs::write(&path, original.replace(loaded, "/nix/store/old-softhsm/lib/libsofthsm2.so")).unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert!(stderr(&o).contains("note:") && !stderr(&o).contains("warning:"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // The file's hash is recorded too. Other content at the same path (a file replaced in place,
     // as can happen outside the Nix store) causes a warning.
     let hash = seen["module"]["hash"].as_str().unwrap().to_owned();
     assert_eq!(hash, sri(&std::fs::read(loaded).unwrap()));
     std::fs::write(&path, original.replace(&hash, "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=")).unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert!(stderr(&o).contains("warning:") && stderr(&o).contains("of hash"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // A different token causes a warning.
     std::fs::write(&path, original.replace(&format!("model = \"{}\"", REF.model), "model = \"Other\"")).unwrap();
-    assert!(stderr(&e.km(&verify)).contains("realised on token Other"));
+    assert_said!(stderr(&e.run(&verify)));
 
     // A writing `lock` binds the realisation again and records the current module and token.
     assert_eq!(e.code(&r), 22);
@@ -68,23 +68,23 @@ fn module_and_token_provenance_warn_but_do_not_fail() {
     let link = e.dir.join("module.so");
     std::os::unix::fs::symlink(&e.module, &link).unwrap();
     let via_link = format!("ref={}", link.display());
-    assert_eq!(module_path(&e.km(&[&["--module", via_link.as_str()][..], &r[..]].concat())), loaded);
+    assert_eq!(module_path(&e.run(&[&["--module", via_link.as_str()][..], &r[..]].concat())), loaded);
     let module = std::path::Path::new(&e.module);
     let bare = format!("ref={}", module.file_name().unwrap().to_str().unwrap());
     // The loader's search variable: LD_LIBRARY_PATH on Linux, DYLD_LIBRARY_PATH on darwin.
     let dir = module.parent().unwrap();
     let search = [("LD_LIBRARY_PATH", dir), ("DYLD_LIBRARY_PATH", dir)];
-    assert_eq!(module_path(&e.km_env(&[&["--module", bare.as_str()][..], &r[..]].concat(), &search)), loaded);
+    assert_eq!(module_path(&e.run_env(&[&["--module", bare.as_str()][..], &r[..]].concat(), &search)), loaded);
     // A per-machine `module = "$NAME"`: when the variable is unset, the module is unavailable (16,
     // because this host's environment does not provide it), unless --module replaces it first, as
     // lib.mkKeys does in a build sandbox that sets no such variable.
     let toml = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap();
     e.write_config(&toml.replace(&format!("module = \"{}\"", e.module), "module = \"$CAKEYS_TEST_UNSET_MODULE\""));
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 16);
-    assert!(stderr(&o).contains("CAKEYS_TEST_UNSET_MODULE"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&[&["--module", via_link.as_str()][..], &verify[..]].concat()), 0);
-    assert!(!stderr(&e.km(&verify)).contains("warning"));
+    assert_said!(stderr(&e.run(&verify)));
 }
 
 /// The field classes have an effect: removing `observed`, `provenance` and the observation table
@@ -219,7 +219,7 @@ fn update_lock_waits_for_the_sidecar_lock() {
     let held =
         std::fs::File::options().write(true).create(true).truncate(false).open(e.dir.join("keys.lock.lck")).unwrap();
     held.lock().unwrap();
-    let spawn = |args: &[&str]| e.run().command(args).spawn().unwrap();
+    let spawn = |args: &[&str]| e.command().command(args).spawn().unwrap();
     // A reader never takes the sidecar lock, so `check` finishes while the lock is held. This
     // holds however slow the build is (a debug build behind the fault shim takes over a second),
     // because a reader that waited would never finish.
@@ -238,8 +238,8 @@ fn update_lock_waits_for_the_sidecar_lock() {
     assert!(status.success());
     drop(held);
     // An updater waits, and prints a note before it blocks. The test waits for that note, and never
-    // for a timer, because a slow build (the fault shim's) once outlasted the timer without taking
-    // any lock.
+    // for a timer, because a slow build (the fault shim's) can outlast a timer without taking any
+    // lock.
     let (waited, code) = waits_for_the_sidecar(&e, &r);
     waited.unwrap_or_else(|said| panic!("the updater did not wait for the sidecar lock: {said}"));
     assert_eq!(code, Some(0));
@@ -268,7 +268,7 @@ fn waits_for_the_sidecar(e: &Suite, args: &[&str]) -> (Result<(), String>, Optio
     let sidecar = e.dir.join("keys.lock.lck");
     let held = std::fs::File::options().write(true).create(true).truncate(false).open(&sidecar).unwrap();
     held.lock().unwrap();
-    let mut run = e.run().command(args).stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let mut run = e.command().command(args).stderr(std::process::Stdio::piped()).spawn().unwrap();
     let lines = std::io::BufRead::lines(std::io::BufReader::new(run.stderr.take().unwrap()));
     let (tell, heard) = std::sync::mpsc::channel();
     let reader = std::thread::spawn(move || {
@@ -315,18 +315,21 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     let r = ["lock", "--spec", "signing-soft", "--token", "ref"];
     let compare = [&r[..], &["--dry-run"]].concat();
     let lock = e.dir.join("keys.lock");
-    let refused = |o: &Output, why: &str| {
-        let err = stderr(o);
-        assert_eq!(code(o), 21, "{err}");
-        assert!(err.contains(why) && err.contains("--dry-run"), "{err}");
+    // Each refusal says why it was refused, in a snapshot of its own, by name.
+    let refused = |o: &Output, name: &str| {
+        assert_eq!(code(o), 21, "{}", stderr(o));
+        assert_said!(name, stderr(o));
     };
 
     // Without a lock, every verb refuses (17), names --new-lock, and creates nothing.
     std::fs::remove_file(&lock).unwrap();
+    let mut said = String::new();
     for args in [&r[..], &compare, &["check", "--spec", "signing-soft", "--token", "ref"], &["gc"]] {
-        let o = e.km(args);
-        assert!(code(&o) == 17 && stderr(&o).contains("--new-lock"), "{args:?}: {}", stderr(&o));
+        let o = e.run(args);
+        assert_eq!(code(&o), 17, "{args:?}: {}", stderr(&o));
+        writeln!(said, "{args:?}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
     assert!(!lock.exists());
     // With --new-lock, a compare-only run reads the lock as empty: first use exits 18, and no
     // lock is created.
@@ -337,15 +340,15 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     // leave the token's objects unchanged.
     let resolve = ["resolve", "--spec", "signing-soft", "--token", "ref"];
     let before = state::snapshot(&[&lock], &[e.token_view()]);
-    let o = e.km(&[&["--new-lock"][..], &resolve].concat());
+    let o = e.run(&[&["--new-lock"][..], &resolve].concat());
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     state::assert_unchanged(&before, &state::snapshot(&[&lock], &[e.token_view()]), "resolve");
-    // `--update-lock` no longer exists (2), because writing is the default.
+    // There is no `--update-lock` (2), because writing is the default.
     assert_eq!(e.code(&[&r[..], &["--update-lock"]].concat()), 2);
     // A writing run records the first use, prints that it wrote the lock, and exits 22.
-    let o = e.km(&[&["--new-lock"][..], &r[..]].concat());
+    let o = e.run(&[&["--new-lock"][..], &r[..]].concat());
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert!(stderr(&o).contains(&format!("updated {}", lock.display())), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert!(e.lock()["realisations"]["signing-soft"]["ref"].is_table());
     // A second run changes nothing: it exits 0, and the lock is untouched.
     let before = std::fs::read(&lock).unwrap();
@@ -355,16 +358,19 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     // In a Nix build sandbox, a writing run is refused before it starts, including a delete. A
     // comparison and `check` work there.
     let sandbox = [("NIX_BUILD_TOP", e.dir.as_path())];
-    refused(&e.km_env(&r, &sandbox), "Nix build sandbox");
-    refused(&e.km_env(&["delete", "--spec", "signing-soft", "--token", "ref"], &sandbox), "Nix build sandbox");
-    assert_eq!(code(&e.km_env(&compare, &sandbox)), 0);
-    assert_eq!(code(&e.km_env(&["check", "signing.id.rfc7093m4"], &sandbox)), 0);
-    assert_eq!(code(&e.km_env(&resolve, &sandbox)), 0);
+    refused(&e.run_env(&r, &sandbox), "lock-default-sandbox-lock");
+    refused(
+        &e.run_env(&["delete", "--spec", "signing-soft", "--token", "ref"], &sandbox),
+        "lock-default-sandbox-delete",
+    );
+    assert_eq!(code(&e.run_env(&compare, &sandbox)), 0);
+    assert_eq!(code(&e.run_env(&["check", "signing.id.rfc7093m4"], &sandbox)), 0);
+    assert_eq!(code(&e.run_env(&resolve, &sandbox)), 0);
 
     // A read-only lock (unless the test runs as root, which access(2) lets write anyway).
     std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o444)).unwrap();
     if std::fs::OpenOptions::new().append(true).open(&lock).is_err() {
-        refused(&e.km(&r), "is not writable");
+        refused(&e.run(&r), "lock-default-read-only-lock");
         assert_eq!(e.code(&compare), 0);
         assert_eq!(e.code(&resolve), 0);
     } else {
@@ -380,7 +386,10 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
         let elsewhere = ro.join("keys.lock");
         let elsewhere = elsewhere.to_str().unwrap();
         assert_eq!(e.code(&[&["--lock", elsewhere][..], &r[..]].concat()), 17);
-        refused(&e.km(&[&["--new-lock", "--lock", elsewhere][..], &r[..]].concat()), "directory");
+        refused(
+            &e.run(&[&["--new-lock", "--lock", elsewhere][..], &r[..]].concat()),
+            "lock-default-read-only-directory",
+        );
         assert_eq!(e.code(&[&["--new-lock", "--lock", elsewhere][..], &compare[..]].concat()), 18);
     } else {
         skip("lockfile", REF.require_var, "the read-only directory: this user writes into a mode-555 one");
@@ -390,7 +399,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
 
 /// `CAKEYS_CONFIG` and `CAKEYS_LOCK` stand in for `--config` and `--lock`, and the flags take
 /// precedence over them. A lock that exists but cannot be read is an I/O failure (1), and never a
-/// first use. Neither the variables nor exit 1 had a test before.
+/// first use.
 #[test]
 fn the_variables_name_the_files_and_an_unreadable_lock_is_an_io_failure() {
     use std::os::unix::fs::PermissionsExt;
@@ -436,7 +445,7 @@ fn the_variables_name_the_files_and_an_unreadable_lock_is_an_io_failure() {
     if std::fs::File::open(&elsewhere).is_ok() {
         skip("lock-vars", REF.require_var, "the unreadable lock: this user reads a mode-000 file");
     } else {
-        let o = e.km(&[&["--lock", elsewhere.to_str().unwrap()][..], &verify[..]].concat());
+        let o = e.run(&[&["--lock", elsewhere.to_str().unwrap()][..], &verify[..]].concat());
         assert_eq!(code(&o), 1, "{}", stderr(&o));
     }
     std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o644)).unwrap();
@@ -524,9 +533,9 @@ fn the_lock_pins_type_spec_provenance_and_schemes() {
     // 2. A changed spec (which the token still satisfies) needs the lock to be recorded again.
     std::fs::write(&toml, config.replace("CKA_EXTRACTABLE = false }", "CKA_EXTRACTABLE = false, CKA_PRIVATE = true }"))
         .unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 14);
-    assert!(stderr(&o).contains("spec 'signing-soft' changed in keys.toml"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&r), 22);
     assert_eq!(e.code(&verify), 0);
     std::fs::write(&toml, &config).unwrap();
@@ -536,19 +545,15 @@ fn the_lock_pins_type_spec_provenance_and_schemes() {
     // 3. Provenance: another provider causes a warning, and another cakeys version causes a
     //    note.
     std::fs::write(&path, locked.replace(&format!("provider = \"{}\"", REF.provider), "provider = \"other\"")).unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert!(stderr(&o).contains("warning:") && stderr(&o).contains("provider other"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     let version = seen["cakeysVersion"].as_str().unwrap();
     std::fs::write(&path, locked.replace(&format!("cakeysVersion = \"{version}\""), "cakeysVersion = \"0.0.0\""))
         .unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert!(
-        stderr(&o).contains("note:") && stderr(&o).contains("cakeys 0.0.0") && !stderr(&o).contains("warning:"),
-        "{}",
-        stderr(&o)
-    );
+    assert_said!(stderr(&o));
 
     // 4. A scheme that this cakeys does not know is reported by name, and not skipped without
     //    a message.
@@ -560,16 +565,16 @@ fn the_lock_pins_type_spec_provenance_and_schemes() {
         ),
     )
     .unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert!(stderr(&o).contains("futurehash") && stderr(&o).contains("does not know"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // The alias is accepted only as input: a lock that records `pubkeyhash` is refused with a
     // hint to rename it.
     std::fs::write(&path, locked.replace("rfc7093m4 = ", "pubkeyhash = ")).unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("the lock uses 'rfc7093m4'"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // A lock with IDs but without a type is incomplete.
     let lock_without_type = locked

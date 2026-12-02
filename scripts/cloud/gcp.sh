@@ -155,7 +155,7 @@ probe() {
     shift
   done
   ((write)) && preflight
-  local bin variant lib name out cfg rc=0 status=0
+  local bin variant lib name out written cfg rc=0 status=0
   # packages.cakeys has no check phase: the Nix-built caprobe, as scripts/regen-profiles.sh builds it.
   bin=${CAPROBE:-$(nix build --no-link --print-out-paths "$repo#packages.x86_64-linux.cakeys^caprobe")/bin/caprobe}
   echo unused >"$state/pin"
@@ -171,14 +171,14 @@ tokenLabel = "caprobe"
 pinFile = "$state/pin"
 probe = { scratch = true }
 EOF
-    # The module profiles alone: profiles/ also holds LEDGER.toml, which is no profile (17).
+    # The module profiles alone: profiles/ also holds REPROBE.toml, which is no profile (17).
     local -a args=(--config "$state/keys.toml")
     if ((write)); then
       out=$repo/profiles/modules/$name.toml
       mkdir -p "$(dirname "$out")"
-      # The flags every regeneration shares are the verb's (profiles/LEDGER.toml, [regen]); it
-      # diffs against the committed profile when there is one. Over the committed profile only
-      # with CAKEYS_ACCEPT=1: else beside it, as $out.new.
+      # The flags every regeneration shares are the verb's; it diffs against the committed
+      # profile when there is one. Over the committed profile only with CAKEYS_ACCEPT=1: else
+      # beside it, as $out.new.
       args+=(regenerate "$name" --profiles "$repo/profiles/modules" --token gcp --out "$out" ${CAKEYS_ACCEPT:+--accept})
     else
       out=$state/${variant}-read-only.toml
@@ -189,6 +189,13 @@ EOF
     KMS_PKCS11_CONFIG=$cfg "$bin" "${args[@]}" || rc=$?
     [[ $rc == 0 || $rc == 15 ]] || status=$rc
     echo "wrote $out (exit $rc)"
+    if ((write)) && [[ $rc == 0 || $rc == 15 ]]; then
+      # caprobe leaves a .new beside the profile only when the regeneration is pending.
+      written=$out
+      [[ -f $out.new ]] && written=$out.new
+      PROVENANCE_FROM=$written "$repo/scripts/provenance.sh" "profiles/modules/$name.toml" \
+        "Google Cloud KMS, protection level HSM, $location, through ${lib#*-}" "scripts/cloud/gcp.sh probe --write"
+    fi
   done
   if ((write)); then
     local live

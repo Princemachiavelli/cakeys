@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: unsupported: the device attestation certificate (slot f9) is not exposed on 'yk'; cakeys verifies slot attestations to a pinned Yubico root through it, never to the slot certificate alone

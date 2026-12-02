@@ -34,8 +34,8 @@ const FORMFACTOR: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.4.1.4
 /// chain was verified.
 #[derive(Debug)]
 pub(crate) struct PivAttested {
-    pub id: String,
-    pub root: String,
+    pub id: id::Sri,
+    pub root: id::Sri,
 }
 
 /// Verifies the slot's attestation certificate, and the device certificate that signed it,

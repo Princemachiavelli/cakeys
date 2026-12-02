@@ -1,0 +1,15 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: said
+---
+["create", "--token", "typo"]:
+error: invalid: unknown token 'typo'
+
+["create", "--spec", "a-two", "--token", "ref-anon"]:
+error: invalid: no spec places spec 'a-two' on token 'ref-anon'
+
+["create", "typo"]:
+error: invalid: unknown object 'typo'
+
+["create", "two", "--spec", "b-second"]:
+error: invalid: spec 'b-second' realises 'second', not 'two'

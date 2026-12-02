@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/check.rs
+expression: stderr(&o)
+---
+note: check: the attestation chain's certificate dates are not checked

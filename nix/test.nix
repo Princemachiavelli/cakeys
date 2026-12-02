@@ -41,8 +41,8 @@ let
     { config, lock ? null }:
     let
       sp = builtins.storePath;
-      km = import (sp "${./lib.nix}");
-      keys = km.mkKeys {
+      cakeysLib = import (sp "${./lib.nix}");
+      keys = cakeysLib.mkKeys {
         inherit config lock;
         cakeys = sp "${cakeys}";
         modules.softhsm = sp "${pkgs.softhsm}" + "/lib/softhsm/libsofthsm2.so";
@@ -95,7 +95,7 @@ let
     testScript = ''
       import re
 
-      km = "cakeys --config /root/keys.toml"
+      cakeys = "cakeys --config /root/keys.toml"
       def build(extra="", ok=True):
           # Token objects created by root must stay usable by the sandboxed nixbld builder.
           machine.succeed("chmod -R a+rwX ${stateDir}")
@@ -125,8 +125,8 @@ let
       )
 
       with subtest("no lock yet: refused (17) unless --new-lock starts one"):
-          assert "--new-lock" in expect(f"{km} validate", 17)
-          print(machine.succeed(f"{km} --new-lock validate"))
+          assert "--new-lock" in expect(f"{cakeys} validate", 17)
+          print(machine.succeed(f"{cakeys} --new-lock validate"))
           machine.fail("test -e /root/keys.lock")
 
       ${
@@ -137,12 +137,12 @@ let
                 assert "`cakeys create` makes it" in out, out
                 # The key is created out of band; the sandbox's check then fails like a FOD with
                 # a fake hash, and never creates a second key (else: exit 12, ambiguous).
-                first = got(expect(f"{km} --new-lock create --spec signing-soft --token softhsm --no-update-lock", 18))
+                first = got(expect(f"{cakeys} --new-lock create --spec signing-soft --token softhsm --no-update-lock", 18))
                 assert got(build(ok=False)) == first
-                expect(f"{km} --new-lock resolve --spec signing-soft --token softhsm", 0)
+                expect(f"{cakeys} --new-lock resolve --spec signing-soft --token softhsm", 0)
 
             with subtest("record out of band (22: the lock was written), then the consumer builds"):
-                expect(f"{km} --new-lock lock --spec signing-soft --token softhsm", 22)
+                expect(f"{cakeys} --new-lock lock --spec signing-soft --token softhsm", 22)
                 assert first in machine.succeed("cat /root/keys.lock")
                 machine.succeed("cp /root/keys.lock /root/keys.lock.built")
                 out = build("--arg lock /root/keys.lock.built")
@@ -152,11 +152,11 @@ let
         else
           ''
             with subtest("only create creates; first use fails with got:"):
-                expect(f"{km} --new-lock lock --spec signing-soft --token softhsm --dry-run", 11)
-                first = got(expect(f"{km} --new-lock create --spec signing-soft --token softhsm --no-update-lock", 18))
-                assert got(expect(f"{km} --new-lock lock --spec signing-soft --token softhsm --dry-run", 18)) == first
-                expect(f"{km} --new-lock lock --spec signing-soft --token softhsm", 22)
-                expect(f"{km} lock --spec signing-soft --token softhsm", 0)
+                expect(f"{cakeys} --new-lock lock --spec signing-soft --token softhsm --dry-run", 11)
+                first = got(expect(f"{cakeys} --new-lock create --spec signing-soft --token softhsm --no-update-lock", 18))
+                assert got(expect(f"{cakeys} --new-lock lock --spec signing-soft --token softhsm --dry-run", 18)) == first
+                expect(f"{cakeys} --new-lock lock --spec signing-soft --token softhsm", 22)
+                expect(f"{cakeys} lock --spec signing-soft --token softhsm", 0)
           ''
       }
 
@@ -172,28 +172,28 @@ let
           assert oracle == first, f"{oracle} != {first}"
 
       with subtest("check prints the URI, by pair and by identity"):
-          assert expect(f"{km} check --spec signing-soft --token softhsm", 0).startswith("pkcs11:")
-          assert expect(f"{km} check signing.id.rfc7093m4", 0).startswith("pkcs11:")
+          assert expect(f"{cakeys} check --spec signing-soft --token softhsm", 0).startswith("pkcs11:")
+          assert expect(f"{cakeys} check signing.id.rfc7093m4", 0).startswith("pkcs11:")
 
       with subtest("wrap-rebind identity for an extractable AES key"):
-          got(expect(f"{km} create --spec kek-wrap --token softhsm --no-update-lock", 18))
-          expect(f"{km} lock --spec kek-wrap --token softhsm", 22)
+          got(expect(f"{cakeys} create --spec kek-wrap --token softhsm --no-update-lock", 18))
+          expect(f"{cakeys} lock --spec kek-wrap --token softhsm", 22)
           lock = machine.succeed("cat /root/keys.lock")
           assert 'mode = "wrap-rebind"' in lock, lock
           # The AES session copy gets every AES commitment.
           for scheme in ["cmac", "kcv-ecb", "kw"]:
               assert re.search(rf'^"?{scheme}"? = "sha256-', lock, re.M), (scheme, lock)
-          expect(f"{km} check --spec kek-wrap --token softhsm", 0)
+          expect(f"{cakeys} check --spec kek-wrap --token softhsm", 0)
 
       with subtest("DELETE + If-Match is idempotent and guarded"):
-          delete = f"{km} delete --spec signing-soft --token softhsm"
+          delete = f"{cakeys} delete --spec signing-soft --token softhsm"
           expect(f"{delete} --if-match sha256-AAAA", 14)
-          expect(f"{km} check --spec signing-soft --token softhsm", 0)
+          expect(f"{cakeys} check --spec signing-soft --token softhsm", 0)
           expect(f"{delete} --dry-run", 0)
-          expect(f"{km} check --spec signing-soft --token softhsm", 0)
+          expect(f"{cakeys} check --spec signing-soft --token softhsm", 0)
           expect(delete, 22)
           expect(delete, 0)
-          expect(f"{km} check --spec signing-soft --token softhsm", 11)
+          expect(f"{cakeys} check --spec signing-soft --token softhsm", 11)
 
       ${lib.optionalString isVM ''
         with subtest("caveat: a cached consumer does not re-contact the token; --check does"):

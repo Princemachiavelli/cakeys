@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+note: create: 'new' (spec 'new') on token 'yk': generation not decided: unknown — module profile ykcs11/2.7 records no CKK_EC generation (deferred: capability)
+error: unavailable: C_Login (SO) with soCredentialFile/soCredentialEnv: CKR_PIN_INCORRECT; it must hold the module's admin credential (the SO PIN; ykcs11: the PIV management key in hex, or the PIN on a device whose management key is PIN-protected)

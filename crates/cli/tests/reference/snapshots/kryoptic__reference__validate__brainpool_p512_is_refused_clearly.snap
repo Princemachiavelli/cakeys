@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/validate.rs
+expression: stderr(&o)
+---
+error: unsupported: [TESTS]/cakeys-kryoptic-bp512/keys.toml: object 'k': curve "brainpoolP512r1": no RustCrypto crate validates and encodes it yet

@@ -153,7 +153,7 @@ pub(crate) fn export(
         target,
         transport: Some(TransportRef {
             object: transport.object().to_owned(),
-            rfc7093m4: transport.rfc7093m4().to_owned(),
+            rfc7093m4: transport.rfc7093m4().clone(),
         }),
         keys,
     })
@@ -229,8 +229,10 @@ fn hold<'a>(items: &'a [Item<'a>], from: &Token, lock: &'a Lock, notes: &mut Not
             Held::Public(bytes)
         } else {
             let loc = &src.on_token.locator;
-            let h = from.find_key(&src.object, loc, false)?.ok_or_else(|| KmError::NotFound(src.to_string().into()))?;
-            Held::Key(h, (src.object.class == Class::PrivateKey).then(|| from.spki(h, loc)).transpose()?)
+            let h = from
+                .find_key(src.object.cfg(), loc, false)?
+                .ok_or_else(|| KmError::NotFound(src.to_string().into()))?;
+            Held::Key(h, (src.object.class() == Class::PrivateKey).then(|| from.spki(h, loc)).transpose()?)
         };
         found.push(Found { item, locked, object_type, held });
     }
@@ -445,7 +447,7 @@ pub(crate) fn preflight(
     let tr = tr.ok_or_else(|| no_transport(dst))?;
     ops::verify(tr, to, lock, notes)?;
     let unwrapping = to
-        .find_key(&tr.object, &tr.on_token.locator, false)?
+        .find_key(tr.object.cfg(), &tr.on_token.locator, false)?
         .ok_or_else(|| KmError::NotFound(format!("{tr}: the transport key").into()))?;
     // The locator is checked per class (`Token::occupied`). A certificate under the same locator
     // is not a collision, and a public key object that already holds the bundle's public key is
@@ -470,7 +472,7 @@ pub(crate) fn preflight(
 ///
 /// `PreconditionFailed` (14) for an EC or Edwards private key whose binding is `token-asserted`.
 pub(crate) fn check_carried(e: &Entry, dst: &Target) -> Result<()> {
-    let own_identity = !matches!(dst.object.key_type, Some(KeyType::Ec | KeyType::EcEdwards));
+    let own_identity = !matches!(dst.object.key_type(), Some(KeyType::Ec | KeyType::EcEdwards));
     if own_identity || ops::binding(dst) != Some(Binding::TokenAsserted) {
         return Ok(());
     }
@@ -480,7 +482,7 @@ pub(crate) fn check_carried(e: &Entry, dst: &Target) -> Result<()> {
             "{dst}: binding = \"token-asserted\" proves nothing of the {} key '{}' a bundle file carries: its \
              identity would rest on the public key the bundle itself names; bind it with pop-sign or pop-ecdh \
              there, or move it with `camigrate migrate`",
-            dst.object.key_type.map_or_else(String::new, |k| k.to_string()),
+            dst.object.key_type().map_or_else(String::new, |k| k.to_string()),
             e.object
         ),
     )))
@@ -551,7 +553,7 @@ fn check_against_lock(b: &Bundle, e: &Entry, dst: &Target, tr: Option<&Target>, 
     if named.object != tr.object_name || tr_id != Some(&named.rfc7093m4) {
         return Err(mismatch(
             "transport key",
-            format!("{} {}", tr.object_name, tr_id.map_or("<none>", String::as_str)),
+            format!("{} {}", tr.object_name, tr_id.map_or("<none>", cakeys_core::id::Sri::as_str)),
             format!("{} {}", named.object, named.rfc7093m4),
         ));
     }

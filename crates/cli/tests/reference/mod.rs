@@ -16,6 +16,7 @@ use cryptoki::object::{Attribute, AttributeType, ObjectClass};
 use cryptoki::session::Session;
 use cryptoki::types::AuthPin;
 use hmac::{Hmac, KeyInit, Mac};
+use std::fmt::Write as _;
 use std::process::{Command, Output};
 
 use crate::REF;
@@ -100,16 +101,14 @@ fn plant_secret(s: &Session, label: &str, kt: cryptoki::object::KeyType, value: 
 /// is found in one of two ways. When the private key exposes no public key (`SoftHSM` EC and
 /// Edwards keys), the proof of possession fails. When the private key holds its own
 /// `CKA_PUBLIC_KEY_INFO` (kryoptic), the cross-check against the locked material refuses it before
-/// any proof runs.
+/// any proof runs. The caller's snapshot of stderr says which.
 fn assert_swapped_key_conflict(o: &Output) {
-    let err = stderr(o);
-    assert_eq!(code(o), 13, "{err}");
-    assert!(err.contains("proof of possession failed") || err.contains("disagrees with the key material"), "{err}");
+    assert_eq!(code(o), 13, "{}", stderr(o));
 }
 
 impl Suite {
     /// Writes this test's copy of the module configuration with `mechanism` hidden, and returns
-    /// the variable name and the file path for [`Workdir::km_env`].
+    /// the variable name and the file path for [`Workdir::run_env`].
     fn hiding(&self, mechanism: &str) -> (&'static str, std::path::PathBuf) {
         let conf = std::fs::read_to_string(std::env::var(REF.conf_var).unwrap()).unwrap();
         let hidden = self.dir.join(format!("no-{mechanism}.conf"));

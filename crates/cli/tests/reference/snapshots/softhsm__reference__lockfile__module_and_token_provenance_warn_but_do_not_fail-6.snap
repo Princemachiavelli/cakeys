@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+error: unavailable: token 'ref': module: environment variable CAKEYS_TEST_UNSET_MODULE ("$CAKEYS_TEST_UNSET_MODULE") is not set

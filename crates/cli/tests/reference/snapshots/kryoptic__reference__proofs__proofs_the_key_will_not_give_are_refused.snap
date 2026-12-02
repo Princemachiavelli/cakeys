@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: unavailable: token 'ref-anon': the private key is CKA_ALWAYS_AUTHENTICATE and needs the user PIN per use; configure pinFile or pinEnv

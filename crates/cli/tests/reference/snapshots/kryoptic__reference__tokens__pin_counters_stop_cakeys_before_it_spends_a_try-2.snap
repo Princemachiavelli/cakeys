@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/tokens.rs
+expression: stderr(&o)
+---
+note: create: 'signing' (spec 'signing-soft') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+error: unavailable: token 'ref': one user PIN try is left before it locks (CKF_USER_PIN_FINAL_TRY); cakeys will not spend it on a PIN file that may be wrong — log in once by hand with the right PIN to reset the counter

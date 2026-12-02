@@ -1,0 +1,19 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: stderr(&o)
+---
+WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+softhsm -> tpm2 (capabilities: softhsm from the token, tpm2 from the token)
+  pr                       tpm2-ptool                 host      ready
+      note: not sealed: tpm2 (tpm2-pkcs11) unwraps nothing
+      note: tpm2 can attest the key's residence, not its generation (CKA_LOCAL = false)
+      note: the key enters tpm2_ptool's own process, which cakeys cannot zeroize, through an in-memory file, never a file on disk
+      note: tpm2_ptool takes tpm2's user PIN only on its command line, where other local users can read it while it runs
+WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+'pr' (spec 'pr-b') on token 'tpm2': tpm2_ptool imported the key, but the token could not be opened again to record it: it is in the TPM under its locator, unrecorded; record it with `cakeys lock --spec pr-b --token tpm2`, or remove it with `tpm2_ptool rmobject`
+pr: not moved: unavailable: C_Login: CKR_DEVICE_ERROR
+error: unavailable: C_Login: CKR_DEVICE_ERROR

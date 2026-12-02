@@ -1,0 +1,7 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: stderr(&o)
+---
+warning: create: skipped, unsupported: unsupported: 'k1' (spec 'k1') on token 'ref': token 'ref' cannot generate it: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+created 'p256' (spec 'p256') on token 'ref'
+updated [TESTS]/cakeys-softhsm-create_gate/keys.lock

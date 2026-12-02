@@ -2,7 +2,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
 
@@ -231,7 +231,7 @@ pub(super) fn open_session(ctx: &Pkcs11, slot: cryptoki::slot::Slot, mode: Sessi
     }
 }
 
-/// Opens the session that `access` asks for ([`read_write`]), and logs in as the user when a PIN
+/// Opens the session that `access` asks for ([`session_mode`]), and logs in as the user when a PIN
 /// is configured. The login is refused when the counters say that it must not be tried.
 #[expect(clippy::too_many_arguments, reason = "the open's parts, as Token::open has them")]
 pub(super) fn session(
@@ -323,24 +323,36 @@ mod tests {
         }
     }
 
-    /// Dry writes remain read-only and refuse the same write-protected tokens as real writes.
+    /// Tests every access on a write-protected token and on a token that is not. A dry run of a
+    /// write refuses exactly what the write refuses (exit 15), and it never opens a read-write
+    /// session. Only a write and scratch work open read-write sessions, and scratch work never
+    /// does so on a write-protected token. A read refuses nothing, and neither does
+    /// `create --dry-run` or `delete --dry-run` on a token that is not write-protected.
     #[test]
-    fn session_policy_respects_access_and_providers() {
-        let generic = crate::provider::Generic;
-        for access in [Access::Read, Access::Write, Access::Scratch, Access::DryWrite] {
-            for protected in [false, true] {
-                let got = session_mode(&generic, "t", access, protected)
-                    .map(|mode| mode == SessionMode::ReadWrite)
-                    .map_err(|e| e.exit_code());
-                let want = match (access, protected) {
-                    (Access::Write | Access::DryWrite, true) => Err(15),
-                    (Access::Write, false) | (Access::Scratch, false) => Ok(true),
-                    (Access::Read | Access::DryWrite, false) | (Access::Scratch, true) => Ok(false),
-                    (Access::Read, true) => Ok(false),
-                };
-                assert_eq!(got, want, "{access:?}, write-protected {protected}");
-            }
+    fn a_dry_run_refuses_the_token_its_write_refuses() {
+        // (access, write-protected) => read-write session, or the exit code of the refusal.
+        let table = [
+            (Access::Read, false, Ok(false)),
+            (Access::Read, true, Ok(false)),
+            (Access::Write, false, Ok(true)),
+            (Access::Write, true, Err(15)),
+            (Access::Scratch, false, Ok(true)),
+            (Access::Scratch, true, Ok(false)),
+            (Access::DryWrite, false, Ok(false)),
+            (Access::DryWrite, true, Err(15)),
+        ];
+        for (access, protected, want) in table {
+            let got = session_mode(&crate::provider::Generic, "t", access, protected)
+                .map(|mode| mode == SessionMode::ReadWrite)
+                .map_err(|e| e.exit_code());
+            assert_eq!(got, want, "{access:?}, write-protected {protected}");
         }
+    }
+
+    /// A provider may ask for read-write sessions for reads, but never on a write-protected token,
+    /// and a dry run stays read-only whatever the provider asks.
+    #[test]
+    fn a_provider_chooses_the_session_within_the_write_protection() {
         assert_eq!(session_mode(&RwReads, "t", Access::Read, false).unwrap(), SessionMode::ReadWrite);
         assert!(session_mode(&RwReads, "t", Access::Read, true).is_err());
         assert_eq!(session_mode(&RwReads, "t", Access::DryWrite, false).unwrap(), SessionMode::ReadOnly);

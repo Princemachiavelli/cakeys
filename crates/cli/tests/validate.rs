@@ -17,23 +17,20 @@ fn validate(config: &str) -> Output {
 /// The two static-gate cases of docs/CAPROBE.md are each refused (15), and the message names the
 /// profile that decided: kryoptic asked to generate secp256k1 (`origin = "create"`), and a `kw`
 /// commitment through p11-kit. Two refusals end the run with 20, and each one is listed with its
-/// own code (it was 15). A token about which nothing is known is skipped with a note.
+/// own code (it was 15). A token about which nothing is known is skipped with a note. A spec that
+/// the profiles allow passes without a message: P-256 on kryoptic.
 #[test]
 fn a_profile_no_refuses_and_names_its_profile() {
     let out = validate("gate.toml");
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(code(&out), 20, "{err}");
-    // The test checks which pair was refused and which profile decided, not the sentence around
-    // them.
-    let line = |start: &str| err.lines().find(|l| l.contains(start)).unwrap_or_else(|| panic!("{start}: {err}"));
-    let k1 = line("'k1' (spec 'k1-kry') on token 'kry': token 'kry' cannot");
-    assert!(k1.starts_with("exit 15: ") && k1.contains("kryoptic/1.5"), "{err}");
-    assert!(err.contains("2 refusals by the static gate, each listed above with its exit code"), "{err}");
-    let kw = line("'aes' (spec 'aes-kw')");
-    assert!(kw.contains("CKM_AES_KEY_WRAP") && kw.contains("p11-kit/0.26"), "{err}");
-    assert!(err.contains("token 'unknown': no provider named"), "{err}");
-    // A spec that the profiles allow passes without a message: P-256 on kryoptic.
-    assert!(!err.contains("'p256' (spec 'p256-kry') on token 'kry'"), "{err}");
+    assert_eq!(code(&out), 20, "{}", stderr(&out));
+    assert_said!(stderr(&out), @"
+    note: validate: 'p256' (spec 'p256-kry') on token 'unknown': token 'unknown': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: token 'fwd' (keys.toml's provider): module profile softhsm/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: validate: token 'kry' (keys.toml's provider): module profile kryoptic/1.5 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    exit 15: unsupported: 'aes' (spec 'aes-kw') on token 'fwd': token 'fwd' cannot do what mode 'commitment' needs (CKM_AES_KEY_WRAP: no — p11-kit/0.26: the RPC does not marshal these mechanisms [run])
+    exit 15: unsupported: 'k1' (spec 'k1-kry') on token 'kry': token 'kry' cannot generate it: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+    error: objects failed: 2 refusals by the static gate, each listed above with its exit code
+    ");
 }
 
 /// When keys.toml names no provider, the module and token that the lock recorded select the
@@ -46,10 +43,13 @@ fn a_profile_no_refuses_and_names_its_profile() {
 #[test]
 fn the_lock_resolves_a_token_keys_toml_does_not_name() {
     let out = validate("keys.toml");
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(code(&out), 0, "{err}");
-    assert!(err.contains("token 'softhsm' were recorded with 3 different observations"), "{err}");
-    assert!(err.contains("`lock` them") && !err.contains("softhsm/2.7"), "{err}");
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_said!(stderr(&out), @"
+    note: validate: 'shared' (spec 'shared-nosign') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: 'shared' (spec 'shared-sign') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: 'signing-cert' (spec 'signing-cert') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: 'signing' (spec 'signing-soft') on token 'softhsm': the realisations on token 'softhsm' were recorded with 3 different observations of its module and token (shared-nosign; signing-soft; shared-sign); `lock` them to record the current one, so its profile is known only when it opens (deferred: templates, capability)
+    ");
 
     let w = Workdir::new("validate-one-observation");
     // Add one object that the lock does not pin yet, so `create` would make it there. Its length
@@ -64,15 +64,14 @@ fn the_lock_resolves_a_token_keys_toml_does_not_name() {
         lock["realisations"][spec]["softhsm"].as_table_mut().unwrap().remove("observation");
     }
     std::fs::write(w.dir.join("keys.lock"), toml::to_string(&lock).unwrap()).unwrap();
-    let out = w.km(&["validate"]);
-    let err = stderr(&out);
-    assert_eq!(code(&out), 0, "{err}");
-    let fresh =
-        "'fresh' (spec 'fresh') on token 'softhsm': generation not decided: unknown — module profile softhsm/2.7";
-    assert!(err.contains(fresh), "{err}");
+    let out = w.run(&["validate"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
     // The lock pins every other object, so `create` would make none of them, and the gate asks
     // about no other generation.
-    assert_eq!(err.lines().filter(|l| l.contains("generation")).count(), 1, "{err}");
+    assert_said!(stderr(&out), @"
+    note: validate: 'fresh' (spec 'fresh') on token 'softhsm': generation not decided: unknown — module profile softhsm/2.7 probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only (deferred: capability)
+    note: validate: 'fresh' (spec 'fresh') on token 'softhsm': commitments not decided (hmac-sha256: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only) (deferred: capability)
+    ");
 }
 
 /// The gate decides a secret key to create by the lengths that the module profile recorded, in
@@ -107,23 +106,17 @@ fn a_secret_key_to_create_is_decided_by_its_recorded_lengths() {
     ]
     .concat();
     w.write_config(&text);
-    let out = w.km(&["validate"]);
-    let err = stderr(&out);
-    assert_eq!(code(&out), 0, "{err}");
-    let noted = |object: &str, what: &str| {
-        err.lines().any(|l| l.contains(&format!("'{object}' (spec")) && l.contains(what) && l.contains("not decided"))
-    };
-    for object in ["aes", "des3", "mac", "short"] {
-        assert!(!noted(object, "generation"), "{object}: {err}");
-    }
-    assert!(noted("huge", "generation"), "{err}");
-    assert!(err.contains("probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only"), "{err}");
+    let out = w.run(&["validate"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
     // SoftHSM computes the HMAC commitment at 32 and 64 bytes and refuses 16 bytes. 48 bytes lies
     // between two lengths that worked. 8 bytes lies below a refused length, so it is unknown, and
     // never a yes.
-    assert!(!noted("mac", "commitments"), "{err}");
-    assert!(noted("short", "commitments"), "{err}");
-    assert!(err.contains("probed hmac-sha256 at 16, 32, 64 bytes only"), "{err}");
+    assert_said!(stderr(&out), @"
+    note: validate: 'huge' (spec 'huge') on token 'soft': generation not decided: unknown — module profile softhsm/2.7 probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only (deferred: capability)
+    note: validate: 'huge' (spec 'huge') on token 'soft': commitments not decided (hmac-sha256: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only) (deferred: capability)
+    note: validate: 'short' (spec 'short') on token 'soft': commitments not decided (hmac-sha256: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only) (deferred: capability)
+    note: validate: token 'soft' (keys.toml's provider): module profile softhsm/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    ");
 }
 
 /// This test checks what the gate refuses or leaves undecided from keys.toml alone. A hash-bound
@@ -178,36 +171,48 @@ fn the_gate_refuses_what_it_can_decide_and_says_what_it_cannot() {
         String::new()
     };
     w.write_config(&(text + &tpm));
-    let out = w.km(&["validate"]);
+    let out = w.run(&["validate"]);
     let err = stderr(&out);
-    // Refusals with 15 and 17 give exit 20, and each refusal line starts with its own code (it
-    // used to be 15, whatever the codes were).
+    // Refusals with 15 and 17 give exit 20, and each refusal line starts with its own code.
     assert_eq!(code(&out), 20, "{err}");
     assert!(
         err.lines().any(|l| l.starts_with("exit 17: ")) && err.lines().any(|l| l.starts_with("exit 15: ")),
         "{err}"
     );
-    let hmac = if cakeys_pkcs11::binding::patched() {
-        "'mac' (spec 'mac-soft') on token 'soft': token 'soft' cannot do what mode 'commitment' needs \
-         (CKM_SHA384_KEY_GEN: no — softhsm/2.7: not advertised)"
+    // The build decides two of the lines: the tpm token is there only with the tpm2 feature, and a
+    // cryptoki without the patches refuses the HMAC key by its type. Each has a snapshot of its own.
+    let (build, rest): (Vec<&str>, Vec<&str>) =
+        err.lines().partition(|l| l.contains("token 'tpm'") || l.contains("'mac' (spec 'mac-soft')"));
+    assert_said!(rest.join("\n"), @r#"
+    note: validate: 'gen' (spec 'p-gen') on token 'gen': the profiles do not decide (CKM_EC_KEY_PAIR_GEN: unknown — no module profile selected) (deferred: capability)
+    note: validate: 'gen' (spec 'p-gen') on token 'gen': generation not decided: unknown — no module profile selected (deferred: capability)
+    note: validate: token 'gen' (keys.toml's provider): module profile (none) chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: validate: token 'soft' (keys.toml's provider): module profile softhsm/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: validate: token 'yk' (keys.toml's provider): module profile ykcs11/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    exit 15: unsupported: 'aes' (spec 'aes-yk') on token 'yk' opts into attestation, but provider 'ykcs11' attests only ["CKO_PRIVATE_KEY", "CKO_PUBLIC_KEY"]
+    exit 15: unsupported: 'aes' (spec 'aes-yk') on token 'yk': token 'yk' cannot do what mode 'commitment' needs (CKM_AES_CMAC: no — ykcs11/2.7: not advertised)
+    exit 17: invalid: 'yk-in' (spec 'in-yk') on token 'yk': provider 'ykcs11': ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)
+    exit 15: unsupported: 'soft' (spec 'p-soft') on token 'soft' opts into attestation, but provider 'softhsm' attests nothing on this module
+    exit 17: invalid: 'yk' (spec 'p-yk') on token 'yk': provider 'ykcs11': ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)
+    error: objects failed: 6 refusals by the static gate, each listed above with its exit code
+    "#);
+    let tpm = build.iter().filter(|l| l.contains("token 'tpm'")).copied().collect::<Vec<_>>().join("\n");
+    let mac = build.iter().filter(|l| l.contains("'mac'")).copied().collect::<Vec<_>>().join("\n");
+    if cfg!(feature = "tpm2") {
+        assert_said!(tpm, @"
+        note: validate: 'tpm' (spec 'p-tpm') on token 'tpm': generation not decided: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_EC generation (deferred: capability)
+        note: validate: token 'tpm' (keys.toml's provider): module profile tpm2-pkcs11/1.10+amd-ftpm chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+        ");
     } else {
-        "CKK_SHA384_HMAC: this build's cryptoki maps it to CKK_SHA256_HMAC"
-    };
-    for line in [
-        hmac,
-        "opts into attestation, but provider 'softhsm' attests nothing on this module",
-        "opts into attestation, but provider 'ykcs11' attests only [\"CKO_PRIVATE_KEY\", \"CKO_PUBLIC_KEY\"]",
-        "validate: 'gen' (spec 'p-gen') on token 'gen': the profiles do not decide",
-        "validate: 'tpm' (spec 'p-tpm') on token 'tpm': generation not decided",
-    ] {
-        if line.contains("'tpm'") && !cfg!(feature = "tpm2") {
-            continue;
-        }
-        assert!(err.contains(line), "expected {line:?} in\n{err}");
+        assert_eq!(tpm, "");
     }
-    for pair in ["'yk' (spec 'p-yk') on token 'yk': provider 'ykcs11'", "'yk-in' (spec 'in-yk') on token 'yk'"] {
-        let refused = err.lines().find(|l| l.contains(pair)).unwrap_or_else(|| panic!("{pair}: {err}"));
-        assert!(refused.contains("ykcs11 ignores CKA_LABEL when generating"), "{refused}");
+    if cakeys_pkcs11::binding::patched() {
+        assert_said!(mac, @"
+        note: validate: 'mac' (spec 'mac-soft') on token 'soft': generation not decided: unknown — module profile softhsm/2.7 records no CKK_SHA384_HMAC generation (deferred: capability)
+        exit 15: unsupported: 'mac' (spec 'mac-soft') on token 'soft': token 'soft' cannot do what mode 'commitment' needs (CKM_SHA384_KEY_GEN: no — softhsm/2.7: not advertised)
+        ");
+    } else {
+        assert!(mac.contains("CKK_SHA384_HMAC: this build's cryptoki maps it to CKK_SHA256_HMAC"), "{mac}");
     }
 }
 
@@ -228,18 +233,14 @@ fn a_provider_known_only_at_open_defers_its_rules_by_name() {
          [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
          tokens.yk = { locator = { CKA_LABEL = \"under-a-label\" }, origin = \"create\" }\n",
     );
-    let deferred = "(deferred: placement, own-generation, templates, capability)";
-    let out = w.km(&["validate"]);
-    let err = stderr(&out);
-    assert_eq!(code(&out), 0, "{err}");
-    let line = err.lines().find(|l| l.contains("'k' (spec 's') on token 'yk'")).unwrap_or_else(|| panic!("{err}"));
-    assert!(line.ends_with(deferred), "{line}");
+    let out = w.run(&["validate"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_said!(stderr(&out), @"note: validate: 'k' (spec 's') on token 'yk': token 'yk': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)");
 
-    let out = w.km(&["create", "--dry-run"]);
+    let out = w.run(&["create", "--dry-run"]);
     assert_eq!(code(&out), 16, "{}", stderr(&out));
-    assert_eq!(code(&w.km(&["create"])), 16, "the run, the same");
-    let rows: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    let rules: Vec<&str> =
-        rows[0]["deferred"].as_array().unwrap().iter().map(|d| d["rule"].as_str().unwrap()).collect();
-    assert_eq!(rules, ["placement", "own-generation", "templates", "capability"], "{rows}");
+    assert_eq!(code(&w.run(&["create"])), 16, "the run, the same");
+    let rows = state::rows(&out);
+    let rules: Vec<&str> = rows[0].deferred.iter().map(|d| d.rule.as_str()).collect();
+    assert_eq!(rules, ["placement", "own-generation", "templates", "capability"], "{rows:?}");
 }

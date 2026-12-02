@@ -3,7 +3,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
 
@@ -18,10 +18,14 @@ use super::*;
 /// crashes the process after its work is done (libkmsp11's gRPC threads \[run\] did this in about
 /// one run in twenty, with exit code 139 instead of the run's own code). Opening the module again
 /// maps the same library and initializes it again.
-///
-/// The second field is the library's key in [`LIBRARIES`]. The third field holds, for each slot,
-/// the user PIN with which a token of this process logged in.
-pub(super) struct Library(pub(super) Pkcs11, pub(super) String, pub(super) Logins);
+pub(super) struct Library {
+    /// The initialized module.
+    pub(super) ctx: Pkcs11,
+    /// The library's key in [`LIBRARIES`].
+    pub(super) key: String,
+    /// For each slot, the user PIN with which a token of this process logged in.
+    pub(super) logins: Logins,
+}
 
 /// For each slot, the user PIN with which a `Token` of this process logged in. When the module
 /// answers "already logged in" at open, the configured PIN is checked against this record,
@@ -39,10 +43,10 @@ impl Drop for Library {
     /// so this cannot deadlock.
     fn drop(&mut self) {
         let mut open = LIBRARIES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let _ = self.0.clone().finalize();
-        std::mem::forget(self.0.clone());
-        if open.get(&self.1).is_some_and(|w| w.strong_count() == 0) {
-            open.remove(&self.1);
+        let _ = self.ctx.clone().finalize();
+        std::mem::forget(self.ctx.clone());
+        if open.get(&self.key).is_some_and(|w| w.strong_count() == 0) {
+            open.remove(&self.key);
         }
         FINALIZED.notify_all();
     }
@@ -102,7 +106,7 @@ pub(super) fn library(module: &str) -> Result<Arc<Library>> {
         return Ok(library);
     }
     ctx.initialize(CInitializeArgs::new(CInitializeFlags::OS_LOCKING_OK)).map_err(ck("C_Initialize"))?;
-    let library = Arc::new(Library(ctx, key.clone(), Logins::default()));
+    let library = Arc::new(Library { ctx, key: key.clone(), logins: Logins::default() });
     open.insert(key, Arc::downgrade(&library));
     Ok(library)
 }

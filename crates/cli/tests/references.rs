@@ -10,6 +10,7 @@
 
 mod common;
 
+use cakeys_core::id::Sri;
 use common::xref::{Env, Plant, Ref, env};
 use common::*;
 use cryptoki::mechanism::Mechanism;
@@ -30,19 +31,18 @@ impl Env {
     /// two references both compute reports the same ID, and each reference then verifies. The
     /// identity must also be the one that the host computes: each `(scheme, ID)` of `oracle` that
     /// the references computed must have that ID, and the references must have computed at least
-    /// one of them (when the test only compared the references with each other, an encoder bug that
-    /// they all shared passed).
+    /// one of them, so that an encoder bug that they all share fails.
     fn assert_one_identity(&self, spec: &str, refs: &[&Ref], oracle: &[(&str, String)]) {
-        let mut seen: BTreeMap<String, (serde_json::Value, &str)> = BTreeMap::new();
+        let mut seen: BTreeMap<String, (Sri, &str)> = BTreeMap::new();
         for r in refs {
-            let o = self.km(r, &["lock", "--spec", spec, "--token", r.name]);
+            let o = self.run(r, &["lock", "--spec", spec, "--token", r.name]);
             assert_eq!(code(&o), 22, "{spec} on {}: {}", r.name, String::from_utf8_lossy(&o.stderr));
-            let resolved = lock_result(&o);
-            for (scheme, id) in resolved["ids"].as_object().unwrap() {
-                match seen.get(scheme) {
-                    Some((want, by)) => assert_eq!(id, want, "{spec}: {scheme} on {} differs from {by}", r.name),
+            for (scheme, id) in lock_result(&o).more.ids {
+                let scheme = scheme.name().to_owned();
+                match seen.get(&scheme) {
+                    Some((want, by)) => assert_eq!(&id, want, "{spec}: {scheme} on {} differs from {by}", r.name),
                     None => {
-                        seen.insert(scheme.clone(), (id.clone(), r.name));
+                        seen.insert(scheme, (id, r.name));
                     }
                 }
             }
@@ -52,13 +52,13 @@ impl Env {
             .iter()
             .filter_map(|(scheme, want)| {
                 let (got, by) = seen.get(*scheme)?;
-                assert_eq!(got.as_str(), Some(want.as_str()), "{spec}: {scheme} on {by} is not the host's");
+                assert_eq!(got.as_str(), want.as_str(), "{spec}: {scheme} on {by} is not the host's");
                 Some(*scheme)
             })
             .collect();
         assert!(!known.is_empty(), "{spec}: none of {oracle:?} computed, only {:?}", seen.keys().collect::<Vec<_>>());
         for r in refs {
-            assert_eq!(code(&self.km(r, &["check", "--spec", spec, "--token", r.name])), 0, "{spec} on {}", r.name);
+            assert_eq!(code(&self.run(r, &["check", "--spec", spec, "--token", r.name])), 0, "{spec} on {}", r.name);
         }
     }
 
@@ -374,7 +374,7 @@ fn the_same_scenario_gets_the_same_verdict_on_every_reference() {
         + &Env::spec("swap", "swap", sign, &created, "xref-v-swap", "");
     e.config(&body);
     let verdicts = |spec: &str, refs: &[&Ref]| -> BTreeMap<&str, i32> {
-        refs.iter().map(|r| (r.name, code(&e.km(r, &["resolve", "--spec", spec, "--token", r.name])))).collect()
+        refs.iter().map(|r| (r.name, code(&e.run(r, &["resolve", "--spec", spec, "--token", r.name])))).collect()
     };
     let expect = |spec: &str, refs: &[&Ref], want: i32| {
         let got = verdicts(spec, refs);
@@ -386,23 +386,28 @@ fn the_same_scenario_gets_the_same_verdict_on_every_reference() {
 
     // Record the swap key everywhere, then replace each private key with another P-256 key.
     for r in &created {
-        assert_eq!(code(&e.km(r, &["lock", "--spec", "swap", "--token", r.name])), 22, "{}", r.name);
+        assert_eq!(code(&e.run(r, &["lock", "--spec", "swap", "--token", r.name])), 22, "{}", r.name);
     }
     for r in e.refs(|r| r.plant == Plant::Create) {
         let s = open_session(&r.module, r.token_label, "1234");
         let (p256, usage) = ([Attribute::EcParams(P256.to_vec())], [Attribute::Sign(true), Attribute::Sensitive(true)]);
         swap_private_key(&s, "xref-v-swap", &Mechanism::EccKeyPairGen, &p256, &usage, &[]);
     }
-    let swapped: BTreeMap<&str, (i32, bool)> = created
+    let swapped: BTreeMap<&str, (i32, String)> = created
         .iter()
         .map(|r| {
-            let o = e.km(r, &["check", "--spec", "swap", "--token", r.name]);
-            let err = String::from_utf8_lossy(&o.stderr);
-            let why = err.contains("proof of possession failed") || err.contains("disagrees with the key material");
-            (r.name, (code(&o), why))
+            let o = e.run(r, &["check", "--spec", "swap", "--token", r.name]);
+            (r.name, (code(&o), stderr(&o)))
         })
         .collect();
-    assert!(swapped.values().all(|v| *v == (13, true)), "swap: want 13 everywhere, got {swapped:?}");
+    assert!(swapped.values().all(|(c, _)| *c == 13), "swap: want 13 everywhere, got {swapped:?}");
+    let said = swapped.iter().map(|(name, (_, err))| [name, ": ", err.as_str()].concat()).collect::<String>();
+    assert_said!(said, @"
+    kryoptic: error: conflict: token 'kryoptic' reports a CKA_PUBLIC_KEY_INFO ([SRI]) that disagrees with the key material ([SRI])
+    kryoptic-der: error: conflict: token 'kryoptic-der' reports a CKA_PUBLIC_KEY_INFO ([SRI]) that disagrees with the key material ([SRI])
+    p11kit: error: conflict: proof of possession failed: the private key did not sign for the public key [SRI] (signature error)
+    softhsm: error: conflict: proof of possession failed: the private key did not sign for the public key [SRI] (signature error)
+    ");
 }
 
 /// `origin` (keys.toml): an object on several tokens is created on the pair whose origin is
@@ -430,11 +435,16 @@ fn create_happens_where_origin_says_create() {
         soft.name, kry.name
     );
     e.config(&body);
-    let o = e.km(soft, &["create", "--spec", "born"]);
+    let o = e.run(soft, &["create", "--spec", "born"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert!(stderr(&o).contains("origin = \"import\": camigrate brings its material here"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    note: create: skipped 'born' (spec 'born') on token 'kryoptic': origin = "import": camigrate brings its material here (camigrate migrate born --to kryoptic), never `create`
+    note: create: 'born' (spec 'born') on token 'softhsm': token 'softhsm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    created 'born' (spec 'born') on token 'softhsm'
+    updated [TESTS]/cakeys-references-xref-create-on/keys.lock
+    "#);
     assert_eq!(open_session(&soft.module, soft.token_label, "1234").labelled("xref-born").len(), 2, "the pair");
     assert_eq!(open_session(&kry.module, kry.token_label, "1234").labelled("xref-born"), []);
-    assert_eq!(code(&e.km(kry, &["create", "--spec", "born", "--token", "kryoptic"])), 17);
+    assert_eq!(code(&e.run(kry, &["create", "--spec", "born", "--token", "kryoptic"])), 17);
     assert_eq!(open_session(&kry.module, kry.token_label, "1234").labelled("xref-born"), []);
 }

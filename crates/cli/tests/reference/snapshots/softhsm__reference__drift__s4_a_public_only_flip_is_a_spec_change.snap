@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&verify)
+---
+error: precondition failed: spec 'k' changed in keys.toml since it was realised on 'ref' (publicOnly false -> true); review the change, then `lock`

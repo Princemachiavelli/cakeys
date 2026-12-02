@@ -1,0 +1,30 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml",
+      "digest": {
+        "sha256": "f5a58b11f8313b623941539d176ed2bf3e7267ee4ffea0e0aa342535173fca58"
+      }
+    }
+  ],
+  "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
+  "predicate": {
+    "command": "caprobe regenerate tpm2-pkcs11/1.10+amd-ftpm --token ftpm --accept, by crates/caprobe/tests/ftpm.rs under UPDATE_EXPECT=1 through nix/ftpm-test-env.sh and scripts/local-tests.sh",
+    "commit": "ef19b935ce675f2808dc7f7bc2651fbcbc027c54",
+    "date": "2026-12-02",
+    "tool": {
+      "caprobe": "0.1.0",
+      "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",
+      "cryptoki-patches": [
+        "cryptoki-hmac-key-types.patch",
+        "cryptoki-aes-key-wrap-kwp.patch",
+        "cryptoki-rsa-aes-key-wrap.patch",
+        "cryptoki-allowed-mechanisms-unnamed.patch",
+        "0003-Add-RvError-to-CK_RV-and-its-name.patch",
+        "cryptoki-nonzero-info-flags.patch"
+      ]
+    },
+    "device": "the development machine's AMD fTPM, firmware 3.87, through tpm2-pkcs11 1.10.1, on a fresh transient store"
+  }
+}

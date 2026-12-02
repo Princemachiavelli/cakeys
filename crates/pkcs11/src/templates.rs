@@ -51,10 +51,10 @@ pub fn policy(
 ///
 /// # Errors
 ///
-/// The same errors as [`policy`], and the baseline's parse error, which is a bug in the commit.
+/// The same errors as [`policy`], and `Validation` when no profile set is active.
 pub fn known_policy(attrs: &BTreeMap<String, AttrValue>) -> Result<Option<Vec<Attribute>>> {
     let baseline =
-        cakeys_profile::Set::active().and_then(|s| s.baseline()).map_err(|e| KmError::Validation(e.into()))?;
+        cakeys_profile::Set::active().map(cakeys_profile::Set::baseline).map_err(|e| KmError::Validation(e.into()))?;
     // This flag records whether the mapper found a name that it does not know. That is the only
     // failure that means "cannot decide". The flag, and not the kind of the error, distinguishes
     // it from every other error that `policy` returns.
@@ -74,10 +74,10 @@ pub fn known_policy(attrs: &BTreeMap<String, AttrValue>) -> Result<Option<Vec<At
 
 /// Returns `CKA_TOKEN` and the locator attributes, with which every token object's template
 /// starts.
-fn token_object(on: Declared<'_>) -> Result<Vec<Attribute>> {
+fn token_object(on: Declared<'_>) -> Vec<Attribute> {
     let mut t = vec![Attribute::Token(true)];
-    t.extend(locator_attrs(on.locator)?);
-    Ok(t)
+    t.extend(locator_attrs(on.locator));
+    t
 }
 
 /// Adds a public key's defaults next to the spec's public `policy`: `CKA_VERIFY = true` and
@@ -110,15 +110,18 @@ pub fn public_declares(spec: &SpecCfg, name: &str) -> bool {
 ///
 /// `Validation` for a secret key without its size (`valueLen`). Any error from the key type.
 pub fn generation_key(on: Declared<'_>, policy: Vec<Attribute>) -> Result<Vec<Attribute>> {
-    let mut t = token_object(on)?;
+    let mut t = token_object(on);
     match key_type_of(on.object)? {
         KeyType::RSA | KeyType::EC | KeyType::EC_EDWARDS => {}
         // The key type fixes the length, so a template with `CKA_VALUE_LEN` would be
         // inconsistent.
         KeyType::DES3 => t.extend([Attribute::Class(ObjectClass::SECRET_KEY), Attribute::KeyType(KeyType::DES3)]),
         kt => {
-            let len =
-                on.object.value_len.ok_or_else(|| KmError::Validation("secret keys need valueLen (bytes)".into()))?;
+            let len = on
+                .object
+                .cfg()
+                .value_len
+                .ok_or_else(|| KmError::Validation("secret keys need valueLen (bytes)".into()))?;
             t.extend([
                 Attribute::Class(ObjectClass::SECRET_KEY),
                 Attribute::KeyType(kt),
@@ -142,10 +145,11 @@ pub fn generation_public(
     public_policy: Vec<Attribute>,
     ec_params: Option<&[u8]>,
 ) -> Result<Option<Vec<Attribute>>> {
-    let mut t = token_object(on)?;
+    let mut t = token_object(on);
     match key_type_of(on.object)? {
         KeyType::RSA => {
-            let bits = on.object.modulus_bits.ok_or_else(|| KmError::Validation("RSA keys need modulusBits".into()))?;
+            let bits =
+                on.object.cfg().modulus_bits.ok_or_else(|| KmError::Validation("RSA keys need modulusBits".into()))?;
             t.extend([Attribute::ModulusBits(bits.into()), Attribute::PublicExponent(vec![1, 0, 1])]);
         }
         KeyType::EC | KeyType::EC_EDWARDS => {
@@ -169,10 +173,10 @@ pub fn generation_public(
 pub fn import_key(on: Declared<'_>, policy: Vec<Attribute>) -> Result<Vec<Attribute>> {
     let mut t = vec![
         Attribute::Token(true),
-        Attribute::Class(crate::token::class_of(&on.object)),
+        Attribute::Class(crate::token::class_of(on.object.cfg())),
         Attribute::KeyType(key_type_of(on.object)?),
     ];
-    t.extend(locator_attrs(on.locator)?);
+    t.extend(locator_attrs(on.locator));
     t.extend(policy);
     Ok(t)
 }
@@ -191,7 +195,7 @@ pub fn public_half(
     material: Option<Vec<Attribute>>,
 ) -> Result<Vec<Attribute>> {
     let mut t = vec![Attribute::Token(true), Attribute::Class(ObjectClass::PUBLIC_KEY)];
-    t.extend(locator_attrs(on.locator)?);
+    t.extend(locator_attrs(on.locator));
     t.extend(material.into_iter().flatten());
     t.extend(public_policy);
     public_defaults(on, &mut t);
@@ -209,10 +213,10 @@ pub fn public_half(
 ///
 /// Any error from the locator.
 pub fn object(on: Declared<'_>, policy: Vec<Attribute>, material: Option<Vec<Attribute>>) -> Result<Vec<Attribute>> {
-    let mut t = token_object(on)?;
+    let mut t = token_object(on);
     t.extend(policy);
-    t.extend(material.unwrap_or_else(|| kind(&on.object)));
-    if on.object.class == Class::Data && on.spec.flag("CKA_PRIVATE").is_none() {
+    t.extend(material.unwrap_or_else(|| kind(on.object.cfg())));
+    if on.object.class() == Class::Data && on.spec.flag("CKA_PRIVATE").is_none() {
         t.push(Attribute::Private(false));
     }
     Ok(t)
@@ -423,7 +427,7 @@ mod tests {
     #[test]
     fn the_public_half_takes_its_defaults_from_its_own_declarations() {
         let object = ObjectCfg { curve: Some("secp256r1".into()), ..ObjectCfg::new(Class::PrivateKey, Some(Kt::Ec)) };
-        let locator = Locator { label: Some("k".into()), id: None };
+        let locator = Locator::Label("k".into());
         let count = |t: &[Attribute], ty: AttributeType| t.iter().filter(|a| a.attribute_type() == ty).count();
         for (private, public, carries) in [
             (&[("CKA_PRIVATE", true), ("CKA_SIGN", true)][..], &[][..], true),
@@ -431,7 +435,7 @@ mod tests {
             (&[("CKA_PRIVATE", true)][..], &[("CKA_PRIVATE", true), ("CKA_VERIFY", true)][..], false),
         ] {
             let s = spec(private, public);
-            let on = Declared { object: Object::new(&object).unwrap(), spec: &s, locator: &locator };
+            let on = Declared { object: Object::parse(&object).unwrap(), spec: &s, locator: &locator };
             for t in [generation_public(on, vec![], None).unwrap().unwrap(), public_half(on, vec![], None).unwrap()] {
                 assert_eq!(t.contains(&Attribute::Private(false)), carries, "{private:?} {public:?}: {t:?}");
                 assert_eq!(t.contains(&Attribute::Verify(true)), carries, "{private:?} {public:?}: {t:?}");
@@ -497,7 +501,7 @@ mod tests {
             assert_eq!((t.key(), t.sealing()), (key, want), "{key:?} as [CKA_TOKEN, CKA_SENSITIVE, CKA_EXTRACTABLE]");
         }
         let aes = ObjectCfg { value_len: Some(32), ..ObjectCfg::new(Class::SecretKey, Some(Kt::Aes)) };
-        let copy = rebind_copy(Object::new(&aes).unwrap(), &[Commit::Kw]).unwrap();
+        let copy = rebind_copy(Object::parse(&aes).unwrap(), &[Commit::Kw]).unwrap();
         assert_eq!((copy.key(), copy.sealing()), (SessionKey::RebindCopy, sealed), "wrap-rebind's copy");
         // Adding material does not unseal the key.
         let loaded = session(SessionKey::HostKek).with_material([Attribute::ValueLen(32.into())]).unwrap();

@@ -90,7 +90,7 @@ fn shim() -> Result<&'static Shim, Fatal> {
 }
 
 /// Runs `load` with [`LOADING`] set on this thread, and clears the flag however `load` ends.
-/// Before, a panic left the flag set, and the thread's next call reported a recursion that never
+/// A panic clears it too, so the thread's next call does not report a recursion that never
 /// happened.
 fn while_loading<T>(load: impl FnOnce() -> T) -> T {
     struct Loading;
@@ -352,8 +352,8 @@ mod tests {
         std::fs::read_to_string(path).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
     }
 
-    /// Each fatal error is printed once, and a second, different error is printed too. Before,
-    /// the first error suppressed every later one.
+    /// Each fatal error is printed once, and a second, different error is printed too: the
+    /// first error does not suppress later ones.
     #[test]
     fn each_fatal_is_said_once() {
         assert!(first_time("test: one fatal"));

@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 pub mod outcome;
-pub use outcome::{DeferredRow, Outcome, refused};
+pub use outcome::{DeferredRow, DryPlan, NoFields, Outcome, Realisation, RefusalRow, refused};
 
 /// Returns the providers that this build links, in the order of detection. The registry is built
 /// through the same public API that a third party uses. `tpm2` and `ykcs11` are cargo features
@@ -46,49 +46,55 @@ pub fn default_registry() -> Registry {
 /// Returns `Validation` (17) for a directory that cannot be read, or for a file that the
 /// directory may not add.
 pub fn activate_profiles(cfg: &Config, replacing: Option<&Path>, notes: &mut Notes) -> Result<(), KmError> {
-    let activate = || {
-        cakeys_profile::Set::activate_replacing(&cfg.profile_dirs, replacing).map_err(|e| {
-            let from = replacing.map(|d| format!(" (or --profiles {})", d.display())).unwrap_or_default();
-            KmError::Validation(format!("profileDirs{from}: {e}").into())
-        })
-    };
-    let set = activate()?;
-    if cfg.profile_dirs.is_empty() {
+    let set = cakeys_profile::Set::activate_replacing(cfg.profile_dirs(), replacing).map_err(|e| {
+        let from = replacing.map(|d| format!(" (or --profiles {})", d.display())).unwrap_or_default();
+        KmError::Validation(format!("profileDirs{from}: {e}").into())
+    })?;
+    if cfg.profile_dirs().is_empty() {
         return Ok(());
     }
-    let added: Vec<&str> = set.all().iter().skip(embedded_count()).map(|p| p.profile.as_str()).collect();
+    let added: Vec<&str> = set.added().iter().map(|p| p.profile.as_str()).collect();
     notes.say(format!(
         "profiles added from profileDirs ({}): {}",
-        cfg.profile_dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", "),
+        cfg.profile_dirs().iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", "),
         if added.is_empty() { "none".to_owned() } else { added.join(", ") }
     ));
     Ok(())
 }
 
-/// Returns how many profiles the embedded set holds, without parsing the set a second time. The
-/// set keeps the embedded profiles first, in file order, one profile per file
-/// (`embedded_profiles_are_one_per_file`). A profile directory only appends
-/// ([`cakeys_profile::Set::adding_dir`] refuses a name that is already loaded), so the profiles
-/// after them are the profiles that the directories (and any `--profiles`) added.
-fn embedded_count() -> usize {
-    cakeys_profile::embedded::PROFILE_FILES.len()
+/// How a run ended: its result, and whether it wrote (created or changed) the lock before that
+/// result. A run can write the lock and then fail on a later pair.
+#[derive(Debug)]
+pub struct Ran {
+    /// Whether the run wrote the lock.
+    pub wrote_lock: bool,
+    /// The run's result.
+    pub result: anyhow::Result<()>,
+}
+
+/// A run that ended with `result` and did not write the lock.
+impl From<anyhow::Result<()>> for Ran {
+    fn from(result: anyhow::Result<()>) -> Ran {
+        Ran { wrote_lock: false, result }
+    }
 }
 
 /// Runs a command line's `dispatch`, with its notes written to stderr as they are made, and maps
-/// the result to the documented exit code. The code is [`LOCK_WRITTEN`] (22) if the run wrote the
-/// lock, even if a later pair failed. Otherwise, it is the error's own code, or 0 if there was no
-/// error. A failure after a write exits with 22 because a script that reviews the lock only on exit
-/// 22 would otherwise miss the written lock. The failed pair's row and a note on stderr still give
-/// the failure's code.
-pub fn main(dispatch: impl FnOnce(&mut Notes) -> anyhow::Result<()>) -> ExitCode {
+/// how it ended to the documented exit code. The code is [`LOCK_WRITTEN`] (22) if the run wrote
+/// the lock, even if a later pair failed. Otherwise, it is the error's own code, or 0 if there was
+/// no error. A failure after a write exits with 22 because a script that reviews the lock only on
+/// exit 22 would otherwise miss the written lock. The failed pair's row and a note on stderr still
+/// give the failure's code.
+pub fn main(dispatch: impl FnOnce(&mut Notes) -> Ran) -> ExitCode {
     let mut notes = Notes::streaming();
-    match dispatch(&mut notes) {
-        Ok(()) if notes.wrote_lock() => ExitCode::from(LOCK_WRITTEN),
+    let Ran { wrote_lock, result } = dispatch(&mut notes);
+    match result {
+        Ok(()) if wrote_lock => ExitCode::from(LOCK_WRITTEN),
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e:#}");
             let code = e.downcast_ref::<KmError>().map_or(1, KmError::exit_code);
-            if !notes.wrote_lock() {
+            if !wrote_lock {
                 return ExitCode::from(code);
             }
             eprintln!(
@@ -134,7 +140,7 @@ pub fn module_overrides(args: &[String], cfg: &Config) -> Result<BTreeMap<String
         if token.is_empty() || path.is_empty() {
             return Err(invalid(m, "expects TOKEN=PATH, neither of them empty"));
         }
-        if !cfg.tokens.contains_key(token) {
+        if !cfg.tokens().contains_key(token) {
             return Err(invalid(m, &format!("keys.toml names no token '{token}'")));
         }
         if modules.insert(token.to_owned(), path.to_owned()).is_some() {
@@ -150,7 +156,7 @@ pub fn module_overrides(args: &[String], cfg: &Config) -> Result<BTreeMap<String
 ///
 /// Returns `Validation` (17) when keys.toml has no such token.
 pub fn token_cfg<'a>(cfg: &'a Config, name: &str) -> Result<&'a TokenCfg, KmError> {
-    cfg.tokens.get(name).ok_or_else(|| KmError::Validation(format!("unknown token '{name}'").into()))
+    cfg.tokens().get(name).ok_or_else(|| KmError::Validation(format!("unknown token '{name}'").into()))
 }
 
 /// Opens the token `name` for a verb. A PIN counter that reports an earlier failed login causes a
@@ -235,7 +241,7 @@ impl<'a> Opener<'a> {
     pub fn recall(&mut self, lock: &Lock) {
         self.recorded = self
             .cfg
-            .tokens
+            .tokens()
             .keys()
             .filter_map(|name| match lock.token_observation(name) {
                 TokenObservation::One(o) => Some((name.clone(), o.clone())),
@@ -319,18 +325,23 @@ pub fn lock_rule(e: KmError) -> KmError {
     if e.exit_code() == 21 { e.with_rule(cakeys_pkcs11::ops::Rule::LockWritable) } else { e }
 }
 
-/// Saves `lock` to `path` if the verb `changed` it, and records that it did
-/// ([`Notes::lock_written`]: the run then exits with [`LOCK_WRITTEN`]).
+/// Saves `lock` to `path` if the verb `changed` it. Returns whether it wrote the lock, which the
+/// run reports in its [`Ran`] (the run then exits with [`LOCK_WRITTEN`]).
 ///
 /// # Errors
 ///
 /// Returns every error of [`save_lock`].
-pub fn save_changed(path: &Path, lock: &Lock, changed: bool, notes: &mut Notes) -> anyhow::Result<()> {
+pub fn save_changed(path: &Path, lock: &Lock, changed: bool, notes: &mut Notes) -> anyhow::Result<bool> {
     if changed {
         save_lock(path, lock).map_err(lock_rule)?;
-        notes.lock_written(path);
+        updated(path, notes);
     }
-    Ok(())
+    Ok(changed)
+}
+
+/// Says that the run wrote the lock at `path` (`updated <path>`).
+pub fn updated(path: &Path, notes: &mut Notes) {
+    notes.say(format!("updated {}", path.display()));
 }
 
 /// Prints `v` as pretty JSON on stdout.
@@ -388,12 +399,9 @@ mod tests {
 
     /// This test checks that `main` returns exit 22 exactly when the run wrote the lock. A run that
     /// wrote the lock and then failed must exit 22, not 0 and not the failure's code, and a run
-    /// that wrote nothing must exit 0 or with the failure's code. Before this rule, a `lock`,
-    /// `create`, `delete` or camigrate run of several pairs that failed after a write exited with
-    /// the failure's code although the lock had changed.
+    /// that wrote nothing must exit 0 or with the failure's code.
     #[test]
     fn a_run_exits_22_exactly_when_it_wrote_the_lock() {
-        let path = Path::new("keys.lock");
         let failure = |code: u8| match code {
             13 => Some(anyhow::Error::from(KmError::Conflict(Reason::rule(Rule::LocatorFree, "pair 2")))),
             21 => Some(KmError::LockUnwritable("pair 2".into()).into()),
@@ -410,19 +418,14 @@ mod tests {
             (false, 1, 1),
             (true, 1, LOCK_WRITTEN),
         ] {
-            let code = main(|notes| {
-                if wrote {
-                    notes.lock_written(path);
-                }
-                failure(failed).map_or(Ok(()), Err)
-            });
+            let code = main(|_| Ran { wrote_lock: wrote, result: failure(failed).map_or(Ok(()), Err) });
             let want = format!("{:?}", ExitCode::from(want));
             assert_eq!(format!("{code:?}"), want, "wrote the lock: {wrote}, failed with {failed}");
         }
     }
 
-    /// A missing lock is refused (17) unless `--new-lock` is given, which reads it as empty. A run
-    /// that writes then reports that it wrote the lock, and exits with 22.
+    /// A missing lock is refused (17) unless `--new-lock` is given, which reads it as empty. A save
+    /// then reports whether it wrote the lock, and says so.
     #[test]
     fn a_missing_lock_is_refused_unless_a_new_one_is_asked_for() {
         let dir = tempfile::tempdir().unwrap();
@@ -441,22 +444,8 @@ mod tests {
         let (lock, guard) = read_lock(&path, true, true, "").unwrap();
         assert!(lock.realisations.is_empty() && guard.is_some());
         let mut notes = Notes::default();
-        save_changed(&path, &lock, false, &mut notes).unwrap();
-        assert!(!notes.wrote_lock() && !path.exists());
-        save_changed(&path, &lock, true, &mut notes).unwrap();
-        assert!(notes.wrote_lock() && path.exists());
-        let code = main(|notes| {
-            notes.lock_written(&path);
-            Ok(())
-        });
-        assert_eq!(format!("{code:?}"), format!("{:?}", ExitCode::from(LOCK_WRITTEN)));
-    }
-
-    /// `activate_profiles` finds the profiles that `profileDirs` added by their position after
-    /// the embedded profiles. That works only while every embedded file adds exactly one profile
-    /// with its own name.
-    #[test]
-    fn embedded_profiles_are_one_per_file() {
-        assert_eq!(cakeys_profile::Set::embedded().unwrap().all().len(), embedded_count());
+        assert!(!save_changed(&path, &lock, false, &mut notes).unwrap() && !path.exists());
+        assert!(save_changed(&path, &lock, true, &mut notes).unwrap() && path.exists());
+        assert_eq!(notes.lines(), [format!("updated {}", path.display())]);
     }
 }

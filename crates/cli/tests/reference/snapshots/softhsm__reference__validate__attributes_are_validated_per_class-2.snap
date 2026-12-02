@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/validate.rs
+expression: stderr(&o)
+---
+error: invalid: [TESTS]/cakeys-softhsm-attr-class/keys.toml: 'o' (spec 's') on token 'ref': a CKA_ALWAYS_AUTHENTICATE key needs its PIN per use, and binding = "pop-ecdh" has no point for that login: only "pop-sign" proves possession with it; or opt in with binding = "token-asserted"

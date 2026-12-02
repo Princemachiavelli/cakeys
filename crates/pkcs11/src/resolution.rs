@@ -56,7 +56,7 @@ impl Resolved {
                 };
                 Some((
                     Capability::parse(k).ok()?,
-                    Row { answer, by: None, evidence: a.evidence.clone(), via: a.via.clone() },
+                    Row { answer, by: None, rv: None, evidence: a.evidence.clone(), via: a.via.clone() },
                 ))
             })
             .collect();
@@ -333,9 +333,10 @@ impl Resolved {
 /// the provider that an observation records) says what that module is.
 fn hidden_module(cfg: &TokenCfg, layers: &[Profile]) -> Option<String> {
     let named = |l: &Profile| cfg.named_provider().is_some_and(|p| p != l.family() && p != l.profile);
-    let l = layers.iter().find(|l| l.requires_provider && !named(l))?;
-    let why = l.notes.get("requires-provider").map_or("it hides the module behind it", String::as_str);
-    Some(format!("{}: {why}", l.profile))
+    layers
+        .iter()
+        .filter(|l| !named(l))
+        .find_map(|l| l.requires_provider.as_ref().map(|why| format!("{}: {why}", l.profile)))
 }
 
 /// Returns a match key in the form in which a note quotes it.
@@ -434,14 +435,13 @@ fn clear_hardware_rows(p: &mut Profile) {
     // What the probe could not decide on that hardware (`[untested]`, with the reason `device`
     // or `cakeys`) also belongs to that hardware, so on other hardware it is unknown, as the rows
     // are.
-    p.untested.retain(|name, _| Capability::parse(name).map_or(true, |c| !hardware_dependent(&c)));
+    p.untested.capabilities.retain(|c, _| !hardware_dependent(c));
 }
 
 /// Returns whether a capability row's answer belongs to the hardware on which it was observed,
 /// so that it is unknown on other hardware. Each kind is classified here without a wildcard, so
-/// a kind that is added to `Capability` does not compile until it is classified (a `matches!`
-/// list once carried 12 of 20 kinds, `prove.*` and `commit.*` among them, over to hardware that
-/// was never measured).
+/// a kind that is added to `Capability` does not compile until it is classified, so no kind is
+/// carried over by default to hardware that was never measured.
 ///
 /// Every measured kind depends on the hardware. Each such row is an operation that was run on a
 /// key of that pair, and nothing in PKCS#11 says whether the module or the device refused it
@@ -555,7 +555,7 @@ mod tests {
             let mut module = Profile::new("m".into(), Mode::Observed);
             module.capabilities.insert(
                 row.clone(),
-                Row { answer: Answer::Yes, by: None, evidence: None, via: profile.map(Into::into) },
+                Row { answer: Answer::Yes, by: None, rv: None, evidence: None, via: profile.map(Into::into) },
             );
             let mut r = Resolved { module: Some(module), ..Resolved::default() };
             let mut observed = Observation::default();
@@ -599,7 +599,9 @@ mod tests {
         assert!(r.module.as_ref().unwrap().generation_key_types().is_empty());
         // The same applies to what the probe could not decide on that hardware (its
         // `[untested]` device entries).
-        assert!(!r.module.as_ref().unwrap().untested.keys().any(|k| k.starts_with("generate.")));
+        assert!(
+            !r.module.as_ref().unwrap().untested.capabilities.keys().any(|c| matches!(c, Capability::Generate { .. }))
+        );
         // With no token to compare with (a transport file), the match is flagged and the rows
         // are kept.
         let r = resolve(&cfg(None, &[]), &module("Kryoptic", "0.0"), None, "kryoptic").unwrap();
@@ -624,28 +626,48 @@ mod tests {
     }
 
     /// On other hardware, no measured row of any kind is kept, and neither is an entry that the
-    /// probe left undecided (`[untested]`). The test walks every row of every committed profile
-    /// by kind, and each measured row belongs to the hardware on which it was measured (`prove.*`
-    /// and `commit.*` rows once carried a measured no over to hardware that was never measured,
-    /// and that no became a refusal there). Every claim that this repository makes about the
-    /// module (`move.*`, [`Capability::probed`]) belongs to the module and is kept. The `prove.*`
-    /// and `commit.*` kinds are among the kinds walked, so the walk covers them.
+    /// probe left undecided (`[untested]`). The test walks every row of every committed profile by
+    /// kind, and each measured row belongs to the hardware on which it was measured, so a measured
+    /// no never becomes a refusal on hardware that was never measured. Every claim that this
+    /// repository makes about the module (`move.*`, [`Capability::probed`]) belongs to the module
+    /// and is kept. The `prove.*` and `commit.*` kinds are among the kinds walked, so the walk
+    /// covers them.
     #[test]
     fn other_hardware_keeps_no_measured_row_of_any_kind() {
+        /// Whether a row is of one kind.
+        type Is = fn(&Capability) -> bool;
         let mut walked = BTreeSet::new();
         for (path, text) in cakeys_profile::embedded::PROFILE_FILES {
             let mut p = Profile::from_toml(text).unwrap_or_else(|e| panic!("{path}: {e}"));
-            walked.extend(p.capabilities.keys().map(|c| c.to_string().split('.').next().unwrap_or("").to_owned()));
+            walked.extend(p.capabilities.keys().cloned());
             let claims: Vec<String> = p.capabilities.keys().filter(|c| !c.probed()).map(ToString::to_string).collect();
             clear_hardware_rows(&mut p);
             let kept: Vec<String> = p.capabilities.keys().map(ToString::to_string).collect();
             assert_eq!(kept, claims, "{path}: the claims, and only they, stand");
-            let undecided: Vec<&String> = p.untested.keys().filter(|k| Capability::parse(k).is_ok()).collect();
+            let undecided: Vec<&Capability> = p.untested.capabilities.keys().collect();
             assert!(undecided.is_empty(), "{path} keeps [untested] {undecided:?}");
             assert!(p.reported.is_empty(), "{path}");
         }
-        for kind in ["generate", "prove", "commit", "move", "derive", "crypt", "delete", "attr"] {
-            assert!(walked.contains(kind), "no committed row of {kind}: {walked:?}");
+        let kinds: [(&str, Is); 8] = [
+            ("generate", |c| matches!(c, Capability::Generate { .. })),
+            ("prove", |c| matches!(c, Capability::Prove { .. })),
+            ("commit", |c| matches!(c, Capability::Commit { .. })),
+            ("move", |c| matches!(c, Capability::Move(_))),
+            ("derive", |c| {
+                matches!(
+                    c,
+                    Capability::DeriveSealed
+                        | Capability::DeriveReadOnly
+                        | Capability::Kdf { .. }
+                        | Capability::DeriveEcdh { .. }
+                )
+            }),
+            ("crypt", |c| matches!(c, Capability::Crypt { .. })),
+            ("delete", |c| matches!(c, Capability::Delete(_))),
+            ("attr", |c| matches!(c, Capability::Attr { .. })),
+        ];
+        for (kind, is) in kinds {
+            assert!(walked.iter().any(is), "no committed row of {kind}");
         }
     }
 

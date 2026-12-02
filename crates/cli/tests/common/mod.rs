@@ -1,12 +1,12 @@
 //! Helpers shared by the integration tests of `cakeys`, `caprobe` and `camigrate` (each package
 //! includes this file). The helpers run the package's own binary, write the token headers of each
 //! suite's keys.toml, and provide the cross-reference harness ([`xref`]), the check of what a run
-//! must leave unchanged ([`state`]), the runner of the liar matrix ([`liars`]), CLI output parsing
+//! must leave unchanged ([`state`]), the runner of the fault matrix ([`fault_matrix`]), CLI output parsing
 //! and an independent DER oracle.
 #![allow(dead_code, reason = "each test binary uses a subset")]
 #![expect(unreachable_pub, reason = "its crate is a test binary: pub and pub(crate) say the same")]
 
-pub mod liars;
+pub mod fault_matrix;
 pub mod state;
 pub mod surface;
 #[path = "../../../test-skip.rs"]
@@ -54,8 +54,7 @@ pub fn tool(bin: impl AsRef<OsStr>) -> Command {
 
 /// A run of a tool on a keys.toml: [`tool`] with `--config`, plus the environment that a test gives
 /// it (variables set and removed). The run's output is logged in the test's output. Every helper
-/// that runs a tool against a keys.toml builds a `Run` (each helper once had its own copy, and the
-/// copies removed different variables).
+/// that runs a tool against a keys.toml builds a `Run`, so every run removes the same variables.
 pub struct Run {
     command: Command,
     /// The name of the run in the log: the binary, and a note (the reference, for xref).
@@ -452,25 +451,29 @@ pub fn run_within(config: &Path, args: &[&str], limit: Duration) -> Output {
 }
 
 /// Returns whether the linked cryptoki has the HMAC key type fix (nix/patches/), which the Nix
-/// build has. Without the fix, tests that need SHA-224/384/512 HMAC keys skip, unless `require` is
-/// true, in which case they fail. A suite that may skip names the variable that requires it
-/// through [`hmac_types_fixed`]. Pass `true` for a suite that never skips (a hardware suite, after
-/// it is opted in).
+/// build has. Tests that need SHA-224/384/512 HMAC keys ask through [`hmac_types_fixed`], which
+/// skips without the fix, or through [`require_hmac_types_fixed`], which fails.
+fn cryptoki_hmac_types_fixed() -> bool {
+    std::os::raw::c_ulong::from(cryptoki::object::KeyType::SHA384_HMAC) == 0x2c
+}
+
+/// Fails without the HMAC key type fix ([`cryptoki_hmac_types_fixed`]): for a suite that never
+/// skips (a hardware suite, after it is opted in).
 ///
 /// # Panics
 ///
-/// Panics when `require` is true and the fix is missing.
-pub fn cryptoki_hmac_types_fixed(require: bool) -> bool {
-    let fixed = std::os::raw::c_ulong::from(cryptoki::object::KeyType::SHA384_HMAC) == 0x2c;
-    assert!(fixed || !require, "cryptoki lacks the HMAC key type fix (nix/patches/cryptoki-hmac-key-types.patch)");
-    fixed
+/// Panics when the fix is missing.
+pub fn require_hmac_types_fixed() {
+    assert!(
+        cryptoki_hmac_types_fixed(),
+        "cryptoki lacks the HMAC key type fix (nix/patches/cryptoki-hmac-key-types.patch)"
+    );
 }
 
-/// Calls [`cryptoki_hmac_types_fixed`], and skips ([`skip`]) when the fix is missing, unless the
-/// run requires the suite through `require_var` (callers that computed the flag themselves passed
-/// `false`, or another suite's variable).
+/// Returns whether the HMAC key type fix is there ([`cryptoki_hmac_types_fixed`]), and skips
+/// ([`skip`]) when it is missing, unless the run requires the suite through `require_var`.
 pub fn hmac_types_fixed(require_var: &str) -> bool {
-    let fixed = cryptoki_hmac_types_fixed(false);
+    let fixed = cryptoki_hmac_types_fixed();
     if !fixed {
         skip("", require_var, "cryptoki lacks the HMAC key type fix; run through the Nix build");
     }
@@ -583,7 +586,7 @@ pub fn committed_profile(path: &str) -> std::path::PathBuf {
 
 /// The conformance check that every reference token runs (docs/CAPROBE.md). The committed module
 /// profile `name` (at `path` under profiles/) must be exactly what a new probe of token `token`
-/// observes, and regenerating it (the maintenance flow) must change no byte. `km` runs the CLI
+/// observes, and regenerating it (the maintenance flow) must change no byte. `run` runs the CLI
 /// against the test's keys.toml, and `scratch` is a file that the regeneration may write.
 ///
 /// The check runs only one write probe, which compares and regenerates in the same run. A second
@@ -591,11 +594,10 @@ pub fn committed_profile(path: &str) -> std::path::PathBuf {
 /// they make (tpm2-pkcs11's sealed derived secrets:
 /// profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml, `derive.destroy`).
 ///
-/// The check uses `caprobe regenerate`, the command that every regeneration runs
-/// (profiles/LEDGER.toml, `[regen]`). The verb sets the flags, so the test regenerates in the same
-/// way as the scripts do.
+/// The check uses `caprobe regenerate`, the command that every regeneration runs. The verb sets
+/// the flags, so the test regenerates in the same way as the scripts do.
 pub fn assert_profile_conforms(
-    km: impl Fn(&[&str]) -> Output,
+    run: impl Fn(&[&str]) -> Output,
     token: &str,
     name: &str,
     path: &str,
@@ -607,17 +609,20 @@ pub fn assert_profile_conforms(
     // With `--accept`, the scratch copy is replaced, so the comparison below checks the bytes that
     // the probe made. Without `--accept`, a profile that drifted would be written next to the
     // copy, and the unchanged copy would then compare equal.
-    let probe = km(&["regenerate", name, "--token", token, "--out", out, "--accept"]);
+    let probe = run(&["regenerate", name, "--token", token, "--out", out, "--accept"]);
+    // The profile is compared before the exit code, which says only that it drifted. A run with
+    // UPDATE_EXPECT=1 writes the regenerated profile over the committed one (expect-test;
+    // docs/DEVELOPMENT.md, "Snapshots").
+    let regenerated = std::fs::read_to_string(scratch).unwrap();
+    expect_test::expect_file![committed_profile(path)].assert_eq(&regenerated);
+    if std::env::var_os("UPDATE_EXPECT").is_some() {
+        return;
+    }
     assert_eq!(code(&probe), 0, "a fresh probe drifts from {name}: {}", String::from_utf8_lossy(&probe.stderr));
-    assert!(
-        std::fs::read(scratch).unwrap() == committed,
-        "{path} is not what the probe generates: regenerate it as profiles/LEDGER.toml says for profiles/{path}, \
-         never by hand"
-    );
     // A read-only probe conforms on what it observes, and it may never overwrite the file (17).
-    assert_eq!(code(&km(&["probe", "--token", token, "--diff", name])), 0);
-    assert_eq!(code(&km(&["probe", "--token", token, "--out", out])), 17);
-    assert_eq!(std::fs::read(scratch).unwrap(), committed, "a read-only probe overwrote the file");
+    assert_eq!(code(&run(&["probe", "--token", token, "--diff", name])), 0);
+    assert_eq!(code(&run(&["probe", "--token", token, "--out", out])), 17);
+    assert_eq!(std::fs::read_to_string(scratch).unwrap(), regenerated, "a read-only probe overwrote the file");
 }
 
 /// Returns the writing form of a compare-only `lock` or `delete` argument list, which is the list
@@ -626,12 +631,25 @@ pub fn recording<'a>(args: &[&'a str]) -> Vec<&'a str> {
     args.iter().copied().filter(|a| *a != "--dry-run").collect()
 }
 
-/// Returns what a one-object `lock` run printed: the one row of the JSON array that `lock` prints
-/// (one row per object).
-pub fn lock_result(o: &Output) -> serde_json::Value {
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&o.stdout).unwrap();
-    let [row] = <[serde_json::Value; 1]>::try_from(rows).unwrap_or_else(|rows| panic!("not one lock result: {rows:?}"));
+/// A row of `lock` for a pair that it recorded, with the realisation.
+pub type LockedRow = cakeys_cli_common::Outcome<cakeys_cli_common::Realisation>;
+
+/// Returns what a one-object `lock` run that recorded its pair printed: the one row of the JSON
+/// array that `lock` prints (one row per object).
+///
+/// # Panics
+///
+/// Panics when stdout holds no such rows, or more than one.
+pub fn lock_result(o: &Output) -> LockedRow {
+    let rows: Vec<LockedRow> =
+        serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("stdout is no recorded rows ({e}): {}", stdout(o)));
+    let [row] = <[LockedRow; 1]>::try_from(rows).unwrap_or_else(|rows| panic!("not one lock result: {rows:?}"));
     row
+}
+
+/// Returns the names of the schemes of `row`'s IDs, in the order of their names.
+pub fn scheme_names(row: &LockedRow) -> Vec<&str> {
+    row.more.ids.keys().map(cakeys_core::id::SchemeKey::name).collect()
 }
 
 pub fn got_hash(o: &Output) -> String {
@@ -646,6 +664,58 @@ pub fn stdout(o: &Output) -> String {
 
 pub fn stderr(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+/// insta's `assert_snapshot!` of what a tool said, with [`snapshot_settings`]: an inline
+/// `@"…"` snapshot, reviewed with `cargo insta review` (docs/DEVELOPMENT.md, "Snapshots").
+#[allow(unused_macros, reason = "each test binary uses a subset")]
+macro_rules! assert_said {
+    ($($snapshot:tt)*) => {
+        $crate::common::snapshot_settings().bind(|| ::insta::assert_snapshot!($($snapshot)*))
+    };
+}
+#[allow(unused_imports, reason = "each test binary uses a subset")]
+pub(crate) use assert_said;
+
+/// The settings of every snapshot of what a tool said. What varies from run to run is redacted:
+/// the build's directory (the binaries, p11-fault), the source tree, the tests' scratch
+/// directories, the store paths of the modules, SRI digests (of keys a test generates, and of
+/// modules), token serials, and FAPI's reason for a store it cannot open.
+pub fn snapshot_settings() -> insta::Settings {
+    fn literal(text: &OsStr) -> String {
+        let mut out = String::new();
+        for c in text.to_string_lossy().chars() {
+            if "\\.+*?()|[]{}^$#&-~".contains(c) {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out
+    }
+    let mut s = insta::Settings::clone_current();
+    s.add_filter(&literal(env!("CARGO_TARGET_TMPDIR").as_ref()), "[TESTS]");
+    s.add_filter(&literal(Path::new(BIN).parent().unwrap().as_os_str()), "[BINS]");
+    // Where cargo put p11-fault depends on the build: beside the binaries or in deps/.
+    s.add_filter(r"\[BINS\]/deps/libp11_fault", "[BINS]/libp11_fault");
+    // The source tree: the fixtures a test names.
+    s.add_filter(
+        &literal(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap().as_os_str()),
+        "[ROOT]",
+    );
+    if let Some(tmp) = std::env::var_os("TMPDIR") {
+        s.add_filter(&literal(&tmp), "[TMPDIR]");
+    }
+    s.add_filter(r"/nix/store/[0-9a-z]{32}-[^/\s'`\x22]+", "[STORE]");
+    s.add_filter(r"sha(256|384|512)-[A-Za-z0-9+/]{43,86}={0,2}", "[SRI]");
+    // A token as the tools name it, `<model> #<serial>`: a software token's serial is new for
+    // each token set.
+    s.add_filter(r"#[0-9a-f]{16}\b", "#[SERIAL]");
+    // tpm2-pkcs11's FAPI says why a store it cannot open failed in words that depend on the host.
+    s.add_filter(
+        r#"Listing FAPI token objects failed: "fapi:[^"]*""#,
+        r#"Listing FAPI token objects failed: "fapi:[..]""#,
+    );
+    s
 }
 
 /// A test's scratch directory, which holds keys.toml, keys.lock (empty, as `--new-lock` starts
@@ -682,26 +752,26 @@ impl Workdir {
         std::fs::write(self.dir.join("keys.toml"), text).unwrap();
     }
 
-    pub fn km(&self, args: &[&str]) -> Output {
-        self.km_env(args, &[])
+    pub fn run(&self, args: &[&str]) -> Output {
+        self.run_env(args, &[])
     }
 
     /// Runs `cakeys --config keys.toml <args>` with `envs` set, and logs the run in the test's
     /// output. The suites themselves run inside a Nix build, so `NIX_BUILD_TOP` is removed
     /// ([`SCRUBBED`]), and a run sees it only when a test sets it.
-    pub fn km_env(&self, args: &[&str], envs: &[(&str, &Path)]) -> Output {
-        self.run().envs(envs.iter().copied()).output(args)
+    pub fn run_env(&self, args: &[&str], envs: &[(&str, &Path)]) -> Output {
+        self.command().envs(envs.iter().copied()).output(args)
     }
 
     /// Returns a run on this keys.toml ([`Run`]), for a run that removes a variable or has a time
     /// limit.
-    pub fn run(&self) -> Run {
+    pub fn command(&self) -> Run {
         Run::new(BIN, &self.dir.join("keys.toml"))
     }
 
-    /// Returns the exit code of [`Self::km`].
+    /// Returns the exit code of [`Self::run`].
     pub fn code(&self, args: &[&str]) -> i32 {
-        code(&self.km(args))
+        code(&self.run(args))
     }
 
     pub fn lock(&self) -> toml::Value {
@@ -725,7 +795,7 @@ impl Workdir {
     }
 }
 
-/// A token suite's test (each suite once had its own copy): its [`Workdir`], the module that its
+/// A token suite's test: its [`Workdir`], the module that its
 /// tokens load, and the token tables at the start of every keys.toml that it writes. A suite's gate
 /// makes one after the module is known ([`suite_var`], [`opted_in`]). What only one suite does with
 /// it is in an `impl Suite` in that suite.
@@ -925,9 +995,8 @@ pub const ED25519: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x70];
 pub const ED448: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x71];
 
 /// Replaces the private key under `label` with another key of the same kind, as a token that
-/// swapped the key would hold (this code was once written five times). The function generates a
-/// pair with `mechanism` from `public` (the curve or modulus) and `private` (usage and policy). The
-/// new public half is a session object, so the public key object under the label is still the
+/// swapped the key would hold. The function generates a pair with `mechanism` from `public` (the
+/// curve or modulus) and `private` (usage and policy). The new public half is a session object, so the public key object under the label is still the
 /// original's. The original private key is destroyed, and the new private key takes the label,
 /// together with `extra` (for example, a forged `CKA_PUBLIC_KEY_INFO`).
 pub fn swap_private_key(
@@ -1182,8 +1251,8 @@ pub fn created_ref(name: &'static str, module: String) -> xref::Ref {
 }
 
 /// Returns `vars` as the environment of an [`xref::Ref`], which must be `'static`. The function
-/// leaks the values, and it is the only place that does so (each test once leaked its own). An
-/// owned environment in `Ref` would remove the leak.
+/// leaks the values, and it is the only place that does so. An owned environment in `Ref` would
+/// remove the leak.
 pub fn ref_env(vars: &[(&'static str, &str)]) -> &'static [(&'static str, &'static str)] {
     let leak = |v: &str| -> &'static str { Box::leak(v.to_owned().into_boxed_str()) };
     Box::leak(vars.iter().map(|(k, v)| (*k, leak(v))).collect::<Vec<_>>().into_boxed_slice())
@@ -1197,8 +1266,7 @@ impl xref::Env {
     }
 
     /// Returns the references `names`, in that order, or `None` when the test is skipped
-    /// ([`skip`]), with a message that names all of them (each test once had its own copy of the
-    /// same lookup and skip). When the run requires a missing reference ([`xref::require_var_of`],
+    /// ([`skip`]), with a message that names all of them. When the run requires a missing reference ([`xref::require_var_of`],
     /// [`required`]), the function fails instead, as [`suite_var`] does. [`xref::env`] already
     /// fails in that case, but [`Self::over`] or a test's own set of references does not.
     ///

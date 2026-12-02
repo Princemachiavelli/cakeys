@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/check.rs
+expression: stderr(&noid)
+---
+warning: 'signing-noid' on 'ref' has no CKA_ID: pkcs11-provider finds a private key's public half by CKA_ID, so unless the module puts the public key on the private object, OpenSSL cannot get the public key from this key file (to match a certificate, or `openssl pkey -pubout`)

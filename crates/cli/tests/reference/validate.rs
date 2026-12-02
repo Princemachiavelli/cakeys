@@ -37,40 +37,35 @@ fn attributes_are_validated_per_class() {
     // Each case is invalid (17) for its own reason. The configuration around each case is valid,
     // so a refusal of that configuration (a label, origin or locator rule) cannot be mistaken for
     // the refusal under test.
-    for (object, attrs, why) in [
-        (
-            "certificateType = \"CKC_X_509\"\nclass = \"CKO_CERTIFICATE\"",
-            "attributes = { CKA_SIGN = true }",
-            "CKA_SIGN does not apply to CKO_CERTIFICATE",
-        ),
+    let mut said = String::new();
+    for (object, attrs) in [
+        ("certificateType = \"CKC_X_509\"\nclass = \"CKO_CERTIFICATE\"", "attributes = { CKA_SIGN = true }"),
         (
             "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"",
             "attributes = { CKA_SIGN = true, CKA_TRUSTED = true }",
-            "CKA_TRUSTED does not apply to CKO_PRIVATE_KEY",
         ),
         (
             "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"",
             "attributes = { CKA_SIGN = true }\npublicAttributes = { CKA_ALWAYS_AUTHENTICATE = true }",
-            "CKA_ALWAYS_AUTHENTICATE does not apply to CKO_PUBLIC_KEY",
         ),
         (
             "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32",
             "attributes = { CKA_ALWAYS_AUTHENTICATE = true }",
-            "CKA_ALWAYS_AUTHENTICATE does not apply to CKO_SECRET_KEY",
         ),
         (
             "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"",
             "attributes = { CKA_SIGN = true, CKA_DERIVE = [\"CKM_ECDSA\"] }",
-            "only CKA_ALLOWED_MECHANISMS takes a mechanism list",
         ),
     ] {
         e.config(&format!(
             "[objects.o]\n{object}\n\n[specs.s]\nobject = \"o\"\n{attrs}\n\
              tokens.ref = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\" }}\n"
         ));
-        let o = e.km(&["validate"]);
-        assert!(code(&o) == 17 && stderr(&o).contains(why), "{attrs}: expected 17 and {why:?}: {}", stderr(&o));
+        let o = e.run(&["validate"]);
+        assert_eq!(code(&o), 17, "{attrs}: {}", stderr(&o));
+        writeln!(said, "{attrs}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
 
     // A CKA_ALWAYS_AUTHENTICATE key proves possession with a PIN for each use (pop-sign, the
     // default)...
@@ -79,7 +74,7 @@ fn attributes_are_validated_per_class() {
          [specs.s]\nobject = \"o\"\nattributes = { CKA_SIGN = true, CKA_ALWAYS_AUTHENTICATE = true }\n\
          tokens.ref = { locator = { CKA_LABEL = \"x\" }, origin = \"adopt\" }\n",
     );
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     // ...but pop-sign-pin is what the lock records, never what keys.toml asks for.
     e.config(
@@ -102,9 +97,9 @@ fn attributes_are_validated_per_class() {
          [specs.s]\nobject = \"o\"\nattributes = { CKA_DERIVE = true, CKA_ALWAYS_AUTHENTICATE = true }\n\
          tokens.ref = { locator = { CKA_LABEL = \"x\" }, origin = \"adopt\", binding = \"pop-ecdh\" }\n",
     );
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("only \"pop-sign\" proves possession with it"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // The token's security officer sets CKA_TRUSTED, and generation never sets it. Such a key is
     // therefore adopted (or imported), and it never has `origin = "create"`.
@@ -114,12 +109,12 @@ fn attributes_are_validated_per_class() {
              [specs.s]\nobject = \"o\"\nattributes = {{ CKA_WRAP = true, CKA_TRUSTED = true }}\n\
              tokens.ref = {{ locator = {{ CKA_LABEL = \"trusted\" }}, origin = \"{origin}\" }}\n"
         ));
-        e.km(&["validate"])
+        e.run(&["validate"])
     };
     assert_eq!(code(&trusted("adopt")), 0, "adopted, a trusted key is only read");
     let o = trusted("create");
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("CKA_TRUSTED = true cannot be generated"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // The extra booleans can be set: the key is created with them, and the policy records them.
     // binding = "token-asserted" replaces the proof of possession, which this key cannot perform.
@@ -152,9 +147,9 @@ fn brainpool_p512_is_refused_clearly() {
         "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"brainpoolP512r1\"\n\n\
          [specs.k]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\ntokens.ref = { locator = { CKA_LABEL = \"bp512\" }, origin = \"create\" }\n",
     );
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 15);
-    assert!(stderr(&o).contains("no RustCrypto crate"));
+    assert_said!(stderr(&o));
 }
 
 /// `[tokens.<t>.options]` belong to the token's provider, which checks them when the token is
@@ -172,10 +167,9 @@ fn provider_options_are_checked_by_the_provider() {
         ),
     )
     .unwrap();
-    let o = e.km(&["resolve", "--spec", "signing-soft", "--token", "ref"]);
+    let o = e.run(&["resolve", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    let refused = format!("provider {} takes no options", REF.provider);
-    assert!(stderr(&o).contains(&format!("tokens.ref.options.tcti: {refused}")));
+    assert_said!(stderr(&o));
     // With the provider named, `validate` checks them without opening the token.
     let named = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap().replacen(
         "tokenLabel",
@@ -183,9 +177,9 @@ fn provider_options_are_checked_by_the_provider() {
         1,
     );
     std::fs::write(e.dir.join("keys.toml"), named).unwrap();
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert!(stderr(&o).contains(&refused));
+    assert_said!(stderr(&o));
 }
 
 /// Every verb takes the same address (docs/CAKEYS.md): the object first, narrowed by `--spec`
@@ -215,7 +209,7 @@ tokens.ref = { locator = { CKA_LABEL = "addr-k" }, origin = "create" }
         &["check", "signer"],
         &["check", "signer.id.rfc7093m4", "--spec", "signer-ref", "--token", "ref"],
     ] {
-        let o = e.km(args);
+        let o = e.run(args);
         assert_eq!(code(&o), 0, "{args:?}: {}", stderr(&o));
     }
     for args in [
@@ -242,7 +236,7 @@ tokens.ref = { locator = { CKA_LABEL = "addr-k" }, origin = "create" }
     let made = e.session().labelled("addr-k").len();
     assert!(made > 0);
     for verb in ["resolve", "lock", "check", "delete"] {
-        let o = e.km(&[verb, "signer"]);
+        let o = e.run(&[verb, "signer"]);
         assert_eq!(code(&o), 12, "{verb}: {}", stderr(&o));
     }
     assert_eq!(e.session().labelled("addr-k").len(), made, "an ambiguous delete removed something");

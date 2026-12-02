@@ -1,18 +1,14 @@
-//! The writing of a regenerated golden file. A golden file is a file that a build regenerates
-//! and compares with the committed copy: a profile, the object matrix's tables, the coverage file
-//! or the baseline (docs/DEVELOPMENT.md, "Golden files"). The code under test writes these files,
-//! so a regeneration that replaces the committed file would change the expected result together
-//! with the code. Every writer therefore goes through [`write`](fn@write). It writes a file that
-//! does not exist yet. It replaces an existing file only when the regeneration is accepted
-//! (`caprobe probe --accept`, or [`ACCEPT`] for a `CAKEYS_UPDATE_*` run). Otherwise it writes the
-//! text next to the file, as `<file>.new`, so that a person can read the changed rows
-//! (`nix/golden-rows.py --stub`) and record them in profiles/LEDGER.toml before accepting the file.
+//! The writing of a regenerated profile by caprobe (`probe --out`, `regenerate`). A profile is a
+//! golden file: a file that a build regenerates and compares with the committed copy
+//! (docs/DEVELOPMENT.md, "Golden files"). The code under test writes it, so a regeneration that
+//! replaces the committed file would change the expected result together with the code. caprobe
+//! therefore writes through [`write`](fn@write). It writes a file that does not exist yet. It
+//! replaces an existing file only when the regeneration is accepted (`caprobe probe --accept`).
+//! Otherwise it writes the text next to the file, as `<file>.new`, so that a person can review the
+//! changed rows before accepting the file. The tests that regenerate a golden file compare it
+//! with expect-test instead, which rewrites it only under `UPDATE_EXPECT=1`.
 
 use std::path::{Path, PathBuf};
-
-/// The environment variable that accepts the regeneration of a `CAKEYS_UPDATE_*` run. When it is
-/// set, the regeneration replaces the committed file.
-pub const ACCEPT: &str = "CAKEYS_ACCEPT";
 
 /// What [`write`](fn@write) did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,20 +40,12 @@ impl std::fmt::Display for Written {
             Written::Replaced(p) => write!(f, "replaced {} (accepted)", p.display()),
             Written::Pending(p) => write!(
                 f,
-                "wrote {}, beside the file it would replace: review what moved (a golden file's rows \
-                 are recorded in profiles/LEDGER.toml: `nix develop -c python3 -I nix/golden-rows.py \
-                 --stub`), then regenerate with --accept, or {ACCEPT}=1 for a CAKEYS_UPDATE_* run",
+                "wrote {}, beside the file it would replace: review what moved (`diff` the two), then \
+                 regenerate with --accept",
                 p.display()
             ),
         }
     }
-}
-
-/// Returns whether [`ACCEPT`] is set. For the `CAKEYS_UPDATE_*` runs, this variable does what
-/// `--accept` does for caprobe.
-#[must_use]
-pub fn accepted() -> bool {
-    std::env::var_os(ACCEPT).is_some()
 }
 
 /// Returns the path at which a regeneration of `path` is kept until it is accepted:
@@ -151,7 +139,7 @@ mod tests {
         assert_eq!(write(&file, "two\n", true).unwrap(), Written::Replaced(file.clone()));
         assert_eq!(read(&file).as_deref(), Some("two\n"));
         assert_eq!(read(&new), None);
-        assert!(Written::Pending(new.clone()).to_string().contains("nix/golden-rows.py --stub"));
+        assert!(Written::Pending(new.clone()).to_string().contains("--accept"));
     }
 
     /// A file that cannot be read is not treated as an absent file, because an absent file would
@@ -162,37 +150,5 @@ mod tests {
         let file = dir.path().join("golden.toml");
         std::fs::create_dir(&file).unwrap();
         assert!(write(&file, "one\n", false).is_err());
-    }
-
-    /// Every test or tool that regenerates a file when a variable is set (`CAKEYS_UPDATE_*`,
-    /// `CAKEYS_WRITE_*`) writes through [`write`]. A writer with its own code would again
-    /// overwrite the committed file. Before this rule, each of the four writers rewrote its file in
-    /// place.
-    #[test]
-    fn every_regenerating_writer_goes_through_the_rule() {
-        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let mut files = vec![crates];
-        let (mut readers, mut bypass) = (0, Vec::new());
-        while let Some(p) = files.pop() {
-            if p.is_dir() {
-                files.extend(std::fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
-                continue;
-            }
-            if p.extension().is_none_or(|e| e != "rs") || p.ends_with("profile/src/regenerate.rs") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&p).unwrap();
-            let reads =
-                ["var_os(\"CAKEYS_UPDATE_", "var_os(\"CAKEYS_WRITE_", "var(\"CAKEYS_UPDATE_", "var(\"CAKEYS_WRITE_"];
-            if !reads.iter().any(|r| text.contains(r)) {
-                continue;
-            }
-            readers += 1;
-            if !text.contains("regenerate::write") {
-                bypass.push(p.display().to_string());
-            }
-        }
-        assert!(readers >= 4, "the regenerating writers were not found: {readers}");
-        assert_eq!(bypass, Vec::<String>::new(), "regenerating writers that do not go through regenerate::write");
     }
 }

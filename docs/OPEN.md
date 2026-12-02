@@ -406,7 +406,7 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   `crates/core/tests/lock_mbt.rs`). These are left for the model: imports and provenance;
   certificates and public-key objects (pairs, and the certificate exception of the `lock.one-name`
   check); transport keys (`publicKey`); locators and `publicOnly`; recorded commitment labels;
-  deprecated schemes; and a spec in keys.toml retargeted to another object (the reconcile rule
+  and a spec in keys.toml retargeted to another object (the reconcile rule
   that judges a retargeted spec as its new object, in `reconcile.rs`; the model's keys.toml never
   retargets a spec). An inductive invariant is also left, so that
   Apalache proves the properties for every reachable lock, not only within two steps. After the
@@ -423,19 +423,18 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   and the bundle read back from their own output (`lock`, `bundle`); and a key file yields a
   private key only where the shape scan sees one (`key_file`). Kani is packaged (`nix/kani.nix`,
   0.68.0 built from source), and `checks.kani` (in `nix flake check`, not in
-  `checks-crane-only`) proves three properties: the hex round trip for every input of up to two
-  bytes (52 s, 2.5 GB), `decode` for every text of up to four bytes (13 s, 0.5 GB), and
-  `fix_ec_point` for every input of up to 258 bytes, which covers every shape that it repairs or
-  leaves alone (1m42s, 5.7 GB). Under Kani, a heap value of symbolic length becomes array
+  `checks-crane-only`) proves two properties: the hex round trip for every input of up to two
+  bytes (52 s, 2.5 GB), and `decode` for every text of up to four bytes (13 s, 0.5 GB).
+  `fix_ec_point` has no proof: it is a repair for one module's quirk, and its fuzz target and
+  proptest check it against the `der` crate's reader, which CBMC does not finish on. Under Kani, a heap value of symbolic length becomes array
   constraints. So a proof takes a fixed array and a length, never a `Vec` or a `String`, and the
-  cost comes from code that copies symbolic lengths onto the heap. `fix_ec_point`'s one copy
-  takes most of its 5.7 GB. `attest_encoding`, which copies every field, has no proof: even with
+  cost comes from code that copies symbolic lengths onto the heap. `attest_encoding`, which copies every field, has no proof: even with
   fields of up to one byte, the proof ran out of 8 GB, both for the two encodings together and
   for `tpm-certify`'s two fields alone. All three engines first ran through bolero (one harness,
   `--engine kani`), and bolero was dropped on 2026-11-18 for three reasons. Its `Vec` and
   `String` generators produce such heap values (there is no fix as of 2026-11; bolero #231
   fixed only its byte-slice input). Its engine took the hex round trip past 8 GB, where the
-  plain proof takes 2.5 GB, and `fix_ec_point` past 8 GB, where the plain proof takes 5.7 GB.
+  plain proof takes 2.5 GB.
   And its libFuzzer side was never wired, while cargo-fuzz is. The injectivity of
   `Commit::label` stays a proptest: Kani handles `format!` badly, and a proof would need a label
   parser written only for the proof. The other fuzz targets stay with cargo-fuzz, because

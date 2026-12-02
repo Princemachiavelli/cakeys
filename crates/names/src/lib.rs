@@ -392,7 +392,7 @@ mod tests {
     /// A modulus's size is the number of its significant bits. The test compares it with an
     /// independent count, the bits of the same bytes as a `u128`, for every length up to 16 bytes
     /// and every first byte, with leading zero bytes before it. A count of whole bytes times eight
-    /// once gave 2048 for a 2047-bit modulus.
+    /// would give 2048 for a 2047-bit modulus.
     #[test]
     fn a_modulus_counts_its_significant_bits() {
         for len in 0..=16usize {

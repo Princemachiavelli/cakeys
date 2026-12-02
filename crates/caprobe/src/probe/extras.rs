@@ -7,7 +7,7 @@
 
 use super::{Checked, Draft, Made, ck_said, ckr};
 use cakeys_pkcs11::token::{self, Token};
-use cakeys_profile::{Capability, KeyKind, MechanismInfo, On};
+use cakeys_profile::{Capability, KeyKind, On};
 use cryptoki::mechanism::dsa::{HedgeType, SignAdditionalContext};
 use cryptoki::mechanism::elliptic_curve::{EcKdf, Ecdh1DeriveParams};
 use cryptoki::mechanism::{Mechanism, MechanismType};
@@ -25,16 +25,7 @@ const MSG: &[u8] = b"cakeys probe: post-quantum";
 /// and are never compared here. [`check_reported_ranges`] later compares the range that a module
 /// reports for a key generation with what the generation probes found.
 pub(super) fn record_claims(tok: &Token, profile: &mut Draft) {
-    for (name, min, max, flags) in tok.mechanism_infos() {
-        profile.out.mechanism_info.insert(
-            name,
-            MechanismInfo {
-                min: u64::try_from(min).unwrap_or(u64::MAX),
-                max: u64::try_from(max).unwrap_or(u64::MAX),
-                flags: flags.into_iter().map(str::to_owned).collect(),
-            },
-        );
-    }
+    profile.out.mechanism_info.extend(tok.mechanism_infos());
     for (k, v) in tok.token_claims() {
         profile.out.claims.insert(k, v);
     }
@@ -88,8 +79,8 @@ pub(super) fn check_reported_ranges(profile: &mut Draft) {
 
 /// Generates a new 32-byte AES session key with the probe's own template (not the provider's),
 /// with `CKA_EXTRACTABLE` false and with `extra` added. Returns `None` when the generation fails.
-/// The template used to leave `CKA_EXTRACTABLE` to the module, so the `CKA_NEVER_EXTRACTABLE` row
-/// could not be no on a module that makes keys extractable by default.
+/// The template sets `CKA_EXTRACTABLE` itself rather than leaving it to the module, so the
+/// `CKA_NEVER_EXTRACTABLE` row can be no on a module that makes keys extractable by default.
 fn aes_key(s: &Session, extra: &[Attribute]) -> Option<ObjectHandle> {
     let mut template = vec![
         Attribute::Token(false),
@@ -247,7 +238,7 @@ pub(super) fn probe_unmanaged_keys(made: &mut Made, profile: &mut Draft) {
         let mut row = profile.generate.remove(&kind).unwrap_or_default();
         match s.generate_key(&mech, &template) {
             Ok(h) => {
-                row.can_bytes.push(bytes);
+                row.can_bytes.insert(bytes);
                 let _ = s.destroy_object(h);
             }
             Err(e) => profile.generation_refused(
@@ -453,7 +444,7 @@ pub(super) fn probe_pq(made: &mut Made, profile: &mut Draft) {
             };
             match s.generate_key_pair(&family.keygen, &public, &private) {
                 Ok((pu, pr)) => {
-                    row.can.push(name.clone());
+                    row.can.insert(name.clone());
                     if first {
                         first = false;
                         if kem {

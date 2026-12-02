@@ -29,8 +29,8 @@ impl<T: std::fmt::Debug> Refused for crate::Result<T> {
 }
 
 /// Asserts that `result` is a refusal by `check`: an error whose [`KmError::check`] is `check`.
-/// The lint in `crates/cli/tests/liar_lint.rs` accepts a unit test as the test that fires a check
-/// when the test's body calls this function with that check.
+/// The fault tables' lint (checks.source-lint, `cargo xtask tidy`) accepts a unit test as the test
+/// that fires a check when the test's body calls this function with that check.
 ///
 /// # Panics
 ///
@@ -42,4 +42,25 @@ pub fn assert_fires(result: &impl Refused, check: Check) {
         Ok(e) => assert_eq!(e.check(), Some(check), "the refusal names another check: {e}"),
         Err(passed) => panic!("no refusal by {check}: the call returned {passed}"),
     }
+}
+
+/// Loads the keys.toml `text` as a run loads a file named `keys.toml` in which no `$NAME`
+/// reference resolves ([`parse_config_with`](crate::config::parse_config_with)).
+///
+/// # Errors
+///
+/// Returns every error of the load.
+pub fn load_config(text: &str) -> crate::Result<crate::config::Config> {
+    crate::config::parse_config_with(text, std::path::Path::new("keys.toml"), &|_| None)
+}
+
+/// Works as [`load_config`], for a test whose keys.toml must load.
+///
+/// # Panics
+///
+/// Panics when the load refuses `text`.
+#[must_use]
+#[track_caller]
+pub fn config(text: &str) -> crate::config::Config {
+    load_config(text).unwrap_or_else(|e| panic!("keys.toml does not load: {e}\n{text}"))
 }

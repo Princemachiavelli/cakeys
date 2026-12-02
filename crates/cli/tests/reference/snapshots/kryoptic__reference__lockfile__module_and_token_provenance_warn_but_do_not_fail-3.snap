@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+note: 'signing' (spec 'signing-soft') on token 'ref' was realised with module file /nix/store/old-softhsm/lib/libsofthsm2.so, now [STORE]/lib/libkryoptic_pkcs11.so

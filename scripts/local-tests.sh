@@ -3,8 +3,12 @@
 # preCheck, nix/test-tokens.sh under cargo-nextest): a token set per test, every reference token
 # required, and the patched cryptoki the Nix build compiles. Seconds per test instead of a build.
 #
-#   scripts/local-tests.sh [cargo-nextest run arguments...]
+#   scripts/local-tests.sh [--update-snapshots] [cargo-nextest run arguments...]
 #   scripts/local-tests.sh -E 'test(host_moves)'
+#
+# --update-snapshots records what differs from a snapshot instead of failing on it
+# (docs/DEVELOPMENT.md, "Snapshots"): insta's pending snapshots, for `cargo insta review`, and the
+# plain files that expect-test compares with, rewritten in place.
 #
 # The patches (nix/patches/cryptoki-*.patch, and upstream/rust-cryptoki/ drafts applied as they
 # are) and the features that use them, both as the Nix build has them (nix/package-common.nix,
@@ -20,6 +24,11 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop "$repo" -c "$0" "$@"
 cd "$repo"
+update=
+if [ "${1:-}" = --update-snapshots ]; then
+  update=1
+  shift
+fi
 work=$repo/target/local-tests
 mkdir -p "$work"
 
@@ -62,8 +71,8 @@ features=$(jq -r '.features | join(",")' <<<"$build")
   echo "local-tests: .#cakeys.patchedCryptoki has no cryptoki version, patches or features: $build" >&2
   exit 1
 }
-locked=$(cargo metadata --format-version 1 --locked |
-  jq -r '.packages[] | select(.name == "cryptoki" and .source != null) | "\(.version) \(.manifest_path)"')
+metadata=$(cargo metadata --format-version 1 --locked)
+locked=$(jq -r '.packages[] | select(.name == "cryptoki" and .source != null) | "\(.version) \(.manifest_path)"' <<<"$metadata")
 [ "${locked%% *}" = "$version" ] || {
   echo "local-tests: Cargo.lock has cryptoki ${locked%% *}, nix/package-common.nix patches $version" >&2
   exit 1
@@ -85,8 +94,10 @@ if [ ! -f "$patched/.patched" ]; then
   done
   touch "$patched/.patched"
 fi
-# The URL the workspace names the source by, to patch it (Cargo.toml).
-git_url=$(sed -n 's|^cryptoki = { git = "\([^"]*\)".*|\1|p' Cargo.toml)
+# The URL the workspace names the source by, to patch it: cargo's source of cryptoki is
+# `git+<url>?rev=<rev>#<commit>`.
+git_url=$(jq -r '.packages[] | select(.name == "cryptoki") | .source // "" | select(startswith("git+"))
+  | ltrimstr("git+") | split("?")[0] | split("#")[0]' <<<"$metadata")
 [ -n "$git_url" ] || {
   echo "local-tests: no git source for cryptoki in Cargo.toml" >&2
   exit 1
@@ -94,7 +105,7 @@ git_url=$(sed -n 's|^cryptoki = { git = "\([^"]*\)".*|\1|p' Cargo.toml)
 
 tree=$work/tree
 # Not the tree: build output, git's own, and other sessions' worktrees (.claude), which change underfoot.
-rsync -a --delete --exclude /target --exclude /.git --exclude '/result*' --exclude /.cargo --exclude /.claude "$repo/" "$tree/"
+rsync -a --delete --exclude /target --exclude /.git --exclude '/result*' --exclude /.cargo/config.toml --exclude /.claude "$repo/" "$tree/"
 mkdir -p "$tree/.cargo"
 printf '[patch."%s"]\ncryptoki = { path = "%s/cryptoki" }\ncryptoki-sys = { path = "%s/cryptoki-sys" }\n' \
   "$git_url" "$patched" "$patched" >"$tree/.cargo/config.toml"
@@ -138,13 +149,33 @@ if [ -n "${CAKEYS_LOCAL_TESTS_THEN:-}" ]; then
 fi
 # nextest's store is target/nextest under the workspace (the tree copy), whatever
 # CARGO_TARGET_DIR says; the check phase's target is that directory, so it never saw the difference.
+# insta finds the snapshots under the tree copy the tests were built from. A plain run never
+# writes one; an updating run records every snapshot that differs, and passes.
+export INSTA_WORKSPACE_ROOT=$tree
+if [ -n "$update" ]; then
+  export INSTA_UPDATE=new INSTA_FORCE_PASS=1 UPDATE_EXPECT=1
+  find "$repo/crates" "$tree/crates" \( -name '*.pending-snap' -o -name '*.snap.new' \) -delete
+else
+  export INSTA_UPDATE=no
+fi
 junit=$tree/target/nextest/default/junit.xml
 rm -f "$junit"
 code=0
 cargo nextest run --workspace --features "$features" --no-fail-fast --no-tests=fail "$@" || code=$?
-# What ran and what skipped, per test binary, as the check phase reports it (nix/test-count.py,
-# docs/DEVELOPMENT.md "Testing"): a binary that ran other tests than its source has fails the
-# run; a run narrowed by arguments only reports.
-python3 -I nix/test-count.py . --junit "$junit" --skips "$CAKEYS_SKIP_LOG" ${1:+--partial} \
-  -- --workspace --features "$features" || [ "$code" -ne 0 ] || code=1
+# --update-snapshots (docs/DEVELOPMENT.md, "Snapshots"): the run wrote insta's pending snapshots and
+# expect-test's files into the tree copy. Bring them back, never over a file of the repository
+# that changed during the run (--update: newer there); `cargo insta review` takes it from there.
+if [ -n "$update" ]; then
+  rsync -a --update --checksum --prune-empty-dirs --include '*/' --include '*.pending-snap' --include '*.snap.new' \
+    --exclude '*' "$tree/crates/" "$repo/crates/"
+  rsync -a --update --checksum "$tree/profiles/" "$repo/profiles/"
+  rsync -a --update --checksum "$tree/spec-coverage/" "$repo/spec-coverage/"
+  echo "local-tests: review the pending snapshots with: nix shell nixpkgs#cargo-insta -c cargo insta review" >&2
+fi
+# What ran and what skipped, per test binary, as the check phase reports it (`cargo xtask
+# test-count`, docs/DEVELOPMENT.md "Testing"): a binary that ran other tests than its list has
+# fails the run; a run narrowed by arguments only reports.
+cargo nextest list --workspace --features "$features" --message-format json >"$T/nextest-list.json" &&
+  cargo run --quiet --package xtask -- test-count --root . --list "$T/nextest-list.json" \
+    --junit "$junit" --skips "$CAKEYS_SKIP_LOG" ${1:+--partial} || [ "$code" -ne 0 ] || code=1
 exit "$code"

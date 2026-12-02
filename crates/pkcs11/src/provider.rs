@@ -162,10 +162,9 @@ pub trait Provider: Send + Sync {
     /// tokens and refuses a read-write session there, regardless of this choice.
     fn session_mode(&self, access: Access, write_protected: bool) -> SessionMode {
         match access {
-            Access::Read => SessionMode::ReadOnly,
+            Access::Read | Access::DryWrite => SessionMode::ReadOnly,
             Access::Scratch if write_protected => SessionMode::ReadOnly,
             Access::Write | Access::Scratch => SessionMode::ReadWrite,
-            Access::DryWrite => SessionMode::ReadOnly,
         }
     }
 
@@ -777,7 +776,7 @@ pub struct Commitment {
     /// The bytes on which the token operated (`Commit::input`, with the run's commitment label).
     pub input: Vec<u8>,
     /// The commitment's ID, which is the SRI digest of the token's output.
-    pub id: String,
+    pub id: cakeys_core::id::Sri,
 }
 
 impl AttestCtx<'_> {
@@ -806,9 +805,9 @@ pub struct Attested {
     /// The attestation scheme.
     pub scheme: Scheme,
     /// The per-device attestation ID.
-    pub id: String,
+    pub id: cakeys_core::id::Sri,
     /// The SRI digest of the anchor against which the attestation was verified.
-    pub root: String,
+    pub root: cakeys_core::id::Sri,
     /// The reason why the chain would fail `check` although it was verified: its dates, under
     /// [`ChainTime::Warn`].
     pub warning: Option<String>,

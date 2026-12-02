@@ -1,0 +1,15 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: said
+---
+["create", "--token", "ref"]:
+note: create: the lock already pins object 'aes': the run verifies it is there and matches, as `check` does, and makes nothing
+note: create: skipped 'cert' (spec 'cert') on token 'ref': origin = "adopt": it is found there, never created
+note: create: the lock already pins object 'ec': the run verifies it is there and matches, as `check` does, and makes nothing
+note: create: skipped 'ec' (spec 'ec-public') on token 'ref': origin = "adopt": it is found there, never created
+'aes' (spec 'aes') on token 'ref' is already there and matches the lock: nothing created
+'ec' (spec 'ec') on token 'ref' is already there and matches the lock: nothing created
+
+["create", "--spec", "ec", "--token", "ref"]:
+note: create: the lock already pins object 'ec': the run verifies it is there and matches, as `check` does, and makes nothing
+'ec' (spec 'ec') on token 'ref' is already there and matches the lock: nothing created

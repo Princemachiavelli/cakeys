@@ -3,7 +3,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the ops/ split files work on the parent module's imports, as token/'s (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the ops/ split files work on the parent module's imports, as token/'s; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
 
@@ -228,7 +228,7 @@ pub fn plan_create<'a>(
             None => (Action::Create, Vec::new()),
         };
         if !stacks.contains_key(token_name) {
-            let token_cfg = &cfg.tokens[token_name];
+            let token_cfg = &cfg.tokens()[token_name];
             stacks.insert(token_name, crate::gate::stack(token_name, token_cfg, lock)?);
         }
         let v = crate::gate::check(&t, mode, &stacks[token_name], registry, Verb::of(&t, lock))?;
@@ -252,8 +252,7 @@ pub fn plan_create<'a>(
 /// failure that belongs to no rule (at the open of the token, at a login, or at a search; exit 16
 /// when the token is absent or fails) ends the dry run at that pair, as it ends the run
 /// ([`create_selected`]). The failure is stored in that pair's [`Planned::failed`], and the
-/// pair's row shows it (the dry run once exited 16 while every row showed 0). No pair after that
-/// pair is checked.
+/// pair's row shows it, so the rows agree with the exit code. No pair after that pair is checked.
 pub fn plan_on_tokens(
     cfg: &Config,
     planned: &mut [Planned<'_>],

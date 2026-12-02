@@ -1,15 +1,12 @@
 //! This test pins what every committed profile answers, beyond its mechanism list. For every
 //! embedded profile, it records the generation, curve and OAEP verdicts that `Effective` gives
 //! over the whole baseline (with their notes), and each row that a consumer reads directly. The
-//! pinned text is `tests/answers.txt`. A change of the profile format must leave this text
-//! unchanged. After a change of what a profile says, regenerate the text with
-//! `CAKEYS_WRITE_ANSWERS=1 cargo test -p cakeys-profile --test answers`. That run writes
-//! `answers.txt.new` (`cakeys_profile::regenerate`) and then fails, so a regenerating run never
-//! passes. Review the new file, run the test again with `CAKEYS_ACCEPT=1` as well, and then run
-//! it once more without either variable.
+//! pinned text is the insta snapshot `answers`, in tests/snapshots/. A change of the
+//! profile format must leave it unchanged. A change of what a profile says changes it, reviewed
+//! with `cargo insta review` (docs/DEVELOPMENT.md, "Snapshots").
 
 use cakeys_profile::profile::Mode;
-use cakeys_profile::{By, Capability, Effective, Move, Profile, Set, Verdict, regenerate};
+use cakeys_profile::{By, Capability, Effective, Move, Profile, Set, Verdict};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -40,8 +37,8 @@ const PARAMETER_SET_KEYS: [&str; 3] = ["CKK_ML_DSA", "CKK_ML_KEM", "CKK_SLH_DSA"
 const BYTES: [u32; 10] = [1, 8, 16, 24, 32, 48, 64, 128, 1024, 4096];
 
 /// Formats a list in sorted order, because no consumer reads the order of these lists.
-fn sorted<T: Ord + Clone + std::fmt::Debug>(v: &[T]) -> String {
-    let mut v = v.to_vec();
+fn sorted<'a, T: Ord + std::fmt::Debug + 'a>(v: impl IntoIterator<Item = &'a T>) -> String {
+    let mut v: Vec<&T> = v.into_iter().collect();
     v.sort();
     format!("{v:?}")
 }
@@ -51,7 +48,7 @@ fn sorted<T: Ord + Clone + std::fmt::Debug>(v: &[T]) -> String {
 /// hardware rows that resolution clears (`clear_hardware_rows` in cakeys-pkcs11).
 fn rows(p: &Profile) -> String {
     let mut out = String::new();
-    let list = |v: &Option<Vec<String>>| v.as_ref().map(|v| sorted(v));
+    let list = |v: &Option<Vec<String>>| v.as_ref().map(sorted);
     let _ = writeln!(out, "  wrap.oaep {:?}", list(&p.wrap_oaep()));
     let _ = writeln!(out, "  decrypt.oaep {:?}", list(&p.decrypt_oaep()));
     let _ = writeln!(out, "  unwrap.refuse {:?}", list(&p.unwrap_refuse()));
@@ -88,7 +85,7 @@ fn rows(p: &Profile) -> String {
 }
 
 fn answers(set: &Set) -> String {
-    let baseline = set.baseline().unwrap();
+    let baseline = set.baseline();
     let mut out = String::new();
     for p in set.all() {
         let layers = [p];
@@ -139,10 +136,9 @@ fn answers(set: &Set) -> String {
         for (h, v) in eff.oaep() {
             answer(format!("oaep {h}"), v);
         }
-        // The test asks about each commitment for which the profile has rows: without a length,
-        // at each length that its rows name, and at the lengths at which generation is asked.
-        // Earlier, no commitment verdict was pinned, so a wrong verdict went unnoticed. A test that
-        // asked only at lengths that rows decide never ran the rule for an untried length.
+        // The test asks about each commitment for which the profile has rows: without a length, at
+        // each length that its rows name, and at the lengths at which generation is asked. So every
+        // commitment verdict is pinned, including the rule for a length that no row decides.
         let mut commits = std::collections::BTreeMap::<(String, String), Vec<u32>>::new();
         for c in p.capabilities.keys() {
             if let Capability::Commit { kind, key_type, bytes } = c {
@@ -160,94 +156,23 @@ fn answers(set: &Set) -> String {
     out
 }
 
-/// Describes where `got` and `pinned` first differ, in a form that shows the extra lines of
-/// either side: the line number, both versions of the line, and both line counts. Returns `None`
-/// when the texts are the same.
-fn first_difference(got: &str, pinned: &str) -> Option<String> {
-    if got == pinned {
-        return None;
-    }
-    let (now, was): (Vec<&str>, Vec<&str>) = (got.lines().collect(), pinned.lines().collect());
-    let Some(n) = (0..now.len().max(was.len())).find(|&i| now.get(i) != was.get(i)) else {
-        return Some("profile answers differ in their line endings only".into());
-    };
-    let at = |lines: &[&str]| lines.get(n).map_or_else(|| "<end>".to_owned(), |l| format!("{l:?}"));
-    Some(format!(
-        "profile answers changed at line {} ({} lines now, {} pinned):\n  now:    {}\n  pinned: {}",
-        n + 1,
-        now.len(),
-        was.len(),
-        at(&now),
-        at(&was)
-    ))
-}
-
-/// Compares `got` with the pinned text at `path`. When `write` is true, it instead writes `got`
-/// there through [`regenerate::write`], which replaces the file only when `accept` is true.
-/// Writing always returns an error, so a regenerating run never passes (a shell that still had the
-/// variable set once accepted every change silently).
-fn pinned_or_written(got: &str, path: &Path, write: bool, accept: bool) -> Result<(), String> {
-    if write {
-        let written = regenerate::write(path, got, accept).map_err(|e| format!("{}: {e}", path.display()))?;
-        return Err(format!("{written} (CAKEYS_WRITE_ANSWERS): review its diff, then run again without the variable"));
-    }
-    let pinned = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    first_difference(got, &pinned).map_or(Ok(()), Err)
-}
-
 #[test]
 fn every_profile_answers_as_pinned() {
-    let got = answers(&Set::embedded().unwrap());
-    let path = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/answers.txt"));
-    let write = std::env::var_os("CAKEYS_WRITE_ANSWERS").is_some();
-    if let Err(e) = pinned_or_written(&got, path, write, regenerate::accepted()) {
-        panic!("{e}");
-    }
+    insta::assert_snapshot!("answers", answers(&Set::embedded().unwrap()));
 }
 
-/// Writing the answers fails the run after it writes them. When one text is a prefix of the
-/// other, the message names the side with more lines and its first extra line, and it never
-/// shows `<end>` against `<end>`.
-#[test]
-fn regenerating_fails_and_a_difference_says_where() {
-    let path = std::env::temp_dir().join(format!("cakeys-answers-{}.txt", std::process::id()));
-    let e = pinned_or_written("a\nb\n", &path, true, false).unwrap_err();
-    assert!(e.contains("wrote"), "{e}");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\n");
-    assert_eq!(pinned_or_written("a\nb\n", &path, false, false), Ok(()));
-    // When a pinned file exists, the regeneration is written next to it and stays there until it
-    // is accepted.
-    let new = regenerate::pending(&path);
-    let e = pinned_or_written("a\nB\n", &path, true, false).unwrap_err();
-    assert!(e.contains(&new.display().to_string()), "{e}");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\n");
-    assert_eq!(std::fs::read_to_string(&new).unwrap(), "a\nB\n");
-    let e = pinned_or_written("a\nb\n", &path, true, true).unwrap_err();
-    assert!(e.contains("unchanged"), "{e}");
-    assert!(!new.exists());
-    let e = pinned_or_written("a\nb\nc\n", &path, false, false).unwrap_err();
-    assert!(e.contains("line 3 (3 lines now, 2 pinned)") && e.contains("now:    \"c\"\n  pinned: <end>"), "{e}");
-    let e = pinned_or_written("a\n", &path, false, false).unwrap_err();
-    assert!(e.contains("line 2 (1 lines now, 2 pinned)") && e.contains("now:    <end>\n  pinned: \"b\""), "{e}");
-    std::fs::remove_file(&path).unwrap();
-}
-
-/// Returns two lists of profiles from profiles/LEDGER.toml: the profiles that every build
-/// regenerates (`verified-by`), and the profiles that it records as runs on hardware or in a
-/// cloud (`[artifact.probed]`). The ledger's fixtures and locks are skipped.
-fn ledger_profiles() -> (Vec<String>, Vec<String>) {
-    let path = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../profiles/LEDGER.toml"));
-    let ledger: toml::Table = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+/// Returns two lists of the embedded module profiles: the profiles that every build regenerates,
+/// and the profiles from a run on hardware or in a cloud, which carry that run's provenance
+/// record beside them (`<file>.provenance.json`).
+fn module_profiles() -> (Vec<String>, Vec<String>) {
+    let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let (mut regenerated, mut hardware) = (Vec::new(), Vec::new());
-    for a in ledger["artifact"].as_array().unwrap().iter().filter_map(toml::Value::as_table) {
-        let file = a["path"].as_str().unwrap().to_owned();
-        if !file.starts_with("profiles/") {
-            continue;
-        }
-        if a.contains_key("verified-by") {
-            regenerated.push(file);
-        } else if a.contains_key("probed") {
-            hardware.push(file);
+    for (path, _) in cakeys_profile::embedded::PROFILE_FILES.iter().filter(|(p, _)| p.starts_with("profiles/modules/"))
+    {
+        if root.join(format!("{path}.provenance.json")).exists() {
+            hardware.push((*path).to_owned());
+        } else {
+            regenerated.push((*path).to_owned());
         }
     }
     (regenerated, hardware)
@@ -256,7 +181,7 @@ fn ledger_profiles() -> (Vec<String>, Vec<String>) {
 /// Returns what is wrong with the provenance of the yes rows in `text`. In a profile that every
 /// build regenerates, each yes must record whether the host checked it (`host`) or only the module
 /// reported it (`unverified`). A yes without recorded provenance (a legacy row) is allowed only in
-/// a profile that was last probed on hardware, for which the ledger records that a new run is owed.
+/// a profile that was last probed on hardware, whose provenance record names that run.
 fn yes_provenance(path: &str, text: &str, regenerated: &[String], hardware: &[String]) -> Vec<String> {
     let profile = Profile::from_toml(text).unwrap_or_else(|e| panic!("{path}: {e}"));
     let regenerated = regenerated.iter().any(|r| r == path);
@@ -267,7 +192,7 @@ fn yes_provenance(path: &str, text: &str, regenerated: &[String], hardware: &[St
             Some(by) => out.push(format!("{path}: {cap} = yes by {by:?}")),
             None if regenerated => out.push(format!("{path}: {cap} = yes, of no provenance, in a regenerated profile")),
             None if !hardware.iter().any(|h| h == path) => {
-                out.push(format!("{path}: {cap} = yes, of no provenance, and the ledger records no run of it"));
+                out.push(format!("{path}: {cap} = yes, of no provenance, and no record of its run"));
             }
             None => {}
         }
@@ -277,19 +202,15 @@ fn yes_provenance(path: &str, text: &str, regenerated: &[String], hardware: &[St
 
 #[test]
 fn every_regenerated_yes_says_by_whom() {
-    let (regenerated, hardware) = ledger_profiles();
+    let (regenerated, hardware) = module_profiles();
     assert_eq!(regenerated.len(), 3, "the software profiles every build regenerates: {regenerated:?}");
-    let embedded: Vec<&str> = cakeys_profile::embedded::PROFILE_FILES.iter().map(|(p, _)| *p).collect();
-    for path in regenerated.iter().chain(&hardware) {
-        assert!(embedded.contains(&path.as_str()), "{path}: in the ledger, not embedded");
-    }
     let wrong: Vec<String> = cakeys_profile::embedded::PROFILE_FILES
         .iter()
         .flat_map(|(path, text)| yes_provenance(path, text, &regenerated, &hardware))
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     // The check is seen to fail for a yes without its `by` in a regenerated profile, and for a
-    // legacy yes in a hardware profile that the ledger does not record.
+    // legacy yes in a hardware profile without a record of its run.
     let softhsm =
         cakeys_profile::embedded::PROFILE_FILES.iter().find(|(p, _)| p.ends_with("softhsm/2.7.toml")).unwrap();
     let stripped = softhsm.1.replacen(
@@ -308,5 +229,5 @@ fn every_regenerated_yes_says_by_whom() {
     );
     assert_ne!(legacy, ykcs11.1);
     assert!(yes_provenance(ykcs11.0, ykcs11.1, &[], &[]).is_empty(), "ykcs11/2.7: every yes says by whom");
-    assert_eq!(yes_provenance(ykcs11.0, &legacy, &[], &[]).len(), 1, "a legacy yes the ledger does not record");
+    assert_eq!(yes_provenance(ykcs11.0, &legacy, &[], &[]).len(), 1, "a legacy yes of no recorded run");
 }

@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/tokens.rs
+expression: stderr(&o)
+---
+note: create: 'signing' (spec 'signing-soft') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+error: unavailable: token 'ref': pinFile: environment variable KM_E2E_PIN ("$KM_E2E_PIN") is not set

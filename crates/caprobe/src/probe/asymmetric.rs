@@ -3,11 +3,11 @@
 //! derivations that each key's usage allows.
 
 use super::{
-    Attribute, AttributeType, Binding, Capability, Checked, CkError, Created, Curve, Digest, Draft, EcKdf,
-    Ecdh1DeriveParams, EddsaParams, EddsaSignatureScheme, Encoding, GenerateRow, HashAlg, KeyKind, KeyType, KmError,
-    Kt, MSG, Made, Mechanism, MechanismType, Msg, Object, ObjectCfg, ObjectClass, ObjectHandle, On, PkcsMgfType,
-    PkcsPssParams, Refusal, Result, RsaPadding, Session, Sha224, Sha256, Sha384, Sha512, Target, ck_refusal, ck_said,
-    ckr, derive_any, evidence, extras, pop, refused, show, sig, spec, token,
+    Attribute, AttributeType, Binding, Capability, Checked, Created, Curve, Digest, Draft, EcKdf, Ecdh1DeriveParams,
+    EddsaParams, EddsaSignatureScheme, Encoding, GenerateRow, HashAlg, KeyKind, KeyType, KmError, Kt, MSG, Made,
+    Mechanism, MechanismType, Msg, Object, ObjectCfg, ObjectClass, ObjectHandle, On, PkcsMgfType, PkcsPssParams,
+    Refusal, Result, RsaPadding, Session, Sha224, Sha256, Sha384, Sha512, Target, ck_refusal, ck_said, ckr, derive_any,
+    evidence, extras, pop, refused, show, sig, spec, token,
 };
 
 /// The RSA key sizes, in bits, that the write probes generate, whatever sizes the module reports
@@ -100,9 +100,9 @@ pub(super) fn probe_curves(made: &mut Made, profile: &mut Draft) -> Result<()> {
             }
             match outcome {
                 Some((Ok((public, private)), usable, by_name)) => {
-                    row.can.push(curve.to_owned());
+                    row.can.insert(curve.to_owned());
                     if by_name {
-                        row.by_name.push(curve.to_owned());
+                        row.by_name.insert(curve.to_owned());
                     }
                     if !probed_ops {
                         probed_ops = true;
@@ -137,7 +137,7 @@ pub(super) fn probe_curves(made: &mut Made, profile: &mut Draft) -> Result<()> {
 /// no stand-in. The mechanism goes into `add` when a curve generated with it anyway.
 pub(super) fn record_unlisted(profile: &mut Draft, unlisted: bool, keygen: MechanismType, row: &GenerateRow) {
     if unlisted && !row.can.is_empty() {
-        profile.out.add.push(keygen.to_string());
+        profile.out.add.insert(keygen.to_string());
         profile.note(keygen.to_string(), "not listed; generates".into());
     }
 }
@@ -166,9 +166,9 @@ pub(super) fn create_curves(
         };
         match made.create_for_use(&object, &usage, &spec(&[], &[]))? {
             (Created::Made(public, private, note), usable) => {
-                row.can.push((*curve).to_owned());
+                row.can.insert((*curve).to_owned());
                 if note.as_ref().is_some_and(|n| n.by_name.is_some()) {
-                    row.by_name.push((*curve).to_owned());
+                    row.by_name.insert((*curve).to_owned());
                 }
                 // The module refused the default CKA_PRIVATE = false on the public key (AWS
                 // CloudHSM).
@@ -229,7 +229,7 @@ pub(super) fn record_stand_in(
     if row.can.is_empty() {
         profile.note(keygen.to_string(), "not listed; the provider's stand-in generates nothing".into());
     } else {
-        profile.out.add.push(keygen.to_string());
+        profile.out.add.insert(keygen.to_string());
         profile.note(keygen.to_string(), format!("not listed; generates through the provider's stand-in, {ran}"));
     }
 }
@@ -271,7 +271,7 @@ pub(super) fn probe_rsa(made: &mut Made, profile: &mut Draft) -> Result<Option<(
                         "no operation probes or proofs on {on}: the module refused the usage attributes"
                     )),
                 }
-                row.can_bits.push(bits);
+                row.can_bits.insert(bits);
             }
             (Created::Refused(e), _) => {
                 let why = format!("modulusBits = {bits}: {}", refused(made.tok, &e));
@@ -373,7 +373,7 @@ pub(super) fn operate(
                 let name = MechanismType::EDDSA.to_string();
                 match sign(made.session, &mech, private, MSG, |s| sig::ed25519(&spki, MSG, s)) {
                     Ok(true) => {
-                        profile.out.add.push(name.clone());
+                        profile.out.add.insert(name.clone());
                         profile.note(name, format!("not listed; signs through the provider's stand-in, {vendor:#x}"));
                     }
                     Ok(false) => profile.note(
@@ -449,7 +449,7 @@ pub(super) fn prove(made: &mut Made, profile: &mut Draft, kt: &KeyKind, on: &str
     }
     let on = size.map_or_else(|| On::Item(on.to_owned()), On::Bits);
     for binding in bindings {
-        let outcome = Object::new(&object).and_then(|o| made.tok.prove_binding(private, o, spki, *binding));
+        let outcome = Object::parse(&object).and_then(|o| made.tok.prove_binding(private, o, spki, *binding));
         let cap = Capability::Prove { binding: binding.name().into(), key_type: kt.clone(), on: on.clone() };
         // The host verified the proof, and a signature that the host rejects is the host's
         // finding. Any other failure (no verifier on the host, or a device failure) is not an
@@ -593,10 +593,11 @@ pub(super) fn try_sealed(
     template: &mut Vec<Attribute>,
 ) -> SealedPath {
     let s = made.session;
-    let (h, used, changed) = match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
-        Ok(derived) => derived,
-        Err(e) => return SealedPath::Fallback(ck_said("a sealed (non-extractable) derived secret is refused", &e)),
-    };
+    let token::Derived { handle: h, template: used, fallback } =
+        match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
+            Ok(derived) => derived,
+            Err(e) => return SealedPath::Fallback(ck_said("a sealed (non-extractable) derived secret is refused", &e)),
+        };
     let reads = s.get_attributes(h, &[AttributeType::Sensitive, AttributeType::Extractable]).unwrap_or_default();
     let reported = reads.iter().map(show).collect::<Vec<_>>().join(", ");
     let is_sealed = reads.contains(&Attribute::Sensitive(true)) && reads.contains(&Attribute::Extractable(false));
@@ -605,7 +606,7 @@ pub(super) fn try_sealed(
     }
     let mac = made.advertises(MechanismType::SHA256_HMAC).then(|| s.sign(&Mechanism::Sha256Hmac, h, MSG));
     destroy_derived(s, h, "sealed", d.on, profile);
-    note_template(profile, d.on, changed);
+    note_template(profile, d.on, fallback);
     *template = used;
     match mac {
         Some(Ok(tag)) if pop::ct_eq(&d.ch.mac, &tag) => SealedPath::Derives,
@@ -633,13 +634,16 @@ pub(super) fn try_extractable(
     template: &mut Vec<Attribute>,
     why: Msg,
 ) -> std::result::Result<(), Msg> {
-    let (h, used, changed) = match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
-        Ok(derived) => derived,
-        Err(e) => {
-            return Err(Msg::from(format!("{why}; extractable: {}", ckr(&e))).with_rv(token::rv_of(&e).or(why.rv())));
-        }
-    };
-    note_template(profile, d.on, changed);
+    let token::Derived { handle: h, template: used, fallback } =
+        match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
+            Ok(derived) => derived,
+            Err(e) => {
+                return Err(
+                    Msg::from(format!("{why}; extractable: {}", ckr(&e))).with_rv(token::rv_of(&e).or(why.rv()))
+                );
+            }
+        };
+    note_template(profile, d.on, fallback);
     *template = used;
     let value = s.get_attributes(h, &[AttributeType::Value]).ok().and_then(|v| v.into_iter().next());
     destroy_derived(s, h, "extractable", d.on, profile);
@@ -666,11 +670,11 @@ pub(super) fn try_extractable(
 
 /// Records a note for a derivation that the module accepted only with a changed template: what
 /// changed, and the first refusal.
-pub(super) fn note_template(profile: &mut Draft, on: &str, changed: Option<(String, CkError)>) {
-    if let Some((changed, first)) = changed {
+pub(super) fn note_template(profile: &mut Draft, on: &str, fallback: Option<token::Fallback>) {
+    if let Some(token::Fallback { change, refusal }) = fallback {
         profile.note(
             "derive.template".into(),
-            format!("{on}: the template as asked is refused ({}); derived with {changed}", ckr(&first)),
+            format!("{on}: the template as asked is refused ({}); derived with {change}", ckr(&refusal)),
         );
     }
 }
@@ -745,8 +749,7 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
     let sha256 = Sha256::digest(MSG).to_vec();
     // The host verifies each signature over the message with the mechanism's hash (the raw
     // forms sign the message's SHA-256 digest). The host does not compute SHA-1, so the SHA-1
-    // signatures are not checked (before the fix, all but two signatures went unverified and
-    // produced `add` rows).
+    // signatures are not checked, and an unchecked signature produces no `add` row.
     let signs: [(Mechanism, Vec<u8>, RsaCheck); 11] = [
         (Mechanism::RsaPkcs, digest_info, Some(sig::rsa_pkcs1v15::<Sha256>)),
         (Mechanism::Sha1RsaPkcs, MSG.to_vec(), None),

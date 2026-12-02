@@ -57,6 +57,10 @@ impl Registry {
     /// Extends the registry with another provider, in the builder style. The caller must use the
     /// registry that this function returns, because the input is consumed, and `#[must_use]`
     /// enforces that.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a provider of the same name is already registered.
     #[must_use]
     pub fn with(mut self, p: impl Provider + 'static) -> Self {
         assert!(

@@ -6,6 +6,7 @@ use super::{
     Attribute, Capability, Curve, Draft, GenerateRow, KeyKind, Made, Mechanism, On, Refusal, ckr, keygen_mechanism,
     montgomery, operate, secrets, token,
 };
+use std::collections::BTreeSet;
 
 /// Probes a module that binds every key to one purpose when it creates the key ([`BoundKey`],
 /// Google Cloud KMS). The function generates one key for each binding from the provider's exact
@@ -28,7 +29,7 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
     let mut ec = GenerateRow::default();
     let mut rsa = profile.generate.remove(&KeyKind::Rsa).unwrap_or_default();
     let mut aes = GenerateRow::default();
-    let mut oaep: Option<Vec<String>> = None;
+    let mut oaep: Option<BTreeSet<String>> = None;
     for key in std::mem::take(&mut made.bound_keys) {
         let Some((mech, pair)) = keygen_mechanism(key.keygen) else {
             profile.note(key.name.clone(), format!("no generation probe: {} takes parameters", key.keygen));
@@ -60,11 +61,11 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
         made.scratch.handles.extend(public);
         made.scratch.track(&[private], &key.label);
         match (&key.kind, &key.on) {
-            (KeyKind::Ec, On::Item(curve)) if !ec.can.contains(curve) => ec.can.push(curve.clone()),
-            (KeyKind::Rsa, On::Bits(b)) if !rsa.can_bits.contains(b) => rsa.can_bits.push(*b),
-            (KeyKind::Aes, On::Bytes(n)) if !aes.can_bytes.contains(n) => aes.can_bytes.push(*n),
-            _ => {}
-        }
+            (KeyKind::Ec, On::Item(curve)) => ec.can.insert(curve.clone()),
+            (KeyKind::Rsa, On::Bits(b)) => rsa.can_bits.insert(*b),
+            (KeyKind::Aes, On::Bytes(n)) => aes.can_bytes.insert(*n),
+            _ => false,
+        };
         // A bound secret key: the probe tests its modes with the mechanisms that its binding
         // serves.
         if let (None, KeyKind::Aes, On::Bytes(n)) = (&public, &key.kind, &key.on) {
@@ -84,26 +85,15 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
         // Each OAEP key decrypts with its own hash, so the row holds every hash with which any
         // of these keys decrypted.
         if let Some(works) = profile.decrypt_oaep.take() {
-            let row = oaep.get_or_insert_with(Vec::new);
-            for h in works {
-                if !row.contains(&h) {
-                    row.push(h);
-                }
-            }
+            oaep.get_or_insert_with(BTreeSet::new).extend(works);
         }
     }
-    profile.decrypt_oaep = oaep;
+    profile.decrypt_oaep = oaep.map(|o| o.into_iter().collect());
     // A size that generated under one binding but not under another counts as `can`, and the
     // refusal stays a note.
     rsa.cannot_bits.retain(|b| !rsa.can_bits.contains(b));
-    rsa.cannot_bits.dedup();
     ec.cannot.retain(|c| !ec.can.contains(c));
-    ec.cannot.dedup();
     probe_unbound(made, profile, &mut ec, &mut rsa);
-    rsa.can_bits.sort_unstable();
-    rsa.cannot_bits.sort_unstable();
-    aes.can_bytes.sort_unstable();
-    aes.cannot_bytes.sort_unstable();
     aes.cannot_bytes.retain(|n| !aes.can_bytes.contains(n));
     if !aes.can_bytes.is_empty() || !aes.cannot_bytes.is_empty() {
         profile.generate.insert(KeyKind::Aes, aes);

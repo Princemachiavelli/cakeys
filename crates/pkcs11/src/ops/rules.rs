@@ -10,7 +10,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the ops/ split files work on the parent module's imports, as token/'s (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the ops/ split files work on the parent module's imports, as token/'s; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
 use crate::resolution::Resolved as Profiles;
@@ -190,7 +190,7 @@ pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<V
         return Ok(Vec::new());
     }
     let loc = &t.on_token.locator;
-    if tok.find_key(&t.object, loc, false)?.is_some() {
+    if tok.find_key(t.object.cfg(), loc, false)?.is_some() {
         if pinned(t, lock).is_some() {
             return Ok(Vec::new());
         }
@@ -231,7 +231,7 @@ pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<V
                  can never match; put the same material under the locator, or give this token's key its own object \
                  name",
                 t.object_name,
-                ids.keys().map(String::as_str).collect::<Vec<_>>().join(", ")
+                ids.keys().map(cakeys_core::id::SchemeKey::name).collect::<Vec<_>>().join(", ")
             ),
         ));
         return Ok(vec![Refusal::new(Rule::PinnedLost, e)]);
@@ -327,7 +327,7 @@ pub(crate) fn deletion(provider: &dyn Provider, class: Class, loc: &cakeys_core:
 /// `Unsupported` (exit 15, `delete-refused`), which names the profile row and its evidence, or
 /// the provider's refusal.
 pub(crate) fn delete_refused(t: &Target, tok: &crate::Token) -> Result<()> {
-    let class = t.object.class;
+    let class = t.object.class();
     let row = cakeys_profile::Capability::Delete(class.to_string());
     if let Some(m) = tok.profiles.module.as_ref()
         && m.answer(&row) == Some(false)
@@ -370,7 +370,7 @@ pub(crate) fn delete_refused(t: &Target, tok: &crate::Token) -> Result<()> {
 pub fn static_rules(t: &Target, mode: Mode, seat: Seat, verb: Verb, profiles: Option<&Profiles>) -> Result<Verdicts> {
     let mut out = Verdicts::default();
     let (creating, imported) = (verb == Verb::Create, verb == Verb::Import);
-    let placed = t.object.class.is_key() && (creating || imported);
+    let placed = t.object.class().is_key() && (creating || imported);
     let provider = match seat {
         Seat::Resolved(p) => Some(p),
         Seat::Unresolved(why) => {
@@ -391,7 +391,7 @@ pub fn static_rules(t: &Target, mode: Mode, seat: Seat, verb: Verb, profiles: Op
         }
     };
     if let Some(p) = provider {
-        if placed && let Err(e) = placement(p, t.object.class, &t.on_token.locator) {
+        if placed && let Err(e) = placement(p, t.object.class(), &t.on_token.locator) {
             return Ok(out.refuse(Rule::Placement, e.prefixed(format_args!("{t}: provider '{}'", p.name()))));
         }
         if creating {
@@ -446,7 +446,7 @@ fn profile_rules(
         out.refusals.push(Refusal::new(Rule::Capability, unsupported(refusal)));
     }
     let set = Set::active().map_err(|e| KmError::Validation(e.into()))?;
-    let baseline = set.baseline().map_err(|e| KmError::Validation(e.into()))?;
+    let baseline = set.baseline();
     let layers: Vec<&cakeys_profile::Profile> = profiles.layers.iter().collect();
     let eff = Effective::new(baseline, profiles.module.as_ref(), &layers);
     // The templates that the verb will send, after the provider adjusts them. When the provider
@@ -501,7 +501,7 @@ fn profile_rules(
 /// Returns the capability of proving possession of the private key of `t` in the way that its
 /// spec binds the key (`plan::expected_binding`). Returns `None` when that binding is not a proof.
 fn proof(t: &Target) -> Option<Capability> {
-    proof_capability(&t.object, cakeys_core::plan::expected_binding(t)?)
+    proof_capability(t.object.cfg(), cakeys_core::plan::expected_binding(t)?)
 }
 
 /// Returns what a capability row of `object` is about: the object's curve, or else its modulus
@@ -535,14 +535,14 @@ pub(crate) fn generate_capability(object: &ObjectCfg) -> Option<Capability> {
 /// size. `Some(Ok)` holds the refusal. `Some(Err)` holds the reason for a deferral when the
 /// profiles do not decide. `None` means that the answer is yes or that `t` names no key type.
 fn generating(t: &Target, eff: &Effective, token: &str) -> Option<std::result::Result<String, String>> {
-    let kt = t.object.key_type?;
+    let kt = t.object.key_type()?;
     let verdict = if kt.is_asymmetric() {
-        let bits = t.object.modulus_bits.and_then(|b| u32::try_from(b).ok());
-        eff.generate(kt.name(), t.object.curve.as_deref(), bits)
+        let bits = t.object.cfg().modulus_bits.and_then(|b| u32::try_from(b).ok());
+        eff.generate(kt.name(), t.object.curve().map(cakeys_core::id::Curve::name), bits)
     } else {
         // A secret key's length is `valueLen` from keys.toml, or else the length that its key
         // type fixes.
-        let bytes = t.object.value_len.or_else(|| kt.fixed_value_len());
+        let bytes = t.object.cfg().value_len.or_else(|| kt.fixed_value_len());
         eff.generate_secret(kt.name(), bytes.and_then(|b| u32::try_from(b).ok()))
     };
     match verdict {
@@ -559,8 +559,8 @@ fn generating(t: &Target, eff: &Effective, token: &str) -> Option<std::result::R
 /// that a commitment is a yes, that there are no commitments, or that the undecided commitments
 /// were never measured, so that the advertised mechanism list decides them.
 fn commitments(t: &Target, eff: &Effective, token: &str) -> Option<std::result::Result<String, String>> {
-    let kt = t.object.key_type.filter(|_| t.object.class == Class::SecretKey)?;
-    let bytes = t.object.value_len.or_else(|| kt.fixed_value_len()).and_then(|b| u32::try_from(b).ok());
+    let kt = t.object.key_type().filter(|_| t.object.class() == Class::SecretKey)?;
+    let bytes = t.object.cfg().value_len.or_else(|| kt.fixed_value_len()).and_then(|b| u32::try_from(b).ok());
     let verdicts: Vec<(&str, Verdict)> = declared_commits(t)
         .iter()
         .map(|c| {
@@ -599,13 +599,12 @@ mod tests {
     #[test]
     fn the_gate_refuses_commitments_only_when_every_one_is_no() {
         cakeys_profile::Set::activate_embedded().unwrap();
-        let cfg: cakeys_core::config::Config = toml::from_str(
+        let cfg = cakeys_core::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true, CKA_WRAP = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n",
-        )
-        .unwrap();
+        );
         let t = Target::new(&cfg, "s", "t").unwrap();
         let kw_mechanisms = "\"CKM_AES_KEY_WRAP\", \"CKM_AES_KEY_WRAP_PAD\"";
         let advertised = |advertise: &str, kw: &str| {

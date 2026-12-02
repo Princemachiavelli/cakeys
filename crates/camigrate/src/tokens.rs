@@ -8,7 +8,7 @@
 use crate::plan::{Allow, FileFormat, Material, Plan, To, plan};
 use crate::side::{Accept, PlaintextImport, Probed, ProbedWays, Side};
 use crate::transport::Transport;
-use crate::trust::{self, BoundTransport, Claimed};
+use crate::trust::{self, BoundTransport, CheckedTransport};
 use cakeys_core::config::{Config, Lock, Observation, TokenCfg, TokenObservation};
 use cakeys_core::migrate::{Method, OaepHash};
 use cakeys_core::types::{KeyType, ObjectClass};
@@ -276,8 +276,8 @@ pub(crate) fn target_refusal(
          templates only when it moves"
     ));
     let on = Declared::from(dst);
-    let private = dst.object.class == ObjectClass::PrivateKey;
-    let key = private || dst.object.class == ObjectClass::SecretKey;
+    let private = dst.object.class() == ObjectClass::PrivateKey;
+    let key = private || dst.object.class() == ObjectClass::SecretKey;
     let (Some(policy), Some(public_policy)) = (known(&dst.spec.attributes)?, known(&dst.spec.public_attributes)?)
     else {
         return Ok(unknown);
@@ -333,13 +333,8 @@ fn probed_of(module: &Profile, stack: &Resolved, usable: &BTreeSet<String>) -> P
     // A capability that the probe could not decide answers as an unknown no. It is never left out,
     // because the claims would then decide it. Such a capability is an `[untested]` entry keyed by
     // the capability.
-    let undecided: Vec<(Capability, Option<&cakeys_profile::Row>)> = module
-        .untested
-        .iter()
-        .filter(|(_, u)| u.why.undecided())
-        .filter_map(|(k, _)| Capability::parse(k).ok())
-        .map(|c| (c, None))
-        .collect();
+    let undecided: Vec<(Capability, Option<&cakeys_profile::Row>)> =
+        module.untested.capabilities.keys().map(|c| (c.clone(), None)).collect();
     let entries = module.capabilities.iter().map(|(c, r)| (c.clone(), Some(r))).chain(undecided);
     for (c, row) in entries {
         let c = &c;
@@ -490,44 +485,71 @@ pub(crate) fn materials<'a>(lock: &'a Lock, token: &str, objects: &[&str]) -> Re
 }
 
 /// Where `export` or `migrate` sends the material. It is the one destination of the run, of its
-/// plan and of its checks. lib.rs once had a second enum, which was converted to this one.
+/// plan and of its checks.
 pub(crate) enum Dest<'a> {
     /// A token in keys.toml, for `migrate`.
     Token(&'a str),
-    /// A bundle sealed to a token's transport key, for `export --to`. The plan is made against
-    /// that token. The objects reach the token later, under the pair that the import selects.
-    Bundle(&'a str),
-    /// A target that this host cannot reach, given by its transport file
-    /// (`export --to-transport-file`) and by the token that the operator named for it (`--to`).
-    /// The file is read once. The plan binds to that token's transport key as the lock pins it,
-    /// which is the same key that the export seals to.
-    Transport(&'a std::path::Path, &'a str, Claimed<Transport>),
+    /// A bundle, for `export --to`. The plan is made against the token that it is for. The
+    /// objects reach the token later, under the pair that the import selects.
+    Bundle(&'a BundleFor<'a>),
     /// A key file, for `export --to-key-file`.
     File(FileFormat),
 }
 
-impl<'a> Dest<'a> {
-    /// Builds the destination of `--to <to> --to-transport-file <path>`. It reads and parses the
-    /// file once for the run, and it refuses the file unless the file belongs to `to`.
+/// The token that a bundle is for, and where the export finds that token's transport key.
+pub(crate) enum BundleFor<'a> {
+    /// A token in keys.toml, sealed to its transport key as the lock binds it (`export --to`).
+    Token(&'a str),
+    /// A target that this host cannot reach, given by its transport file
+    /// (`export --to-transport-file`), which was checked to belong to the token that the operator
+    /// named for it (`--to`). The file is read once. The plan binds to that token's transport key
+    /// as the lock pins it, which is the same key that the export seals to.
+    Transport(CheckedTransport<'a>),
+}
+
+impl<'a> BundleFor<'a> {
+    /// Returns the bundle's destination for `--to <to> --to-transport-file <path>`. It reads and
+    /// parses the file once for the run, and it refuses the file unless the file belongs to `to`.
     ///
     /// # Errors
     ///
     /// `Io` for a file that cannot be read. `Validation` (17) for a file that does not parse or
     /// that belongs to another token.
-    pub(crate) fn transport(path: &'a std::path::Path, to: &'a str) -> Result<Dest<'a>> {
+    pub(crate) fn transport(path: &'a std::path::Path, to: &'a str) -> Result<BundleFor<'a>> {
         let text = std::fs::read_to_string(path).map_err(KmError::io(format_args!("reading {}", path.display())))?;
-        let file = Transport::parse(&text, path)?;
-        file.check_target(path, to)?;
-        Ok(Dest::Transport(path, to, file))
+        Ok(BundleFor::Transport(Transport::parse(&text, path)?.check_target(path, to)?))
     }
 
+    /// Returns the token that the operator named, for which the bundle is made.
+    pub(crate) fn to(&self) -> &'a str {
+        match self {
+            BundleFor::Token(name) => name,
+            BundleFor::Transport(file) => file.to(),
+        }
+    }
+
+    /// Returns the transport key of [`Self::to`] as the lock binds it, through its transport file
+    /// when there is one.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`BoundTransport::from_lock`] or [`BoundTransport::from_file`].
+    pub(crate) fn bound(&self, cfg: &Config, lock: &Lock, spec: Option<&str>) -> Result<BoundTransport> {
+        match self {
+            BundleFor::Token(name) => BoundTransport::from_lock(cfg, lock, name, spec),
+            BundleFor::Transport(file) => BoundTransport::from_file(file, cfg, lock, spec),
+        }
+    }
+}
+
+impl<'a> Dest<'a> {
     /// Returns the token that the operator named, against which the plan is made. This is the
     /// target of a move, or the token that a bundle is made for, directly or through its transport
-    /// file. A key file has no such token. A bundle for a transport file was once planned against
-    /// no token.
+    /// file. A key file has no such token.
     pub(crate) fn to(&self) -> Option<&'a str> {
         match self {
-            Dest::Token(name) | Dest::Bundle(name) | Dest::Transport(_, name, _) => Some(name),
+            Dest::Token(name) => Some(name),
+            Dest::Bundle(bundle) => Some(bundle.to()),
             Dest::File(_) => None,
         }
     }
@@ -535,16 +557,16 @@ impl<'a> Dest<'a> {
     /// Returns whether the destination is a bundle, for a token or for a transport file. Nothing
     /// reaches a token until the bundle is imported.
     pub(crate) fn bundle(&self) -> bool {
-        matches!(self, Dest::Bundle(_) | Dest::Transport(..))
+        matches!(self, Dest::Bundle(_))
     }
 
     /// The name that a plan shows for the destination: the token that [`Self::to`] names, or the
     /// file format of a key file.
     pub(crate) fn name(&self) -> String {
-        match (self.to(), self) {
-            (Some(to), _) => to.to_owned(),
-            (None, Dest::File(f)) => format!("{f:?} file").to_lowercase(),
-            (None, _) => unreachable!("only a key file names no token"),
+        match self {
+            Dest::Token(name) => (*name).to_owned(),
+            Dest::Bundle(bundle) => bundle.to().to_owned(),
+            Dest::File(f) => format!("{f:?} file").to_lowercase(),
         }
     }
 }
@@ -635,44 +657,71 @@ impl Moves {
     /// Returns the run's verdict over its plans. The dry run and the real run use the same verdict
     /// (docs/CAMIGRATE.md D9). The verdict passes when every plan is ready ([`Take::Every`]), when
     /// at least one plan is ready and the others are left out ([`Take::WhatCanGo`]), or when the
-    /// one plan is ready ([`Take::One`]). The dry run once said ready when there was no plan, and
-    /// the real run refused.
+    /// one plan is ready ([`Take::One`], [`Self::one`]).
     ///
     /// # Errors
     ///
-    /// The refusal of the first blocked plan ([`Plan::refused`]), or else `Unsupported` (15). The
+    /// The refusal of the first blocked plan ([`Plan::refusal`]), or else `Unsupported` (15). The
     /// message gives the reason for each blocked plan, or says that nothing on `from` can move.
     /// `Validation` (17) for a key file when no key is planned.
     pub(crate) fn verdict(&self, take: Take, from: &str) -> Result<()> {
-        if take == Take::WhatCanGo && self.plans.iter().any(|p| p.ready) {
-            return Ok(());
-        }
-        let blocked: Vec<String> =
-            self.plans.iter().filter(|p| !p.ready).map(|p| format!("{}: {}", p.object, p.reasons.join("; "))).collect();
-        match (take, blocked.is_empty()) {
+        match take {
+            Take::One => self.one(from).map(drop),
+            Take::WhatCanGo if self.plans.iter().any(Plan::is_ready) => Ok(()),
             // Each plan gives its own reason, in the plan's rows or in the export's warnings, so
             // this message does not repeat the reasons.
-            (Take::WhatCanGo, _) => Err(self.refusal(format!("nothing on '{from}' can go into a bundle"))),
-            (Take::One, true) if self.plans.is_empty() => Err(KmError::Validation(
+            Take::WhatCanGo => Err(self.refusal(format!("nothing on '{from}' can go into a bundle"))),
+            Take::Every => self.cannot_move().map_or(Ok(()), Err),
+        }
+    }
+
+    /// Returns the verdict of a key file ([`Take::One`]): the one plan, which is ready, and its
+    /// method.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::verdict`]. `Unsupported` (15) when several plans are ready, which the
+    /// plan's own rules block first.
+    pub(crate) fn one(&self, from: &str) -> Result<(&Plan, &Method)> {
+        match self.plans.as_slice() {
+            [p @ Plan { status: crate::plan::Status::Ready { method, .. }, .. }] => Ok((p, method)),
+            [] => Err(KmError::Validation(
                 format!("a key file holds one key, and nothing on '{from}' is planned: name the one to export").into(),
             )),
-            (_, true) => Ok(()),
-            // The message includes each reason, because the real run prints no plan. Only
-            // `--dry-run` prints one.
-            (_, false) => Err(self.refusal(format!(
+            plans => Err(self.cannot_move().unwrap_or_else(|| {
+                self.refusal(format!(
+                    "a key file holds one key, and {} are planned: name the one to export",
+                    plans.len()
+                ))
+            })),
+        }
+    }
+
+    /// Returns the refusal of the run when a plan is blocked, and `None` when every plan is ready.
+    /// The message includes each reason, because the real run prints no plan. Only `--dry-run`
+    /// prints one.
+    fn cannot_move(&self) -> Option<KmError> {
+        let blocked: Vec<String> = self
+            .plans
+            .iter()
+            .filter(|p| !p.is_ready())
+            .map(|p| format!("{}: {}", p.object, p.reasons().join("; ")))
+            .collect();
+        (!blocked.is_empty()).then(|| {
+            self.refusal(format!(
                 "{} of {} objects cannot move as invoked ({})",
                 blocked.len(),
                 self.plans.len(),
                 blocked.join(" | ")
-            ))),
-        }
+            ))
+        })
     }
 
-    /// Returns `text` as the error of the first blocked plan's refusal ([`Plan::refused`]). That is
+    /// Returns `text` as the error of the first blocked plan's refusal ([`Plan::refusal`]). That is
     /// the error that the real run would end with when it reached the refusal. When no plan is
     /// blocked, it returns `Unsupported` (15).
     fn refusal(&self, text: String) -> KmError {
-        match self.plans.iter().find(|p| !p.ready) {
+        match self.plans.iter().find(|p| !p.is_ready()) {
             Some(p) => p.refusal(text),
             None => KmError::Unsupported(text.into()),
         }
@@ -683,7 +732,7 @@ impl Moves {
 /// token as the caller opened it, once per run. `open` opens a target token with the access that
 /// the caller's run will use: read-only for a plan, and read-write for a `migrate` that writes
 /// there. A side that does not open is planned from what the lock recorded for it. The source and
-/// target tokens that opened are returned for the run to use. The run once opened the target again.
+/// target tokens that opened are returned for the run to use.
 ///
 /// # Errors
 ///
@@ -702,42 +751,44 @@ pub(crate) fn plan_moves(
     let (source, source_from, source_token) = side_or_lock(req.from, source, lock, registry, notes)?;
     let allow = Allow { host_plaintext: req.host_plaintext, trusted_transport: req.trusted_transport };
     let mut target_token = None;
-    let (target, target_from) = match req.dest {
-        Dest::Token(name) | Dest::Bundle(name) => {
+    // What the plan is made against: the target's capabilities, or a key file's format.
+    let against = match req.dest {
+        Dest::Token(name) | Dest::Bundle(BundleFor::Token(name)) => {
             let opened = open(name, notes);
             let (side, from, token) = side_or_lock(name, opened, lock, registry, notes)?;
             target_token = token;
-            (Some(side), from)
+            Against::Side(side, from)
         }
-        Dest::Transport(path, to, t) => {
-            let shown = path.display();
+        Dest::Bundle(BundleFor::Transport(file)) => {
+            let shown = file.path().display();
             // The plan uses what the transport file says about its target. The import on that
             // target checks it again.
-            let t = t.unverified();
-            debug_assert_eq!(t.token, *to, "Dest::transport checked it");
+            let t = file.unverified();
             let side = side_from_transport(t, registry)
                 .ok_or_else(|| {
                     KmError::Unsupported(format!("{shown}: provider '{}' is not in this build", t.provider).into())
                 })?
                 .map_err(|e| KmError::Validation(format!("{shown}: {e}").into()))?;
-            (Some(side), KnownFrom::TransportFile)
+            Against::Side(side, KnownFrom::TransportFile)
         }
-        Dest::File(_) => (None, KnownFrom::Nowhere),
+        Dest::File(f) => Against::File(*f),
     };
-    let to_name = req.dest.name();
-    let to = match (&target, req.dest) {
-        (Some(side), _) => To::Token(side),
-        (None, Dest::File(f)) => To::File(*f),
-        (None, _) => unreachable!("only a file has no side"),
+    let to = match &against {
+        Against::Side(side, _) => To::Token(side),
+        Against::File(f) => To::File(*f),
     };
     let mut plans: Vec<Plan> = materials.iter().map(|m| plan(m, &source, &to, allow)).collect();
+    let (target, target_from) = match against {
+        Against::Side(side, from) => (Some(side), from),
+        Against::File(_) => (None, KnownFrom::Nowhere),
+    };
     // A sealed move needs the transport key that it wraps to. That key is the key that the lock
     // binds to the named target and that is realised there, or, when the key comes in a transport
     // file, the key that this lock pins. The lock is the authenticated channel for the key (D3;
     // `trust::BoundTransport`).
-    let sealed = |p: &Plan| matches!(p.method, Some(Method::RsaOaepAesKwp(_) | Method::RsaOaep(_)));
+    let ready_sealed = |p: &Plan| matches!(p.ready(), Some((Method::RsaOaepAesKwp(_) | Method::RsaOaep(_), _)));
     let missing = match req.dest {
-        Dest::Token(name) | Dest::Bundle(name) => {
+        Dest::Token(name) | Dest::Bundle(BundleFor::Token(name)) => {
             match trust::planned(BoundTransport::from_lock(req.cfg, lock, name, req.transport_spec))? {
                 Err(why) => Some(why),
                 // The target is not open here, so the export can seal only to the public key that
@@ -748,17 +799,25 @@ pub(crate) fn plan_moves(
                 Ok(_) => None,
             }
         }
-        Dest::Transport(path, to, t) => {
-            trust::planned(BoundTransport::from_file(t, path, req.cfg, lock, to, req.transport_spec))?.err()
+        Dest::Bundle(BundleFor::Transport(file)) => {
+            trust::planned(BoundTransport::from_file(file, req.cfg, lock, req.transport_spec))?.err()
         }
         Dest::File(_) => None,
     };
     if let Some(why) = missing {
-        for p in plans.iter_mut().filter(|p| p.ready && sealed(p)) {
+        for p in plans.iter_mut().filter(|p| ready_sealed(p)) {
             p.block(why.clone());
         }
     }
-    Ok((Moves { to: to_name, source_from, target_from, plans, source, target }, source_token, target_token))
+    Ok((Moves { to: req.dest.name(), source_from, target_from, plans, source, target }, source_token, target_token))
+}
+
+/// What [`plan_moves`] plans against: the target's capabilities and where they came from, or the
+/// format of a key file, which has no side.
+#[expect(clippy::large_enum_variant, reason = "one value for each plan_moves call, which consumes it")]
+enum Against {
+    Side(Side, KnownFrom),
+    File(FileFormat),
 }
 
 /// Returns a token's capabilities, from the token `opened` when it opened, or else from what the
@@ -811,8 +870,7 @@ mod tests {
     /// legacy no whose evidence is a device failure, or an `[untested]` entry that the device or
     /// cakeys left undecided. It is never read as the module's own no, and it is never skipped. The
     /// plan refuses it (15) and names the re-probe that is needed (docs/CAPROBE.md, "What the probe
-    /// measures"). Before the fix, the device's no was read as the module's no, and the
-    /// `[untested]` entry was skipped, so the claims planned the move as ready.
+    /// measures").
     #[test]
     fn an_undecided_row_refuses_naming_the_reprobe() {
         use cakeys_core::config::ObjectCfg;
@@ -829,16 +887,22 @@ mod tests {
         let rsa = ObjectCfg { modulus_bits: Some(2048), ..ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Rsa)) };
         let said = |r: Option<&Probed>| r.map(|r| (r.yes, r.said("unwrap.*")));
         let device = said(ProbedWays::of(&ways.unwrap, &ec("secp256r1")));
-        assert!(device.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it (T2")), "{device:?}");
+        assert!(
+            device.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it on the device")),
+            "{device:?}"
+        );
         let undecided = said(ProbedWays::of(&ways.export_sealed, &ec("secp384r1")));
-        assert!(undecided.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it (T2")), "{undecided:?}");
+        assert!(
+            undecided.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it on the device")),
+            "{undecided:?}"
+        );
         // A no that the module itself gave is reported as that row's no.
         assert_eq!(said(ProbedWays::of(&ways.unwrap, &rsa)), Some((false, "its unwrap.* row says no".to_owned())));
     }
 
     /// Checks that a failed resolution is the token's own error (17), and that the error names the
-    /// token and the reason. It is never read as "no provider". A transport file whose resolution
-    /// failed was once reported as a provider that is not in this build.
+    /// token and the reason. It is never read as "no provider", a provider that is not in this
+    /// build.
     #[test]
     fn a_failed_resolution_is_invalid_not_absent() {
         let e = resolved("far", Err("two families claim one manufacturer".into())).unwrap_err();
@@ -931,13 +995,12 @@ mod tests {
     #[test]
     fn a_plan_asks_the_providers_what_the_move_sends() {
         cakeys_profile::Set::activate_embedded().unwrap();
-        let cfg: cakeys_core::config::Config = toml::from_str(
+        let cfg = cakeys_core::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_DERIVE = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"import\", binding = \"pop-ecdh\" }\n",
-        )
-        .unwrap();
+        );
         let dst = Target::new(&cfg, "s", "t").unwrap();
         let side = |mechs: &[&str]| Side::pkcs11("t", "asked", mechs.iter().map(|m| (*m).to_owned()));
         let ask = |method: Method, source: &Side, target: &Side, refuse: &'static str| {

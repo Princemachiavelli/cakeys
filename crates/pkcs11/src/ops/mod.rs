@@ -32,7 +32,7 @@ pub use rules::*;
 /// opts in with `attestation = true`. Returns `None` when the entry does not opt in, or when the
 /// token's provider does not attest objects of this class (docs/DESIGN.md §3.7).
 fn attestation_scheme(t: &Target, tok: &Token) -> Option<Scheme> {
-    t.on_token.attestation.then(|| tok.attestation_cap(&t.object)).flatten().map(|c| c.scheme)
+    t.on_token.attestation.then(|| tok.attestation_cap(t.object.cfg())).flatten().map(|c| c.scheme)
 }
 
 /// Returns the commitments that a secret key's spec allows, without regard to what the token
@@ -40,7 +40,7 @@ fn attestation_scheme(t: &Target, tok: &Token) -> Option<Scheme> {
 /// `Mode::WrapRebind`, these are all the commitments for the key type. In every other mode, the
 /// list is empty.
 fn wanted_commits(t: &Target, mode: Mode) -> Vec<Commit> {
-    match (mode, t.object.key_type) {
+    match (mode, t.object.key_type()) {
         (Mode::Commitment, _) => declared_commits(t),
         (Mode::WrapRebind, kt) => match kt.and_then(block_commits) {
             Some(all) => all.to_vec(),
@@ -80,7 +80,7 @@ fn commits(t: &Target, tok: &Token, mode: Mode) -> Result<Vec<Commit>> {
 /// `Unsupported` if the token implements none of the spec's commitments, and the error of
 /// `plan_mode` when `plan_mode` rejects the spec.
 pub fn schemes_on(t: &Target, tok: &Token) -> Result<Vec<Scheme>> {
-    let mut v = if t.object.class == Class::SecretKey {
+    let mut v = if t.object.class() == Class::SecretKey {
         commits(t, tok, plan_mode(t)?)?.iter().map(|c| c.scheme()).collect()
     } else {
         t.schemes()
@@ -127,12 +127,12 @@ fn resolve_with(
 ) -> Result<Option<Resolved>> {
     let mode = plan_mode(t)?;
     let public_only = t.on_token.public_only;
-    let Some(h) = tok.find_key(&t.object, &t.on_token.locator, public_only)? else {
+    let Some(h) = tok.find_key(t.object.cfg(), &t.on_token.locator, public_only)? else {
         rules::needs_login(t, tok, lock, "it is not there")?;
         return Ok(None);
     };
     tok.check(h, t.object, t.spec)?;
-    if t.object.class.is_asymmetric() || t.object.class == Class::Certificate {
+    if t.object.class().is_asymmetric() || t.object.class() == Class::Certificate {
         tok.check_unique_private_id(h)?;
     }
     tok.check_public_half(h, t.spec, &t.on_token.locator, public_only)?;
@@ -143,12 +143,12 @@ fn resolve_with(
     let spki = || spki.clone().map_or_else(|| tok.spki(h, &t.on_token.locator), Ok);
     // This check runs after the IDs are computed, so that a private key that was replaced by
     // another key reports its failed proof of possession first.
-    if t.object.class == Class::PrivateKey && !public_only {
+    if t.object.class() == Class::PrivateKey && !public_only {
         tok.check_public_objects(&spki()?, &t.on_token.locator)?;
     }
     let attestation = match attestation_scheme(t, tok) {
         Some(scheme) => {
-            let spki = if t.object.class.is_asymmetric() { Some(spki()?) } else { None };
+            let spki = if t.object.class().is_asymmetric() { Some(spki()?) } else { None };
             let committed = committed(t, &commits, commitment_label.as_deref(), &ids);
             Some(attest(t, tok, lock, h, spki.as_deref(), &committed, scheme, provision, notes)?)
         }
@@ -158,13 +158,17 @@ fn resolve_with(
         object: t.object_name.into(),
         spec: t.spec_name.into(),
         token: t.token_name.into(),
-        uri: tok.uri(&t.object, &t.on_token.locator)?,
+        uri: tok.uri(t.object.cfg(), &t.on_token.locator),
         mode,
         public_only,
-        spec_digest: id::spec_digest(&t.object, t.spec),
+        spec_digest: id::spec_digest(t.object.cfg(), t.spec),
         ids,
         binding,
-        assurance: cakeys_core::plan::assurance(t.object.class, binding, attestation.as_ref().map(|a| a.kind.as_str())),
+        assurance: cakeys_core::plan::assurance(
+            t.object.class(),
+            binding,
+            attestation.as_ref().map(|a| a.kind.as_str()),
+        ),
         policy: tok.policy(h)?,
         immutables: tok.immutables(h)?,
         commitment_label,
@@ -175,7 +179,7 @@ fn resolve_with(
 
 /// What [`compute_ids`] establishes about an object.
 struct Computed {
-    ids: std::collections::BTreeMap<String, String>,
+    ids: std::collections::BTreeMap<id::SchemeKey, id::Sri>,
     /// The binding of a private key as the run observed it, not as the plan expected it. For
     /// example, a key with `CKA_ALWAYS_AUTHENTICATE` records the `pop-sign-pin` binding that it
     /// proved.
@@ -197,14 +201,14 @@ fn committed(
     t: &Target,
     commits: &[Commit],
     label: Option<&str>,
-    ids: &std::collections::BTreeMap<String, String>,
+    ids: &std::collections::BTreeMap<id::SchemeKey, id::Sri>,
 ) -> Vec<crate::provider::Commitment> {
     let Some(label) = label else { return Vec::new() };
     commits
         .iter()
         .filter_map(|c| {
             let id = ids.get(c.scheme().name())?.clone();
-            Some(crate::provider::Commitment { commit: *c, input: c.input(label, &t.object), id })
+            Some(crate::provider::Commitment { commit: *c, input: c.input(label, t.object.cfg()), id })
         })
         .collect()
 }
@@ -217,7 +221,7 @@ fn compute_ids(t: &Target, tok: &Token, lock: &Lock, h: ObjectHandle, mode: Mode
     let label = commitment_label(t, lock);
     let binding = tok.recorded_binding(h, binding(t))?;
     let spki = match mode {
-        Mode::Direct if t.object.class.is_asymmetric() => Some(tok.spki(h, &t.on_token.locator)?),
+        Mode::Direct if t.object.class().is_asymmetric() => Some(tok.spki(h, &t.on_token.locator)?),
         _ => None,
     };
     let ids = tok.ids(h, t.object, &t.on_token.locator, mode, &commits, &label, binding, spki.as_deref())?;
@@ -251,7 +255,7 @@ fn attest(
             format!("provider '{}' advertises unknown attestation scheme {scheme}", tok.provider.name()).into(),
         )
     })?;
-    let a = match tok.attest(h, &t.object, spki, commitments, provision == Provision::IfMissing) {
+    let a = match tok.attest(h, t.object.cfg(), spki, commitments, provision == Provision::IfMissing) {
         Ok(a) => a,
         Err(e @ (KmError::Unavailable(_) | KmError::Unsupported(_) | KmError::NotFound(_))) => {
             let locked = lock.realisation(t.spec_name, t.token_name).and_then(|r| r.attestation.as_ref());
@@ -299,16 +303,16 @@ enum Run<'a> {
 /// answer yes.
 fn answers(t: &Target, r: &Resolved, run: Run<'_>) -> std::collections::BTreeMap<String, Answered> {
     let mut out = std::collections::BTreeMap::new();
-    if !t.object.class.is_asymmetric() {
+    if !t.object.class().is_asymmetric() {
         return out;
     }
     // The row keys are the names of `cakeys_profile::Capability`, because the gate reads the rows
     // back by those names.
-    if let Some(proof) = r.binding.and_then(|b| rules::proof_capability(&t.object, b)) {
+    if let Some(proof) = r.binding.and_then(|b| rules::proof_capability(t.object.cfg(), b)) {
         out.insert(proof.to_string(), Answered::yes());
     }
     if let Run::Created(note) = run
-        && let Some(generated) = rules::generate_capability(&t.object)
+        && let Some(generated) = rules::generate_capability(t.object.cfg())
     {
         let via = note.and_then(|n| n.by_name.as_ref()).map(|_| "by-name".to_owned());
         out.insert(generated.to_string(), Answered { via, ..Answered::yes() });
@@ -465,7 +469,7 @@ fn create_absent(
 fn undo_created(t: &Target, tok: &Token, err: KmError, why: &str, notes: &mut Notes) -> KmError {
     match tok.find_any(&t.on_token.locator) {
         Ok(found) if found.is_empty() => {}
-        Ok(_) => match tok.destroy(&t.object, &t.on_token.locator) {
+        Ok(_) => match tok.destroy(t.object.cfg(), &t.on_token.locator) {
             Ok(n) => notes.say(format!("removed {n} object(s) just created for {t}: {why}")),
             Err(d) => notes.say(format!(
                 "the key just created for {t} is still on the token ({why}, and removing it failed: {d})"
@@ -521,7 +525,7 @@ pub fn create(t: &Target, tok: &Token, lock: &mut Lock, write: LockWrite, notes:
     if let Some(why) = not_origin_create(t) {
         return Err(KmError::Validation(format!("{t}: {why}").into()));
     }
-    if pinned(t, lock).is_some() && tok.find_key(&t.object, &t.on_token.locator, false)?.is_some() {
+    if pinned(t, lock).is_some() && tok.find_key(t.object.cfg(), &t.on_token.locator, false)?.is_some() {
         let r = verify(t, tok, lock, notes)?;
         notes.say(format!("{t} is already there and matches the lock: nothing created"));
         return Ok(Made::Verified(r));
@@ -595,7 +599,7 @@ pub fn delete(
     let loc = &t.on_token.locator;
     // An expected identity is only required when there is something to delete.
     let mut outcome = Deleted::Absent;
-    if let Some(h) = tok.find_key(&t.object, loc, false)? {
+    if let Some(h) = tok.find_key(t.object.cfg(), loc, false)? {
         // Refuse when the module would not remove the object. A dry run refuses in the same way
         // as the delete.
         rules::delete_refused(t, tok)?;
@@ -613,7 +617,7 @@ pub fn delete(
         let locked = lock.objects.get(t.object_name).map(|o| &o.ids);
         let (scheme, expected) = match if_match {
             Some(want) => (primary, want.to_owned()),
-            None => computed.iter().find_map(|s| Some((*s, locked?.get(s.name())?.clone()))).ok_or_else(|| {
+            None => computed.iter().find_map(|s| Some((*s, locked?.get(s.name())?.to_string()))).ok_or_else(|| {
                 let e = KmError::PreconditionFailed(Reason::rule(
                     Rule::IfMatch,
                     format!("no expected {primary} for {t}; pass --if-match"),
@@ -621,7 +625,7 @@ pub fn delete(
                 KmError::from(Refusal::new(Rule::IfMatch, e))
             })?,
         };
-        if got.get(scheme.name()) != Some(&expected) {
+        if got.get(scheme.name()).map(id::Sri::as_str) != Some(expected.as_str()) {
             let e = KmError::PreconditionFailed(Reason::rule(
                 Rule::IfMatch,
                 format!("{} holds {:?}, expected {expected}; not deleting", t, got.get(scheme.name())),
@@ -632,7 +636,7 @@ pub fn delete(
             notes.say(format!("{t} holds {expected}: a delete would destroy it"));
             return Ok((Deleted::WouldDelete, false));
         }
-        let (n, left) = tok.destroy_identified(h, &t.object, loc, spki.as_deref())?;
+        let (n, left) = tok.destroy_identified(h, t.object.cfg(), loc, spki.as_deref())?;
         outcome = Deleted::Deleted;
         notes.say(format!("destroyed {n} object(s) for {t}"));
         if left > 0 {
@@ -739,11 +743,11 @@ pub fn check_open(
                 .realisation(&spec_name, &token_name)
                 .and_then(|r| r.attestation.as_ref())
                 .is_some_and(|a| Some(a.kind.as_str()) == s.attestation_kind());
-            (locked, r.attestation.as_ref().map(|a| a.id.clone()))
+            (locked, r.attestation.as_ref().map(|a| a.id.to_string()))
         } else {
             (
                 lock.objects.get(t.object_name).is_some_and(|o| o.ids.contains_key(s.name())),
-                r.ids.get(s.name()).cloned(),
+                r.ids.get(s.name()).map(ToString::to_string),
             )
         };
         if !locked {
@@ -821,7 +825,7 @@ pub fn check_token(
     let checked = pairs
         .into_iter()
         .map(|(spec, _)| {
-            let object = cfg.specs[spec].object.clone();
+            let object = cfg.specs()[spec].object.clone();
             let result = Target::new(cfg, spec, token).and_then(|t| verify(&t, &tok, lock, notes));
             PairCheck { spec: spec.to_owned(), object, result }
         })
@@ -839,12 +843,12 @@ mod tests {
     /// those that the token computes.
     #[test]
     fn a_requested_scheme_is_refused_alike_before_and_after_the_open() {
-        let cfg: Config = toml::from_str(
+        let cfg = cakeys_core::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
-             [specs.s]\nobject = \"k\"\ntokens.t = { locator = { CKA_LABEL = \"k\" }, attestation = true }\n",
-        )
-        .unwrap();
+             [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
+             tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\", attestation = true }\n",
+        );
         let t = Target::new(&cfg, "s", "t").unwrap();
         let refused = |name: &str, on_token: Option<&[Scheme]>| match requested_scheme(&t, name, on_token) {
             Err(KmError::Unsupported(m)) => m.into_text(),

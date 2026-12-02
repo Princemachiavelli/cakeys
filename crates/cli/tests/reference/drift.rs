@@ -131,9 +131,9 @@ fn a_second_private_key_under_the_same_id_is_ambiguous() {
     let uri = lock["realisations"]["k"]["ref"]["observed"]["uri"].as_str().unwrap();
     assert!(uri.contains(";serial="), "{uri}");
     generate(b"dup-id-b");
-    let o = e.km(&["check", "--spec", "k", "--token", "ref"]);
+    let o = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&o), 12);
-    assert!(stderr(&o).contains("share CKA_ID %77"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // A public session cannot see the other private key, so the check passes, as the lock says
     // that it would.
     assert_eq!(e.code(&["check", "--spec", "k-pub", "--token", "ref-anon"]), 0);
@@ -169,9 +169,9 @@ fn policy_drift_and_replaced_objects_are_refused() {
     let h = find();
     let encrypt = real["policy"]["CKA_ENCRYPT"].as_bool().unwrap();
     s.update_attributes(h, &[Attribute::Encrypt(!encrypt)]).unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 14);
-    assert!(stderr(&o).contains(&format!("CKA_ENCRYPT {encrypt} -> {}", !encrypt)), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&r), 22);
     assert_eq!(e.code(&verify), 0);
 
@@ -193,9 +193,9 @@ fn policy_drift_and_replaced_objects_are_refused() {
         Attribute::Extractable(true),
     ])
     .unwrap();
-    let o = e.km(&verify);
+    let o = e.run(&verify);
     assert_eq!(code(&o), 14);
-    assert!(stderr(&o).contains("was replaced") && stderr(&o).contains("CKA_LOCAL"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&r), 14, "also when updating");
 }
 
@@ -248,9 +248,9 @@ fn allowed_mechanisms_and_public_attributes() {
     // A different set does not satisfy the object, so the check is a conflict (13) whose message
     // names the attribute.
     e.config(&spec("\"CKM_ECDSA_SHA256\"", "CKA_VERIFY = false"));
-    let o = e.km(&["check", "--spec", "k", "--token", "ref"]);
+    let o = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&o), 13);
-    assert!(stderr(&o).contains("CKA_ALLOWED_MECHANISMS"));
+    assert_said!(stderr(&o));
     e.config(&spec("\"CKM_ECDSA\", \"CKM_ECDSA_SHA256\"", "CKA_VERIFY = false"));
 
     // A changed public half is a conflict (13). Without the public half, publicAttributes cannot
@@ -296,9 +296,9 @@ fn an_undeclared_mechanism_list_is_observed_policy() {
     let policy = lock["realisations"]["k"]["ref"]["policy"].as_table_mut().unwrap();
     assert!(policy.remove("CKA_ALLOWED_MECHANISMS").is_some());
     e.write_lock(&lock);
-    let o = e.km(&["check", "--spec", "k", "--token", "ref"]);
+    let o = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&o), 0);
-    assert!(stderr(&o).contains("CKA_ALLOWED_MECHANISMS"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "k", "--token", "ref"]), 22);
     assert_eq!(e.code(&["check", "--spec", "k", "--token", "ref"]), 0);
 }
@@ -316,7 +316,9 @@ fn h1_a_private_key_beside_an_unbound_public_object_is_a_conflict() {
     let p256 = [Attribute::EcParams(P256.to_vec())];
     swap_private_key(&e.session(), "gap-a", &Mechanism::EccKeyPairGen, &p256, &usage, &[]);
     // A different private key is under the locator, with the same public object.
-    assert_swapped_key_conflict(&e.km(&["check", "--spec", "signing-soft", "--token", "ref"]));
+    let o = e.run(&["check", "--spec", "signing-soft", "--token", "ref"]);
+    assert_swapped_key_conflict(&o);
+    assert_said!(stderr(&o));
     // A delete is a conflict too, because If-Match must not pass on the public object alone.
     assert_eq!(e.code(&["delete", "--spec", "signing-soft", "--token", "ref"]), 13);
 }
@@ -406,24 +408,24 @@ fn the_live_object_must_be_what_the_spec_says() {
         ]
         .concat(),
     );
-    let refused = |spec: &str, exit: i32, why: &str| {
-        let o = e.km(&["lock", "--spec", spec, "--token", "ref", "--dry-run"]);
+    let refused = |spec: &str, exit: i32| {
+        let o = e.run(&["lock", "--spec", spec, "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), exit, "{spec}: {}", stderr(&o));
-        assert!(stderr(&o).contains(why), "{spec}: expected {why:?} in {}", stderr(&o));
+        assert_said!(format!("live-{spec}"), stderr(&o));
     };
-    refused("big", 13, "RSA modulus is Some(2048) bits, spec says 3072");
-    refused("short", 13, "CKA_VALUE_LEN is");
-    refused("two", 12, "several public key objects share the locator");
-    refused("odd", 13, "exposes no key material");
-    refused("pub-two", 12, "several public key objects share the locator");
-    refused("pub-swap", 13, "the public key object under the locator holds another key");
+    refused("big", 13);
+    refused("short", 13);
+    refused("two", 12);
+    refused("odd", 13);
+    refused("pub-two", 12);
+    refused("pub-swap", 13);
     // When the key is adopted with publicOnly, the public key object itself holds the
     // publicAttributes.
     assert_eq!(e.code(&["lock", "--spec", "pub-only", "--token", "ref", "--dry-run"]), 18);
     // kryoptic's EC private key holds its own CKA_PUBLIC_KEY_INFO, and SoftHSM's holds no public
     // key.
     if REF.provider == "softhsm" {
-        refused("alone", 11, "no public key object, CKA_PUBLIC_KEY_INFO or certificate under the locator");
+        refused("alone", 11);
     } else {
         assert_eq!(e.code(&["lock", "--spec", "alone", "--token", "ref", "--dry-run"]), 18);
     }
@@ -447,9 +449,9 @@ fn h1b_a_forged_public_key_info_is_a_conflict() {
     let forged = [Attribute::PublicKeyInfo(spki_a)];
     swap_private_key(&s, "h1b", &Mechanism::RsaPkcsKeyPairGen, &rsa, &[Attribute::Sign(true)], &forged);
     drop(s);
-    let o = e.km(&["check", "--spec", "r", "--token", "ref"]);
+    let o = e.run(&["check", "--spec", "r", "--token", "ref"]);
     assert_eq!(code(&o), 13);
-    assert!(stderr(&o).contains("disagrees with the key material"));
+    assert_said!(stderr(&o));
 }
 
 /// A (spec, token) pair that the lock has never recorded does not verify on object IDs alone.
@@ -480,9 +482,9 @@ fn s4_a_public_only_flip_is_a_spec_change() {
     e.config(body);
     assert_eq!(e.code(&["create", "--spec", "k", "--token", "ref"]), 22);
     e.config(&body.replace("origin = \"create\", binding = ", "origin = \"adopt\", publicOnly = true, binding = "));
-    let verify = e.km(&["check", "--spec", "k", "--token", "ref"]);
+    let verify = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&verify), 14);
-    assert!(stderr(&verify).contains("publicOnly false -> true"));
+    assert_said!(stderr(&verify));
 }
 
 /// Pointing a spec at another object, or another locator, is reported as a keys.toml change (exit
@@ -504,9 +506,9 @@ fn s8_a_retargeted_spec_is_a_spec_change() {
             .replace("[specs.sa]\nobject = \"a\"", "[specs.sa]\nobject = \"b\"")
             .replace("\"s8-a\" }, origin = \"create\"", "\"s8-a\" }, origin = \"adopt\""),
     );
-    let verify = e.km(&["check", "--spec", "sa", "--token", "ref"]);
+    let verify = e.run(&["check", "--spec", "sa", "--token", "ref"]);
     assert_eq!(code(&verify), 14);
-    assert!(stderr(&verify).contains("object 'a' -> 'b'"));
+    assert_said!(stderr(&verify));
     // The same object under another locator is also a change to review.
     e.config(&body.replace("CKA_LABEL = \"s8-a\"", "CKA_LABEL = \"s8-b\""));
     assert_eq!(e.code(&["check", "--spec", "sa", "--token", "ref"]), 14);

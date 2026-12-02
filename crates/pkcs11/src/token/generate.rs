@@ -2,7 +2,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
 )]
 use super::rv::refused_unless_device;
 use super::{
@@ -44,7 +44,7 @@ impl Token {
         // This order belongs to the core code, and no provider override can skip it: first the
         // check of where the key may go, then the session in which the module writes, then the
         // provider.
-        crate::ops::placement(self.provider.as_ref(), object.class, loc)?;
+        crate::ops::placement(self.provider.as_ref(), object.class(), loc)?;
         let req = Checked::new(Create { object, spec, locator: loc, binding });
         self.managing("generating a key", || self.provider.create(self, &req))
     }
@@ -184,7 +184,7 @@ impl Token {
             }
             // A secret key is generated with the mechanism that its key type names.
             _ => {
-                let mech = object.key_type.map_or(Mechanism::GenericSecretKeyGen, secret_key_gen);
+                let mech = object.key_type().map_or(Mechanism::GenericSecretKeyGen, secret_key_gen);
                 self.session.generate_key(&mech, &key).map(|_| None).map_err(refused)
             }
         }
@@ -448,8 +448,10 @@ mod tests {
             let mut p = Profile::new("ykcs11/2.7".into(), Mode::Observed);
             let generate =
                 Capability::Generate { key_type: "CKK_EC_EDWARDS".into(), on: On::Item("edwards25519".into()) };
-            p.capabilities
-                .insert(generate, Row { answer: Answer::Yes, by: None, evidence: None, via: via.map(Into::into) });
+            p.capabilities.insert(
+                generate,
+                Row { answer: Answer::Yes, by: None, rv: None, evidence: None, via: via.map(Into::into) },
+            );
             p
         };
         let retry = |p: Option<&Profile>| by_name_retry(p, "CKK_EC_EDWARDS", "edwards25519");

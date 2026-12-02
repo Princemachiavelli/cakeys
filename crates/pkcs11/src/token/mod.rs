@@ -50,8 +50,8 @@ pub use login::has_admin;
 use login::{Pin, PinState, open_session, read_pin, session, session_mode};
 pub use policy::bool_attr;
 pub use possession::{
-    Derived, OAEP, ProofSide, derive_any, digest_info, is_policy_default, oaep_of, oaep_params, proof_refusal, show,
-    template_refusal,
+    Derived, Fallback, OAEP, ProofSide, derive_any, digest_info, is_policy_default, oaep_of, oaep_params,
+    proof_refusal, show, template_refusal,
 };
 pub use public::{public_key_attrs, public_object_attrs};
 pub use rv::{
@@ -82,8 +82,7 @@ pub enum Access {
     /// The dry run of a write (`create --dry-run`, `delete --dry-run`, and camigrate's dry run
     /// into a token). The session is read-only, so the dry run writes nothing. The dry run opens
     /// only a token that [`Access::Write`] would open, so it refuses a write-protected token as
-    /// the real run does (exit 15; the dry runs once opened with [`Access::Read`] and passed such
-    /// a token).
+    /// the real run does (exit 15), where [`Access::Read`] would pass such a token.
     DryWrite,
 }
 
@@ -180,7 +179,7 @@ fn usable_mechanisms(
         return Ok(usable);
     }
     let baseline =
-        cakeys_profile::Set::active().and_then(|s| s.baseline()).map_err(|e| KmError::Validation(e.into()))?;
+        cakeys_profile::Set::active().map(cakeys_profile::Set::baseline).map_err(|e| KmError::Validation(e.into()))?;
     for name in added {
         let id = baseline.mechanisms.get(name).and_then(|id| MechanismType::try_from(*id).ok());
         if let Some(m) = id.filter(|m| !usable.contains(m)) {
@@ -283,7 +282,7 @@ impl Token {
         // From here on, every return releases the library, including the return of a failed
         // open. The library is finalized with its last token.
         let module_guard = library(&module)?;
-        let ctx = &module_guard.0;
+        let ctx = &module_guard.ctx;
         let module = module_info(ctx, module)?;
         let provider = registry.select(cfg.named_provider(), &module)?;
         provider.check_options(name, &cfg.options)?;
@@ -304,7 +303,7 @@ impl Token {
             .map(|i| (i.min_key_size() as u64, i.max_key_size() as u64));
         let mechanisms = usable_mechanisms(&advertised, &profiles)?;
         let (session, pin) =
-            session(ctx, &module_guard.2, slot, name, cfg, provider.as_ref(), access, write_protected, pins)?;
+            session(ctx, &module_guard.logins, slot, name, cfg, provider.as_ref(), access, write_protected, pins)?;
         Ok(Token {
             name: name.to_owned(),
             label: cfg.token_label.clone(),
@@ -381,7 +380,7 @@ impl Token {
     /// `Unavailable` when the module refuses another session (`C_OpenSession`).
     pub fn extra_session(&self, access: Access) -> Result<Session> {
         let mode = session_mode(self.provider.as_ref(), &self.name, access, self.write_protected)?;
-        open_session(&self.library.0, self.slot, mode)
+        open_session(&self.library.ctx, self.slot, mode)
     }
 
     /// Opens an actual read-only session for a probe, regardless of provider policy.
@@ -390,7 +389,7 @@ impl Token {
     ///
     /// `Unavailable` when the module refuses `C_OpenSession`.
     pub fn probe_ro_session(&self) -> Result<Session> {
-        open_session(&self.library.0, self.slot, SessionMode::ReadOnly)
+        open_session(&self.library.ctx, self.slot, SessionMode::ReadOnly)
     }
 
     /// Returns whether the token may be relied on for mechanism `m`, after the filtering of
@@ -473,7 +472,7 @@ impl Token {
         commitments: &[crate::provider::Commitment],
         provision: bool,
     ) -> Result<Attested> {
-        let has_mechanism = |m: MechanismType| self.library.0.get_mechanism_info(self.slot, m).is_ok();
+        let has_mechanism = |m: MechanismType| self.library.ctx.get_mechanism_info(self.slot, m).is_ok();
         let ctx = AttestCtx {
             session: &self.session,
             cfg: &self.cfg,
@@ -499,11 +498,10 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// `Validation` when the locator names neither `CKA_LABEL` nor `CKA_ID`, or when its `CKA_ID`
-    /// is not hex. `Unavailable` when `C_FindObjects` fails.
+    /// `Unavailable` when `C_FindObjects` fails.
     pub fn find(&self, class: ObjectClass, loc: &Locator) -> Result<Vec<ObjectHandle>> {
         let mut template = vec![Attribute::Class(class)];
-        template.extend(locator_attrs(loc)?);
+        template.extend(locator_attrs(loc));
         self.session.find_objects(&template).map_err(ck("C_FindObjects"))
     }
 
@@ -513,10 +511,9 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// `Validation` for a locator that names neither `CKA_LABEL` nor `CKA_ID`, or that has a
-    /// `CKA_ID` that is not hex. `Unavailable` when `C_FindObjects` fails.
+    /// `Unavailable` when `C_FindObjects` fails.
     pub fn find_any(&self, loc: &Locator) -> Result<Vec<ObjectHandle>> {
-        self.session.find_objects(&locator_attrs(loc)?).map_err(ck("C_FindObjects"))
+        self.session.find_objects(&locator_attrs(loc)).map_err(ck("C_FindObjects"))
     }
 
     /// Looks up the objects that the SO marked `CKA_TRUSTED` on this token (docs/CAMIGRATE.md D2,
@@ -586,8 +583,7 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// `Validation` for a locator that names neither `CKA_LABEL` nor `CKA_ID`, or that has a
-    /// `CKA_ID` that is not hex. `Unavailable` when `C_FindObjects` fails.
+    /// `Unavailable` when `C_FindObjects` fails.
     pub fn occupied(&self, object: &ObjectCfg, loc: &Locator, spki: Option<&[u8]>) -> Result<Occupied> {
         let class = class_of(object);
         let mut out = Occupied::default();
@@ -771,7 +767,7 @@ mod tests {
     fn the_binding_layer_subtracts_without_a_module_profile() {
         cakeys_profile::Set::activate_embedded().unwrap();
         let mut layer = cakeys_profile::Profile::new("binding".into(), cakeys_profile::Mode::Delta);
-        layer.subtract.mechanisms = vec!["CKM_SHA_1".into(), "CKM_SHA256".into()];
+        layer.subtract.mechanisms = ["CKM_SHA_1".into(), "CKM_SHA256".into()].into();
         let profiles = crate::resolution::Resolved { layers: vec![layer], ..Default::default() };
         let advertised = [MechanismType::AES_KEY_WRAP, MechanismType::SHA256, MechanismType::SHA1];
         assert_eq!(usable_mechanisms(&advertised, &profiles).unwrap(), [MechanismType::AES_KEY_WRAP]);

@@ -109,19 +109,19 @@ tokens.ref = {{ locator = {{ CKA_LABEL = "locked" }}, origin = "create"{extra} }
         )
     };
     e.config(&spec(false, ""));
-    let v = e.km(&["validate"]);
+    let v = e.run(&["validate"]);
     assert_eq!(code(&v), 17);
-    assert!(stderr(&v).contains("declare a usage bit"), "{}", stderr(&v));
+    assert_said!(stderr(&v));
     assert_eq!(e.code(&["lock", "--spec", "locked-down", "--token", "ref", "--dry-run"]), 17);
     assert_eq!(e.session().labelled("locked"), []);
-    // The per-token opt-in to weaker modes is no longer in the schema (docs/DESIGN.md §3.4). On a
-    // spec that is otherwise valid, the old key is refused as unknown.
+    // keys.toml has no per-token opt-in to weaker modes (docs/DESIGN.md §3.4). On a spec that is
+    // otherwise valid, such a key is refused as unknown.
     e.config(&spec(true, ""));
     assert_eq!(e.code(&["validate"]), 0);
     e.config(&spec(true, r#", identity.allow = ["host-at-import"]"#));
-    let v = e.km(&["validate"]);
+    let v = e.run(&["validate"]);
     assert_eq!(code(&v), 17);
-    assert!(stderr(&v).contains("identity"), "{}", stderr(&v));
+    assert_said!(stderr(&v));
 }
 
 /// A known AES-256 value, planted several times with different usage bits. The host knows the
@@ -181,15 +181,14 @@ fn aes_commitments_match_host_oracles() {
 
     // Each spec computes what its usage bits allow, and later specs must agree with earlier ones.
     for (spec, _, _, _, _, _, mode, schemes) in cases {
-        let o = e.km(&["lock", "--spec", spec, "--token", "ref"]);
+        let o = e.run(&["lock", "--spec", spec, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{spec}");
         let r = lock_result(&o);
-        let got: Vec<&str> = r["ids"].as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(got, schemes, "{spec}");
-        assert_eq!(r["mode"].as_str(), Some(mode), "{spec}");
+        assert_eq!(scheme_names(&r), schemes, "{spec}");
+        assert_eq!(r.more.mode.name(), mode, "{spec}");
         // A commitment is a fingerprint: anything that saw it once can replay it, because it is
         // not a fresh proof.
-        assert_eq!(r["assurance"].as_str(), Some("fingerprint"), "{spec}");
+        assert_eq!(r.more.assurance.name(), "fingerprint", "{spec}");
     }
     // Adding kcv-ecb-dec does not change cmac, kcv-ecb or kw, because it only adds an ID.
     for scheme in ["cmac", "kcv-ecb", "kcv-ecb-dec", "kw"] {
@@ -216,9 +215,9 @@ fn aes_commitments_match_host_oracles() {
     // A generated, non-extractable KEK has a stable identity across runs, and it can be deleted
     // by that identity.
     let r = ["lock", "--spec", "kek-gen", "--token", "ref", "--dry-run"];
-    let first = e.km(&["create", "--spec", "kek-gen", "--token", "ref", "--no-update-lock"]);
+    let first = e.run(&["create", "--spec", "kek-gen", "--token", "ref", "--no-update-lock"]);
     assert_eq!(code(&first), 18);
-    assert_eq!(got_hash(&e.km(&r)), got_hash(&first));
+    assert_eq!(got_hash(&e.run(&r)), got_hash(&first));
     assert_eq!(e.code(&recording(&r)), 22);
     assert_eq!(e.locked_id("kek-gen", "kw"), got_hash(&first));
     assert_eq!(e.code(&["delete", "--spec", "kek-gen", "--token", "ref"]), 22);
@@ -307,13 +306,13 @@ fn curves_and_rsa_sizes_match_an_independent_der_oracle() {
         let spec = format!("{k}-gen");
         // A curve that the reference lacks is refused as unsupported, and nothing is left behind.
         if REF.missing_curves.iter().any(|c| ty.ends_with(&format!("curve = \"{c}\""))) {
-            let o = e.km(&["create", "--spec", &spec, "--token", "ref"]);
+            let o = e.run(&["create", "--spec", &spec, "--token", "ref"]);
             assert_eq!(code(&o), 15, "{k}: {}", stderr(&o));
             assert_eq!(s.labelled(k), [], "{k}");
             continue;
         }
         assert_eq!(e.code(&["create", "--spec", &spec, "--token", "ref", "--no-update-lock"]), 18, "{k}");
-        let o = e.km(&["lock", "--spec", &spec, "--token", "ref"]);
+        let o = e.run(&["lock", "--spec", &spec, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{k}");
         assert_eq!(e.locked_id(k, "rfc7093m4"), sri(&oracle_spki(&s, k)), "{k}");
         let binding = if k == "ed448" { "token-asserted" } else { "pop-sign" };
@@ -322,7 +321,7 @@ fn curves_and_rsa_sizes_match_an_independent_der_oracle() {
         // token asserts is `public`.
         let r = lock_result(&o);
         let assurance = if k == "ed448" { "public" } else { "proof" };
-        assert_eq!(r["assurance"].as_str(), Some(assurance), "{k}");
+        assert_eq!(r.more.assurance.name(), assurance, "{k}");
         // Each run uses a new challenge, so the test repeats the check to catch encoding quirks
         // (high S, short r or s).
         for _ in 0..8 {
@@ -386,8 +385,7 @@ fn hmac_key_types_commit_with_their_own_hash() {
         assert_eq!(e.code(&["lock", "--spec", name, "--token", "ref"]), 22, "{name}");
         let label = format!("key-management/v1/commitment/{name}/{}", len * 8);
         let value = &material[..len];
-        // The host's HMAC of the label with the type's own hash, in one line per type (the code
-        // once had five copies of the same three lines).
+        // The host's HMAC of the label with the type's own hash, in one line per type.
         macro_rules! mac {
             ($hash:ty) => {{
                 let mut m = <Hmac<$hash> as KeyInit>::new_from_slice(value).unwrap();
@@ -408,14 +406,14 @@ fn hmac_key_types_commit_with_their_own_hash() {
     // without that mechanism, the create is refused (15) before it starts, and nothing is
     // created.
     if REF.hmac_key_gen {
-        let o = e.km(&["create", "--spec", "gen384", "--token", "ref"]);
+        let o = e.run(&["create", "--spec", "gen384", "--token", "ref"]);
         assert_eq!(code(&o), 22, "{}", stderr(&o));
         assert_eq!(s.labelled("hmac-gen384").len(), 1);
         assert_eq!(e.lock()["realisations"]["gen384"]["ref"]["mode"].as_str(), Some("commitment"));
     } else {
-        let o = e.km(&["create", "--spec", "gen384", "--token", "ref", "--no-update-lock"]);
+        let o = e.run(&["create", "--spec", "gen384", "--token", "ref", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{}", stderr(&o));
-        assert!(stderr(&o).contains("CKM_SHA384_KEY_GEN"), "{}", stderr(&o));
+        assert_said!(stderr(&o));
         assert_eq!(s.labelled("hmac-gen384"), []);
     }
 }
@@ -455,15 +453,15 @@ fn aes_128_192_and_decrypt_only_match_host_oracles() {
         ("a192", &k192[..], &["cmac", "kcv-ecb", "kcv-ecb-dec", "kw"][..]),
         ("adec", &k256[..], &["kcv-ecb-dec"][..]),
     ] {
-        let o = e.km(&["lock", "--spec", name, "--token", "ref"]);
+        let o = e.run(&["lock", "--spec", name, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{name}");
         let r = lock_result(&o);
-        assert_eq!(r["ids"].as_object().unwrap().keys().collect::<Vec<_>>(), schemes, "{name}");
+        assert_eq!(scheme_names(&r), schemes, "{name}");
         for scheme in schemes {
             assert_eq!(e.locked_id(name, scheme), aes_commitment(key, scheme), "{name} {scheme}");
         }
     }
-    // The decrypt-only key can now be identified (before kcv-ecb-dec, it needed an opt-in mode).
+    // The decrypt-only key is identified (by kcv-ecb-dec), with no opt-in mode.
     assert_eq!(e.code(&["check", "adec"]), 0);
 }
 
@@ -499,22 +497,18 @@ fn des3_check_values_match_host_oracles() {
     // OPEN.md).
     body += &spec("des3-mac", "des3", &format!("CKA_SIGN = true, {fixed}"), "des3-mac");
     e.config(&body);
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
-    assert!(
-        stderr(&o).contains("no usage bit that commits a CKK_DES3 key: CKA_ENCRYPT, CKA_DECRYPT"),
-        "{}",
-        stderr(&o)
-    );
+    assert_said!(stderr(&o));
     body = body.replace(&spec("des3-mac", "des3", &format!("CKA_SIGN = true, {fixed}"), "des3-mac"), "");
 
     if !REF.des3 {
         // The module has no Triple DES, so the key is refused because of the mechanisms that the
         // token lists, and nothing is created.
         e.config(&body);
-        let o = e.km(&["create", "--spec", "des3-gen", "--token", "ref", "--no-update-lock"]);
+        let o = e.run(&["create", "--spec", "des3-gen", "--token", "ref", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{}", stderr(&o));
-        assert!(stderr(&o).contains("CKM_DES3_ECB"), "{}", stderr(&o));
+        assert_said!(stderr(&o));
         assert_eq!(e.session().labelled("des3-gen"), []);
         return;
     }
@@ -551,12 +545,12 @@ fn des3_check_values_match_host_oracles() {
         ("des3-dec", "commitment", &["kcv-ecb-dec"][..]),
         ("des3-x", "wrap-rebind", &["kcv-ecb", "kcv-ecb-dec"][..]),
     ] {
-        let o = e.km(&["lock", "--spec", name, "--token", "ref"]);
+        let o = e.run(&["lock", "--spec", name, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{name}: {}", stderr(&o));
         let r = lock_result(&o);
-        assert_eq!(r["ids"].as_object().unwrap().keys().collect::<Vec<_>>(), schemes, "{name}");
-        assert_eq!(r["mode"].as_str(), Some(mode), "{name}");
-        assert_eq!(r["assurance"].as_str(), Some("fingerprint"), "{name}");
+        assert_eq!(scheme_names(&r), schemes, "{name}");
+        assert_eq!(r.more.mode.name(), mode, "{name}");
+        assert_eq!(r.more.assurance.name(), "fingerprint", "{name}");
     }
     for scheme in ["kcv-ecb", "kcv-ecb-dec"] {
         assert_eq!(e.locked_id("des3", scheme), des3_commitment(&key, scheme), "{scheme}");
@@ -569,9 +563,9 @@ fn des3_check_values_match_host_oracles() {
     // The key is generated with CKM_DES3_KEY_GEN, without valueLen in keys.toml or in the
     // template. It has a stable identity across runs, and it can be deleted by that identity.
     let r = ["lock", "--spec", "des3-gen", "--token", "ref", "--dry-run"];
-    let first = e.km(&["create", "--spec", "des3-gen", "--token", "ref", "--no-update-lock"]);
+    let first = e.run(&["create", "--spec", "des3-gen", "--token", "ref", "--no-update-lock"]);
     assert_eq!(code(&first), 18, "{}", stderr(&first));
-    assert_eq!(got_hash(&e.km(&r)), got_hash(&first));
+    assert_eq!(got_hash(&e.run(&r)), got_hash(&first));
     assert_eq!(e.code(&recording(&r)), 22);
     assert_eq!(e.locked_id("des3-gen", "kcv-ecb"), got_hash(&first));
     assert_eq!(e.lock()["objects"]["des3-gen"]["type"]["valueLen"].as_integer(), Some(24));
@@ -608,9 +602,9 @@ fn a_new_scheme_missing_from_the_lock_is_a_note_unless_requested() {
     let mut old = e.lock();
     old["realisations"]["u"]["ref"]["schemes"] = toml::Value::Array(vec!["cmac".into()]);
     std::fs::write(e.dir.join("keys.lock"), toml::to_string(&old).unwrap()).unwrap();
-    let v = e.km(&["check", "--spec", "u", "--token", "ref"]);
+    let v = e.run(&["check", "--spec", "u", "--token", "ref"]);
     assert_eq!(code(&v), 0);
-    assert!(stderr(&v).contains("kcv-ecb identity the lock does not record"));
+    assert_said!(stderr(&v));
     assert_eq!(e.code(&["check", "u"]), 0);
     assert_eq!(e.code(&["check", "u.id.cmac"]), 0);
     // A request for the scheme by name requires that the lock records the scheme.
@@ -647,11 +641,11 @@ fn standalone_public_key_objects() {
          tokens.ref-anon = { locator = { CKA_LABEL = \"standalone-pub\" }, origin = \"adopt\" }\n\
          tokens.ref = { locator = { CKA_LABEL = \"standalone-pub\" }, origin = \"adopt\" }\n",
     );
-    let o = e.km(&["lock", "--spec", "anchor", "--token", "ref-anon"]);
+    let o = e.run(&["lock", "--spec", "anchor", "--token", "ref-anon"]);
     assert_eq!(code(&o), 22);
     assert_eq!(e.locked_id("anchor", "rfc7093m4"), P384_PUBKEYHASH, "matches openssl over the certificate's key");
     assert!(
-        stdout(&e.km(&["check", "--spec", "anchor", "--token", "ref-anon"]))
+        stdout(&e.run(&["check", "--spec", "anchor", "--token", "ref-anon"]))
             .ends_with("object=standalone-pub;type=public")
     );
     assert_eq!(e.code(&["check", "anchor.id.rfc7093m4", "--token", "ref-anon"]), 0);
@@ -659,9 +653,9 @@ fn standalone_public_key_objects() {
     assert_eq!(e.code(&["delete", "--spec", "anchor", "--token", "ref"]), 0);
     assert_eq!(e.code(&["check", "--spec", "anchor", "--token", "ref-anon"]), 11);
     // Public keys are adopted, not created.
-    let o = e.km(&["create", "--spec", "anchor", "--token", "ref", "--no-update-lock"]);
+    let o = e.run(&["create", "--spec", "anchor", "--token", "ref", "--no-update-lock"]);
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("origin = \"adopt\": it is found there, never created"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 }
 
 #[test]
@@ -694,14 +688,14 @@ fn data_objects_are_identified_by_their_public_value() {
     // fixed-output hash.
     assert_eq!(e.locked_id("blob", "valuehash"), sri(&value));
     assert!(
-        stdout(&e.km(&["check", "--spec", "blob", "--token", "ref-anon"])).ends_with("object=data-public;type=data")
+        stdout(&e.run(&["check", "--spec", "blob", "--token", "ref-anon"])).ends_with("object=data-public;type=data")
     );
     assert_eq!(e.code(&["check", "blob.id.valuehash"]), 0);
     // The hash of a private value would let anyone test guesses of the value offline, so the
     // lock is refused (15), and nothing is recorded.
-    let o = e.km(&["lock", "--spec", "secret-blob", "--token", "ref"]);
+    let o = e.run(&["lock", "--spec", "secret-blob", "--token", "ref"]);
     assert_eq!(code(&o), 15);
-    assert!(stderr(&o).contains("CKA_PRIVATE"));
+    assert_said!(stderr(&o));
     let lock = std::fs::read_to_string(e.dir.join("keys.lock")).unwrap();
     assert!(!lock.contains("secret-blob"), "{lock}");
     // Data objects are adopted, not created.
@@ -750,19 +744,19 @@ fn private_data_objects_are_identified_when_declared() {
          [specs.public]\nobject = \"public\"\n\
          tokens.ref-anon = { locator = { CKA_LABEL = \"data-open\" }, origin = \"adopt\" }\n",
     );
-    let o = e.km(&["lock", "--spec", "secret", "--token", "ref"]);
+    let o = e.run(&["lock", "--spec", "secret", "--token", "ref"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let r = lock_result(&o);
-    assert_eq!(r["assurance"].as_str(), Some("public"), "whoever holds the value passes");
+    assert_eq!(r.more.assurance.name(), "public", "whoever holds the value passes");
     assert_eq!(e.locked_id("secret", "valuehash"), sri(&value));
     assert_eq!(e.lock()["realisations"]["secret"]["ref"]["policy"]["CKA_PRIVATE"].as_bool(), Some(true));
-    assert!(stdout(&e.km(&["check", "--spec", "secret", "--token", "ref"])).ends_with("object=data-secret;type=data"));
+    assert!(stdout(&e.run(&["check", "--spec", "secret", "--token", "ref"])).ends_with("object=data-secret;type=data"));
     assert_eq!(e.code(&["check", "secret.id.valuehash", "--token", "ref"]), 0);
     // A declaration of private does not make a public object private: the declared policy is
     // checked (13).
-    let o = e.km(&["lock", "--spec", "open-as-private", "--token", "ref", "--dry-run"]);
+    let o = e.run(&["lock", "--spec", "open-as-private", "--token", "ref", "--dry-run"]);
     assert_eq!(code(&o), 13);
-    assert!(stderr(&o).contains("CKA_PRIVATE is false"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // Without a login the token shows no private object, so it is never reported absent (16).
     assert_eq!(e.code(&["check", "--spec", "secret", "--token", "ref-anon"]), 16);
     // It is not deleted as absent either, and the realisation stays in the lock.

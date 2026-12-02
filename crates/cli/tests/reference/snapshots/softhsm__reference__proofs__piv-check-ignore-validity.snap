@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+note: check: the attestation chain's certificate dates are not checked
+error: conflict: attestation chain: 'CN=Test PIV Device Attestation 452000752' is signed by no pinned root and no intermediate given

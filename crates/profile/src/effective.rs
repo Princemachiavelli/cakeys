@@ -108,19 +108,19 @@ impl<'a> Effective<'a> {
             return Verdict::Unknown { why: format!("not a mechanism of baseline {}", self.baseline.baseline) };
         }
         for l in self.layers {
-            if l.subtract.mechanisms.iter().any(|m| m == name) {
+            if l.subtract.mechanisms.contains(name) {
                 return Verdict::no(&l.profile, l.notes.get(name).cloned().or(l.subtract.note.clone()));
             }
         }
         let Some(m) = self.module else {
             return Verdict::Unknown { why: "no module profile selected".into() };
         };
-        if m.subtract.mechanisms.iter().any(|x| x == name) {
+        if m.subtract.mechanisms.contains(name) {
             return Verdict::no(&m.profile, m.notes.get(name).cloned());
         }
         // A mechanism that the profile records as usable (`add`) is yes, whether or not the
         // module advertises it, and also in a profile that records no advertised list.
-        if m.add.iter().any(|x| x == name) {
+        if m.add.contains(name) {
             return Verdict::yes(&m.profile, m.notes.get(name));
         }
         if m.advertise.is_empty() {
@@ -136,7 +136,7 @@ impl<'a> Effective<'a> {
             // A mechanism that is advertised but was never tried is not yes. A mechanism that the
             // tools never use (`scope`) is never asked about, so it keeps the answer that the
             // advertised list gives.
-            if let Some(u) = m.untested.get(name).filter(|u| u.why != Why::Scope) {
+            if let Some(u) = m.untested.mechanisms.get(name).filter(|u| u.why != Why::Scope) {
                 return Verdict::Unknown {
                     why: format!(
                         "module profile {} advertises it but did not test it ({}){}",
@@ -162,7 +162,7 @@ impl<'a> Effective<'a> {
                 return Some(Verdict::no(&l.profile, l.notes.get(key_type).cloned().or(l.subtract.note.clone())));
             }
             if let Some(item) = item
-                && l.generation(key_type).is_some_and(|row| row.cannot.iter().any(|c| c == item))
+                && l.generation(key_type).is_some_and(|row| row.cannot.contains(item))
             {
                 return Some(Verdict::no(&l.profile, l.evidence(&generate(key_type, On::Item(item.to_owned())), item)));
             }
@@ -328,13 +328,13 @@ impl<'a> Effective<'a> {
             }
         }
         if let Some(item) = item {
-            if row.can.iter().any(|c| c == item) {
+            if row.can.contains(item) {
                 return Verdict::yes(
                     &m.profile,
                     m.evidence(&generate(key_type, On::Item(item.to_owned())), item).as_ref(),
                 );
             }
-            if row.cannot.iter().any(|c| c == item) {
+            if row.cannot.contains(item) {
                 return Verdict::no(&m.profile, m.evidence(&generate(key_type, On::Item(item.to_owned())), item));
             }
             return Verdict::Unknown {
@@ -429,9 +429,10 @@ impl<'a> Effective<'a> {
                     Verdict::Unknown { why: format!("module profile {} records no OAEP probe", m.profile) },
                 )],
                 // The probe ran, and no hash completed a round trip.
-                Some([]) => vec![("OAEP".into(), Verdict::no(&m.profile, m.notes.get("oaep").cloned()))],
+                Some([]) => vec![("OAEP".into(), Verdict::no(&m.profile, m.wrap_oaep_failures()))],
                 Some(hashes) => {
-                    hashes.iter().map(|h| (h.clone(), Verdict::yes(&m.profile, m.notes.get("oaep")))).collect()
+                    let failures = m.wrap_oaep_failures();
+                    hashes.iter().map(|h| (h.clone(), Verdict::yes(&m.profile, failures.as_ref()))).collect()
                 }
             },
         }
@@ -573,21 +574,23 @@ mod tests {
     }
 
     /// An advertised mechanism that the probe did not try is unknown, and never yes, unless the
-    /// tools never use it (`scope`). The test also checks that an `[untested]` entry for a
-    /// mechanism that the module does not advertise is reported as a problem.
+    /// tools never use it (`scope`). The test also checks that a profile with an `[untested]`
+    /// entry for a mechanism that the module does not advertise is refused when it loads.
     #[test]
     fn an_untested_mechanism_is_unknown_not_yes() {
         let b = baseline();
-        let m = profile(
-            "profile = \"m/1\"\nmode = \"observed\"\nadvertise = [\"CKM_AES_KEY_WRAP\", \"CKM_SHA512_HMAC\", \"CKM_X\"]\n\
+        let text = "profile = \"m/1\"\nmode = \"observed\"\nadvertise = [\"CKM_AES_KEY_WRAP\", \"CKM_SHA512_HMAC\", \"CKM_X\"]\n\
              [untested]\n\"CKM_AES_KEY_WRAP\" = { why = \"cryptoki\", note = \"no name\" }\n\
-             \"CKM_SHA512_HMAC\" = { why = \"scope\" }\n\"CKM_GONE\" = { why = \"vendor\" }\n",
-        );
+             \"CKM_SHA512_HMAC\" = { why = \"scope\" }\n";
+        let m = profile(text);
         let e = eff(&b, Some(&m), &[]);
         let Verdict::Unknown { why } = e.mechanism("CKM_AES_KEY_WRAP") else { panic!() };
         assert!(why.contains("did not test it (cryptoki): no name"), "{why}");
         assert!(matches!(e.mechanism("CKM_SHA512_HMAC"), Verdict::Yes { .. }));
-        assert_eq!(m.untested_problems(), ["[untested] CKM_GONE: the module does not advertise it"]);
+        assert_eq!(
+            Profile::from_toml(&format!("{text}\"CKM_GONE\" = {{ why = \"vendor\" }}\n")),
+            Err("[untested] CKM_GONE: the module does not advertise it".to_owned())
+        );
     }
 
     #[test]
@@ -738,10 +741,9 @@ mod tests {
         unknown(stack.generate("CKK_RSA", None, Some(8192)), "probed 2048, 4096 bits only");
     }
 
-    /// A query about a key type without a curve or size is no when every row for that key type
-    /// is a no. (Before the fix, any row at all made the answer yes.) A size between two sizes
-    /// that generated is unknown when a refused size lies between them, because a TPM generates
-    /// only its discrete sizes.
+    /// A query about a key type without a curve or size is no when every row for that key type is a
+    /// no. A size between two sizes that generated is unknown when a refused size lies between
+    /// them, because a TPM generates only its discrete sizes.
     #[test]
     fn refused_rows_never_add_up_to_yes() {
         let b = baseline();
@@ -766,8 +768,8 @@ mod tests {
     /// A secret-key length that the probe did not try is yes only when it lies between the
     /// nearest two tried lengths and both of them worked. This holds for a commitment and for a
     /// generation. A length below a refused length, beyond the last tried length, or across a
-    /// refused length is unknown, and never a guess. Before the fix, `SoftHSM`'s rows (16 bytes
-    /// refused, 32 and 64 bytes computed) made 8 bytes a yes.
+    /// refused length is unknown, and never a guess: with `SoftHSM`'s rows (16 bytes refused, 32
+    /// and 64 bytes computed), 8 bytes is unknown.
     #[test]
     fn secret_lengths_interpolate_only_between_two_that_worked() {
         let b = baseline();

@@ -1,0 +1,75 @@
+# The tests that check each plan rule (`cakeys_pkcs11::ops::Rule`) on cakeys' entry paths that meet
+# it, as "<path> <fn>". Each test refuses with the rule's exit code and name, or defers the rule by
+# name, on its paths. camigrate's paths have a table of their own (crates/camigrate/tests/rules.toml).
+# checks.source-lint (`cargo xtask tidy`, `held`) requires an entry for every rule and no other,
+# and each test to be a `#[test]` fn of the file named.
+
+[placement]
+tests = ["crates/cli/tests/rules.rs placement_holds_on_every_path"]
+
+[attestation-cover]
+tests = ["crates/cli/tests/validate.rs the_gate_refuses_what_it_can_decide_and_says_what_it_cannot"]
+
+[imported-attestation]
+tests = ["crates/camigrate/tests/dry_run.rs landing_checks_follow_the_spec_named"]
+
+[own-generation]
+tests = [
+  "crates/pkcs11/src/gate.rs a_provider_this_build_lacks_is_said",
+  "crates/kmsp11/src/lib.rs what_could_not_be_proven_or_shown_is_refused_before_creating",
+]
+
+[templates]
+tests = [
+  "crates/pkcs11/src/gate.rs the_gate_asks_the_provider_about_a_generation",
+  "crates/pkcs11/tests/templates.rs a_refused_proof_template_creates_nothing",
+]
+
+[capability]
+tests = [
+  "crates/cli/tests/validate.rs a_profile_no_refuses_and_names_its_profile",
+  "crates/cli/tests/reference/create.rs create_checks_the_profiles_before_it_makes_anything",
+]
+
+[locator-free]
+tests = [
+  "crates/cli/tests/reference/create.rs a_dry_run_refuses_what_the_run_refuses_on_the_token",
+  "crates/cli/tests/reference/rows.rs every_pair_has_a_row_of_one_shape",
+]
+
+[unpinned-exists]
+tests = [
+  "crates/cli/tests/reference/create.rs a_dry_run_refuses_what_the_run_refuses_on_the_token",
+  "crates/cli/tests/reference/rows.rs every_pair_has_a_row_of_one_shape",
+]
+
+[pinned-lost]
+tests = [
+  "crates/cli/tests/reference/create.rs a_dry_run_refuses_what_the_run_refuses_on_the_token",
+  "crates/cli/tests/reference/rows.rs every_pair_has_a_row_of_one_shape",
+]
+
+[needs-login]
+tests = [
+  "crates/cli/tests/reference/create.rs a_dry_run_refuses_what_the_run_refuses_on_the_token",
+  "crates/cli/tests/reference/identity.rs private_data_objects_are_identified_when_declared",
+  "crates/cli/tests/p11kit.rs p11kit_login_is_per_client",
+]
+
+[if-match]
+tests = ["crates/cli/tests/reference/rows.rs every_pair_has_a_row_of_one_shape"]
+
+[delete-refused]
+tests = [
+  "crates/cli/tests/rules.rs a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete",
+  "crates/cli/tests/tpm2.rs tpm2_delete_is_refused_where_the_module_keeps_keys",
+]
+
+[delete-kept]
+tests = [
+  "crates/cli/tests/rules.rs a_delete_the_module_did_not_do_keeps_the_lock",
+  "crates/cli/tests/fault.rs a_delete_the_module_does_not_do_keeps_the_lock",
+]
+
+[lock-writable]
+tests = ["crates/cli/tests/reference/lockfile.rs lock_is_written_by_default_and_refused_where_it_cannot_be"]

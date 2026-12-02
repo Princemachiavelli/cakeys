@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/identity.rs
+expression: stderr(&o)
+---
+note: create: 'des3-gen' (spec 'des3-gen') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+error: unsupported: token 'ref' lacks CKM_DES3_ECB needed for mode 'commitment' of 'des3-gen' (spec 'des3-gen') on token 'ref'

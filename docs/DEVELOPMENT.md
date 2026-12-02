@@ -19,7 +19,11 @@ so run the repository's scripts through `nix develop -c`.
   needs a `# Panics` section in its doc comment. An exemption from a lint is written at the site
   that needs it, as `#[expect(lint, reason = "…")]`. `Cargo.toml` allows `#[allow(…, reason)]`
   only where `#[expect]` cannot be fulfilled: on a `use` item, or where the lint does not fire in
-  every test binary.
+  every test binary. `clippy.toml` holds the policies clippy can say (`disallowed-methods`).
+- The repository's own checks over its sources, docs and test inventory are a Rust crate,
+  `crates/xtask`, run as `nix develop -c cargo xtask <check>` (`tidy`, `doc-references`,
+  `claims`, `test-count`, `mutants-scopes`, `mutants-baseline`; `--help` lists them). The flake's
+  checks run the same binary in the sandbox. Its tests are normal `#[test]`s, in the crane build.
 - **After a significant change:** run `nix build .#checks-crane-only`. It builds every check
   except the fuzz smoke run and the Kani proofs, whose builds cannot reuse the dependencies of the
   crane build. The crane build caches its dependencies for each `Cargo.lock`.
@@ -57,7 +61,8 @@ so run the repository's scripts through `nix develop -c`.
   examples (`examples/lib.sh`) all source it. Because each test has tokens of its own, the tests
   run in parallel, and no test depends on what another test left on a token. On 2026-11-14, the
   268 tests of that time ran in about 40 s, where the camigrate suite alone had taken 130 s on one
-  thread. The source now has 900 tests (`nix develop -c python3 -I nix/test-count.py .`).
+  thread. `checks.test-count` prints each test binary's count from cargo-nextest's list, and
+  `nix/test-count.toml` holds the counts that it requires.
   `nix build .#cakeys-crane` runs this test run alone.
 - `scripts/local-tests.sh [nextest arguments]` runs the same test run outside Nix, in seconds per
   test. It is the quickest way to test a change to how cakeys uses a token. The script builds
@@ -73,15 +78,14 @@ so run the repository's scripts through `nix develop -c`.
   and the test environment of both.
 - A generated profile must stay byte-identical to the committed one. The probe refuses to write
   through a cryptoki without the patches, and the Nix-built binary carries them.
-  `profiles/LEDGER.toml` names the command that regenerates each profile (`scripts/regen-profiles.sh`
-  for the software tokens). To regenerate the baseline, run its test with
-  `CAKEYS_UPDATE_BASELINE=1 CAKEYS_ACCEPT=1` set, and then run `nix fmt`. Until a regeneration is
-  accepted, it is written beside the file that it would replace ("Golden files", below).
-- `profiles/LEDGER.toml` records what only hardware or a cloud account can measure, with the last
-  run of each. A change to the code on the path of such a file, or a hand edit of the file, fails
-  `checks.ledger` until the ledger records it. The record is either an `[artifact.acknowledged]`
-  entry, which says who accepted the change, why, and what still needs a run, or a hand-edit row.
-  After a run on the device, record the run there (CAPROBE.md, "The ledger").
+  `scripts/regen-profiles.sh` regenerates the software tokens' profiles; the provenance record of
+  every other profile names its command. The tests that compare the software tokens' profiles and
+  the baseline rewrite them under `UPDATE_EXPECT=1` ("Snapshots", below); run `nix fmt` after the
+  baseline is rewritten.
+- What only hardware or a cloud account can measure has its last run beside it, in
+  `<file>.provenance.json`, and `profiles/REPROBE.toml` lists the files that are owed a run. After
+  a run on the device, write the record with `scripts/provenance.sh` and drop the file's
+  REPROBE.toml entry (CAPROBE.md, "Provenance").
 - On the development machine, another process's swtpm uses port 23211, which is also the default
   port of `nix/tpm2-test-env.sh`. Pass another port: as the third argument of
   `nix/tpm2-test-env.sh`, or in `TPM_PORT` for the scripts that read it (`examples/lib.sh`,
@@ -113,9 +117,9 @@ what it needs, and when it must pass.
 
 | Tier | What | Needs | Must pass |
 |---|---|---|---|
-| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each universal claim of the documents that say what the tools guarantee names its tests in `docs/claims.toml`, or is counted against a number that only goes down). It holds `test-count`, `oracle-count` (no test file asserts on a tool's prose more often than `nix/oracle-count.toml` allows, and that number only goes down) and `mutants-scopes`. It holds `ledger`, which also covers the golden files: each change to a file that a build regenerates and compares with is recorded with the rows that it moved and why, and on a pull request, `nix/golden-rows.py` in the `light` job requires that each record lists exactly the rows that its change moved and that each change of a watched golden file has a record. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
+| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each security promise of the documents that say what the tools guarantee names its tests in the test plan `docs/claims.toml`). It holds `test-count` (each test binary keeps the tests that `nix/test-count.toml` gives it), `source-lint` (`cargo xtask tidy`: the policies over the Rust sources that no type, visibility or clippy lint holds) and `mutants-scopes`. It holds `provenance`: each hardware or cloud artifact is the file that its provenance record names, or `profiles/REPROBE.toml` lists it. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
 | T1 | `.#checks-vm`: the NixOS VM tests and the fuzz smoke run. On a pull request, the token tier of the mutation gate is also T1 | Linux with KVM | before a merge, or within a day after it. When T1 fails, the fix is a new commit, and it comes before other work |
-| T2 | the YubiKey, AMD fTPM, Cloud KMS and CloudHSM suites and probes (`nix run .#coverage-full`, `scripts/cloud/*.sh`) | the device, or a cloud account that bills | on a schedule or before a release, and recorded in the [ledger](CAPROBE.md#the-ledger) |
+| T2 | the YubiKey, AMD fTPM, Cloud KMS and CloudHSM suites and probes (`nix run .#coverage-full`, `scripts/cloud/*.sh`) | the device, or a cloud account that bills | on a schedule or before a release, and recorded in the artifact's [provenance record](CAPROBE.md#provenance) |
 
 - **A change does not merge while T0 fails.** On macOS, single Linux checks build locally through
   the Linux builder of Determinate Nix:
@@ -123,9 +127,9 @@ what it needs, and when it must pass.
   x86_64 on every pull request. The VM tests need KVM, so they are left to CI.
   `checks.aarch64-linux.examples` builds locally, but it skips `examples/inject`, whose tool runs
   only on x86-64. CI's x86_64 build runs that example.
-- **Results that T2 has not confirmed stay visible.** A change to code on a hardware path fails
-  `checks.ledger` until the hardware is probed again, or until an `acknowledged` record says why it
-  is not probed yet.
+- **Results that T2 has not confirmed stay visible.** `profiles/REPROBE.toml` lists the artifacts
+  that are owed a run, and `checks.provenance` fails on a changed artifact that it does not list.
+  `.github/CODEOWNERS` asks for the owner's review of a change to the code on a hardware path.
 - **Nothing skips silently.** Every T0 test run sets `CAKEYS_REQUIRE_ALL`, and under that variable
   only the T2 suites may skip ("Testing", below). `checks.test-count` fails when a test disappears
   without an edit of the manifest.
@@ -178,22 +182,22 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 
 | Suite | Where | What |
 |---|---|---|
-| unit | `cargo test --workspace` | The unit tests cover the digests (pinned), the curves and OIDs, SPKI round trips, the registry, the P-521 fix-up, hex parsing, the host's computation for proof of possession (both sides of the ECDH MAC), the signature verifiers, the deprecation register and the scheme names, the order of AES strengths, the observed policy vectors, the attestation scheme definitions and the lock invariants, the lock rules (first use, what a write may override, changes of attestation, provenance warnings), and the PIV chain verifier (with a fixture chain, and with Yubico's own roots and intermediates) |
-| `crates/core/tests/properties.rs` | `cargo test --workspace` | Properties checked with proptest. Recording and then comparing passes, and a second write changes nothing. After a realisation is recorded, other material exits 10, and a weaker binding or a replaced object exits 14, both for a compare and for a write; a drift fails only a compare; and a write that succeeds never overwrites a locked ID. Material links only through a shared scheme: disjoint schemes exit 14, other material exits 10, and otherwise the write fills the gaps. The attestation and commitment-label encodings are injective. `sri` and `is_sri` agree. The key and certificate parsers and the loaders never panic. A mutation check by hand (2026-11-14) showed that the test fails when the binding-downgrade rule or the shared-scheme rule is disabled |
+| unit | `cargo test --workspace` | The unit tests cover the digests (pinned), the curves and OIDs, SPKI round trips, the registry, the P-521 fix-up, hex parsing, the host's computation for proof of possession (both sides of the ECDH MAC), the signature verifiers, the scheme names, the order of AES strengths, the observed policy vectors, the attestation scheme definitions and the lock invariants, the lock rules (first use, what a write may override, changes of attestation, provenance warnings), and the PIV chain verifier (with a fixture chain, and with Yubico's own roots and intermediates) |
+| `crates/core/tests/properties.rs` | `cargo test --workspace` | Properties checked with proptest. Recording and then comparing passes, and a second write changes nothing. After a realisation is recorded, other material exits 10, and a weaker binding or a replaced object exits 14, both for a compare and for a write; a drift fails only a compare; and a write that succeeds never overwrites a locked ID. Material links only through a shared scheme: disjoint schemes exit 14, other material exits 10, and otherwise the write fills the gaps. The attestation and commitment-label encodings are injective. An `Sri` reads exactly what `sri` writes. The key and certificate parsers and the loaders never panic. A mutation check by hand (2026-11-14) showed that the test fails when the binding-downgrade rule or the shared-scheme rule is disabled |
 | `crates/core/tests/lock_mbt.rs` | the package build; `cargo test` with `quint` on `PATH` (`nix develop` provides it) | A model-based test (quint-connect). `quint run` simulates `crates/core/spec/lock.qnt`: 500 traces of 12 runs each, from a fixed seed. The test replays each trace against `reconcile`. After every run, the lock (projected onto the model's lock), the verdict (the exit code, or whether the lock changed) and the rule that decided the run must equal the model's, and the lock must load. The replay must reach every rule that the model's `decidedBy` witnesses name. A second test requires that every lock check by which `reconcile.rs` refuses is either a rule of the model or in the list of checks that the model leaves out. A mutation check by hand (2026-11-18) showed that the model without its binding-downgrade rule makes the test fail, and that with this test alone, 9 of the 113 viable mutants of `reconcile.rs` survive, all in behavior that the model leaves out. See "The lock model and the Rust" below |
-| shared properties | `cargo test --workspace` | Each property is written once, as a function (`cakeys_core::fuzzing`, `cakeys_tpm2_pkcs11::fuzzing`, `camigrate::fuzzing`; OPEN.md, "Kani and fuzzing"), and runs in three ways: as a proptest under `cargo test`, as a cargo-fuzz target (`checks.fuzz`), and, where a proof fits, as a Kani proof (`checks.kani`). `hex::decode` accepts exactly hex of whole bytes, and `encode` round-trips (`fuzzing::tests::only_hex_decodes`, `hex_round_trips`; fuzz target `hex`; both proved in `checks.kani`, for every input of up to four bytes and two bytes respectively). The attestation encoding reads back to its fields (`attest_encoding_reads_back`; target `attest_encoding`). A lock that loads, and a bundle that reads, reads back unchanged from its own output (`lock_round_trips`, `bundle_round_trips`, seeded with the repository's locks and the sample bundle; targets `lock` and `bundle`). A key file is read or refused, and a private key is read only from a file that the shape scan says holds one (`key_file`, seeded with the key-file fixtures; target `key_file`). tpm2-pkcs11's `fix_ec_point` repairs exactly the malformed short form (`ec_point_fix_holds_on_any_bytes`; target `p521_point`; proved in `checks.kani` for every input of up to 258 bytes). This property found that `fix_ec_point` changed a valid DER point of 128 bytes |
-| `checks.kani` | `nix flake check` (x86_64-linux) | `cargo kani -p cakeys-core` and `-p cakeys-tpm2-pkcs11`, with Kani from `nix/kani.nix`. It proves the properties in the two `fuzzing` modules for every input up to each proof's bound. There are three proofs today, and each is also a proptest (OPEN.md, "Kani and fuzzing"). It is not in `checks-crane-only`, and CI builds it in the `kani` job |
+| shared properties | `cargo test --workspace` | Each property is written once, as a function (`cakeys_core::fuzzing`, `cakeys_tpm2_pkcs11::fuzzing`, `camigrate::fuzzing`; OPEN.md, "Kani and fuzzing"), and runs in three ways: as a proptest under `cargo test`, as a cargo-fuzz target (`checks.fuzz`), and, where a proof fits, as a Kani proof (`checks.kani`). `hex::decode` accepts exactly hex of whole bytes, and `encode` round-trips (`fuzzing::tests::only_hex_decodes`, `hex_round_trips`; fuzz target `hex`; both proved in `checks.kani`, for every input of up to four bytes and two bytes respectively). The attestation encoding reads back to its fields (`attest_encoding_reads_back`; target `attest_encoding`). A lock that loads, and a bundle that reads, reads back unchanged from its own output (`lock_round_trips`, `bundle_round_trips`, seeded with the repository's locks and the sample bundle; targets `lock` and `bundle`). A key file is read or refused, and a private key is read only from a file that the shape scan says holds one (`key_file`, seeded with the key-file fixtures; target `key_file`). tpm2-pkcs11's `fix_ec_point` repairs exactly the malformed short form (`ec_point_fix_holds_on_any_bytes`; target `p521_point`). This property found that `fix_ec_point` changed a valid DER point of 128 bytes |
+| `checks.kani` | `nix flake check` (x86_64-linux) | `cargo kani -p cakeys-core`, with Kani from `nix/kani.nix`. It proves the properties in core's `fuzzing` module for every input up to each proof's bound. There are two proofs today, and each is also a proptest (OPEN.md, "Kani and fuzzing"). It is not in `checks-crane-only`, and CI builds it in the `kani` job |
 | `checks.quint` | sandbox | `lock.qnt` typechecks. A simulation from a fixed seed (2000 traces of 12 runs) holds every invariant and reaches every rule that can decide a run. Apalache proves the invariants for every run of up to two steps, which takes about two minutes |
 | `checks.fuzz`, `apps.fuzz` | package build / host | The cargo-fuzz targets in `fuzz/` cover the key, key-file and certificate parsers, the lock and config loaders, the bundle, tpm2-pkcs11's store rows, `TPMS_ATTEST` and the P-521 point fix-up, the PIV attestation chain with its dates, a profile's round trip through emit and parse, and the shared hex and attestation-encoding properties. They build with the stable rustc (`RUSTC_BOOTSTRAP=1`, no sanitizer, debug assertions on). The check runs 100 000 inputs per target, from a fixed seed and the fixtures. `nix run .#fuzz -- <target> [libFuzzer flags]` runs one target for as long as wanted |
 | `tests/softhsm.rs`, `tests/kryoptic.rs` | package build | One shared suite (`tests/reference/`) runs against each software reference token. It covers the lifecycle, and it checks every type and scheme against independent oracles: a hand-written DER encoder, fixtures hashed by openssl, and the RustCrypto crates `hmac`, `cmac`, `aes`, `aes-kw` and `des`. Both tokens must give the same verdicts. Each token's own facts are in its `Reference` descriptor (`tests/common/`) |
-| `tests/tpm2.rs` | package build, `nix/tpm2-test-env.sh` | swtpm, tpm2-abrmd and tpm2-pkcs11. It tests the native `tpm-certify` attestation (the provisioning and validation of the Attestation Key, reads that never provision, a lost attestation as a downgrade, and cross-checks), one material attested on two tokens with an attestation each, and the move of attested material to SoftHSM through the shared portable scheme. It also runs with `CAKEYS_TPM_VENDOR_MODULE`: nixpkgs' module with the vendor-mechanism patches of `upstream/tpm2-pkcs11/` (`nix/tpm2-pkcs11-vendor.nix`, built from upstream master). With that module, `CKM_TPM2_CERTIFY` must give the same attestation ID and root as the store; an Attestation Key that is a token object (`akLabel`) must attest with no TCTI and no store; and the module's attestation statements, falsified behind p11-fault (`tests/liars/tpm2.toml`: another signature, another run's nonce, another public area, another object certified), must each be refused by the check that the falsification targets |
+| `tests/tpm2.rs` | package build, `nix/tpm2-test-env.sh` | swtpm, tpm2-abrmd and tpm2-pkcs11. It tests the native `tpm-certify` attestation (the provisioning and validation of the Attestation Key, reads that never provision, a lost attestation as a downgrade, and cross-checks), one material attested on two tokens with an attestation each, and the move of attested material to SoftHSM through the shared portable scheme. It also runs with `CAKEYS_TPM_VENDOR_MODULE`: nixpkgs' module with the vendor-mechanism patches of `upstream/tpm2-pkcs11/` (`nix/tpm2-pkcs11-vendor.nix`, built from upstream master). With that module, `CKM_TPM2_CERTIFY` must give the same attestation ID and root as the store; an Attestation Key that is a token object (`akLabel`) must attest with no TCTI and no store; and the module's attestation statements, falsified behind p11-fault (`tests/fault_matrix/tpm2.toml`: another signature, another run's nonce, another public area, another object certified), must each be refused by the check that the falsification targets |
 | `tests/p11kit.rs` | package build, `nix/p11kit-test-env.sh` | SoftHSM behind `p11-kit server`, compared with direct access to SoftHSM |
 | `tests/fault.rs` | package build | `crates/p11-fault` (docs/FAULT_SHIM.md). The test runs the reference suite again through the shim, which forwards to SoftHSM with no fault plan, and the suite must pass as it does with SoftHSM directly. It leaves out the object matrix, which would only repeat SoftHSM's table. It runs `pkcs11-tool` through the shim. It runs cakeys against a module whose calls fail: each run must exit 16 and name the failed call, and the trace must show that each rule fired |
-| `tests/liars.rs`, `tests/liar_lint.rs` | package build; the lint also under `cargo test --workspace` | The liar matrix (docs/FAULT_SHIM.md). A lie is a fault plan under which the module returns false data, for example the value of another object. The shim forwards to SoftHSM and injects one lie per cell (`tests/liars/cakeys.toml`), and each verb of cakeys meets each lie about each kind of object. There is one test per class of lie. Every cell asserts its exit code, the rule and the device bit that its row names, the state of the lock and the token after the run, and that its rule fired. Every run exits 22 exactly when it changed the lock, and a `check` changes nothing. After `check` and `lock`, the lock holds no public value of 16 bytes or more that the token returned (`a_lock_holds_no_token_output`). The lint needs no token. It requires that a cell, a unit test or an exemption fires every rule of the plan, and that a cell covers, or a row decides, every combination of lie class, verb and object class. camigrate's and caprobe's own `tests/liars.rs` run their tables through the same runner |
+| `tests/fault_matrix.rs`, `tests/fault_matrix_lint.rs` | package build; the lint also under `cargo test --workspace` | The fault matrix (docs/FAULT_SHIM.md). A lie is a fault plan under which the module returns false data, for example the value of another object. The shim forwards to SoftHSM and injects one lie per cell (`tests/fault_matrix/cakeys.toml`), and each verb of cakeys meets each lie about each kind of object. There is one test per class of lie. Every cell asserts its exit code, the rule and the device bit that its row names, the state of the lock and the token after the run, and that its rule fired. Every run exits 22 exactly when it changed the lock, and a `check` changes nothing. After `check` and `lock`, the lock holds no public value of 16 bytes or more that the token returned (`a_lock_holds_no_token_output`). The lint needs no token. It requires that a cell, a unit test or an exemption fires every rule of the plan, and that a cell covers, or a row decides, every combination of lie class, verb and object class. camigrate's and caprobe's own `tests/fault_matrix.rs` run their tables through the same runner |
 | `crates/camigrate/tests/fault.rs`, `crates/caprobe/tests/fault.rs` | package build | The shim is loaded in place of the source module or the target module of a move: each failing step must be refused, the target must be left clean, and the lock must be unchanged. The shim is also loaded in place of the module that the write probes use: what a module that refuses or returns false data does becomes the profile's row and note, or is recorded as undetermined |
 | `tests/references.rs` | package build | A cross-reference test. The same material is planted on SoftHSM, on kryoptic (with raw and DER Edwards points), on SoftHSM behind p11-kit, and on tpm2-pkcs11 (only what `tpm2_ptool` imports): the P-256 and RSA fixtures, P-384, P-521, Ed25519 and Ed448 keys exported from one reference, AES, generic secret and HMAC values, a certificate and a data object. When the material is realised into one lock, it has one identity per scheme on every token. The same scenario gives the same verdict on every token: an absent object exits 11, two objects 12, another type 13, and a swapped private key 13 |
 | `crates/camigrate/tests/dry_run.rs` | package build | The dry-run property. For every source and target reference and the types that each accepts, the verdict of the plan is the outcome, and a ready move is recorded with its `origin` and verified by `cakeys`. The test also covers the bundle, key files, `enforced`, the host paths, and the exit code of each refusal |
-| the dry-run twin | package build, inside `tests/common/xref.rs` | Before every `camigrate` `export`, `import` or `migrate` that a test runs, the harness runs the same command with `--dry-run`. The dry run must leave the lock, the output file and each token that it names unchanged, and the real run must keep the dry run's verdict. A dry run that passed may still end in 10 or 13, which only the real material can show. On 2026-11-14, the twin added about 80 s to the camigrate suite |
+| the dry-run check | package build, inside `tests/common/xref.rs` | Before every `camigrate` `export`, `import` or `migrate` that a test runs, the harness runs the same command with `--dry-run`. The dry run must leave the lock, the output file and each token that it names unchanged, and the real run must keep the dry run's verdict. A dry run that passed may still end in 10 or 13, which only the real material can show. On 2026-11-14, the dry-run check added about 80 s to the camigrate suite |
 | `tests/surface.rs` (each tool) | `cargo test --workspace` | Every verb and flag that clap defines must appear in an integration test of that tool, as read from the test sources. `UNTESTED` lists the exceptions with the reason for each, and the test fails when an entry is stale. The test shows only that each flag appears in some test; it does not show which verb a flag was tested with |
 | `caprobe/tests/supports.rs` | `cargo test --workspace` | `caprobe supports` against the embedded profiles, a layer, a hardware pair, a class and `--profiles` |
 | `packages.coverage` | by hand: `nix build .#coverage`; CI on `main` (the README badge) | `cargo-llvm-cov` over the whole test run, including the token suites (the tests start instrumented binaries). `result/summary.txt` gives each file's line, region and function coverage. `result/missing.txt` gives each file's uncovered line numbers. `result/html/index.html` shows every source file with the uncovered lines and regions marked. `result/uncovered-functions.txt` lists the functions that no test entered. `result/lcov.info` holds the same data for an editor. It is a report, never a check |
@@ -206,13 +210,13 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 | `checks.minimal` | package build | cakeys, caprobe and camigrate build without their `tpm2` and `ykcs11` features, and so without tpm2-tss and sqlite |
 | `checks.doc` | package build | rustdoc over every crate, private items included, with `-D warnings`, so every doc link must resolve. Write an evidence tag in a doc comment as `\[run\]`; otherwise rustdoc reads it as a link |
 | `checks.msrv` | package build | `cargo check --all-targets` with the toolchain at `Cargo.toml`'s `rust-version` (from rust-overlay), with the dependencies built by that toolchain too |
-| `checks.doc-references` | sandbox | Checks that what the docs and the Rust comments cite exists (`nix/doc-references.py`; its fixture tests in `nix/doc-references-test.py` run first). A test or function that the docs name in backticks (a snake name of four or more words) must be a `fn` in `crates/` or `fuzz/`. In a `//`, `///` or `//!` comment, a snake name (`a_b`) must be a name that the Rust code defines (an item, field, variant, parameter or module) or uses in a way that only an item can be used (after `.` or `::`, or in a `use`). In both, each segment of a path (`KeyAlg::of_spki`) must pass the same test. So the names of std, cryptoki and other dependencies pass without a list, and so does a path that starts at another crate. Every `docs/*.md` file and every Rust source (`crates/…/*.rs`) cited from the docs, the sources, the scripts or Nix must exist, and every relative Markdown link must resolve. A script must not keep its own copy of the exit-code table. The script lists the names of software that the code never names, and the paths of other software, each with what it is; an entry that no citation needs fails |
-| `checks.claims` | sandbox | `nix/claims.py` and its fixture tests (`nix/claims-test.py`). A line of CAKEYS, CAMIGRATE, CAPROBE or DESIGN.md that speaks for every case (every, never, always, the one way, …) about a security subject (a PIN, the lock, a slot, plaintext, …) must be registered in `docs/claims.toml`, either with the tests that hold it (each a `fn`) or as descriptive with the reason, or it is counted against `max-unregistered`. The check fails when the count is above that number and when it is below it, so the number changes only in a diff. The fixture tests keep the number at or below its first value. Each bullet of [DESIGN.md §8.1](DESIGN.md#81-enforced-with-tests), "Enforced (with tests)", must name in backticks a test that holds it (a `#[test]` fn, or a NixOS test as `checks.<name>`) |
-| `checks.ledger` | sandbox | `nix/ledger.py` and its fixture tests (`nix/ledger-test.py`). Every file that `profiles/LEDGER.toml` records from a run on hardware or a cloud must be the file that the ledger records, every hand edit since the run must be listed, and the code on the file's path must be the run's code or an acknowledged change. Every module profile must have an entry. Every regeneration must be `caprobe regenerate`, which probes RSA up to `[regen] rsa-max-bits`. Every golden file (a file that a build regenerates and compares with) must be the file that a record names, and that record may list only rows that moved, each with a written reason (CAPROBE.md, "The ledger") |
+| `checks.doc-references` | sandbox | Checks that what the docs and the Rust comments cite exists (`cargo xtask doc-references`, over the sources as `syn` parses them; its tests are `crates/xtask`'s). A test or function that the docs name in backticks (a snake name of four or more words) must be a `fn` in `crates/` or `fuzz/`. In a `//`, `///` or `//!` comment, a snake name (`a_b`) must be a name that the Rust code defines (an item, field, variant, parameter or module) or uses in a way that only an item can be used (after `.` or `::`, in a `use`, an attribute or a macro's body). A link in a doc comment (``[`Type::item`]``) is rustdoc's: `checks.doc` denies a broken one, and this check covers what rustdoc does not read (a name in plain backticks, a `//` comment, the docs' Markdown). In both, each segment of a path (`KeyAlg::of_spki`) must pass the same test. So the names of std, cryptoki and other dependencies pass without a list, and so does a path that starts at another crate. Every `docs/*.md` file and every Rust source (`crates/…/*.rs`) cited from the docs, the sources, the scripts or Nix must exist, and every relative Markdown link must resolve. A script must not keep its own copy of the exit-code table. The check lists the names of software that the code never names, and the paths of other software, each with what it is; an entry that no citation needs fails |
+| `checks.claims` | sandbox | `cargo xtask claims`. `docs/claims.toml` is the test plan of CAKEYS, CAMIGRATE, CAPROBE and DESIGN.md: one `[claim.<name>]` per security promise, with its `doc`, its `heading`, `says` (a short phrase of it, found once under that heading), a one-line `desc` and its `tests`, or `descriptive = "<why>"` for a sentence that reads as a promise but is none. A new promise is caught by its words: a line with never, always, the one way, only way, no other, or nothing can or may, about a security subject (a PIN, the lock, a slot, plaintext, …), fails unless an entry registers it; fenced code and the sections that report on modules or gaps (`EXEMPT` in `crates/xtask/src/claims.rs`) are not scanned. Each bullet of [DESIGN.md §8.1](DESIGN.md#81-enforced-with-tests), "Enforced (with tests)", must name in backticks a test that holds it. A test is one of cargo-nextest's list from the crane build (a macro's test too), and a NixOS or Nix test is named as `checks.<name>`. A build without every feature (darwin) lists fewer tests; there a name the list lacks is printed, not refused |
+| `checks.provenance` | sandbox | Each `<file>.provenance.json` is an in-toto Statement about `<file>` with its command, commit, date, tool versions and device, and its sha256 is the file's unless `profiles/REPROBE.toml` lists the file. Each listed file exists and has a record. The check prints the runs that are owed (CAPROBE.md, "Provenance") |
 | `checks.formatting` | treefmt | `nix fmt` would change nothing. The check runs the formatters and linters in `treefmt.nix`: rustfmt with `rustfmt.toml`, nixfmt, taplo, shfmt, rumdl, keep-sorted, statix, deadnix, shellcheck and typos |
-| `checks.test-count` | sandbox | No test binary may have fewer tests in its source than `nix/test-count.toml` gives it (`nix/test-count.py`; its own tests in `nix/test-count-tests.py` run first). See "No test goes unnoticed" below |
-| `checks.oracle-count` | sandbox | No integration test file may have more prose assertion sites than `nix/oracle-count.toml` gives it, and a file that the manifest does not name may have none. A prose assertion site is an assert whose subject calls `.contains(…)` on a tool's stderr, stdout or rows. Exit-code sites are counted but not limited (`nix/oracle-count.py`; its fixture tests in `nix/oracle-count-tests.py` run first). A test of a refusal asserts the exit code, the rule that its row names and the state that it left, through `Workdir::refused` (`crates/cli/tests/common/state.rs`), instead of the prose. The check also fails when a number is above its file's count, so a diff that removes a site also lowers the manifest, as `claims` does. `--write` lowers the numbers and never raises them |
-| `checks.mutants-scopes` | sandbox | Every source file of a workspace crate must be in a scope of one of the mutation gate's tiers, or be left out with a reason. Every pattern in `nix/mutants-scopes.toml` must match a source file, and every part of a scope's `re` must match a function (`nix/mutants-scopes.py`; its fixture tests in `nix/mutants-scopes-tests.py` run first). So a new crate, a new file, or a renamed file or function fails the check until the scopes decide it ("Mutation testing" below) |
+| `checks.test-count` | sandbox | No test binary may have fewer tests than `nix/test-count.toml` gives it (`cargo xtask test-count`), counted from cargo-nextest's list of the crane build's tests. See "No test goes unnoticed" below |
+| `checks.source-lint` | sandbox | The policies over the Rust sources that no type, visibility or clippy lint can hold (`cargo xtask tidy`, over the sources as `syn` parses them and a macro's body by its tokens; its tests are `crates/xtask`'s). Every test skips through `crates/test-skip.rs`. The harness helpers of `crates/cli/tests/common/` are written once, and no test reads a hardware suite's opt-in variable past `opted_in`. A test that puts its own p11-fault in front of a module is in `nix/test-tokens.sh`'s untraced case. Each `[[unit]]` row of a fault table names a `fn` that fires its rule. `crates/cli/tests/rules.toml` and `crates/camigrate/tests/rules.toml` give every plan rule the `#[test]` fns that hold it, or the reason that no path meets it. Every check by which `reconcile.rs` refuses is a lock check or `identity.material`. Every `mod fuzzing` carries `#[cfg(any(test, feature = "fuzzing", kani))]`. Every `` `Variant` (NN) `` in a comment of a crate's `src/` gives the code with which that `KmError` exits. Each policy fails when it finds nothing to check. That only the parsers call `Reason::malformed` is clippy's (`clippy.toml`'s `disallowed-methods`, with an `#[expect]` in each parser, which fails once the parser stops calling it) |
+| `checks.mutants-scopes` | sandbox | Every source file that cargo-mutants would mutate must be in a scope of one of the mutation gate's tiers (`nix/mutants-scopes.toml`), or be excluded with its reason in cargo-mutants' own configuration (`.cargo/mutants.toml`, `exclude_globs`). Every pattern and exclusion must match a file, and every part of a scope's `re` must match one of the scope's mutants (`cargo xtask mutants-scopes`, from `cargo mutants --list-files` and `--list`, which build nothing). So a new crate, a new file, or a renamed file or function fails the check until the scopes decide it ("Mutation testing" below) |
 | `scripts/xversion.sh` | by hand, for each refactor | A lock recorded by one build verifies, compares and records again byte-identically with another build, for every object class |
 
 `tests/yubikey.rs` and the camigrate YubiKey import (`crates/camigrate/tests/yubikey.rs`) are
@@ -239,18 +243,19 @@ suite's require variable is set without them, the suite fails, instead of passin
 nothing. `scripts/coverage-full.sh` sets each require variable together with its suite's
 variables, and only for that suite's pass.
 
-**No test goes unnoticed.** `checks.test-count` counts each test binary's tests in the source and
-fails where a binary has fewer than `nix/test-count.toml` gives it. `nix/test-count.py` counts
-every `#[test]` that the binary's root reaches through `mod` and `#[path]`, whatever its `cfg`,
-under nextest's name for the binary. When a test goes away, bring it back, or lower the manifest
-(`--write`) in the same diff and say why. A new test needs no edit. The check runs on every system
-in seconds: `nix develop -c python3 -I nix/test-count.py .` names the tests that are gone since the
-manifest's commit (or since `--base <rev>`). At run time, nextest writes every test that it ran to
-`<target>/nextest/default/junit.xml` (`.config/nextest.toml`), and `skip` logs each skip to
-`$CAKEYS_SKIP_LOG` (`test_env`). After the check phase and after `scripts/local-tests.sh`,
-`nix/test-count.py --junit` prints each binary's counts of tests run and skipped, and the skips by
-name. It fails when a binary that the run's cargo arguments build ran other tests than its source
-has, which means that a binary was lost or a test was left out. When `scripts/local-tests.sh` is
+**No test goes unnoticed.** The crane build's check phase writes cargo-nextest's list of the tests
+that its cargo arguments build (`cargo nextest list --message-format json`, its `testlist`
+output), every test that a macro makes included. `checks.test-count` (`cargo xtask test-count`)
+counts each test binary's tests in that list, under nextest's name for the binary, and fails where
+a binary has fewer than `nix/test-count.toml` gives it. When a test goes away, bring it back, or
+lower the manifest in the same diff and say why: `cargo xtask test-count --list <list> --write`
+records the list as it is. A new test needs no edit. The manifest is the full build's: a build
+without every feature (darwin, without tpm2) lists fewer tests and only reports its counts. At
+run time, nextest writes every test that it ran to `<target>/nextest/default/junit.xml`
+(`.config/nextest.toml`), and `skip` logs each skip to `$CAKEYS_SKIP_LOG` (`test_env`). After the
+check phase and after `scripts/local-tests.sh`, `cargo xtask test-count --junit` prints each
+binary's counts of tests run and skipped, and the skips by name. It fails when a binary ran other
+tests than the run's list has, which means that a binary was lost or a test was left out. When `scripts/local-tests.sh` is
 given nextest arguments, it only reports. Every nextest run that the builds and the scripts start
 passes `--no-tests=fail`.
 
@@ -277,17 +282,17 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   mutated package's own tests. For each mutant that those tests miss, it then runs every crate's
   tests under cargo-nextest with a token set per test, except the kryoptic, p11-kit, surface and
   harness test binaries. A mutant takes minutes there. The tier has about 1,900 mutants.
-- The table `left-out` gives the reason for every other source file.
-- `checks.mutants-scopes` (T0) compares the file with the workspace. A new crate, a new file, and
-  a renamed file or function fail that check until the file lists them.
+- cargo-mutants' own configuration, `.cargo/mutants.toml`, excludes every other source file
+  (`exclude_globs`), each with its reason.
+- `checks.mutants-scopes` (T0) compares both files with what cargo-mutants lists. A new crate, a
+  new file, and a renamed file or function fail that check until the files decide them.
 
 **The baseline.** `nix/mutants-baseline.toml` lists the survivors that may stay, by file, and
-`nix/mutants-baseline.py` (`nix run .#mutants-gate`) compares a report with it.
+`cargo xtask mutants-baseline` (`nix run .#mutants-gate`) compares a report with it.
 
-- An entry's key is `<function>: <genre> <original>→<replacement>`, with a space and `#k` added
-  for the k-th identical key in one function. A mutant outside any function, such as a constant's
-  value, has no `<function>:` part. The key holds no line number, so an edit above a mutant does
-  not change its key.
+- An entry's key is cargo-mutants' own name for the mutant without its `file:line:col:` prefix
+  (`replace == with != in compare`), with a space and `#k` added for the k-th identical name in
+  one file. The key holds no line number, so an edit above a mutant does not change its key.
 - An entry's value is the reason that the mutant may stay: a string for a reviewed entry, or
   `{ why = "seeded <date>", reviewed = false }` for an entry that a sweep added and that no one
   has reviewed yet.
@@ -359,6 +364,37 @@ with that reason instead, and raise `max` by one in the same commit.
    in the repository's settings. No check is required today, so without this step a new survivor
    fails the job but does not block a merge.
 
+### Snapshots
+
+What a tool says (its errors, notes and refusals, on stderr or stdout) is compared with a reviewed
+snapshot, never searched for a phrase. The tests use [insta](https://insta.rs): `assert_said!`
+(`crates/cli/tests/common/mod.rs`) is insta's `assert_snapshot!` with the redactions of what
+varies from run to run (the build's, the source's and the tests' directories, store paths, SRI
+digests, token serials). A snapshot is inline (`@"…"`) where one output is short, and a file
+under `tests/snapshots/` otherwise; the shared reference suite takes files, which insta names by
+the binary that ran them,
+because each token says it differently. A snapshot holds the whole output, so a change to any of
+it shows in review. What a refusal means is still asserted by its exit code, the rule that its row
+names and the state that it left (`Workdir::refused`, `crates/cli/tests/common/state.rs`).
+
+A committed file that a test regenerates and that must stay a plain file (the golden files below:
+the object matrix's tables, the profiles of the software tokens, `spec-coverage/cakeys.toml` and
+the baseline) is compared with [expect-test](https://docs.rs/expect-test)'s `expect_file!`.
+
+One command updates both after a change of what a tool says or of a regenerated file:
+
+```console
+$ scripts/local-tests.sh --update-snapshots [nextest arguments]
+$ nix develop -c cargo insta review
+```
+
+The first runs the suites with `INSTA_UPDATE=new INSTA_FORCE_PASS=1 UPDATE_EXPECT=1`. Each
+snapshot that differs is kept as pending (`.pending-snap`, `.snap.new`; git ignores both) and each
+expect-test file is rewritten, and the script copies them back from its copy of the tree. The
+second shows each pending snapshot's diff to accept or reject. For the tests that need no token,
+`UPDATE_EXPECT=1 nix develop -c cargo insta test --review -p <crate>` does both in one step. The Nix build sets `INSTA_UPDATE=no`, so
+it never writes a snapshot, and a missing snapshot fails.
+
 ### Golden files
 
 A golden file is a file that a build regenerates and compares with: the object matrix's tables
@@ -367,27 +403,17 @@ the baseline. The code under test writes these files, so a test that compares wi
 change, but it cannot tell whether the change is an error. Three measures
 protect them:
 
-- **The ledger records each change.** `profiles/LEDGER.toml` has a `[golden."<path>"]` entry for
-  each file (CAPROBE.md, "The ledger"). Every change adds a record that names the file that it
-  made and each row that moved, with the row's old value and the reason that the new value is
-  right. `checks.ledger` fails on a file that no record names, on a reason left as `"TODO"`, and
-  on a listed row that did not move. On a pull request, `nix/golden-rows.py --base <rev>` reads
-  each golden file in every commit since the base. A record that the pull request added must list
-  exactly the rows that moved in the first commit that made the record's version, compared with
-  that commit's first parent, so a merge record lists what the merge moved on the branch that it
-  merged into. The check also fails when a commit makes a version of a watched file that no
-  record names, and when a row that moved since the base is listed by no record that the pull
-  request added. A file that the ledger did not watch at the base is checked from the version that
-  its first record names, and that first record lists no row. The script writes the listed rows,
-  old and new, to the job summary. `nix develop -c python3 -I nix/golden-rows.py --stub` prints
-  the record to fill in.
-- **A regeneration is written beside the file.** Every writer of a golden file
-  (`caprobe probe --out`, each `CAKEYS_UPDATE_*` test, the regeneration scripts) goes through
-  `cakeys_profile::regenerate`. A file that differs from the new text is replaced only when the
-  regeneration is accepted, by `caprobe probe --accept` or by `CAKEYS_ACCEPT=1` (for a test or a
-  script). Otherwise, the text is written beside the file as `<file>.new`, which git ignores and
-  `golden-rows.py --stub` reads. The baseline is formatted after it is written, so run the stub
-  once the baseline is accepted and formatted.
+- **The pull request shows each change.** A golden file is committed text, so the diff of the
+  pull request names each row that moved; its description says why the new value is right.
+- **A regeneration is reviewed before it replaces the file.** Every test that compares a golden
+  file does it with expect-test, and rewrites the file only under `UPDATE_EXPECT=1`
+  (`scripts/local-tests.sh --update-snapshots`, "Snapshots", above); git shows the diff.
+  `scripts/coverage-file.sh` and `nix build .#spec-coverage` rewrite `spec-coverage/cakeys.toml`
+  in the same way from a traced run. caprobe, which also writes the profiles of hardware and cloud
+  tokens, goes through `cakeys_profile::regenerate`: `caprobe probe --out` replaces a file that
+  differs from the new text only with `--accept`, which the regeneration scripts pass when
+  `CAKEYS_ACCEPT=1` is set. Otherwise, the text is written beside the file as `<file>.new`, which
+  git ignores, to be compared with the file before it is accepted.
 - **Properties check the tables and the profiles.** A property states what a golden file must say
   whatever the code produces. It is derived from PKCS #11, from DESIGN.md or from the module's own
   documentation, and never from the file. The properties are in

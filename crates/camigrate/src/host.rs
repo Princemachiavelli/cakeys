@@ -87,7 +87,7 @@ pub(crate) fn ptool_free(dst: &Target, occupied: &Occupied) -> Result<()> {
 
 /// Returns the key that `src` names on `from`, after it verifies the key against the lock: the
 /// key's handle, and a private key's canonical SPKI. A dry run also reads the source with this
-/// function ([`crate::landing::search`]).
+/// function ([`crate::rules::search`]).
 pub(crate) fn source_key(
     src: &Target,
     from: &Token,
@@ -96,16 +96,16 @@ pub(crate) fn source_key(
 ) -> Result<(ObjectHandle, Option<Vec<u8>>)> {
     ops::verify(src, from, lock, notes)?;
     let loc = &src.on_token.locator;
-    let h = from.find_key(&src.object, loc, false)?.ok_or_else(|| KmError::NotFound(src.to_string().into()))?;
-    let spki = (src.object.class == Class::PrivateKey).then(|| from.spki(h, loc)).transpose()?;
+    let h = from.find_key(src.object.cfg(), loc, false)?.ok_or_else(|| KmError::NotFound(src.to_string().into()))?;
+    let spki = (src.object.class() == Class::PrivateKey).then(|| from.spki(h, loc)).transpose()?;
     Ok((h, spki))
 }
 
 /// Brings the key `h` of `from` into this process's memory (`Token::extract`, by RFC 5649), and
 /// checks its identity against what the lock pins for `dst` (`ops::check_identity`) before any path
 /// can write it. A token that cannot delete what it imported (a `YubiKey`'s PIV slot, or a TPM)
-/// must never receive the wrong key, and `tpm2_ptool` once did receive one. Every writer here takes
-/// the [`Checked`] value that this function returns.
+/// must never receive the wrong key, `tpm2_ptool`'s import included. Every writer here takes the
+/// [`Checked`] value that this function returns.
 fn hand_over(from: &Token, h: ObjectHandle, dst: &Target, lock: &Lock) -> Result<Checked> {
     let kwp = rfc5649(from).ok_or_else(|| {
         from.unsupported_for(
@@ -193,7 +193,7 @@ pub(crate) fn import_ptool(
     // The key is checked as on every host path, before tpm2_ptool runs. So the wrong key never
     // reaches the TPM, and the PIN is never put on tpm2_ptool's command line for it.
     let plain = hand_over(from, h, dst, lock)?;
-    to.import_plaintext(&dst.object, &dst.on_token.locator, plain.plaintext())?;
+    to.import_plaintext(dst.object.cfg(), &dst.on_token.locator, plain.plaintext())?;
     drop(plain);
     // The key is in the TPM from here on. A reopen that fails leaves it there without a record,
     // and the next run refuses its locator (13). The message says what is there and how to
@@ -214,7 +214,7 @@ pub(crate) fn import_ptool(
         Err(err) => {
             // The locator held no object of the key's classes before the import, so this removes
             // only the imported objects.
-            match to.destroy(&dst.object, &dst.on_token.locator) {
+            match to.destroy(dst.object.cfg(), &dst.on_token.locator) {
                 Ok(0) => {}
                 Ok(n) => notes.say(format!("removed {n} object(s) just imported for {dst}: {err}")),
                 Err(d) => notes.say(format!("what was just imported for {dst} is still on the token ({d})")),
@@ -235,7 +235,7 @@ fn create(dst: &Target, to: &Token, plain: &Checked, spki: Option<&[u8]>, made: 
     if let Some(spki) = spki.filter(|_| to.accepts_public_key_objects()) {
         made.push(create_public_half(dst, to, spki)?);
     }
-    let key = match dst.object.class {
+    let key = match dst.object.class() {
         Class::PrivateKey => {
             let kt = dst.object.key_type().ok_or_else(|| KmError::Validation(format!("{dst}: no key type").into()))?;
             let parts = private_from_pkcs8(plain.plaintext(), kt, dst.object.curve())?;

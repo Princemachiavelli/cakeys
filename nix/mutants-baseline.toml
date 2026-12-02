@@ -1,14 +1,14 @@
 # The survivors that may stay: the mutants that no test catches, each with the reason that it may
 # stay (docs/DEVELOPMENT.md, "Mutation testing"; docs/REVIEWING.md, "Start from the survivors").
-# The entries are grouped in one table per file, and each key is the key that
-# nix/mutants-baseline.py gives the mutant. A pull request's gate fails on a survivor in its diff
-# that this file does not list. The monthly sweep (.github/workflows/mutants.yml) also fails on
-# an entry that is no longer a survivor. `--write` removes entries, never adds them, and never
-# raises `max`.
+# The entries are grouped in one table per file. Each key is cargo-mutants' own name for the
+# mutant without its `file:line:col: ` prefix (`cargo xtask mutants-baseline`), and ` #k` for the
+# k-th identical name in a file. A pull request's gate fails on a survivor in its diff that this
+# file does not list. The monthly sweep (.github/workflows/mutants.yml) also fails on an entry
+# that is no longer a survivor. `--write` removes entries, never adds them, and never raises `max`.
 #
 #   ["crates/core/src/reconcile.rs"]
-#   "compare: BinaryOperator ==→!=" = "a changed locator: lock.qnt leaves locators out"
-#   "record: FnValue →Ok(())" = { why = "seeded 2026-12-07", reviewed = false }
+#   "replace == with != in compare" = "a changed locator: lock.qnt leaves locators out"
+#   "replace record -> Result<()> with Ok(())" = { why = "seeded 2026-12-07", reviewed = false }
 #
 # `enforce = false` is report mode: the gate prints what would fail and exits 0. The gate stays
 # in report mode until the first sweep seeds this file. The commit that adds the seeded file sets

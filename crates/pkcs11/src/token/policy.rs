@@ -4,7 +4,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
 
@@ -19,7 +19,7 @@ impl Token {
     /// whose spec does not declare `CKA_PRIVATE = true`, and for a key whose `CKA_VALUE_LEN` the
     /// token does not report.
     pub fn check(&self, h: ObjectHandle, object: Object<'_>, spec: &SpecCfg) -> Result<()> {
-        let class = class_of(&object);
+        let class = class_of(object.cfg());
         if class == ObjectClass::CERTIFICATE {
             return match self.attr(h, AttributeType::CertificateType)? {
                 Some(Attribute::CertificateType(CertificateType::X_509)) => self.check_policy(h, spec),
@@ -56,7 +56,7 @@ impl Token {
         if kt != key_type_of(object)? {
             return Err(KmError::Conflict(Reason::check(
                 Check::ObjectType,
-                format!("CKA_KEY_TYPE is {kt}, spec object type says {}", object.key_type.map_or("", Kt::name)),
+                format!("CKA_KEY_TYPE is {kt}, spec object type says {}", object.key_type().map_or("", Kt::name)),
             )));
         }
         // The key type matched. For an EC or Edwards object, the curve must also match.
@@ -71,7 +71,7 @@ impl Token {
                 }
             }
         }
-        if let Some(bits) = object.modulus_bits {
+        if let Some(bits) = object.cfg().modulus_bits {
             // Compare the number of significant bits, because a 2047-bit key is not a 2048-bit
             // key, even when both take the same number of bytes.
             let size = id::modulus_bits;
@@ -91,7 +91,8 @@ impl Token {
         }
         // A DES3 key has no `CKA_VALUE_LEN`, because its key type fixes its length, so the check
         // of `CKA_KEY_TYPE` above covers it.
-        if let Some(len) = object.value_len.filter(|_| object.key_type.and_then(Kt::fixed_value_len).is_none()) {
+        if let Some(len) = object.cfg().value_len.filter(|_| object.key_type().and_then(Kt::fixed_value_len).is_none())
+        {
             match self.attr(h, AttributeType::ValueLen)? {
                 Some(Attribute::ValueLen(v)) if *v == len => {}
                 Some(Attribute::ValueLen(v)) => {
@@ -384,7 +385,7 @@ pub(crate) fn mechanism_namer() -> impl Fn(MechanismType) -> String {
         let by_value: &std::collections::HashMap<u64, &'static str> = by_value.get_or_init(|| {
             cakeys_profile::Set::active()
                 .ok()
-                .and_then(|set| set.baseline().ok())
+                .map(cakeys_profile::Set::baseline)
                 .map(|b| b.mechanisms.iter().map(|(n, id)| (*id, n.as_str())).collect())
                 .unwrap_or_default()
         });

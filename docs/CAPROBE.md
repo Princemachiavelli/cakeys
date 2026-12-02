@@ -47,14 +47,13 @@ $ caprobe regenerate <profile> --token <t> --out <file> [--accept] [--profiles <
   the new profile, the new profile is written beside it as `<file>.new`, unless `--accept` is
   given. `<profile>` must be a full name such as `softhsm/2.7`, and a family name is refused (17).
   Every script and the conformance tests call `regenerate`, so no script keeps a copy of its flags
-  that could come to differ. `checks.ledger` checks that the scripts call
-  it.
+  that could come to differ.
 
 The other exit codes are the shared codes in [CAKEYS.md](CAKEYS.md#exit-codes). Exit code 17 also
 covers a write probe on a token that keys.toml does not mark as scratch.
 
-To regenerate the committed profiles, run `caprobe regenerate` in the place that
-`profiles/LEDGER.toml` names for each profile (see ["The ledger"](#the-ledger)).
+To regenerate the committed profiles, run `caprobe regenerate` in the place that each profile's
+provenance record names (see ["Provenance"](#provenance)).
 `scripts/regen-profiles.sh` sets up the three reference tokens in the same way as the check phase
 does, and it regenerates their files. The other profiles need the device or the cloud service.
 Only the Nix-built binary contains the patched cryptoki that the probe needs.
@@ -81,8 +80,8 @@ When the build does not contain that code, a token of that family is refused (17
 
 **The baseline** (`profiles/baselines/pkcs11-3.2.toml`) is generated from the OASIS 3.2 headers.
 The headers are vendored unmodified at `profiles/baselines/headers/pkcs11-3.2/`, and a test pins
-the baseline (`CAKEYS_UPDATE_BASELINE=1` regenerates it beside the committed file, and
-`CAKEYS_ACCEPT=1` replaces the committed file). The baseline is the vocabulary of one revision of
+the baseline (`UPDATE_EXPECT=1` rewrites the committed file, which git then shows as a diff:
+DEVELOPMENT.md, "Snapshots"). The baseline is the vocabulary of one revision of
 the specification. It maps each name to its ID for every mechanism, key type, attribute (including
 the array attributes), object class, curve, function and parameter set, and for the other
 constant families: return values, flags, user types, session states, certificate and
@@ -107,7 +106,7 @@ firmware = "2.7"
 "generate.CKK_EC.secp256r1" = { answer = "yes", by = "host" }
 "generate.CKK_EC_EDWARDS.edwards25519" = { answer = "yes", by = "host", via = "by-name" }
 "generate.CKK_RSA.2048" = { answer = "yes", by = "host" }
-"wrap.rsa-oaep.SHA-256" = { answer = "no", by = "module", evidence = "CKR_ARGUMENTS_BAD" }
+"wrap.rsa-oaep.SHA-256" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD" }
 "decrypt.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "unwrap.template.CKA_VALUE_LEN" = { answer = "no", by = "module" }   # refused in an unwrap template
 "derive.ecdh.sealed" = { answer = "yes", by = "host" }   # also derive.ecdh.read-only
@@ -121,9 +120,10 @@ plaintext-import = "create-object"
 [manual."secret-unwraps"]                  # findings a person made: `finding` and `evidence`
 ```
 
-A capability row has the form `"<capability>" = { answer, by, evidence, via }`. `answer` is `yes`
-or `no`. `by` says who showed the answer, `evidence` says what shows it, and `via` says how the
-operation succeeded when there is more than one way. The capabilities name cakeys' operations
+A capability row has the form `"<capability>" = { answer, by, rv, via, evidence }`. `answer` is
+`yes` or `no`. `by` says who showed the answer, `rv` names the `CKR_*` value with which the module
+refused, `evidence` says what shows the answer, and `via` says how the operation succeeded when
+there is more than one way. The capabilities name cakeys' operations
 (`crates/profile/src/capability.rs`):
 
 - a generation per key type and per curve or size;
@@ -169,8 +169,10 @@ when the host decodes the blob back to the key: first with RFC 8017 OAEP, and th
 under the key-encryption key (KEK). When the host cannot decode a blob, the row is a `host` no,
 because another token reads only that encoding. camigrate accepts an
 `unverified` yes when it plans, and it defers the rule `capability` to the run. A `yes` is never
-`module`, and a `no` is never `unverified`. A profile with a `module` no whose evidence is a
-device failure is refused when it loads (`Row::problem`).
+`module`, and a `no` is never `unverified`. A profile with a `module` no whose `rv` is a device
+failure is refused when it loads (`Row::problem`), and so is a row with `rv` that answers yes. A
+row without `rv` was written before the probe recorded it, and for such a row the loader reads
+the device failure from the evidence instead.
 
 A step can fail with a return value that reports a fault of the device, the token or the session
 (`DEVICE_FAILED_RV`: `CKR_DEVICE_ERROR`, `CKR_GENERAL_ERROR`, `CKR_HOST_MEMORY`, ...). Such a
@@ -179,18 +181,18 @@ failure is not the module's answer. The probe then writes no row. Instead, it wr
 before it asked the module, the entry has `why = "cakeys"`. Examples are a provider's template, a
 missing host verifier for Ed448, and a key that no binding names. Both kinds of entry read as
 *unknown*. The tools refuse them in the same way as a no (15), and the message names the re-probe
-that is needed (T2 in `profiles/LEDGER.toml`). Such a capability is never planned as a yes. A
+that is needed (T2, see ["Provenance"](#provenance)). Such a capability is never planned as a yes. A
 mechanism that signs, but whose signatures the host cannot verify (SHA-1, raw RSA), gets an
 `[untested]` entry with `why = "unverified"`.
 
 A row without `by` is a legacy row. Either it was probed before provenance existed (the hardware
 and cloud profiles, until they are probed again), or it was written by hand (`move.*`). A legacy
-row decides as it did before, with one exception: a legacy `no` whose evidence names a device
-failure reads as unknown and is refused (15) with the same note. The committed profiles have such
-rows in two places: 4 rows of tpm2-pkcs11 on amd-ftpm, and 10 import rows of ykcs11
-(`the_committed_device_failures_are_these`). A cakeys from before provenance cannot load a profile
-that has `by` fields, because it refuses an unknown field (17). Therefore a profile in
-`profileDirs` that this caprobe regenerated needs this version of cakeys.
+row decides as it did before, with one exception: a legacy `no` that names a device failure, in
+its `rv` or, for a row without `rv`, in its evidence, reads as unknown and is refused (15) with the
+same note. The committed profiles have no such row, because the probe records a device failure as
+an `[untested]` entry (`the_committed_device_failures_are_these`). A cakeys from before
+provenance cannot load a profile that has `by` fields, because it refuses an unknown field (17).
+Therefore a profile in `profileDirs` that this caprobe regenerated needs this version of cakeys.
 
 A shipped profile describes a kind of token. The lock records what each deployment's own token
 answered, in an observation's `capabilities` (docs/LOCK.md): the proofs that `lock` performed and
@@ -222,8 +224,8 @@ lists what is built and what is still open.
 except what they subtract:
 
 - `p11-kit/0.26`: its RPC protocol drops AES key wrap, `CKM_RSA_AES_KEY_WRAP`, Edwards generation
-  and `CKM_EDDSA`, among other mechanisms [run]. The layer is marked `requires-provider = true`,
-  because it hides the module behind it. No profile of that module applies until keys.toml names
+  and `CKM_EDDSA`, among other mechanisms [run]. Its `requires-provider` says that it hides
+  the module behind it, and why. No profile of that module applies until keys.toml names
   the module's `provider`, and plans print a warning until it does.
 - `cryptoki/0.12` is the layer of the Rust binding, and every stack includes it. What it
   subtracts is decided at run time. A binding with the fix for the HMAC key types (the Nix
@@ -264,10 +266,11 @@ This section lists what the probe measures. The work that is still open is in
   probe could not decide, with the reason `device` or `cakeys` (see Provenance, above). An entry
   reads as *unknown*, never as *yes*. The exception is `scope`, which covers the digests that the
   tools compute on the host: such a mechanism keeps the answer that the module's advertisement
-  gives. `Profile::untested_problems` and an emitter test keep the entries consistent. The limits
-  of cryptoki itself (`CKM_AES_CFB128`, `CKM_XEDDSA`, `CKM_AES_KEY_WRAP_KWP`) are notes and
-  subtractions in `profiles/layers/cryptoki.toml`, and the layer of the patched binding is in
-  `binding.rs`.
+  gives. The loader refuses a profile whose entries are inconsistent
+  (`Profile::untested_problems`), so a profile from a `--profiles` or `profileDirs` directory is
+  checked as the committed ones are. The limits of cryptoki itself (`CKM_AES_CFB128`,
+  `CKM_XEDDSA`, `CKM_AES_KEY_WRAP_KWP`) are notes and subtractions in
+  `profiles/layers/cryptoki.toml`, and the layer of the patched binding is in `binding.rs`.
 - **Secret keys**: the probe computes `commit.<kind>.<key type>.<bytes>` with the verbs' own
   `Token::commit`. It computes each commitment twice on one key, and once on a second key, to
   check that the value stays the same for one key and differs between keys. The gate
@@ -397,16 +400,15 @@ A test pins it in the same way as the baseline:
 - **Read-only probes** read `C_GetInfo`, `C_GetTokenInfo` (the profile never records the serial
   number, so a profile regenerates identically), `C_GetMechanismList` and `C_GetMechanismInfo`
   for the RSA sizes. A provider may require an RW session for these nonmutating calls; that
-  provider cannot probe a write-protected token. The ECDH read-only check always opens an RO
-  session, regardless of provider policy.
+  provider cannot probe a write-protected token. The ECDH read-only check opens a read-only
+  session of its own (`Token::probe_ro_session`), not the one that the provider chooses.
 - **Write probes** run only with `--write-probes`, only on a token that keys.toml marks
   `probe.scratch = true`, and only when logged in; otherwise caprobe refuses with 17. They generate
   a key pair per baseline curve, and per RSA size from 512 to 16384 bits (512, 1024, 1536, 2048,
   3072, 4096, 6144, 8192, 12288, 16384), whatever sizes the module reports. What the module
   reports is recorded as a claim in `[reported."CKK_RSA"]`, and the only limit on the sizes is
   cryptoki's. `--rsa-max-bits` stops at a smaller size. Every regeneration stops at 4096 bits,
-  the size that `caprobe regenerate` uses (`[regen]` in `profiles/LEDGER.toml`; `checks.ledger`
-  checks that the verb and each script use it). A software token needs more than a minute for
+  the size that `caprobe regenerate` uses (`REGENERATE_RSA_MAX_BITS`). A software token needs more than a minute for
   16384 bits, so the committed profiles stop at 4096 bits, and the gate answers unknown above it.
   The cloud profiles keep their rows up to 16384 bits from before this rule
   until their next probe. The probe also tries a curve family whose generation mechanism the
@@ -485,86 +487,63 @@ A test pins it in the same way as the baseline:
 | `kmsp11/1.9+hsm`, `kmsp11/1.9+hsm-fips` (Google Cloud KMS, HSM protection level, us-west1, 2026-11-15) | Probed through the provider's bound keys: one key per Cloud KMS algorithm, each with its own mechanisms. The FIPS build of the library measures the same and reports the same `C_GetInfo` (`Google`, 1.9, `Cloud KMS Token`, firmware 0.0). Therefore the FIPS profile is embedded first, and the two profiles tie. Generates P-256 and P-384 (for signing only), and RSA from 2048 to 4096 bits. RSA-1024, P-521, secp256k1 and brainpool have no Cloud KMS algorithm (a generation without an algorithm fails with `CKR_TEMPLATE_INCOMPLETE`). Edwards and Montgomery curves fail with `CKR_MECHANISM_INVALID`. OAEP decrypts with SHA-256 or SHA-512, and each key decrypts only with the hash of its algorithm (`CKR_MECHANISM_PARAM_INVALID` for the others). There is no wrap, unwrap or derive. `C_GetMechanismList` repeats `CKM_RSA_PKCS_KEY_PAIR_GEN` 24 times. `C_DestroyObject` removes a key version from view. Regenerated by `scripts/cloud/gcp.sh probe --write` |
 | `p11-kit/0.26` (layer) | Hides eight of SoftHSM's mechanisms, and also `CKM_RSA_AES_KEY_WRAP`. Reports version 1.1; cakeys detects it by its manufacturer |
 
-## The ledger
+## Provenance
 
-`profiles/LEDGER.toml` records what was measured on hardware or in a cloud, which no build
-repeats: the hardware and cloud profiles, the device certificates that the tests read, and the
-example YubiKey lock. It also lists the profiles that a build probes again (`verified-by`), so
-every module profile has an entry. Each entry names the command that regenerates its file
-(`regen`). The header of a profile refers to the ledger instead of stating either fact itself.
+A build re-derives the profiles of SoftHSM, kryoptic and tpm2-pkcs11 on swtpm: its check phase
+probes a fresh token and compares the result with the committed file byte for byte
+(`scripts/regen-profiles.sh` writes them). A run on a device or in a cloud cannot be repeated by
+a build. Its outputs are the YubiKey, AMD fTPM, CloudHSM and Cloud KMS profiles, the example
+YubiKey lock (`examples/yubikey-secureboot.lock`), and the device certificates that the tests
+read (`attest95.pem` and `placeholder95.pem` of the YubiKey, the AMD fTPM's EK chains).
 
-For a file that no build derives again, the entry records its run in `[artifact.probed]`: the
-commit, the date, the hash of the file as the run wrote it, and the hash of the code on its path
-at that time. The entry also records every hand edit since then (`[[artifact.hand-edits]]`) and
-the hash of the file now (`hash`). `code` lists the globs of the files whose change can change the
-file. For a profile, these are the probe, the token operations that it drives, the host-side
-checks and the provider crate (`[groups] probe`). For a cloud profile, they also include its
-script and the build of its module. `code` does not list the emitter, because every build checks
-the committed text against the emitter.
+Each of these files has its run beside it, in `<file>.provenance.json`: an
+[in-toto Statement](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md) whose
+subject is the file with the sha256 that the run wrote, and whose predicate names
 
-`code` also names the single entries of the lock files that pin what a run used, not whole lock
-files, so that a version bump marks as stale only the files that it can change:
+- `command`: what produced the file;
+- `commit`: the commit whose code the run used;
+- `date`: the day of the run;
+- `tool`: the caprobe or cakeys version, and the cryptoki revision with the patches that
+  `nix/package-common.nix` applies to it;
+- `device`: the device or cloud service, its firmware and the module that the run went through.
 
-- `Cargo.lock#cryptoki` and `Cargo.lock#cryptoki-sys`, the binding, for every profile and the
-  lock (`[groups] probe` and `lock`, together with the binding's patches);
-- `flake.lock#nixpkgs`, the nixpkgs that builds ykcs11 and the tpm2-pkcs11 stack for the host's
-  TPM (`[groups] nixpkgs`). SoftHSM, kryoptic and tpm2-pkcs11 on swtpm also come from it, but
-  every build probes them again;
-- the cloud modules, which are vendor builds pinned by version and hash in `nix/kmsp11.nix` and
-  `nix/cloudhsm.nix`, are tracked through those whole files.
+`scripts/provenance.sh <file> <device> <command>...` writes the record from the checkout.
+`scripts/cloud/aws.sh probe` and `scripts/cloud/gcp.sh probe --write` call it. After a YubiKey
+or fTPM regeneration (`caprobe regenerate <profile> --token <t> --out <file>`, through the
+hardware rules of [DEVELOPMENT.md](DEVELOPMENT.md)), run it by hand with the command and the
+device.
 
-`checks.ledger` (`nix/ledger.py`, run in CI's light job, or locally with
-`nix develop -c python3 -I nix/ledger.py .`) hashes the files in the working tree, not the git
-objects. In the code's hash, a Rust file counts as its sequence of tokens. A change to a comment,
-a doc comment or rustfmt's spacing does not change the hash, while a change to a literal or to any
-other token does, including a new order of imports. Any other file counts byte for byte, and an
-entry of a lock file counts as its parsed value. The check fails when:
+`profiles/REPROBE.toml` lists the files that are owed a new run: the path, the first commit that
+made the run owed (`since`), and a one-line reason. Remove the entry when the new record is
+committed. `checks.provenance` fails when a record is not a Statement about its file, when a
+file's sha256 differs from its record's and REPROBE.toml does not list the file, and when a listed
+file is missing or has no record. It prints the runs that are owed.
 
-- a file changed and its entry did not;
-- a file is not its run's output, and no hand-edit row records the difference;
-- the code on a file's path changed since the run, and no `[artifact.acknowledged]` names the
-  hash of that code together with who acknowledged it, why, and what still needs a run on the
-  hardware (`reprobe`);
-- a module profile has no entry, or a glob matches no file;
-- a regeneration does not use `caprobe regenerate`: a `[regen]` source that does not call it or
-  that passes its flags (`--write-probes`, `--rsa-max-bits`) itself, a `regen` command that names
-  these flags, or a verb whose RSA size is not `[regen] rsa-max-bits`.
+The build does not notice that the code on a file's path changed after its run. Two things
+cover that:
 
-An acknowledgement is the step that a reviewer sees: the diff contains the new code hash and the
-reason, and the check reports the file as `STALE` until the next run. After a run on the
-hardware, set `by` and `date` in `[artifact.probed]`, remove the hand edits and the
-acknowledgement, and copy the file's hash (`hash`, `probed.hash`) and the code's hash
-(`probed.code-hash`) from what the check then prints. On 2026-11-25, every hardware and cloud
-profile and the lock were stale, and each of them was acknowledged. On 2026-11-30, all of them were
-probed again, and none is stale.
-
-The files that a build regenerates and compares with the committed copy are golden files: the
-`verified-by` profiles, the tables of the object matrix, `spec-coverage/cakeys.toml` and the
-baseline. The code under test writes them. Therefore, when the commit that changes the code also
-regenerates the file, the expected value changes together with the code.
-Each golden file has a `[golden."<path>"]` entry. The entry names its `generator` (globs, as in
-`code`) and has one record for each change, either `[[golden."<path>".regenerated]]` or
-`[[golden."<path>".hand-edits]]`. Each record names the hash of the file that it produced
-(`hash`), who made the change, and each row that changed, with its previous value (`was`) and the
-reason why the new value is right (`why`). `checks.ledger` fails when no record names a golden
-file as it is now, when a `why` is empty or `"TODO"`, and when a listed row did not change. In CI,
-`nix/golden-rows.py` checks that each record lists exactly the rows that its own change moved,
-and that each change in the pull request has a record ([DEVELOPMENT.md](DEVELOPMENT.md), "Golden
-files").
+- `.github/CODEOWNERS` assigns the owner to these files and to the code that measures them (the
+  probe, the token and provider crates, the binding's patches, the cloud module builds and
+  scripts). The owner reviews such a change and adds a REPROBE.toml entry when it can move a
+  measured row.
+- The T2 runs ([DEVELOPMENT.md](DEVELOPMENT.md), "The gate, in tiers") measure again: the YubiKey and fTPM
+  conformance tests regenerate their profile and compare it byte for byte
+  (`assert_profile_conforms`), and the cloud scripts diff against the committed profile (exit 15
+  on a drift). The owner runs them on a schedule and before a release.
 
 ## Tests
 
 - **Algebra and the baseline**: tests cover the modes, the intersection and the queries by class.
   A test checks that the baseline that the vendored headers generate equals the committed one,
-  and it compares the parsed files (`CAKEYS_UPDATE_BASELINE=1` regenerates it). Tests pin the
+  and it compares the parsed files (`UPDATE_EXPECT=1` regenerates it). Tests pin the
   spellings that must not change. `checks.profiles` runs the pinned `supports` cases against the
   built binary, including an unpatched binding that the tests model through `--profiles`.
 - **Conformance** tests run in the check phase of every Nix build. A fresh probe of SoftHSM, of
   kryoptic and of tpm2-pkcs11 on swtpm conforms to its committed profile and regenerates the
   profile byte for byte. The scratch guard refuses write probes on a token that keys.toml does not
   mark as scratch. Through p11-kit, SoftHSM advertises its profile minus the p11-kit layer. The
-  YubiKey and fTPM checks are opt-in, and the cloud profiles have none: `checks.ledger` reports
-  when the code on their path changed since their last run.
+  YubiKey and fTPM checks are opt-in, and the cloud profiles have none: their provenance records
+  say when each was last run, and `profiles/REPROBE.toml` lists the runs that are owed.
 - **Drift**: a test edits one row and checks that the diff is not empty and names that row.
 - **The static gate** (`cakeys validate`, and `cakeys create` before it opens a token): with no
   token present, the gate refuses kryoptic generating secp256k1 for a pair with

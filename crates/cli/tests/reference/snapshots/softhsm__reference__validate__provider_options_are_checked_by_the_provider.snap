@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/validate.rs
+expression: stderr(&o)
+---
+error: invalid: tokens.ref.options.tcti: provider softhsm takes no options

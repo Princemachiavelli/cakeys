@@ -38,7 +38,7 @@ fn probed(w: &Workdir, name: &str, plan: &str, more: &[&str]) -> (i32, String, S
     std::fs::write(&path, plan).unwrap();
     let _ = std::fs::remove_file(&trace);
     let args = [&["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "4096"][..], more].concat();
-    let o = w.km_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
     let mut fired = vec![0; rules(plan).len()];
     for line in std::fs::read_to_string(&trace).unwrap_or_default().lines() {
         let call: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -57,8 +57,8 @@ fn rules(plan: &str) -> Vec<toml::Value> {
 
 /// Checks that each rule fired as often as it should. A rule with a `call` number decides
 /// exactly that one call, once. A rule without `call` decides every call that it matches, and
-/// must decide at least one. (Before this check, any firing passed, so a numbered rule could hit
-/// another step, or a plan's second rule could never fire.)
+/// must decide at least one. So a numbered rule cannot hit another step, and every rule of a plan
+/// must fire.
 fn assert_fired(name: &str, plan: &str, fired: &[usize], said: &str) {
     for (i, (rule, n)) in rules(plan).iter().zip(fired).enumerate() {
         if rule.get("call").is_some() {
@@ -94,9 +94,9 @@ fn rule(text: &str) -> String {
 
 /// Probes under each case's plan and checks the result. The probe succeeds, its rules fired, the
 /// profile and the notes hold what the case says, and the profile holds none of the rows that
-/// `SoftHSM` would have earned without the fault. (Earlier, only the presence of rows was checked,
-/// so a probe that noted the fault and still wrote the row passed.) Each of those rows is a row of
-/// the committed profile, so the check cannot pass on a row that no probe writes.
+/// `SoftHSM` would have earned without the fault, so a probe that notes the fault and still writes
+/// the row fails. Each of those rows is a row of the committed profile, so the check cannot pass on
+/// a row that no probe writes.
 fn probe_cases(w: &Workdir, cases: &[Case]) {
     let honest = std::fs::read_to_string(committed_profile(SOFTHSM.profile.1)).unwrap();
     // Counts the decoy pairs that no probe made (one for each `scratch` call, all on the one
@@ -132,6 +132,7 @@ fn probe_cases(w: &Workdir, cases: &[Case]) {
 /// of the profile and a note that says what was seen, or a note that says what could not be
 /// probed. The probe never writes the row that a correctly behaving module would have earned.
 #[test]
+#[expect(clippy::too_many_lines, reason = "the snapshots of what each run said")]
 fn the_probe_records_what_a_misbehaving_module_does() {
     let Some(w) = scratch("fault-probe") else { return };
     // Each case is (the fault, what the profile then holds, what the probe says that it could
@@ -225,7 +226,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
             &[POP_SIGN],
         ),
         // A device failure is not an answer from the module, so it produces no `no` row, but an
-        // `[untested]` entry that names it (this case used to assert the two `no` rows).
+        // `[untested]` entry that names it.
         (
             "wraps but does not unwrap",
             rule("fn = \"C_UnwrapKey\"\nrv = \"CKR_DEVICE_ERROR\""),
@@ -233,7 +234,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
                 "\"wrap.rsa-oaep.SHA-1\" = { why = \"device\", note = \"wraps but does not unwrap: CKR_DEVICE_ERROR\" }",
                 // SoftHSM itself refuses the SHA-256 wrap before any unwrap, so that row is still
                 // the module's no.
-                "\"wrap.rsa-oaep.SHA-256\" = { answer = \"no\", by = \"module\", evidence = \"wrapping fails: CKR_ARGUMENTS_BAD\" }",
+                "\"wrap.rsa-oaep.SHA-256\" = { answer = \"no\", by = \"module\", rv = \"CKR_ARGUMENTS_BAD\", evidence = \"wrapping fails: CKR_ARGUMENTS_BAD\" }",
             ],
             "no wrap.rsa-oaep.SHA-1 row: wraps but does not unwrap: CKR_DEVICE_ERROR (the device failed",
             &[OAEP_SHA1],
@@ -242,7 +243,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
             "a module refusal of the unwrap is its no",
             rule("fn = \"C_UnwrapKey\"\nrv = \"CKR_MECHANISM_PARAM_INVALID\""),
             &[
-                "\"wrap.rsa-oaep.SHA-1\" = { answer = \"no\", by = \"module\", evidence = \"wraps but does not unwrap: CKR_MECHANISM_PARAM_INVALID\" }",
+                "\"wrap.rsa-oaep.SHA-1\" = { answer = \"no\", by = \"module\", rv = \"CKR_MECHANISM_PARAM_INVALID\", evidence = \"wraps but does not unwrap: CKR_MECHANISM_PARAM_INVALID\" }",
             ],
             "",
             &[OAEP_SHA1],
@@ -253,7 +254,15 @@ fn the_probe_records_what_a_misbehaving_module_does() {
     // conformance check would not accept its profile as SoftHSM's.
     let (exit, _, said, _) = probed(&w, "drift", &cases[4].1, &["--diff", SOFTHSM.profile.0]);
     assert_eq!(exit, 15, "{said}");
-    assert!(said.contains("derive.ecdh.sealed"), "{said}");
+    assert_said!(said, @r#"
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    derive.ecdh.sealed: observed no, claimed yes
+    error: unsupported: ref: 1 row differ from profile softhsm/2.7
+    "#);
 }
 
 /// Makes every call of one function fail with a device failure, for each function from which
@@ -287,7 +296,7 @@ fn a_device_failure_is_never_a_no() {
             .map(|(c, _)| c.to_string())
             .collect();
         assert_eq!(cited, Vec::<String>::new(), "{f}: a no on a device failure");
-        assert!(loaded.untested.values().any(|u| u.why == Why::Device), "{f}: no step left undecided");
+        assert!(loaded.untested.capabilities.values().any(|u| u.why == Why::Device), "{f}: no step left undecided");
     }
 }
 
@@ -352,11 +361,10 @@ fn the_probe_notes_which_derive_template_took() {
 /// An OAEP hash counts only when a blob that the host made with that hash unwraps to the host's
 /// key. A module whose own wrap round trip works, but which decodes no blob from another party,
 /// gets no `wrap.rsa-oaep` yes for that hash. In this test, the shim puts another RSA key in
-/// place of the unwrapping key for the unwrap of the host-made blob. (The module's own round trip
-/// used to be enough.) The test finds the call in the trace of a clean run: it is the OAEP SHA-1
-/// unwrap that follows the wrap and the round-trip unwrap of the same hash (a wrap, the round
-/// trip's unwrap, and then the unwrap of the host's blob). Earlier SHA-1 unwraps by other probes
-/// have no wrap before them, so they do not match.
+/// place of the unwrapping key for the unwrap of the host-made blob. The test finds the call in
+/// the trace of a clean run: it is the OAEP SHA-1 unwrap that follows the wrap and the round-trip
+/// unwrap of the same hash (a wrap, the round trip's unwrap, and then the unwrap of the host's
+/// blob). Earlier SHA-1 unwraps by other probes have no wrap before them, so they do not match.
 #[test]
 fn an_oaep_hash_counts_only_when_a_host_made_blob_decodes() {
     let Some(w) = scratch("fault-probe-host-blob") else { return };
@@ -402,11 +410,11 @@ fn an_oaep_hash_counts_only_when_a_host_made_blob_decodes() {
     assert!(profile.contains("unwraps its own blob but not one the host made"), "{profile}");
 }
 
-/// `CKA_ALLOWED_MECHANISMS` is "enforced" only when the key encrypts with a mechanism that its
-/// list allows and the module then refuses CBC, which is outside the list. When the ECB call,
-/// which is in the list, also fails, the CBC refusal shows nothing, and the row says nothing
-/// about enforcement (any CBC failure used to count as "enforced"). The plan fails the clean run's
-/// ECB `C_EncryptInit` that comes just before the CBC one.
+/// `CKA_ALLOWED_MECHANISMS` is "enforced" only when the key encrypts with a mechanism that its list
+/// allows and the module then refuses CBC, which is outside the list. When the ECB call, which is
+/// in the list, also fails, the CBC refusal shows nothing, and the row says nothing about
+/// enforcement. The plan fails the clean run's ECB `C_EncryptInit` that comes just before the CBC
+/// one.
 #[test]
 fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
     let Some(w) = scratch("fault-probe-allowed") else { return };
@@ -435,7 +443,14 @@ fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
         profile.contains("\"attr.set.CKA_ALLOWED_MECHANISMS.CKK_AES\" = { answer = \"yes\", by = \"unverified\" }"),
         "{profile}"
     );
-    assert!(said.contains("whether it is enforced is not told"), "{said}");
+    assert_said!(said, @r#"
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    note: probe: CKA_ALLOWED_MECHANISMS: whether it is enforced is not told: the key does not encrypt by CKM_AES_ECB, which its list allows, or the module has no CKM_AES_CBC to refuse
+    "#);
 }
 
 /// A key pair that the module made but that the probe cannot find under its locator is not a
@@ -448,7 +463,14 @@ fn a_pair_made_but_not_found_is_no_refusal() {
     let (exit, profile, said, fired) = probed(&w, "lost", &plan, &[]);
     assert_eq!(exit, 0, "{said}");
     assert_fired("lost", &plan, &fired, &said);
-    assert!(said.contains("no generate row for CKK_EC on secp256r1: the module generated, but"), "{said}");
+    assert_said!(said, @r#"
+    note: probe: no generate row for CKK_EC on secp256r1: the module generated, but not found: the pair it reported made is not under its locator
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    "#);
     assert!(!profile.contains("not under its locator"), "a refusal row for a pair the module made:\n{profile}");
 }
 
@@ -463,15 +485,22 @@ fn the_probe_clears_what_an_interrupted_run_left() {
         [Attribute::Token(true), Attribute::Label(b"cakeys-probe-stale".to_vec()), Attribute::ValueLen(32.into())];
     s.generate_key(&Mechanism::AesKeyGen, &stale).unwrap();
     drop(s);
-    let o = w.km(&["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "4096"]);
+    let o = w.run(&["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "4096"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert!(stderr(&o).contains("destroyed objects an interrupted probe left: cakeys-probe-stale"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    note: probe: destroyed objects an interrupted probe left: cakeys-probe-stale
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    "#);
     assert_eq!(open_session(&real, "kmtest", "1234").labelled("cakeys-probe-stale").len(), 0);
 }
 
 /// A probe that an error ends still destroys what it made. The first lookup after the third
 /// key-pair generation fails with `CKR_DEVICE_ERROR`, which ends the run, and nothing is left under
-/// a probe label. Before the fix, every key made so far stayed for the next run's stale check.
+/// a probe label, so the next run's stale check finds nothing.
 #[test]
 fn a_probe_an_error_ends_destroys_what_it_made() {
     let Some(w) = scratch("fault-probe-ends") else { return };
@@ -528,7 +557,7 @@ fn a_slot_run_writes_its_mark_last() {
         std::fs::write(&path, plan).unwrap();
         let _ = std::fs::remove_file(&trace);
         let args = ["probe", "--token", token, "--write-probes", "--rsa-max-bits", "2048"];
-        let o = w.km_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
         let text = std::fs::read_to_string(&trace).unwrap_or_default();
         let calls: Vec<serde_json::Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         (code(&o), stderr(&o), calls)

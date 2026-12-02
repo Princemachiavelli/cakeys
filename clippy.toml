@@ -1,0 +1,10 @@
+# Clippy's configuration for every crate of the workspace (checks.clippy). The policies over the
+# sources that clippy cannot say are `cargo xtask tidy`'s (checks.source-lint).
+
+disallowed-methods = [
+  # A refusal that names no check: only the modules that parse a structure may give one, where
+  # input that does not parse cannot pass or fail a check. A security check marked as malformed
+  # would name no check in its row, and no fault table row could show a test that fires it. Each
+  # parser says so with an `#[expect]` of its own, which fails once it calls no `malformed`.
+  { path = "cakeys_core::error::Reason::malformed", reason = "a refusal names its check; only a parser's may name none (clippy.toml)" },
+]

@@ -12,8 +12,11 @@
 //! `CKM_TPM2_CERTIFY_OBJECT`) needs no TCTI at all, but it is a different key: it has a
 //! different root, and only the module reports its public area and attributes (`check_ak`
 //! detects a mislabeled key, but not a module that reports false values). Every run with such a
-//! key prints a warning about this (an earlier version of this header said that the module was
-//! trusted no more than on the store path).
+//! key prints a warning about this: the module is trusted more than on the store path.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a parser of CKM_TPM2_CERTIFY's output (a TPM2B_ATTEST and a TPMT_SIGNATURE): what does not unmarshal is malformed, not a failed check"
+)]
 
 use super::{Tpm2Options, esys};
 use cakeys_core::{Check, KmError, Reason, Result};
@@ -418,8 +421,8 @@ mod tests {
     /// AK's qualified Name and when it does not (a token AK). Each other statement must be
     /// refused: one that names another qualified signer although the AK's key signed it, one that
     /// another key signed, one with another nonce, one over another object's Name, and one whose
-    /// material is not the object's key. Earlier, no test covered the qualified-signer check,
-    /// because the check was inline in `certify` and needed a session.
+    /// material is not the object's key. The check is apart from `certify`, so it runs without a
+    /// session.
     #[test]
     fn check_statement_refuses_a_statement_with_a_wrong_field() {
         use super::super::esys::tests::{blob_of, certify_statement};
