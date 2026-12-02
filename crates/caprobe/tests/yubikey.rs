@@ -72,12 +72,12 @@ fn the_read_only_probe_conforms() {
         "[tokens.yubikey]\nmodule = \"{module}\"\ntokenLabel = \"{}\"\nprobe = {{ scratch = true }}\n",
         yubikey_label(&module)
     ));
-    let km = |args: &[&str]| run_within(&w.dir.join("keys.toml"), args, RUN_LIMIT);
-    let write = km(&["probe", "--token", "yubikey", "--write-probes", "--rsa-max-bits", "4096"]);
+    let run = |args: &[&str]| run_within(&w.dir.join("keys.toml"), args, RUN_LIMIT);
+    let write = run(&["probe", "--token", "yubikey", "--write-probes", "--rsa-max-bits", "4096"]);
     assert_eq!(code(&write), 17, "{}", stderr(&write));
     assert!(stderr(&write).contains("Security Officer"), "{}", stderr(&write));
     assert!(stderr(&write).contains("scratchId"), "{}", stderr(&write));
     require_hmac_types_fixed();
-    let out = km(&["probe", "--token", "yubikey", "--diff", "ykcs11/2.7"]);
+    let out = run(&["probe", "--token", "yubikey", "--diff", "ykcs11/2.7"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
 }

@@ -29,7 +29,7 @@ fn a_certificates_declared_attributes_are_checked() {
     };
     e.config(&(spec("agrees", "pub-cert") + &spec("differs", "priv-cert")));
     assert_eq!(e.code(&["lock", "--spec", "agrees", "--token", "ref"]), 22);
-    let o = e.km(&["lock", "--spec", "differs", "--token", "ref"]);
+    let o = e.run(&["lock", "--spec", "differs", "--token", "ref"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert!(stderr(&o).contains("CKA_PRIVATE is true"), "{}", stderr(&o));
     assert_eq!(e.code(&["check", "--spec", "agrees", "--token", "ref"]), 0);
@@ -77,7 +77,7 @@ fn a_certificate_stands_in_for_an_imported_keys_public_half() {
     let spki = x509_cert::der::Encode::to_der(cert.tbs_certificate().subject_public_key_info()).unwrap();
     assert_eq!(e.locked_id("k", "rfc7093m4"), sri(&spki), "the certificate's key is the identity");
     for other in ["other", "other-proven"] {
-        let o = e.km(&["lock", "--spec", other, "--token", "ref", "--dry-run"]);
+        let o = e.run(&["lock", "--spec", other, "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 13, "{other}: {}", stderr(&o));
         assert!(stderr(&o).contains("is RSA") && stderr(&o).contains("private key is secp256r1"), "{}", stderr(&o));
     }
@@ -144,7 +144,7 @@ tokens.ref-anon = { locator = { CKA_ID = "42" }, origin = "adopt" }
     assert_eq!(lock["objects"]["adopted"]["pairs"].as_array().unwrap(), &vec![toml::Value::from("adopted-cert")]);
     assert_eq!(lock["realisations"]["adopted-pub"]["ref-anon"]["publicOnly"].as_bool(), Some(true));
     assert!(lock["realisations"]["adopted-cert"]["ref-anon"].get("publicOnly").is_none());
-    let verify = e.km(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
+    let verify = e.run(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
     assert!(stdout(&verify).contains("object=adopt-key;type=private"), "consumers get the private key URI");
     // There is no private half, so without publicOnly the same locator finds nothing (11).
     assert_eq!(e.code(&["check", "--spec", "adopted-priv", "--token", "ref"]), 11);
@@ -183,7 +183,7 @@ tokens.ref-anon = { locator = { CKA_ID = "42" }, origin = "adopt" }
         unlisted["objects"][o].as_table_mut().unwrap().remove("pairs");
     }
     write(&unlisted);
-    let o = e.km(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
+    let o = e.run(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(stderr(&o).contains("not listed as its pairs"), "a partner not listing back is warned: {}", stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "adopted-pub", "--token", "ref-anon"]), 22);
@@ -274,7 +274,7 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-legacy" }, origin = "adopt", pu
     );
     // There is no signature verifier for that size, so the proof is refused on policy (15)
     // because of the size, and not as a conflict.
-    let o = e.km(&["lock", "--spec", "r-proved", "--token", "ref"]);
+    let o = e.run(&["lock", "--spec", "r-proved", "--token", "ref"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("an RSA key of 768 bits"), "{}", stderr(&o));
     // Each `lock` records (22); each `check` only reads (0).
@@ -284,7 +284,7 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-legacy" }, origin = "adopt", pu
         (&["check", "--spec", "r-old", "--token", "ref"], 0),
         (&["check", "r", "--spec", "r-pub"], 0),
     ] {
-        let o = e.km(spec);
+        let o = e.run(spec);
         assert_eq!(code(&o), want, "{spec:?}: {}", stderr(&o));
     }
 }

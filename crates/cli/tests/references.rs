@@ -35,7 +35,7 @@ impl Env {
     fn assert_one_identity(&self, spec: &str, refs: &[&Ref], oracle: &[(&str, String)]) {
         let mut seen: BTreeMap<String, (Sri, &str)> = BTreeMap::new();
         for r in refs {
-            let o = self.km(r, &["lock", "--spec", spec, "--token", r.name]);
+            let o = self.run(r, &["lock", "--spec", spec, "--token", r.name]);
             assert_eq!(code(&o), 22, "{spec} on {}: {}", r.name, String::from_utf8_lossy(&o.stderr));
             for (scheme, id) in lock_result(&o).more.ids {
                 let scheme = scheme.name().to_owned();
@@ -58,7 +58,7 @@ impl Env {
             .collect();
         assert!(!known.is_empty(), "{spec}: none of {oracle:?} computed, only {:?}", seen.keys().collect::<Vec<_>>());
         for r in refs {
-            assert_eq!(code(&self.km(r, &["check", "--spec", spec, "--token", r.name])), 0, "{spec} on {}", r.name);
+            assert_eq!(code(&self.run(r, &["check", "--spec", spec, "--token", r.name])), 0, "{spec} on {}", r.name);
         }
     }
 
@@ -374,7 +374,7 @@ fn the_same_scenario_gets_the_same_verdict_on_every_reference() {
         + &Env::spec("swap", "swap", sign, &created, "xref-v-swap", "");
     e.config(&body);
     let verdicts = |spec: &str, refs: &[&Ref]| -> BTreeMap<&str, i32> {
-        refs.iter().map(|r| (r.name, code(&e.km(r, &["resolve", "--spec", spec, "--token", r.name])))).collect()
+        refs.iter().map(|r| (r.name, code(&e.run(r, &["resolve", "--spec", spec, "--token", r.name])))).collect()
     };
     let expect = |spec: &str, refs: &[&Ref], want: i32| {
         let got = verdicts(spec, refs);
@@ -386,7 +386,7 @@ fn the_same_scenario_gets_the_same_verdict_on_every_reference() {
 
     // Record the swap key everywhere, then replace each private key with another P-256 key.
     for r in &created {
-        assert_eq!(code(&e.km(r, &["lock", "--spec", "swap", "--token", r.name])), 22, "{}", r.name);
+        assert_eq!(code(&e.run(r, &["lock", "--spec", "swap", "--token", r.name])), 22, "{}", r.name);
     }
     for r in e.refs(|r| r.plant == Plant::Create) {
         let s = open_session(&r.module, r.token_label, "1234");
@@ -396,7 +396,7 @@ fn the_same_scenario_gets_the_same_verdict_on_every_reference() {
     let swapped: BTreeMap<&str, (i32, bool)> = created
         .iter()
         .map(|r| {
-            let o = e.km(r, &["check", "--spec", "swap", "--token", r.name]);
+            let o = e.run(r, &["check", "--spec", "swap", "--token", r.name]);
             let err = String::from_utf8_lossy(&o.stderr);
             let why = err.contains("proof of possession failed") || err.contains("disagrees with the key material");
             (r.name, (code(&o), why))
@@ -430,11 +430,11 @@ fn create_happens_where_origin_says_create() {
         soft.name, kry.name
     );
     e.config(&body);
-    let o = e.km(soft, &["create", "--spec", "born"]);
+    let o = e.run(soft, &["create", "--spec", "born"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert!(stderr(&o).contains("origin = \"import\": camigrate brings its material here"), "{}", stderr(&o));
     assert_eq!(open_session(&soft.module, soft.token_label, "1234").labelled("xref-born").len(), 2, "the pair");
     assert_eq!(open_session(&kry.module, kry.token_label, "1234").labelled("xref-born"), []);
-    assert_eq!(code(&e.km(kry, &["create", "--spec", "born", "--token", "kryoptic"])), 17);
+    assert_eq!(code(&e.run(kry, &["create", "--spec", "born", "--token", "kryoptic"])), 17);
     assert_eq!(open_session(&kry.module, kry.token_label, "1234").labelled("xref-born"), []);
 }

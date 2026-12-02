@@ -40,7 +40,7 @@ fn tokens_that_cannot_be_opened_as_named_are_refused() {
             "tokens.env-pin = { locator = { CKA_LABEL = \"token-open\" }, origin = \"adopt\" }\ntokens.ref = "
         ),
     ));
-    let o = e.km(&["lock", "--spec", "signing-soft", "--token", "env-pin", "--dry-run"]);
+    let o = e.run(&["lock", "--spec", "signing-soft", "--token", "env-pin", "--dry-run"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(stderr(&o).contains("env var CAKEYS_TEST_UNSET_PIN not set"), "{}", stderr(&o));
 
@@ -64,7 +64,7 @@ fn tokens_that_cannot_be_opened_as_named_are_refused() {
         ctx.init_token(slot, &AuthPin::new("5678".into()), "kmtest").unwrap();
         let second = serial_of(ctx.get_token_info(slot).unwrap());
         drop(ctx);
-        let o = e.km(&["lock", "--spec", "signing-soft", "--token", "ref", "--dry-run"]);
+        let o = e.run(&["lock", "--spec", "signing-soft", "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 12, "{}", stderr(&o));
         let said = stderr(&o);
         assert!(said.contains("several tokens labelled 'kmtest'") && said.contains("tokenSerial"), "{said}");
@@ -73,7 +73,7 @@ fn tokens_that_cannot_be_opened_as_named_are_refused() {
         // absent (11).
         let config = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap();
         e.write_config(&config.replacen("[tokens.ref]\n", &format!("[tokens.ref]\ntokenSerial = \"{first}\"\n"), 1));
-        let o = e.km(&["lock", "--spec", "signing-soft", "--token", "ref", "--dry-run"]);
+        let o = e.run(&["lock", "--spec", "signing-soft", "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 11, "{}", stderr(&o));
     }
 }
@@ -97,14 +97,14 @@ fn pin_file_path_can_come_from_the_environment() {
     // Unset: `validate` touches no token, so it needs no PIN. A verb that logs in is refused as
     // unavailable (16), and the message names the variable, because the environment lacks the
     // variable; the file is not the problem.
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    let o = e.km(&["create", "--spec", "signing-soft", "--token", "ref"]);
+    let o = e.run(&["create", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(stderr(&o).contains("KM_E2E_PIN"), "{}", stderr(&o));
     // Set: the pin file loads, the login works, and the private key is created and realised.
     let pin = e.dir.join("pin");
-    let o = e.km_env(&["create", "--spec", "signing-soft", "--token", "ref"], &[("KM_E2E_PIN", &pin)]);
+    let o = e.run_env(&["create", "--spec", "signing-soft", "--token", "ref"], &[("KM_E2E_PIN", &pin)]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert!(e.lock()["realisations"]["signing-soft"]["ref"].is_table());
 }
@@ -139,13 +139,13 @@ fn admin_credential_is_read_only_by_security_officer_steps() {
         // The first time, the key is created and recorded (22). The second time, it already
         // exists and is pinned (0).
         for (verb, exit) in [("create", if i == 0 { 22 } else { 0 }), ("resolve", 0)] {
-            let o = e.km(&[verb, "--spec", "signing-soft", "--token", "ref"]);
+            let o = e.run(&[verb, "--spec", "signing-soft", "--token", "ref"]);
             assert_eq!(code(&o), exit, "{admin} {verb}: {}", stderr(&o));
         }
     }
     // Without a user PIN, the configuration is invalid when it is loaded.
     std::fs::write(e.dir.join("keys.toml"), toml(&format!("soCredentialFile = \"{}\"", missing.display()))).unwrap();
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
     assert!(stderr(&o).contains("needs a user PIN"));
 }
@@ -228,7 +228,7 @@ fn pin_counters_stop_cakeys_before_it_spends_a_try() {
     };
     let r = ["create", "--spec", "signing-soft", "--token", "ref", "--no-update-lock"];
     assert!(fail_until(&|t| t.user_pin_count_low()));
-    let o = e.km(&r);
+    let o = e.run(&r);
     assert_eq!(code(&o), 18, "{}", stderr(&o));
     assert!(stderr(&o).contains("a user PIN login failed since the last success"), "{}", stderr(&o));
     if REF.provider != "kryoptic" {
@@ -236,12 +236,12 @@ fn pin_counters_stop_cakeys_before_it_spends_a_try() {
         return;
     }
     assert!(fail_until(&|t| t.user_pin_final_try()));
-    let o = e.km(&r);
+    let o = e.run(&r);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(stderr(&o).contains("one user PIN try is left"), "{}", stderr(&o));
     assert!(ctx.get_token_info(slot).unwrap().user_pin_final_try(), "cakeys spent the last try");
     assert!(fail_until(&|t| t.user_pin_locked()));
-    let o = e.km(&r);
+    let o = e.run(&r);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(stderr(&o).contains("the user PIN is locked"), "{}", stderr(&o));
 }

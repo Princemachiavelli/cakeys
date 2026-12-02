@@ -64,7 +64,7 @@ fn the_lock_resolves_a_token_keys_toml_does_not_name() {
         lock["realisations"][spec]["softhsm"].as_table_mut().unwrap().remove("observation");
     }
     std::fs::write(w.dir.join("keys.lock"), toml::to_string(&lock).unwrap()).unwrap();
-    let out = w.km(&["validate"]);
+    let out = w.run(&["validate"]);
     let err = stderr(&out);
     assert_eq!(code(&out), 0, "{err}");
     let fresh =
@@ -107,7 +107,7 @@ fn a_secret_key_to_create_is_decided_by_its_recorded_lengths() {
     ]
     .concat();
     w.write_config(&text);
-    let out = w.km(&["validate"]);
+    let out = w.run(&["validate"]);
     let err = stderr(&out);
     assert_eq!(code(&out), 0, "{err}");
     let noted = |object: &str, what: &str| {
@@ -178,7 +178,7 @@ fn the_gate_refuses_what_it_can_decide_and_says_what_it_cannot() {
         String::new()
     };
     w.write_config(&(text + &tpm));
-    let out = w.km(&["validate"]);
+    let out = w.run(&["validate"]);
     let err = stderr(&out);
     // Refusals with 15 and 17 give exit 20, and each refusal line starts with its own code.
     assert_eq!(code(&out), 20, "{err}");
@@ -228,15 +228,15 @@ fn a_provider_known_only_at_open_defers_its_rules_by_name() {
          tokens.yk = { locator = { CKA_LABEL = \"under-a-label\" }, origin = \"create\" }\n",
     );
     let deferred = "(deferred: placement, own-generation, templates, capability)";
-    let out = w.km(&["validate"]);
+    let out = w.run(&["validate"]);
     let err = stderr(&out);
     assert_eq!(code(&out), 0, "{err}");
     let line = err.lines().find(|l| l.contains("'k' (spec 's') on token 'yk'")).unwrap_or_else(|| panic!("{err}"));
     assert!(line.ends_with(deferred), "{line}");
 
-    let out = w.km(&["create", "--dry-run"]);
+    let out = w.run(&["create", "--dry-run"]);
     assert_eq!(code(&out), 16, "{}", stderr(&out));
-    assert_eq!(code(&w.km(&["create"])), 16, "the run, the same");
+    assert_eq!(code(&w.run(&["create"])), 16, "the run, the same");
     let rows = state::rows(&out);
     let rules: Vec<&str> = rows[0].deferred.iter().map(|d| d.rule.as_str()).collect();
     assert_eq!(rules, ["placement", "own-generation", "templates", "capability"], "{rows:?}");

@@ -20,12 +20,12 @@ fn always_authenticate_keys_prove_possession_with_a_per_use_pin() {
     let rsa = "keyType = \"CKK_RSA\"\nmodulusBits = 2048";
     let declared = "CKA_SIGN = true, CKA_ALWAYS_AUTHENTICATE = true, CKA_DESTROYABLE = true";
     e.config(&spec(rsa, "always-auth-rsa", declared));
-    let o = e.km(&["create", "--spec", "s", "--token", "ref"]);
+    let o = e.run(&["create", "--spec", "s", "--token", "ref"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let r = &e.lock()["realisations"]["s"]["ref"];
     assert_eq!(r["binding"].as_str(), Some("pop-sign-pin"), "{r}");
     assert_eq!(r["policy"]["CKA_ALWAYS_AUTHENTICATE"].as_bool(), Some(true), "{r}");
-    let o = e.km(&["check", "--spec", "s", "--token", "ref"]);
+    let o = e.run(&["check", "--spec", "s", "--token", "ref"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
 
     // The module enforces the policy: signing without the context-specific login fails, so the
@@ -38,7 +38,7 @@ fn always_authenticate_keys_prove_possession_with_a_per_use_pin() {
     // When keys.toml does not declare the attribute, the attribute that the token reports still
     // decides, so the proof and the record are the same.
     e.config(&spec(rsa, "always-auth-rsa", "CKA_SIGN = true"));
-    let o = e.km(&["resolve", "--spec", "s", "--token", "ref"]);
+    let o = e.run(&["resolve", "--spec", "s", "--token", "ref"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let resolved: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(resolved["binding"].as_str(), Some("pop-sign-pin"), "{resolved}");
@@ -55,10 +55,10 @@ fn always_authenticate_keys_prove_possession_with_a_per_use_pin() {
         e.config(&spec(key, label, declared));
         let hidden = hidden.map(|m| e.hiding(m));
         let envs: Vec<(&str, &std::path::Path)> = hidden.iter().map(|(var, conf)| (*var, conf.as_path())).collect();
-        let o = e.km_env(&["create", "--spec", "s", "--token", "ref"], &envs);
+        let o = e.run_env(&["create", "--spec", "s", "--token", "ref"], &envs);
         assert_eq!(code(&o), 22, "{label}: {}", stderr(&o));
         assert_eq!(e.lock()["realisations"]["s"]["ref"]["binding"].as_str(), Some("pop-sign-pin"), "{label}");
-        assert_eq!(code(&e.km_env(&["check", "--spec", "s", "--token", "ref"], &envs)), 0, "{label}");
+        assert_eq!(code(&e.run_env(&["check", "--spec", "s", "--token", "ref"], &envs)), 0, "{label}");
     }
 }
 
@@ -105,12 +105,12 @@ fn derive_and_decrypt_only_keys_prove_possession() {
         (unwrap.replace("CKA_UNWRAP = true, ", "").as_str(), "binding = \"pop-unwrap\"", "needs CKA_UNWRAP = true"),
     ] {
         e.config(&format!("{body}tokens.ref = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\", {token} }}\n"));
-        let o = e.km(&["validate"]);
+        let o = e.run(&["validate"]);
         assert!(code(&o) == 17 && stderr(&o).contains(why), "{token}: expected 17 and {why:?}: {}", stderr(&o));
     }
     // The default proof (pop-sign) still needs CKA_SIGN.
     e.config(&format!("{ec}tokens.ref = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\" }}\n"));
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert!(code(&o) == 17 && stderr(&o).contains("needs CKA_SIGN = true"), "{}", stderr(&o));
 
     // A derive-only EC key, proven by deriving: the key is created, recorded as pop-ecdh, and
@@ -135,7 +135,7 @@ fn derive_and_decrypt_only_keys_prove_possession() {
     e.config(&format!(
         "{unwrap}tokens.ref = {{ locator = {{ CKA_LABEL = \"pop-unwrap\" }}, origin = \"create\", binding = \"pop-unwrap\" }}\n"
     ));
-    let o = e.km(&["create", "--spec", "u", "--token", "ref"]);
+    let o = e.run(&["create", "--spec", "u", "--token", "ref"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(e.lock()["realisations"]["u"]["ref"]["binding"].as_str(), Some("pop-unwrap"));
     assert_eq!(e.code(&["check", "--spec", "u", "--token", "ref"]), 0);
@@ -158,7 +158,7 @@ fn derive_and_decrypt_only_keys_prove_possession() {
         &usage,
         &[],
     );
-    assert_swapped_key_conflict(&e.km(&["check", "--spec", "k", "--token", "ref"]));
+    assert_swapped_key_conflict(&e.run(&["check", "--spec", "k", "--token", "ref"]));
     assert_eq!(e.code(&["lock", "--spec", "k", "--token", "ref", "--dry-run"]), 13);
 }
 
@@ -175,7 +175,7 @@ fn proofs_the_token_cannot_give_are_refused() {
     assert_eq!(e.code(&["create", "k"]), 22);
     // The same token through a module configuration that hides the proof's mechanism.
     let (var, hidden) = e.hiding("CKM_ECDH1_DERIVE");
-    let o = e.km_env(&["check", "k", "--token", "ref"], &[(var, hidden.as_path())]);
+    let o = e.run_env(&["check", "k", "--token", "ref"], &[(var, hidden.as_path())]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     let said = stderr(&o);
     assert!(said.contains("CKM_ECDH1_DERIVE") && said.contains("token-asserted"), "{said}");
@@ -199,7 +199,7 @@ fn proofs_the_token_cannot_give_are_refused() {
         .replace("[specs.k]\nobject = \"k\"", "[specs.a]\nobject = \"a\"")
         .replace(", CKA_SENSITIVE = true, CKA_EXTRACTABLE = false", "");
     e.config(&format!("{ec}{always}"));
-    let o = e.km(&["lock", "a", "--token", "ref", "--dry-run"]);
+    let o = e.run(&["lock", "a", "--token", "ref", "--dry-run"]);
     let said = stderr(&o);
     assert!(said.contains("CKA_ALWAYS_AUTHENTICATE") && said.contains("pop-sign"), "{said}");
     assert_eq!(code(&o), 16, "{said}");
@@ -227,9 +227,9 @@ fn proofs_fall_back_to_what_the_token_has() {
     for (spec, mechanism) in [("s", "CKM_ECDSA_SHA256"), ("d", "CKM_SHA256_HMAC"), ("r", "CKM_RSA_PKCS_OAEP")] {
         let (var, conf) = e.hiding(mechanism);
         let create = ["create", "--spec", spec, "--token", "ref"];
-        let o = e.km_env(&create, &[(var, conf.as_path())]);
+        let o = e.run_env(&create, &[(var, conf.as_path())]);
         assert_eq!(code(&o), 22, "{mechanism} hidden: {}", stderr(&o));
-        assert_eq!(code(&e.km_env(&["check", "--spec", spec, "--token", "ref"], &[(var, conf.as_path())])), 0);
+        assert_eq!(code(&e.run_env(&["check", "--spec", spec, "--token", "ref"], &[(var, conf.as_path())])), 0);
     }
     // Put another private key under the derive-only locator, so that the comparison on the
     // extractable path fails.
@@ -237,7 +237,7 @@ fn proofs_fall_back_to_what_the_token_has() {
     let p256 = [Attribute::EcParams(P256.to_vec())];
     swap_private_key(&e.session(), "pop-fallback-d", &Mechanism::EccKeyPairGen, &p256, &usage, &[]);
     let (var, conf) = e.hiding("CKM_SHA256_HMAC");
-    assert_swapped_key_conflict(&e.km_env(&["check", "--spec", "d", "--token", "ref"], &[(var, conf.as_path())]));
+    assert_swapped_key_conflict(&e.run_env(&["check", "--spec", "d", "--token", "ref"], &[(var, conf.as_path())]));
 }
 
 /// Keys that cannot give their proof: a `CKA_ALWAYS_AUTHENTICATE` key on a token with no PIN
@@ -295,12 +295,12 @@ fn proofs_the_key_will_not_give_are_refused() {
     ));
     assert_eq!(anon, REF.provider == "kryoptic");
     if anon {
-        let o = e.km(&["lock", "--spec", "anon", "--token", "ref-anon", "--dry-run"]);
+        let o = e.run(&["lock", "--spec", "anon", "--token", "ref-anon", "--dry-run"]);
         assert_eq!(code(&o), 16, "{}", stderr(&o));
         assert!(stderr(&o).contains("needs the user PIN per use"), "{}", stderr(&o));
     }
     for (name, mechanism) in [("derive", "CKM_ECDH1_DERIVE"), ("unwrap", "CKM_RSA_PKCS_OAEP")] {
-        let o = e.km(&["lock", "--spec", name, "--token", "ref", "--dry-run"]);
+        let o = e.run(&["lock", "--spec", name, "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 15, "{name}: {}", stderr(&o));
         assert!(stderr(&o).contains(&format!("CKA_ALLOWED_MECHANISMS allows none of {mechanism}")), "{}", stderr(&o));
     }
@@ -308,7 +308,7 @@ fn proofs_the_key_will_not_give_are_refused() {
     // The same refusal happens on the extractable derive path, which is used when the token has
     // no HMAC for the sealed path.
     let (var, conf) = e.hiding("CKM_SHA256_HMAC");
-    let o = e.km_env(&["lock", "--spec", "derive", "--token", "ref", "--dry-run"], &[(var, conf.as_path())]);
+    let o = e.run_env(&["lock", "--spec", "derive", "--token", "ref", "--dry-run"], &[(var, conf.as_path())]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("allows none of CKM_ECDH1_DERIVE"), "{}", stderr(&o));
 }
@@ -350,7 +350,7 @@ fn a_key_bound_to_one_signature_proves_in_it() {
     drop(s);
     e.config(&config);
     for (name, _) in &bound {
-        let o = e.km(&["lock", name, "--token", "ref"]);
+        let o = e.run(&["lock", name, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{name}: {}", stderr(&o));
         assert_eq!(e.code(&["check", name, "--token", "ref"]), 0, "{name}");
     }
@@ -434,7 +434,7 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     let slot_cert = piv.slot_cert();
     let device_cert = piv.device_cert();
     let refused = |exit: i32, why: &str| {
-        let o = e.km(&["lock", "--spec", "piv", "--token", "yk", "--dry-run"]);
+        let o = e.run(&["lock", "--spec", "piv", "--token", "yk", "--dry-run"]);
         assert_eq!(code(&o), exit, "{}", stderr(&o));
         assert!(stderr(&o).contains(why), "expected {why:?} in {}", stderr(&o));
     };
@@ -457,7 +457,7 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     // is the same.
     let device_cert = piv.device_cert();
     let checked = |more: &[&str], why: &str| {
-        let o = e.km(&[&["check", "piv", "--token", "yk"][..], more].concat());
+        let o = e.run(&[&["check", "piv", "--token", "yk"][..], more].concat());
         assert_eq!(code(&o), 13, "{more:?}: {}", stderr(&o));
         assert!(stderr(&o).contains(why), "{more:?}: expected {why:?} in {}", stderr(&o));
     };
@@ -490,11 +490,11 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
         key("sig", "02", ", origin = \"adopt\""),
         key("new", "03", ", origin = \"create\"")
     ));
-    let o = e.km(&["resolve", "--spec", "sig", "--token", "yk"]);
+    let o = e.run(&["resolve", "--spec", "sig", "--token", "yk"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let resolved: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(resolved["policy"]["CKA_DERIVE"].as_bool(), Some(true), "{resolved}");
-    let o = e.km(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
+    let o = e.run(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("needs a Security Officer session"), "{}", stderr(&o));
     // On delete, ykcs11 clears only a slot's certificate and keeps the key. So a delete is refused
@@ -509,7 +509,7 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     let text = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap();
     let bad_so = format!("provider = \"ykcs11\"\nsoCredentialFile = \"{}\"\n", e.dir.join("bad-so").display());
     e.write_config(&text.replacen("provider = \"ykcs11\"\n", &bad_so, 1));
-    let o = e.km(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
+    let o = e.run(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(stderr(&o).contains("C_Login (SO) with soCredentialFile/soCredentialEnv"), "{}", stderr(&o));
 }

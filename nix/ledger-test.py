@@ -402,14 +402,14 @@ hash = "{captured}"
         for script in (
             "caprobe probe --write-probes --rsa-max-bits 4096 --out x\n",
             'caprobe regenerate "$name" --rsa-max-bits 4096 --out x\n',
-            'km(&["regenerate", name, "--write-probes"])\n',
+            'run(&["regenerate", name, "--write-probes"])\n',
             '# caprobe regenerate "$name"\ncaprobe probe --out x\n',
         ):
             self.write("scripts/regen.sh", script)
             code, out = self.run_with()
             self.assertEqual(code, 1, out)
             self.assertIn("scripts/regen.sh", out)
-        self.write("scripts/regen.sh", 'km(&["regenerate", name, "--token", token, "--out", out])\n')
+        self.write("scripts/regen.sh", 'run(&["regenerate", name, "--token", token, "--out", out])\n')
         self.assertEqual(self.run_with()[0], 0)
         code, out = self.run_with(regen="caprobe probe --token t --write-probes --rsa-max-bits 4096 --out f")
         self.assertEqual(code, 1, out)

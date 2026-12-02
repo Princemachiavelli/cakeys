@@ -36,5 +36,5 @@ fn a_fresh_probe_is_the_committed_profile() {
     let w = Workdir::new("ftpm-probe");
     w.write_config(&ftpm_tokens(&module, &w.dir));
     let path = format!("modules/{profile}.toml");
-    assert_profile_conforms(|args| w.km(args), "ftpm", &profile, &path, &w.dir.join("profile.toml"));
+    assert_profile_conforms(|args| w.run(args), "ftpm", &profile, &path, &w.dir.join("profile.toml"));
 }

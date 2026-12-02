@@ -68,7 +68,7 @@ fn attributes_are_validated_per_class() {
             "[objects.o]\n{object}\n\n[specs.s]\nobject = \"o\"\n{attrs}\n\
              tokens.ref = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\" }}\n"
         ));
-        let o = e.km(&["validate"]);
+        let o = e.run(&["validate"]);
         assert!(code(&o) == 17 && stderr(&o).contains(why), "{attrs}: expected 17 and {why:?}: {}", stderr(&o));
     }
 
@@ -79,7 +79,7 @@ fn attributes_are_validated_per_class() {
          [specs.s]\nobject = \"o\"\nattributes = { CKA_SIGN = true, CKA_ALWAYS_AUTHENTICATE = true }\n\
          tokens.ref = { locator = { CKA_LABEL = \"x\" }, origin = \"adopt\" }\n",
     );
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     // ...but pop-sign-pin is what the lock records, never what keys.toml asks for.
     e.config(
@@ -102,7 +102,7 @@ fn attributes_are_validated_per_class() {
          [specs.s]\nobject = \"o\"\nattributes = { CKA_DERIVE = true, CKA_ALWAYS_AUTHENTICATE = true }\n\
          tokens.ref = { locator = { CKA_LABEL = \"x\" }, origin = \"adopt\", binding = \"pop-ecdh\" }\n",
     );
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
     assert!(stderr(&o).contains("only \"pop-sign\" proves possession with it"), "{}", stderr(&o));
 
@@ -114,7 +114,7 @@ fn attributes_are_validated_per_class() {
              [specs.s]\nobject = \"o\"\nattributes = {{ CKA_WRAP = true, CKA_TRUSTED = true }}\n\
              tokens.ref = {{ locator = {{ CKA_LABEL = \"trusted\" }}, origin = \"{origin}\" }}\n"
         ));
-        e.km(&["validate"])
+        e.run(&["validate"])
     };
     assert_eq!(code(&trusted("adopt")), 0, "adopted, a trusted key is only read");
     let o = trusted("create");
@@ -152,7 +152,7 @@ fn brainpool_p512_is_refused_clearly() {
         "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"brainpoolP512r1\"\n\n\
          [specs.k]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\ntokens.ref = { locator = { CKA_LABEL = \"bp512\" }, origin = \"create\" }\n",
     );
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 15);
     assert!(stderr(&o).contains("no RustCrypto crate"));
 }
@@ -172,7 +172,7 @@ fn provider_options_are_checked_by_the_provider() {
         ),
     )
     .unwrap();
-    let o = e.km(&["resolve", "--spec", "signing-soft", "--token", "ref"]);
+    let o = e.run(&["resolve", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     let refused = format!("provider {} takes no options", REF.provider);
     assert!(stderr(&o).contains(&format!("tokens.ref.options.tcti: {refused}")));
@@ -183,7 +183,7 @@ fn provider_options_are_checked_by_the_provider() {
         1,
     );
     std::fs::write(e.dir.join("keys.toml"), named).unwrap();
-    let o = e.km(&["validate"]);
+    let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert!(stderr(&o).contains(&refused));
 }
@@ -215,7 +215,7 @@ tokens.ref = { locator = { CKA_LABEL = "addr-k" }, origin = "create" }
         &["check", "signer"],
         &["check", "signer.id.rfc7093m4", "--spec", "signer-ref", "--token", "ref"],
     ] {
-        let o = e.km(args);
+        let o = e.run(args);
         assert_eq!(code(&o), 0, "{args:?}: {}", stderr(&o));
     }
     for args in [
@@ -242,7 +242,7 @@ tokens.ref = { locator = { CKA_LABEL = "addr-k" }, origin = "create" }
     let made = e.session().labelled("addr-k").len();
     assert!(made > 0);
     for verb in ["resolve", "lock", "check", "delete"] {
-        let o = e.km(&[verb, "signer"]);
+        let o = e.run(&[verb, "signer"]);
         assert_eq!(code(&o), 12, "{verb}: {}", stderr(&o));
     }
     assert_eq!(e.session().labelled("addr-k").len(), made, "an ambiguous delete removed something");
