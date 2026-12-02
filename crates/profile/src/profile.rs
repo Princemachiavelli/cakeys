@@ -142,6 +142,53 @@ pub struct Untested {
     pub note: Option<String>,
 }
 
+/// The `[untested]` table, split by the form of each key. A key that names a capability
+/// ([`Capability::parse`]) is an entry that the probe tried and could not decide, and any other
+/// key is an advertised mechanism that the probe did not try. The file keeps one table. A loaded
+/// profile holds only what [`Profile::untested_problems`] accepts: a capability's entry says
+/// [`Why::Device`] or [`Why::Cakeys`], and a mechanism's entry says neither.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UntestedTable {
+    /// The capabilities that the probe tried and could not decide.
+    pub capabilities: BTreeMap<Capability, Untested>,
+    /// The advertised mechanisms, by `CKM_*` name, that the probe did not try.
+    pub mechanisms: BTreeMap<String, Untested>,
+}
+
+impl UntestedTable {
+    /// Returns whether the table has no entry.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.capabilities.is_empty() && self.mechanisms.is_empty()
+    }
+
+    /// Returns every entry under the key that the file writes, sorted by that key.
+    #[must_use]
+    pub fn by_key(&self) -> BTreeMap<String, &Untested> {
+        self.capabilities
+            .iter()
+            .map(|(c, u)| (c.to_string(), u))
+            .chain(self.mechanisms.iter().map(|(m, u)| (m.clone(), u)))
+            .collect()
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for UntestedTable {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw: BTreeMap<String, Untested> = serde::Deserialize::deserialize(d)?;
+        let mut table = UntestedTable::default();
+        for (key, u) in raw {
+            // A capability is read only from the one key that writes it back, so no two keys
+            // name one entry.
+            match Capability::parse(&key) {
+                Ok(c) => table.capabilities.insert(c, u),
+                Err(_) => table.mechanisms.insert(key, u),
+            };
+        }
+        Ok(table)
+    }
+}
+
 /// What `C_GetMechanismInfo` reports for one mechanism (`[mechanism-info."CKM_X"]`). This is a
 /// claim that the probe records and checks against what it measured. It is never evidence.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -322,10 +369,11 @@ pub struct Profile {
     /// against it.
     #[serde(default)]
     pub advertise: Vec<String>,
-    /// The advertised mechanisms that the probe did not try, and why (`[untested]`). The answer
-    /// for one of these is unknown, and never yes.
+    /// The advertised mechanisms that the probe did not try, and the capabilities that it tried
+    /// and could not decide, each with the reason (`[untested]`). The answer for one of these is
+    /// unknown, and never yes.
     #[serde(default)]
-    pub untested: BTreeMap<String, Untested>,
+    pub untested: UntestedTable,
     /// What the profile subtracts (`[subtract]`).
     #[serde(default)]
     pub subtract: Subtract,
@@ -375,7 +423,7 @@ impl Profile {
             requires_provider: false,
             r#match: MatchInfo::default(),
             advertise: Vec::new(),
-            untested: BTreeMap::new(),
+            untested: UntestedTable::default(),
             subtract: Subtract::default(),
             add: Vec::new(),
             capabilities: BTreeMap::new(),
@@ -389,14 +437,17 @@ impl Profile {
         }
     }
 
-    /// Parses a profile file.
+    /// Parses a profile file, and refuses a profile whose `[untested]` table has a problem
+    /// ([`Self::untested_problems`]).
     ///
     /// # Errors
     ///
-    /// Returns the TOML error, with its line, as a message. The loader prefixes the message with
-    /// the file's path.
+    /// Returns the TOML error, with its line, as a message, or the problems of the `[untested]`
+    /// table. The loader prefixes the message with the file's path.
     pub fn from_toml(text: &str) -> Result<Profile, String> {
-        toml::from_str(text).map_err(|e| e.to_string())
+        let p: Profile = toml::from_str(text).map_err(|e| e.to_string())?;
+        let problems = p.untested_problems();
+        if problems.is_empty() { Ok(p) } else { Err(problems.join("; ")) }
     }
 
     /// Returns what is wrong with the `[untested]` table, one line for each problem: an entry for
@@ -410,27 +461,23 @@ impl Profile {
         let measured: std::collections::BTreeSet<String> =
             self.capabilities.iter().flat_map(|(c, r)| c.mechanisms(r.via.as_deref())).collect();
         let mut out = Vec::new();
-        for (name, u) in &self.untested {
-            // An entry for a capability: the probe tried it and could not decide.
-            if let Ok(c) = Capability::parse(name) {
-                if !u.why.undecided() {
-                    out.push(format!(
-                        "[untested] {name}: a capability's entry says device or cakeys, not {}",
-                        u.why.name()
-                    ));
-                }
-                if self.capabilities.contains_key(&c) {
-                    out.push(format!("[untested] {name}: also a row"));
-                }
-                continue;
+        // An entry for a capability: the probe tried it and could not decide.
+        for (c, u) in &self.untested.capabilities {
+            if !u.why.undecided() {
+                out.push(format!("[untested] {c}: a capability's entry says device or cakeys, not {}", u.why.name()));
             }
+            if self.capabilities.contains_key(c) {
+                out.push(format!("[untested] {c}: also a row"));
+            }
+        }
+        for (name, u) in &self.untested.mechanisms {
             if u.why.undecided() {
                 out.push(format!("[untested] {name}: {} names a capability, and this is none", u.why.name()));
             }
-            if !self.advertise.iter().any(|a| a == name) {
+            if !self.advertise.contains(name) {
                 out.push(format!("[untested] {name}: the module does not advertise it"));
             }
-            if self.subtract.mechanisms.iter().any(|a| a == name) {
+            if self.subtract.mechanisms.contains(name) {
                 out.push(format!("[untested] {name}: also subtracted, so it was tried"));
             }
             if measured.contains(name) {
@@ -473,7 +520,7 @@ impl Profile {
                 r.evidence.as_deref().unwrap_or_default()
             ));
         }
-        let u = self.untested.get(&c.to_string()).filter(|u| u.why.undecided())?;
+        let u = self.untested.capabilities.get(c)?;
         Some(format!(
             "unknown, not the module's no: the probe could not decide it ({}{}); {REPROBE}",
             u.why.name(),
@@ -585,14 +632,15 @@ impl Profile {
     /// the key types for which [`Self::generation`] returns `Some`.
     #[must_use]
     pub fn generation_key_types(&self) -> std::collections::BTreeSet<&str> {
-        let rows = self.capabilities.keys().filter_map(|c| match c {
-            Capability::Generate { key_type, on: On::Item(_) | On::Bits(_) | On::Bytes(_) } => Some(key_type.name()),
-            _ => None,
-        });
-        let undecided = self.untested.iter().filter(|(_, u)| u.why.undecided()).filter_map(|(name, _)| {
-            let kt = name.strip_prefix("generate.")?.split_once('.')?.0;
-            Capability::parse(name).is_ok().then_some(kt)
-        });
+        fn generated(c: &Capability) -> Option<&str> {
+            match c {
+                Capability::Generate { key_type, .. } => Some(key_type.name()),
+                _ => None,
+            }
+        }
+        // A capability that the probe could not decide counts, as [`Self::generation`] reads it.
+        let rows = self.capabilities.keys().filter_map(generated);
+        let undecided = self.untested.capabilities.keys().filter_map(generated);
         rows.chain(undecided).chain(self.reported.keys().map(String::as_str)).collect()
     }
 
@@ -633,16 +681,16 @@ impl Profile {
         // A size that the probe could not decide also causes a refusal, and interpolation does
         // not cross it. If an undecided size lies between two sizes that generated, there is no
         // evidence that the sizes between them work.
-        for (name, _) in self.untested.iter().filter(|(_, u)| u.why.undecided()) {
-            let Ok(Capability::Generate { key_type: kt, on }) = Capability::parse(name) else { continue };
+        for c in self.untested.capabilities.keys() {
+            let Capability::Generate { key_type: kt, on } = c else { continue };
             if kt != key_type {
                 continue;
             }
             any = true;
             match on {
-                On::Item(i) => row.cannot.push(i),
-                On::Bits(b) => row.cannot_bits.push(b),
-                On::Bytes(b) => row.cannot_bytes.push(b),
+                On::Item(i) => row.cannot.push(i.clone()),
+                On::Bits(b) => row.cannot_bits.push(*b),
+                On::Bytes(b) => row.cannot_bytes.push(*b),
             }
         }
         any.then_some(row)

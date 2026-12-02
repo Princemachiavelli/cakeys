@@ -255,10 +255,11 @@ This section lists what the probe measures. The work that is still open is in
   probe could not decide, with the reason `device` or `cakeys` (see Provenance, above). An entry
   reads as *unknown*, never as *yes*. The exception is `scope`, which covers the digests that the
   tools compute on the host: such a mechanism keeps the answer that the module's advertisement
-  gives. `Profile::untested_problems` and an emitter test keep the entries consistent. The limits
-  of cryptoki itself (`CKM_AES_CFB128`, `CKM_XEDDSA`, `CKM_AES_KEY_WRAP_KWP`) are notes and
-  subtractions in `profiles/layers/cryptoki.toml`, and the layer of the patched binding is in
-  `binding.rs`.
+  gives. The loader refuses a profile whose entries are inconsistent
+  (`Profile::untested_problems`), so a profile from a `--profiles` or `profileDirs` directory is
+  checked as the committed ones are. The limits of cryptoki itself (`CKM_AES_CFB128`,
+  `CKM_XEDDSA`, `CKM_AES_KEY_WRAP_KWP`) are notes and subtractions in
+  `profiles/layers/cryptoki.toml`, and the layer of the patched binding is in `binding.rs`.
 - **Secret keys**: the probe computes `commit.<kind>.<key type>.<bytes>` with the verbs' own
   `Token::commit`. It computes each commitment twice on one key, and once on a second key, to
   check that the value stays the same for one key and differs between keys. The gate

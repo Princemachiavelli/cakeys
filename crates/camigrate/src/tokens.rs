@@ -333,13 +333,8 @@ fn probed_of(module: &Profile, stack: &Resolved, usable: &BTreeSet<String>) -> P
     // A capability that the probe could not decide answers as an unknown no. It is never left out,
     // because the claims would then decide it. Such a capability is an `[untested]` entry keyed by
     // the capability.
-    let undecided: Vec<(Capability, Option<&cakeys_profile::Row>)> = module
-        .untested
-        .iter()
-        .filter(|(_, u)| u.why.undecided())
-        .filter_map(|(k, _)| Capability::parse(k).ok())
-        .map(|c| (c, None))
-        .collect();
+    let undecided: Vec<(Capability, Option<&cakeys_profile::Row>)> =
+        module.untested.capabilities.keys().map(|c| (c.clone(), None)).collect();
     let entries = module.capabilities.iter().map(|(c, r)| (c.clone(), Some(r))).chain(undecided);
     for (c, row) in entries {
         let c = &c;

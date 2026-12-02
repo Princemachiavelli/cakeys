@@ -26,9 +26,10 @@ pub(crate) fn diff(generated: &Profile, claimed: &Profile) -> Vec<String> {
     sets("subtract.key-types", &generated.subtract.key_types, &claimed.subtract.key_types, &mut out);
     sets("add", &generated.add, &claimed.add, &mut out);
     restrictions(generated, claimed, &mut out);
-    let names: BTreeSet<&String> = generated.untested.keys().chain(claimed.untested.keys()).collect();
+    let (g_untested, c_untested) = (generated.untested.by_key(), claimed.untested.by_key());
+    let names: BTreeSet<&String> = g_untested.keys().chain(c_untested.keys()).collect();
     for name in names {
-        match (generated.untested.get(name), claimed.untested.get(name)) {
+        match (g_untested.get(name), c_untested.get(name)) {
             (Some(g), Some(c)) if g.why != c.why => {
                 out.push(format!("untested.{name}: observed {}, claimed {}", g.why.name(), c.why.name()));
             }
