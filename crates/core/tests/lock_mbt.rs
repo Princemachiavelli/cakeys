@@ -330,8 +330,8 @@ impl Default for Mbt {
             .map(|c| (c, parse_config_with(&CONFIG.replace("CURVE", c), Path::new("keys.toml"), &|_| None).unwrap()))
             .collect();
         let mut types: Vec<(String, ObjectCfg)> =
-            configs.iter().map(|(c, cfg)| ((*c).to_owned(), cfg.objects["k"].clone())).collect();
-        types.push(("aes".into(), configs["secp256r1"].objects["aes"].clone()));
+            configs.iter().map(|(c, cfg)| ((*c).to_owned(), cfg.object("k").unwrap().cfg().clone())).collect();
+        types.push(("aes".into(), configs["secp256r1"].object("aes").unwrap().cfg().clone()));
         Mbt {
             configs,
             types,
@@ -428,7 +428,7 @@ impl Mbt {
             ids: i.schemes.iter().map(|s| (s.clone(), material_id(i.material, s))).collect(),
             binding,
             assurance: cakeys_core::plan::assurance(
-                t.object.class,
+                t.object.class(),
                 binding,
                 attestation.as_ref().map(|a| a.kind.as_str()),
             ),

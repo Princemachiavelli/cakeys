@@ -804,16 +804,17 @@ pub(super) mod tests {
         set(&mut bad, &|r| r.provenance = Some(Provenance { origin: Some(origin.clone()) }));
         assert!(bad.check(path).unwrap_err().to_string().contains("origin method"));
 
-        let cfg: Config = toml::from_str(
-            "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
-             [specs.s]\nobject = \"k\"\ntokens.t = { locator = { CKA_LABEL = \"k\" } }\n",
-        )
-        .unwrap();
+        let object = "[tokens.t]\ntokenLabel = \"t\"\n\n\
+             [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n";
+        let cfg = crate::testing::config(&format!(
+            "{object}[specs.s]\nobject = \"k\"\nattributes = {{ CKA_SIGN = true }}\n\
+             tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n"
+        ));
         let unnamed = "observations.\"sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=\"";
         assert_eq!(gc(&cfg, &mut lock.clone(), false), [unnamed]);
         // When the spec is removed, `gc` removes its realisation and the observation that only
         // that realisation named.
-        let cfg = Config { specs: BTreeMap::new(), ..cfg };
+        let cfg = crate::testing::config(object);
         let stale = gc(&cfg, &mut lock, true);
         assert_eq!(stale.len(), 3, "{stale:?}");
         assert!(lock.realisations.is_empty() && lock.observations.is_empty());
@@ -828,11 +829,12 @@ pub(super) mod tests {
     fn gc_and_save_leave_a_lock_that_loads() {
         let path = Path::new("test.lock");
         let mut lock = attestable_lock();
-        let renamed: Config = toml::from_str(
-            "[objects.renamed]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
-             [specs.s]\nobject = \"renamed\"\ntokens.t = { locator = { CKA_LABEL = \"k\" } }\n",
-        )
-        .unwrap();
+        let renamed = crate::testing::config(
+            "[tokens.t]\ntokenLabel = \"t\"\n\n\
+             [objects.renamed]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [specs.s]\nobject = \"renamed\"\nattributes = { CKA_SIGN = true }\n\
+             tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n",
+        );
         let stale = gc(&renamed, &mut lock, true);
         assert!(stale.contains(&"realisations.s.t".to_owned()) && stale.contains(&"objects.k".to_owned()), "{stale:?}");
         lock.check(path).unwrap();

@@ -252,7 +252,7 @@ impl Addresses {
         }
         let mut units = Vec::new();
         for o in &self.objects {
-            let mut specs = self.spec.iter().filter(|s| cfg.specs.get(s.as_str()).is_some_and(|c| c.object == *o));
+            let mut specs = self.spec.iter().filter(|s| cfg.specs().get(s.as_str()).is_some_and(|c| c.object == *o));
             match specs.next() {
                 None => units.push((Some(o.as_str()), None)),
                 Some(first) => {
@@ -264,7 +264,7 @@ impl Addresses {
         // A --spec that realises none of the named objects is refused. An unknown spec gets the
         // error that `Config::address` gives for it, as the pair of that spec alone would.
         if let Some(s) = self.spec.iter().find(|s| !units.iter().any(|(_, u)| *u == Some(s.as_str()))) {
-            let Some(c) = cfg.specs.get(s.as_str()) else {
+            let Some(c) = cfg.specs().get(s.as_str()) else {
                 cfg.address(None, Some(s), self.token.as_deref())?;
                 return Err(KmError::Validation(format!("unknown spec '{s}'").into()));
             };
@@ -478,9 +478,9 @@ impl Run<'_> {
         // before any token is opened.
         let object = reference.map(|r| ops::split_reference(r).0);
         let (spec_name, token_name) = cfg.address(object, spec, token)?;
-        let object = &cfg.specs[&spec_name].object;
+        let object = &cfg.specs()[&spec_name].object;
         let key_file = format == Format::Pkcs11ProviderPem;
-        if key_file && cfg.objects.get(object).is_some_and(|o| o.class != ObjectClass::PrivateKey) {
+        if key_file && cfg.object(object).is_some_and(|o| o.class() != ObjectClass::PrivateKey) {
             return Err(KmError::Unsupported(
                 format!(
                     "--format pkcs11-provider-pem for '{object}': pkcs11-provider's key files name private keys only"
@@ -505,7 +505,7 @@ impl Run<'_> {
         // pkcs11-provider finds a private key's public half by CKA_ID alone. Without a CKA_ID, a
         // module whose private key holds no public point (SoftHSM) gives OpenSSL no public key.
         let t = Target::new(cfg, &r.spec, &r.token)?;
-        if tok.key_id(&t.object, &t.on_token.locator, t.on_token.public_only)?.is_none() {
+        if tok.key_id(t.object.cfg(), &t.on_token.locator, t.on_token.public_only)?.is_none() {
             notes.warn(format!(
                 "'{object}' on '{}' has no CKA_ID: pkcs11-provider finds a private key's public half by \
                  CKA_ID, so unless the module puts the public key on the private object, OpenSSL cannot \
@@ -583,7 +583,7 @@ impl Run<'_> {
     /// capability profiles, which are resolved from keys.toml and the lock. No token is opened.
     /// Each pair's mode is printed on stdout only when the run passes.
     fn validate(&self, notes: &mut Notes) -> anyhow::Result<()> {
-        for (name, t) in &self.opener.cfg.tokens {
+        for (name, t) in self.opener.cfg.tokens() {
             let Some(p) = t.named_provider() else { continue };
             // A named provider also checks the token's options here. An auto-detected provider is
             // known only after the token is opened, so it can check the options only then.
@@ -601,11 +601,11 @@ impl Run<'_> {
         // A token whose stack does not resolve also goes through the gate. Each pair on it defers
         // its rules by name and says why.
         let mut stacks = BTreeMap::new();
-        for (name, t) in &self.opener.cfg.tokens {
+        for (name, t) in self.opener.cfg.tokens() {
             stacks.insert(name.as_str(), cakeys_pkcs11::gate::stack(name, t, &self.lock)?);
         }
         let (mut refusals, mut modes) = (Vec::new(), Vec::new());
-        for (spec_name, spec) in &self.opener.cfg.specs {
+        for (spec_name, spec) in self.opener.cfg.specs() {
             for token in spec.tokens.keys() {
                 let t = Target::new(&self.opener.cfg, spec_name, token)?;
                 let mode = ops::plan_mode(&t)?;

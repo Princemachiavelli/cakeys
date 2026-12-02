@@ -35,14 +35,14 @@ impl Token {
     ) -> Result<BTreeMap<String, String>> {
         let mut ids = BTreeMap::new();
         match mode {
-            Mode::Direct if class_of(&object) == ObjectClass::CERTIFICATE => {
+            Mode::Direct if class_of(object.cfg()) == ObjectClass::CERTIFICATE => {
                 let Some(Attribute::Value(der)) = self.attr(h, AttributeType::Value)? else {
                     return Err(KmError::Unsupported("certificate has no readable CKA_VALUE".into()));
                 };
                 ids.insert(Scheme::Certhash.name().into(), id::sri(&der));
                 ids.insert(Scheme::Rfc7093m4.name().into(), id::sri(&id::cert_spki(&der)?));
             }
-            Mode::Direct if class_of(&object) == ObjectClass::DATA => {
+            Mode::Direct if class_of(object.cfg()) == ObjectClass::DATA => {
                 // The ID is the SHA-256 hash of the content, which is the same SRI hash as a
                 // flat Nix fixed-output hash.
                 let Some(Attribute::Value(value)) = self.attr(h, AttributeType::Value)? else {
@@ -59,7 +59,7 @@ impl Token {
             }
             Mode::Commitment => {
                 for c in commits {
-                    ids.insert(c.scheme().name().into(), id::sri(&self.commit(h, &object, *c, commitment_label)?));
+                    ids.insert(c.scheme().name().into(), id::sri(&self.commit(h, object.cfg(), *c, commitment_label)?));
                 }
             }
             Mode::WrapRebind => {
@@ -373,7 +373,7 @@ impl Token {
         let blob = s.wrap_key(&wrap, kek.handle(), target).map_err(fail("C_WrapKey"))?;
         let copy = s.unwrap_key(&wrap, kek.handle(), &blob, &template).map_err(fail("C_UnwrapKey"))?;
         let copy = SessionObject::new(s, copy);
-        commits.iter().map(|c| Ok((*c, self.commit(copy.handle(), &object, *c, commitment_label)?))).collect()
+        commits.iter().map(|c| Ok((*c, self.commit(copy.handle(), object.cfg(), *c, commitment_label)?))).collect()
     }
 
     /// Returns the template of the wrap-rebind copy of the key of `object` for `commits`

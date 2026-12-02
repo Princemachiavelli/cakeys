@@ -251,7 +251,7 @@ fn landed_checks(p: &mut plan::Plan, dst: &Target, to: &Token, lock: &Lock) {
 /// `Unavailable` (16) when the token fails a search.
 fn public_half(dst: &Target, to: &Token, lock: &Lock) -> cakeys_core::Result<Option<Vec<u8>>> {
     let pinned = lock.objects.get(dst.object_name).and_then(|o| o.ids.get("rfc7093m4"));
-    let (true, Some(pinned)) = (matches!(dst.object.class, Class::PrivateKey | Class::PublicKey), pinned) else {
+    let (true, Some(pinned)) = (matches!(dst.object.class(), Class::PrivateKey | Class::PublicKey), pinned) else {
         return Ok(None);
     };
     let loc = &dst.on_token.locator;
@@ -316,7 +316,7 @@ fn limit_token_plans(plans: &mut [plan::Plan]) {
 /// `origin = "import"`, and `None` otherwise.
 fn no_import_pair(cfg: &Config, object: &str, to: &str) -> Option<String> {
     let origins: Vec<KeyOrigin> = cfg
-        .specs
+        .specs()
         .values()
         .filter(|s| s.object == object)
         .filter_map(|s| s.tokens.get(to).map(SpecTokenCfg::key_origin))
@@ -342,7 +342,7 @@ pub(crate) fn source_target<'a>(
 
 /// Returns the spec that `--spec` names for `object`, if there is one.
 pub(crate) fn spec_for<'a>(cfg: &Config, specs: &'a [String], object: &str) -> Option<&'a str> {
-    specs.iter().map(String::as_str).find(|s| cfg.specs.get(*s).is_some_and(|c| c.object == object))
+    specs.iter().map(String::as_str).find(|s| cfg.specs().get(*s).is_some_and(|c| c.object == object))
 }
 
 /// Checks that every `--spec` selects something: a spec that keys.toml names, of one of the
@@ -357,7 +357,7 @@ pub(crate) fn specs_select<'a>(
 ) -> cakeys_core::Result<()> {
     let objects: Vec<&str> = objects.collect();
     for name in specs {
-        let Some(spec) = cfg.specs.get(name) else {
+        let Some(spec) = cfg.specs().get(name) else {
             return Err(KmError::Validation(format!("--spec '{name}': keys.toml has no such spec").into()));
         };
         if !spec.tokens.contains_key(token) || !objects.contains(&spec.object.as_str()) {
@@ -396,7 +396,7 @@ pub(crate) fn specs_import(
     landing: &[KeyOrigin],
 ) -> cakeys_core::Result<()> {
     for name in specs {
-        if let Some(on) = cfg.specs.get(name).and_then(|s| s.tokens.get(token))
+        if let Some(on) = cfg.specs().get(name).and_then(|s| s.tokens.get(token))
             && !landing.contains(&on.key_origin())
         {
             return Err(KmError::Validation(
@@ -426,13 +426,13 @@ pub(crate) fn import_target<'a>(
     let on_to = |s: &'a SpecCfg| s.tokens.get(to).filter(|_| s.object == object);
     let named = |name: &str| spec.is_none_or(|n| n == name);
     let specs: Vec<&str> = cfg
-        .specs
+        .specs()
         .iter()
         .filter(|(name, s)| named(name) && on_to(s).is_some_and(|t| landing.contains(&t.key_origin())))
         .map(|(name, _)| name.as_str())
         .collect();
     let elsewhere =
-        cfg.specs.iter().find_map(|(name, s)| on_to(s).filter(|_| named(name)).map(|t| (name, t.key_origin())));
+        cfg.specs().iter().find_map(|(name, s)| on_to(s).filter(|_| named(name)).map(|t| (name, t.key_origin())));
     match specs.as_slice() {
         [one] => Target::new(cfg, one, to),
         [] => Err(KmError::Validation(match (spec, elsewhere) {
@@ -479,12 +479,12 @@ fn unprovable(dst: &Target, target: &crate::side::Side) -> Option<String> {
 /// the key instead of stopping at it.
 pub(crate) fn no_export(cfg: &Config, object: &str, from: &str) -> Option<String> {
     let realises = |s: &SpecCfg| s.object == object && s.tokens.contains_key(from);
-    if let Some((name, _)) = cfg.specs.iter().find(|(_, s)| s.migrate.no_export && realises(s)) {
+    if let Some((name, _)) = cfg.specs().iter().find(|(_, s)| s.migrate.no_export && realises(s)) {
         return Some(format!("migrate.noExport in spec '{name}'"));
     }
-    cfg.tokens.iter().find_map(|(token, t)| {
+    cfg.tokens().iter().find_map(|(token, t)| {
         let spec = t.migrate.transport_with.as_deref()?;
-        realises(cfg.specs.get(spec)?)
+        realises(cfg.specs().get(spec)?)
             .then(|| format!("the transport key of token '{token}' (migrate.transportWith = \"{spec}\")"))
     })
 }
@@ -503,7 +503,7 @@ pub(crate) fn realised_target<'a>(
         .realisations
         .iter()
         .find(|(_, by_token)| by_token.get(token).is_some_and(|r| r.object == object))
-        .and_then(|(spec, _)| cfg.specs.get_key_value(spec).map(|(name, _)| name.as_str()))
+        .and_then(|(spec, _)| cfg.specs().get_key_value(spec).map(|(name, _)| name.as_str()))
         .ok_or_else(|| {
             KmError::PreconditionFailed(Reason::check(
                 Check::LockRealised,

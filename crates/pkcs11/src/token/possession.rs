@@ -728,7 +728,7 @@ fn ecdsa_hash(object: Object<'_>) -> Result<pop::HashAlg> {
     let curve = object.curve();
     curve.and_then(pop::HashAlg::for_curve).ok_or_else(|| {
         KmError::Unsupported(
-            format!("ECDSA on {}", curve.map_or_else(|| object.class.to_string(), |c| c.name().into())).into(),
+            format!("ECDSA on {}", curve.map_or_else(|| object.class().to_string(), |c| c.name().into())).into(),
         )
     })
 }
@@ -912,7 +912,7 @@ mod tests {
         for object in &objects {
             let kind = object.kind().unwrap();
             for binding in bindings {
-                let groups = proof_mechanisms(Object::new(object).unwrap(), binding).unwrap();
+                let groups = proof_mechanisms(Object::parse(object).unwrap(), binding).unwrap();
                 let ours: Vec<String> =
                     groups.first().map(|g| g.iter().map(ToString::to_string).collect()).unwrap_or_default();
                 assert_eq!(ours, cakeys_core::plan::proof_mechanisms(binding, kind), "{object:?} {binding}");

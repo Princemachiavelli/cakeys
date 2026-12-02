@@ -1,7 +1,7 @@
 //! The load rules of keys.toml beyond its schema: the checks that `parse_config_with` makes across
 //! objects, specs and tokens after the file has parsed.
 
-use super::{Config, KeyOrigin, ObjectCfg, TokenCfg, secret_in_store};
+use super::{Config, KeyOrigin, ObjectCfg, RawConfig, TokenCfg, secret_in_store};
 use crate::error::{KmError, Result};
 use crate::known::{Known, Permission};
 use crate::types::{KeyType, ObjectClass};
@@ -99,7 +99,7 @@ pub(crate) fn is_name(n: &str) -> bool {
 /// reference at `.id.`, the lock and `gc` join names with dots, and the Nix library puts the names
 /// in a shell command. A name that does not match is invalid at load (17), before any other rule
 /// names it.
-pub(super) fn check_names(cfg: &Config) -> std::result::Result<(), String> {
+pub(super) fn check_names(cfg: &RawConfig) -> std::result::Result<(), String> {
     let names = cfg
         .objects
         .keys()
@@ -129,16 +129,15 @@ pub(super) fn check_transport_keys(cfg: &Config) -> std::result::Result<(), Stri
             return Err(format!("{what}, but that spec does not realise it on '{token}'"));
         }
         let rsa = cfg
-            .objects
-            .get(&s.object)
-            .is_some_and(|o| o.class == ObjectClass::PrivateKey && o.key_type == Some(KeyType::Rsa));
+            .object(&s.object)
+            .is_some_and(|o| o.class() == ObjectClass::PrivateKey && o.key_type() == Some(KeyType::Rsa));
         if !rsa {
             return Err(format!("{what}: a transport key is an RSA private key, and '{}' is not", s.object));
         }
         // A transport key protects the keys that are wrapped to it only as well as its own size
         // allows, so a key below 2048 bits is refused (camigrate also refuses a smaller key that
         // it finds on a token).
-        if let Some(bits) = cfg.objects.get(&s.object).and_then(|o| o.modulus_bits).filter(|b| *b < 2048) {
+        if let Some(bits) = cfg.object(&s.object).and_then(|o| o.cfg().modulus_bits).filter(|b| *b < 2048) {
             return Err(format!("{what}: a transport key has at least 2048 bits, and '{}' declares {bits}", s.object));
         }
         // The spec must grant unwrap and must declare that extraction is refused. An undeclared
@@ -196,7 +195,7 @@ pub(super) fn check_origins(cfg: &Config) -> std::result::Result<(), String> {
             }
             // The file of any other object is read as it is, because a data object's value may
             // itself be hex text.
-            if cfg.objects.get(object).is_some_and(|o| o.class != ObjectClass::SecretKey) {
+            if cfg.object(object).is_some_and(|o| o.class() != ObjectClass::SecretKey) {
                 return Err(format!(
                     "object '{object}': migrate.encoding = \"{e}\" applies to secret keys only; any other \
                      object's file is read for what it holds"
@@ -208,7 +207,7 @@ pub(super) fn check_origins(cfg: &Config) -> std::result::Result<(), String> {
         // file would pin a guess (docs/FILE.md F4).
         if m.file.is_some()
             && m.encoding.is_none()
-            && cfg.objects.get(object).is_some_and(|o| o.class == ObjectClass::SecretKey && o.value_len.is_none())
+            && cfg.object(object).is_some_and(|o| o.class() == ObjectClass::SecretKey && o.cfg().value_len.is_none())
         {
             return Err(format!(
                 "object '{object}': a secret key's migrate.file needs the key's valueLen or migrate.encoding = \
@@ -220,8 +219,8 @@ pub(super) fn check_origins(cfg: &Config) -> std::result::Result<(), String> {
     // creates each object.
     let mut created: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for (spec_name, spec) in &cfg.specs {
-        let Some(object) = cfg.objects.get(&spec.object) else { continue };
-        let key = matches!(object.class, ObjectClass::PrivateKey | ObjectClass::SecretKey);
+        let (_, object) = cfg.object_of(spec);
+        let key = matches!(object.class(), ObjectClass::PrivateKey | ObjectClass::SecretKey);
         let has_file = cfg.object_migrate.get(&spec.object).is_some_and(|m| m.file.is_some());
         for (token, on) in &spec.tokens {
             let what = format!("spec '{spec_name}' on token '{token}'");
@@ -250,7 +249,7 @@ pub(super) fn check_origins(cfg: &Config) -> std::result::Result<(), String> {
                 continue;
             }
             if !key {
-                return Err(format!("{what}: {} objects are adopted or imported, never created", object.class));
+                return Err(format!("{what}: {} objects are adopted or imported, never created", object.class()));
             }
             if has_file {
                 return Err(format!(
@@ -427,7 +426,7 @@ mod tests {
         let cfg = load(&(ec.to_owned() + &file("/run/keys/k.pem")), from_file, from_file).unwrap();
         assert_eq!(cfg.specs["k"].tokens["b"].key_origin(), KeyOrigin::File);
         assert_eq!(
-            cfg.objects["k"],
+            cfg.objects["k"].cfg,
             ObjectCfg { curve: Some("secp256r1".into()), ..ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Ec)) }
         );
         assert_eq!(cfg.object_file("k", &|_| None).unwrap(), Some(PathBuf::from("/run/keys/k.pem")));
@@ -636,8 +635,8 @@ mod tests {
             let text = format!("[objects.o]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_DES3\"\n{len}\n");
             parse_config_with(&text, Path::new("keys.toml"), &|_| None)
         };
-        assert_eq!(des3("").unwrap().objects["o"].value_len, Some(24));
-        assert_eq!(des3("").unwrap().objects["o"], des3("valueLen = 24").unwrap().objects["o"]);
+        assert_eq!(des3("").unwrap().objects["o"].cfg.value_len, Some(24));
+        assert_eq!(des3("").unwrap().objects["o"].cfg, des3("valueLen = 24").unwrap().objects["o"].cfg);
         for wrong in ["valueLen = 16", "valueLen = 0", "valueLen = 32"] {
             let err = des3(wrong).unwrap_err();
             assert!(matches!(&err, KmError::Validation(m) if m.contains("a CKK_DES3 key is 24 bytes")), "{err}");

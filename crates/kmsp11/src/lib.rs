@@ -264,11 +264,12 @@ fn check_reported(row: &Row, declared: &std::collections::BTreeMap<String, AttrV
 /// `CKA_ALLOWED_MECHANISMS`, the row is the table's first row of that purpose (PKCS#1 v1.5 with
 /// SHA-256 for RSA signing, and OAEP with SHA-256 for decryption).
 fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -> Result<&'static Row> {
-    let kt = object.key_type().ok_or_else(|| KmError::Unsupported(format!("{} on Cloud KMS", object.class).into()))?;
+    let kt =
+        object.key_type().ok_or_else(|| KmError::Unsupported(format!("{} on Cloud KMS", object.class()).into()))?;
     let unsupported = |why: String| Err(KmError::Unsupported(why.into()));
     let on = match kt {
-        Kt::Ec => object.curve.clone().unwrap_or_default(),
-        Kt::Rsa => object.modulus_bits.unwrap_or_default().to_string(),
+        Kt::Ec => object.curve().map_or("", cakeys_core::id::Curve::name).to_owned(),
+        Kt::Rsa => object.cfg().modulus_bits.unwrap_or_default().to_string(),
         Kt::Aes => {
             return unsupported(
                 "Cloud KMS AES keys serve only GCM, CBC and CTR: cakeys identifies an AES key by CMAC, an \
@@ -277,7 +278,7 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
             );
         }
         Kt::Sha1Hmac | Kt::Sha224Hmac | Kt::Sha256Hmac | Kt::Sha384Hmac | Kt::Sha512Hmac => {
-            (object.value_len.unwrap_or_default() * 8).to_string()
+            (object.cfg().value_len.unwrap_or_default() * 8).to_string()
         }
         Kt::Des3 => return unsupported("Cloud KMS has no Triple DES keys".into()),
         Kt::EcEdwards | Kt::GenericSecret => {
@@ -392,7 +393,7 @@ impl Provider for Kmsp11 {
         loc: &Locator,
         binding: Option<Binding>,
     ) -> Result<Option<Generation>> {
-        if !matches!(object.class, Class::PrivateKey | Class::SecretKey) {
+        if !matches!(object.class(), Class::PrivateKey | Class::SecretKey) {
             return Ok(None);
         }
         let label = match (&loc.label, &loc.id) {
@@ -480,7 +481,7 @@ mod tests {
     }
 
     fn pick(o: &ObjectCfg, s: &SpecCfg, b: Option<Binding>) -> std::result::Result<String, String> {
-        Object::new(o).and_then(|o| algorithm_for(o, s, b)).map(|r| r.algorithm.clone()).map_err(|e| e.to_string())
+        Object::parse(o).and_then(|o| algorithm_for(o, s, b)).map(|r| r.algorithm.clone()).map_err(|e| e.to_string())
     }
 
     #[test]
@@ -629,12 +630,12 @@ mod tests {
         let at =
             |label: Option<&str>, id: Option<&str>| Locator { label: label.map(Into::into), id: id.map(Into::into) };
         let g = Kmsp11
-            .generation(Object::new(&ec).unwrap(), &s, &at(Some("signing-1"), None), Some(Binding::PopSign))
+            .generation(Object::parse(&ec).unwrap(), &s, &at(Some("signing-1"), None), Some(Binding::PopSign))
             .unwrap()
             .unwrap();
         assert_eq!(g.keygen, MechanismType::ECC_KEY_PAIR_GEN);
         assert_eq!(g.template[0], Attribute::Label(b"signing-1".to_vec()));
-        assert!(Kmsp11.generation(Object::new(&ec).unwrap(), &s, &at(Some("a b"), None), None).is_err());
-        assert!(Kmsp11.generation(Object::new(&ec).unwrap(), &s, &at(Some("x"), Some("01")), None).is_err());
+        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &at(Some("a b"), None), None).is_err());
+        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &at(Some("x"), Some("01")), None).is_err());
     }
 }

@@ -254,7 +254,7 @@ fn host_transport(made: &mut Made) -> Option<Transport> {
         let host = rsa::PrivateKey::from_pkcs8_der(TRANSPORT_KEY)
             .map_err(|e| KmError::Unsupported(format!("the host reads no RSA test key: {e}").into()))?;
         let object = ObjectCfg { modulus_bits: Some(2048), ..ObjectCfg::new(Class::PrivateKey, Some(Kt::Rsa)) };
-        let o = Object::new(&object)?;
+        let o = Object::parse(&object)?;
         let spki = id::spki_canonical(&spki_of_pkcs8(TRANSPORT_KEY)?)?;
         let parts = private_from_pkcs8(TRANSPORT_KEY, Kt::Rsa, None)?;
         let (loc, label) = made.locator();
@@ -311,7 +311,7 @@ fn mark_slot(made: &mut Made) -> Result<()> {
             .ok_or_else(|| KmError::Unsupported("the probe's certificate cannot carry the slot's key".into()))?;
         let mut t = vec![Attribute::Token(true)];
         t.extend(host_encoding(&loc, &object, &mark)?);
-        let on = Declared { object: Object::new(&object)?, spec: &probe_spec, locator: &loc };
+        let on = Declared { object: Object::parse(&object)?, spec: &probe_spec, locator: &loc };
         let t = made.tok.provider.adjusted(&Template::Object(on), t)?;
         made.tok.managing("marking the scratch slot", || {
             session
@@ -443,7 +443,7 @@ fn import_private(
 ) -> Result<()> {
     let cap = Capability::Import { key_type: key.key_type.clone(), on: key.on.clone() };
     let read = || -> Result<_> {
-        let object = Object::new(&key.object)?;
+        let object = Object::parse(&key.object)?;
         let spki = id::spki_canonical(&spki_of_pkcs8(key.der)?)?;
         Ok((object, spki, private_from_pkcs8(key.der, key.kt, object.curve())?))
     };
@@ -601,7 +601,7 @@ fn public_object(class: Class) -> ObjectCfg {
 /// locator or the value.
 fn host_encoding(locator: &Locator, object: &ObjectCfg, value: &[u8]) -> Result<Vec<Attribute>> {
     let mut t = locator_attrs(locator)?;
-    t.extend(public_object_attrs(Object::new(object)?, value)?);
+    t.extend(public_object_attrs(Object::parse(object)?, value)?);
     Ok(t)
 }
 
@@ -1094,7 +1094,7 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
     // The provider adjusts every template here in the same way as it does for the verbs
     // (`Provider::template`).
     let object = super::secrets::secret_object(kt, n);
-    let (object, key_type) = match Object::new(&object).and_then(|o| Ok((o, token::key_type_of(o)?))) {
+    let (object, key_type) = match Object::parse(&object).and_then(|o| Ok((o, token::key_type_of(o)?))) {
         Ok(t) => t,
         Err(e) => {
             made.undetermined.push(format!("no {cap} row: {}", evidence(made.tok, &e)));
@@ -1142,7 +1142,7 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
     let checked = match commit {
         Some(c) => made
             .tok
-            .commit(h, &object, c, "cakeys probe: import")
+            .commit(h, object.cfg(), c, "cakeys probe: import")
             .map(|v| (Some(v), Checked::unverified()))
             .map_err(|e| ("commitment", e)),
         None => Checked::verified(same_aes(made, h, value)).map(|c| (None, c)).map_err(|e| ("check value", e)),
@@ -1166,7 +1166,7 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
         adjusted(label, Via::Unwrap, t)
     };
     let same = |m: &Made, h2| match (commit, &first) {
-        (Some(c), Some(first)) => match m.tok.commit(h2, &object, c, "cakeys probe: import") {
+        (Some(c), Some(first)) => match m.tok.commit(h2, object.cfg(), c, "cakeys probe: import") {
             Ok(v) if &v == first => Ok(Checked::unverified()),
             Ok(_) => Err(KmError::Conflict(Reason::check(Check::ProbeSameKey, "its commitment is another key's"))),
             Err(e) => Err(e),
@@ -1222,7 +1222,7 @@ fn create_public(made: &mut Made, profile: &mut Draft, class: Class, bytes: &[u8
     }
     let probe_spec = spec(&[], &[]);
     let session = made.session;
-    let on = Declared { object: Object::new(&object)?, spec: &probe_spec, locator: &loc };
+    let on = Declared { object: Object::parse(&object)?, spec: &probe_spec, locator: &loc };
     let created = made.tok.provider.adjusted(&Template::Object(on), t).and_then(|t| {
         made.tok.managing("the create probe", || {
             session

@@ -36,26 +36,16 @@ impl<'a> Target<'a> {
     /// # Errors
     ///
     /// Returns `NotFound` if keys.toml has no such spec, or if the spec has no entry for that
-    /// token. Returns `Validation` if the spec refers to an unknown object, or if `[tokens]` has
-    /// no entry named `token_name`. Returns the errors of [`Object::new`] for a `Config` that was
-    /// not made by loading a file.
+    /// token.
     pub fn new(cfg: &'a Config, spec_name: &'a str, token_name: &'a str) -> Result<Self> {
-        let spec = cfg.specs.get(spec_name).ok_or_else(|| KmError::NotFound(format!("spec '{spec_name}'").into()))?;
-        let (object_name, object) = cfg.objects.get_key_value(&spec.object).ok_or_else(|| {
-            KmError::Validation(format!("spec '{spec_name}' references unknown object '{}'", spec.object).into())
-        })?;
+        let spec = cfg.specs().get(spec_name).ok_or_else(|| KmError::NotFound(format!("spec '{spec_name}'").into()))?;
         let on_token = spec
             .tokens
             .get(token_name)
             .ok_or_else(|| KmError::NotFound(format!("spec '{spec_name}' has no token '{token_name}'").into()))?;
-        if !cfg.tokens.contains_key(token_name) {
-            return Err(KmError::Validation(format!("unknown token '{token_name}'").into()));
-        }
-        let transport = cfg.tokens.get(token_name).and_then(|t| t.migrate.transport_with.as_deref()) == Some(spec_name);
-        // The load already parsed the object, so this refuses only a `Config` that was not made
-        // by loading a file. The error names the pair, as every other error of the pair does.
-        let object = Object::new(object)
-            .map_err(|e| e.prefixed(format_args!("'{object_name}' (spec '{spec_name}') on token '{token_name}'")))?;
+        let (object_name, object) = cfg.object_of(spec);
+        let transport =
+            cfg.tokens().get(token_name).and_then(|t| t.migrate.transport_with.as_deref()) == Some(spec_name);
         Ok(Target { spec_name, spec, object_name, object, token_name, on_token, transport })
     }
 
@@ -64,7 +54,7 @@ impl<'a> Target<'a> {
     /// that lacks a mechanism may compute fewer schemes.
     #[must_use]
     pub fn schemes(&self) -> Vec<Scheme> {
-        match (self.object.class, self.object.key_type) {
+        match (self.object.class(), self.object.key_type()) {
             (Class::PrivateKey | Class::PublicKey, _) => vec![Scheme::Rfc7093m4],
             (Class::Certificate, _) => vec![Scheme::Certhash, Scheme::Rfc7093m4],
             (Class::Data, _) => vec![Scheme::Valuehash],
@@ -97,7 +87,7 @@ impl Target<'_> {
             .map_or(Known::Unknown(Why::Unrecorded), |r| r.observed(Restriction::Private.attr()));
         match recorded.or_else(|| self.spec.known(Restriction::Private.attr())) {
             Known::Is(private) => private,
-            Known::Unknown(_) => !matches!(self.object.class, Class::PublicKey | Class::Certificate),
+            Known::Unknown(_) => !matches!(self.object.class(), Class::PublicKey | Class::Certificate),
         }
     }
 }
@@ -116,7 +106,7 @@ impl std::fmt::Display for Target<'_> {
 /// `CKA_ALWAYS_AUTHENTICATE` (docs/DESIGN.md §3.6).
 #[must_use]
 pub fn binding(t: &Target) -> Option<Binding> {
-    if t.object.class != Class::PrivateKey {
+    if t.object.class() != Class::PrivateKey {
         return None;
     }
     if t.on_token.public_only {
@@ -223,10 +213,10 @@ fn check_binding(t: &Target, kind: ObjectKind) -> Result<()> {
              or opt in with binding = \"token-asserted\" on this token"
                 .into(),
         ),
-        (Some(Binding::PopEcdh), _) if !matches!(t.object.key_type, Some(Kt::Ec | Kt::EcEdwards)) => {
+        (Some(Binding::PopEcdh), _) if !matches!(t.object.key_type(), Some(Kt::Ec | Kt::EcEdwards)) => {
             invalid("binding = \"pop-ecdh\" proves possession by deriving: it applies to EC private keys only".into())
         }
-        (Some(Binding::PopEcdh), _) if t.object.key_type == Some(Kt::EcEdwards) => invalid(
+        (Some(Binding::PopEcdh), _) if t.object.key_type() == Some(Kt::EcEdwards) => invalid(
             "binding = \"pop-ecdh\" derives with CKM_ECDH1_DERIVE: it applies to Weierstrass EC keys, not Edwards"
                 .into(),
         ),
@@ -235,7 +225,7 @@ fn check_binding(t: &Target, kind: ObjectKind) -> Result<()> {
              or opt in with binding = \"token-asserted\" on this token"
                 .into(),
         ),
-        (Some(Binding::PopDecrypt), _) if t.object.key_type != Some(Kt::Rsa) => invalid(
+        (Some(Binding::PopDecrypt), _) if t.object.key_type() != Some(Kt::Rsa) => invalid(
             "binding = \"pop-decrypt\" proves possession by decrypting: it applies to RSA private keys only".into(),
         ),
         (Some(Binding::PopDecrypt), _) if !t.spec.permitted(Permission::Decrypt) => invalid(
@@ -243,7 +233,7 @@ fn check_binding(t: &Target, kind: ObjectKind) -> Result<()> {
              or opt in with binding = \"token-asserted\" on this token"
                 .into(),
         ),
-        (Some(Binding::PopUnwrap), _) if t.object.key_type != Some(Kt::Rsa) => invalid(
+        (Some(Binding::PopUnwrap), _) if t.object.key_type() != Some(Kt::Rsa) => invalid(
             "binding = \"pop-unwrap\" proves possession by unwrapping: it applies to RSA private keys only".into(),
         ),
         (Some(Binding::PopUnwrap), _) if !t.spec.permitted(Permission::Unwrap) => invalid(
@@ -338,13 +328,13 @@ pub fn plan_mode(t: &Target) -> Result<Mode> {
     check_binding(t, kind)?;
     // Checks the attribute names and values for each class. A private key's `publicAttributes`
     // apply to its public key object.
-    check_declared(t, t.object.class, &t.spec.attributes)?;
+    check_declared(t, t.object.class(), &t.spec.attributes)?;
     check_declared(t, Class::PublicKey, &t.spec.public_attributes)?;
-    if !t.spec.public_attributes.is_empty() && t.object.class != Class::PrivateKey {
+    if !t.spec.public_attributes.is_empty() && t.object.class() != Class::PrivateKey {
         return invalid("publicAttributes apply to private keys only");
     }
     if t.on_token.public_only {
-        if t.object.class != Class::PrivateKey {
+        if t.object.class() != Class::PrivateKey {
             return invalid("publicOnly applies to private keys only");
         }
         if !t.spec.attributes.is_empty() {
@@ -353,7 +343,7 @@ pub fn plan_mode(t: &Target) -> Result<Mode> {
     }
     // PIV attests asymmetric keys, and TPM2_Certify attests any object in the TPM. Certificates
     // and data objects are not keys, and no attestation scheme exists for them.
-    if t.on_token.attestation && !t.object.class.is_key() {
+    if t.on_token.attestation && !t.object.class().is_key() {
         return invalid(
             "attestation = true applies to key objects only (PIV attests asymmetric keys, TPM2_Certify any TPM-resident object)",
         );
@@ -414,9 +404,9 @@ pub fn declared_commits(t: &Target) -> Vec<Commit> {
 /// mechanisms restrict them.
 fn enabled_commits(t: &Target) -> Vec<Commit> {
     let on = |n: &str| t.spec.flag(n) == Some(true);
-    match t.object.key_type.and_then(block_commits) {
+    match t.object.key_type().and_then(block_commits) {
         Some(all) => all.iter().copied().filter(|c| on(c.usage())).collect(),
-        None => match t.object.key_type.and_then(HmacHash::for_key_type) {
+        None => match t.object.key_type().and_then(HmacHash::for_key_type) {
             Some(hash) if on("CKA_SIGN") => vec![Commit::Hmac(hash)],
             _ => vec![],
         },
@@ -494,36 +484,32 @@ mod tests {
         assert_eq!(block_commits(Kt::GenericSecret), None);
     }
 
-    /// A `Config` that was not made by loading keys.toml (the load refuses such a file) may name
-    /// an object that it does not define. Planning a target refuses it (17).
-    #[test]
-    fn a_spec_of_an_undefined_object_is_refused() {
-        let cfg: Config = toml::from_str(
-            "[tokens.t]\ntokenLabel = \"t\"\n\n[specs.s]\nobject = \"gone\"\ntokens.t = { locator = { CKA_LABEL = \"x\" }, origin = \"adopt\" }\n",
-        )
-        .unwrap();
-        let e = Target::new(&cfg, "s", "t").err().unwrap();
-        assert!(matches!(&e, KmError::Validation(m) if m.contains("unknown object 'gone'")), "{e}");
-    }
-
     /// Whether an object is visible only after a login. The lock's record decides first, then the
     /// spec's declaration, then the class. A data object for which neither the lock nor the spec
     /// says anything is private. A `publicOnly` adoption is looked for through its public key.
     #[test]
     fn needs_login_asks_the_lock_then_the_spec_then_the_class() {
         let needs = |class: &str, attrs: &str, on: &str, recorded: Option<bool>| {
-            let ty = match class {
-                "CKO_DATA" => "",
-                "CKO_CERTIFICATE" => "certificateType = \"CKC_X_509\"\n",
-                "CKO_SECRET_KEY" => "keyType = \"CKK_AES\"\nvalueLen = 32\n",
-                _ => "keyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n",
+            // Each object loads: a private key opts out of the proof unless it is `publicOnly`,
+            // and a secret key is extractable, so that its identity can be verified again.
+            let (ty, attrs, on) = match class {
+                "CKO_DATA" => ("", attrs.to_owned(), on.to_owned()),
+                "CKO_CERTIFICATE" => ("certificateType = \"CKC_X_509\"\n", attrs.to_owned(), on.to_owned()),
+                "CKO_SECRET_KEY" => {
+                    ("keyType = \"CKK_AES\"\nvalueLen = 32\n", format!("CKA_EXTRACTABLE = true{attrs}"), on.to_owned())
+                }
+                "CKO_PRIVATE_KEY" if !on.contains("publicOnly") => (
+                    "keyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n",
+                    attrs.to_owned(),
+                    format!("{on}, binding = \"token-asserted\""),
+                ),
+                _ => ("keyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n", attrs.to_owned(), on.to_owned()),
             };
-            let cfg: Config = toml::from_str(&format!(
+            let cfg = crate::testing::config(&format!(
                 "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.k]\nclass = \"{class}\"\n{ty}\n\
                  [specs.s]\nobject = \"k\"\nattributes = {{ {attrs} }}\n\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\"{on} }}\n"
-            ))
-            .unwrap();
+            ));
             let policy = recorded.map_or_else(String::new, |p| format!("CKA_PRIVATE = {p}"));
             let lock: crate::config::Lock = toml::from_str(&format!(
                 "version = 1\n[realisations.s.t]\nobject = \"k\"\nlocator = {{ CKA_LABEL = \"x\" }}\n\
@@ -552,15 +538,14 @@ mod tests {
         assert!(!needs("CKO_PRIVATE_KEY", "", ", publicOnly = true", None), "publicOnly");
     }
 
-    /// Plans the target `s` on token `t` for an object of type `ty`, with `on` added to its token
-    /// entry and `attrs` as its attributes. The `Config` is built without the load, as a test
-    /// `Config` may be.
+    /// Loads keys.toml with an object of type `ty` and the target `s` on token `t`, with `on` added
+    /// to its token entry and `attrs` as its attributes, and plans the target. The load plans every
+    /// target, so a refusal of the plan comes from the load.
     fn planned(ty: &str, attrs: &str, on: &str) -> Result<Mode> {
-        let cfg: Config = toml::from_str(&format!(
+        let cfg = crate::testing::load_config(&format!(
             "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.k]\n{ty}\n\n[specs.s]\nobject = \"k\"\nattributes = {{ {attrs} }}\n\
              tokens.t = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\"{on} }}\n"
-        ))
-        .unwrap();
+        ))?;
         Target::new(&cfg, "s", "t").and_then(|t| plan_mode(&t))
     }
 
@@ -627,16 +612,6 @@ mod tests {
         assert_eq!(planned(ed25519, "CKA_SIGN = true", "").unwrap(), Mode::Direct);
     }
 
-    /// The error for an object type that the load would refuse names its target, whether the type
-    /// is invalid (17) or unsupported (15).
-    #[test]
-    fn a_refused_object_type_names_its_target() {
-        let unsupported = planned("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_RSA\"", "", "").unwrap_err();
-        assert!(matches!(&unsupported, KmError::Unsupported(m) if m.starts_with("'k' (spec 's') on token 't': ")));
-        let invalid = planned("class = \"CKO_DATA\"\nvalueLen = 3", "", "").unwrap_err();
-        assert!(matches!(&invalid, KmError::Validation(m) if m.starts_with("'k' (spec 's') on token 't': ")));
-    }
-
     /// A declared `CKA_ALLOWED_MECHANISMS` restricts the commitments that the usage attributes
     /// enable to the ones that the key may run. When it forbids all of them, an extractable key
     /// uses wrap-rebind, and any other key is refused (17) with an error that names the allowed
@@ -644,25 +619,24 @@ mod tests {
     #[test]
     fn allowed_mechanisms_narrow_the_commitments() {
         let plan = |attrs: &str| {
-            let cfg: Config = toml::from_str(&format!(
+            let cfg = crate::testing::load_config(&format!(
                 "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.k]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\n\
                  valueLen = 32\n\n[specs.s]\nobject = \"k\"\nattributes = {{ {attrs} }}\n\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\" }}\n"
-            ))
-            .unwrap();
-            let t = Target::new(&cfg, "s", "t").unwrap();
-            (declared_commits(&t), plan_mode(&t))
+            ))?;
+            let t = Target::new(&cfg, "s", "t")?;
+            Ok::<_, KmError>((declared_commits(&t), plan_mode(&t)?))
         };
         let both = "CKA_SIGN = true, CKA_ENCRYPT = true, CKA_EXTRACTABLE = false";
-        assert_eq!(plan(both).0, [Commit::Cmac, Commit::KcvEcb(BlockCipher::Aes)]);
-        let (commits, mode) = plan(&format!("{both}, CKA_ALLOWED_MECHANISMS = [\"CKM_AES_CMAC\"]"));
-        assert_eq!((commits, mode.unwrap()), (vec![Commit::Cmac], Mode::Commitment));
-        let (commits, mode) = plan(&format!("{both}, CKA_ALLOWED_MECHANISMS = [\"CKM_AES_ECB\"]"));
-        assert_eq!((commits, mode.unwrap()), (vec![Commit::KcvEcb(BlockCipher::Aes)], Mode::Commitment));
+        let (commits, mode) = plan(&format!("{both}, CKA_ALLOWED_MECHANISMS = [\"CKM_AES_CMAC\"]")).unwrap();
+        assert_eq!((commits, mode), (vec![Commit::Cmac], Mode::Commitment));
+        let (commits, mode) = plan(&format!("{both}, CKA_ALLOWED_MECHANISMS = [\"CKM_AES_ECB\"]")).unwrap();
+        assert_eq!((commits, mode), (vec![Commit::KcvEcb(BlockCipher::Aes)], Mode::Commitment));
+        assert_eq!(plan(both).unwrap().0, [Commit::Cmac, Commit::KcvEcb(BlockCipher::Aes)]);
         let gcm = "CKA_ALLOWED_MECHANISMS = [\"CKM_AES_GCM\"]";
-        let e = plan(&format!("{both}, {gcm}")).1.unwrap_err();
+        let e = plan(&format!("{both}, {gcm}")).unwrap_err();
         assert!(matches!(&e, KmError::Validation(m) if m.contains("allows none of the commitments")), "{e}");
         let extractable = "CKA_SIGN = true, CKA_EXTRACTABLE = true";
-        assert_eq!(plan(&format!("{extractable}, {gcm}")).1.unwrap(), Mode::WrapRebind);
+        assert_eq!(plan(&format!("{extractable}, {gcm}")).unwrap().1, Mode::WrapRebind);
     }
 }

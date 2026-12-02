@@ -90,10 +90,10 @@ fn resolved(t: &Target, v: &Variant) -> Resolved {
         uri: "pkcs11:token=t1;object=k;type=private".into(),
         mode: Mode::Direct,
         public_only: false,
-        spec_digest: if v.spec_changed { id::sri(b"another spec") } else { id::spec_digest(&t.object, t.spec) },
+        spec_digest: if v.spec_changed { id::sri(b"another spec") } else { id::spec_digest(t.object.cfg(), t.spec) },
         ids: [("rfc7093m4".to_owned(), id::sri(&[u8::from(v.material)]))].into(),
         binding: Some(v.binding),
-        assurance: cakeys_core::plan::assurance(t.object.class, Some(v.binding), None),
+        assurance: cakeys_core::plan::assurance(t.object.class(), Some(v.binding), None),
         policy: [("CKA_SIGN", v.policy[0]), ("CKA_DECRYPT", v.policy[1])]
             .into_iter()
             .map(|(n, b)| (n.to_owned(), AttrValue::Bool(b)))
@@ -115,7 +115,7 @@ fn aes(t: &Target, material: u8, schemes: &[&str]) -> Resolved {
         uri: format!("pkcs11:token={};object=aes;type=secret-key", t.token_name),
         mode: Mode::Commitment,
         public_only: false,
-        spec_digest: id::spec_digest(&t.object, t.spec),
+        spec_digest: id::spec_digest(t.object.cfg(), t.spec),
         ids: schemes.iter().map(|s| ((*s).to_owned(), id::sri(format!("{material}/{s}").as_bytes()))).collect(),
         binding: None,
         assurance: cakeys_core::plan::Assurance::Fingerprint,

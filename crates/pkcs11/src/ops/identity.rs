@@ -91,7 +91,7 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
         got,
         check: Check::IdentityMaterial,
     };
-    match t.object.class {
+    match t.object.class() {
         Class::PrivateKey => {
             let got = id::sri(&id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(&key.0)?)?);
             if pinned(Scheme::Rfc7093m4) != Some(&got) {
@@ -127,7 +127,7 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
 
 /// Returns every commitment by which the lock may record a secret key of the key type of `t`.
 fn commits_of(t: &Target) -> Vec<Commit> {
-    let Some(kt) = t.object.key_type else { return vec![] };
+    let Some(kt) = t.object.key_type() else { return vec![] };
     block_commits(kt).map_or_else(|| HmacHash::for_key_type(kt).map(Commit::Hmac).into_iter().collect(), <[_]>::to_vec)
 }
 
@@ -203,12 +203,14 @@ mod tests {
     use super::*;
     use cakeys_core::config::Config;
 
+    /// Returns keys.toml with the secret key `object`, which is extractable, so that every
+    /// commitment of its key type identifies it.
     fn config(object: &str) -> Config {
-        toml::from_str(&format!(
+        cakeys_core::testing::config(&format!(
             "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.k]\n{object}\n\n\
-             [specs.s]\nobject = \"k\"\ntokens.t = {{ locator = {{ CKA_LABEL = \"k\" }} }}\n"
+             [specs.s]\nobject = \"k\"\nattributes = {{ CKA_EXTRACTABLE = true }}\n\
+             tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n"
         ))
-        .unwrap()
     }
 
     fn pinning(t: &Target, ids: &[(Commit, &[u8])]) -> Lock {

@@ -228,7 +228,7 @@ pub fn plan_create<'a>(
             None => (Action::Create, Vec::new()),
         };
         if !stacks.contains_key(token_name) {
-            let token_cfg = &cfg.tokens[token_name];
+            let token_cfg = &cfg.tokens()[token_name];
             stacks.insert(token_name, crate::gate::stack(token_name, token_cfg, lock)?);
         }
         let v = crate::gate::check(&t, mode, &stacks[token_name], registry, Verb::of(&t, lock))?;

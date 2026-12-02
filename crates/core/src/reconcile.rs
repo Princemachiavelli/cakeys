@@ -560,8 +560,8 @@ fn record_object(t: &Target, r: &Resolved, entry: &mut crate::config::LockObject
             entry.object_type = Some(t.object.cfg().clone());
             changed = true;
         }
-        Some(ty) if ty.modulus_bits.is_none() && t.object.modulus_bits.is_some() => {
-            ty.modulus_bits = t.object.modulus_bits;
+        Some(ty) if ty.modulus_bits.is_none() && t.object.cfg().modulus_bits.is_some() => {
+            ty.modulus_bits = t.object.cfg().modulus_bits;
             changed = true;
         }
         Some(_) => {}
@@ -608,7 +608,7 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
     // The lock holds one object per material within a class, and the check on load enforces this
     // again. So the run refuses to record the same material under a second object name. Two
     // certificates may share an `rfc7093m4` ID, because both can certify the same key.
-    let class = t.object.class;
+    let class = t.object.class();
     for (name, o) in lock
         .objects
         .iter()
@@ -796,13 +796,12 @@ mod tests {
     const SRI_B: &str = "sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=";
 
     fn config() -> Config {
-        toml::from_str(
+        crate::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n",
         )
-        .unwrap()
     }
 
     fn resolved(t: &Target) -> Resolved {
@@ -813,7 +812,7 @@ mod tests {
             uri: "pkcs11:token=t;object=k;type=private".into(),
             mode: Mode::Direct,
             public_only: false,
-            spec_digest: id::spec_digest(&t.object, t.spec),
+            spec_digest: id::spec_digest(t.object.cfg(), t.spec),
             ids: [("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
             binding: Some(Binding::PopSign),
             assurance: crate::plan::Assurance::Proof,
@@ -971,7 +970,7 @@ mod tests {
     /// object with the same material, and that object may differ.
     #[test]
     fn a_second_spec_of_the_same_object_cannot_record_it_weaker() {
-        let cfg: Config = toml::from_str(
+        let cfg = crate::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
@@ -980,8 +979,7 @@ mod tests {
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n\n\
              [specs.copy]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k-copy\" }, origin = \"adopt\" }\n",
-        )
-        .unwrap();
+        );
         let target = |spec: &'static str| Target::new(&cfg, spec, "t").unwrap();
         let (s, s2, copy) = (target("s"), target("s2"), target("copy"));
         let plain = |t: &Target| Resolved { spec: t.spec_name.to_owned(), ..resolved(t) };
@@ -1213,13 +1211,12 @@ mod tests {
     #[test]
     fn a_declared_modulus_size_is_not_a_new_type() {
         let rsa = |bits: &str| -> Config {
-            toml::from_str(&format!(
+            crate::testing::config(&format!(
                 "[tokens.t]\ntokenLabel = \"t\"\n\n\
                  [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"\n{bits}\n\
                  [specs.s]\nobject = \"k\"\nattributes = {{ CKA_SIGN = true }}\n\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n",
             ))
-            .unwrap()
         };
         let (bare, sized, other) = (rsa(""), rsa("modulusBits = 2048\n"), rsa("modulusBits = 3072\n"));
         let mut lock = empty_lock();
@@ -1289,14 +1286,13 @@ mod tests {
     #[test]
     fn a_retargeted_spec_is_judged_as_its_new_object() {
         let config = |object: &str| -> Config {
-            toml::from_str(&format!(
+            crate::testing::config(&format!(
                 "[tokens.t]\ntokenLabel = \"t\"\n\n\
                  [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
                  [objects.k2]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
                  [specs.s]\nobject = \"{object}\"\nattributes = {{ CKA_SIGN = true }}\n\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n"
             ))
-            .unwrap()
         };
         let (was, now) = (config("k"), config("k2"));
         let (a, b) = (Target::new(&was, "s", "t").unwrap(), Target::new(&now, "s", "t").unwrap());
@@ -1359,21 +1355,19 @@ mod tests {
     /// addition to `k`. Each object has a spec of the same name on the token `t`.
     fn family() -> Config {
         let mut text = "[tokens.t]\ntokenLabel = \"t\"\n\n".to_owned();
-        for (name, ty) in [
-            ("k", "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\""),
-            ("k2", "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\""),
-            ("c", "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\""),
-            ("c2", "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\""),
-        ] {
+        let key = "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"";
+        let cert = "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"";
+        let sign = "attributes = { CKA_SIGN = true }\n";
+        for (name, ty, attrs) in [("k", key, sign), ("k2", key, sign), ("c", cert, ""), ("c2", cert, "")] {
             use std::fmt::Write as _;
             write!(
                 text,
-                "[objects.{name}]\n{ty}\n\n[specs.{name}]\nobject = \"{name}\"\n\
+                "[objects.{name}]\n{ty}\n\n[specs.{name}]\nobject = \"{name}\"\n{attrs}\
                  tokens.t = {{ locator = {{ CKA_LABEL = \"{name}\" }}, origin = \"adopt\" }}\n\n"
             )
             .unwrap();
         }
-        toml::from_str(&text).unwrap()
+        crate::testing::config(&text)
     }
 
     /// When a run records, the lock holds one object per material within a class. The same key
@@ -1387,7 +1381,7 @@ mod tests {
         let sri_c = id::sri(b"c");
         let write = |lock: &mut Lock, name: &str, ids: &[(&str, &str)]| {
             let t = Target::new(&cfg, name, "t").unwrap();
-            let key = t.object.class == Class::PrivateKey;
+            let key = t.object.class() == Class::PrivateKey;
             let r = Resolved {
                 object: name.into(),
                 spec: name.into(),
@@ -1439,7 +1433,7 @@ mod tests {
         let mut lock = empty_lock();
         reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         let cert = crate::config::LockObject {
-            object_type: Some(cfg.objects["c"].clone()),
+            object_type: Some(cfg.object("c").unwrap().cfg().clone()),
             ids: [("certhash".to_owned(), SRI_B.to_owned()), ("rfc7093m4".to_owned(), SRI_A.to_owned())].into(),
             ..Default::default()
         };

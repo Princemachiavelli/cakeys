@@ -154,13 +154,12 @@ mod tests {
     }
 
     fn create_config() -> Config {
-        toml::from_str(
+        cakeys_core::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true, CKA_ALLOWED_MECHANISMS = [\"CKM_ECDSA\"] }\n\
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"create\" }\n",
         )
-        .unwrap()
     }
 
     /// For a provider that this build does not have, and with no profile family, the rules that
@@ -205,12 +204,12 @@ mod tests {
     #[test]
     fn the_recorded_answers_note_survives_the_provider_alone() {
         cakeys_profile::Set::activate_embedded().unwrap();
-        let cfg: Config = toml::from_str(
+        let cfg = cakeys_core::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\nprovider = \"softhsm\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
-             [specs.s]\nobject = \"k\"\ntokens.t = { locator = { CKA_LABEL = \"k\" } }\n",
-        )
-        .unwrap();
+             [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
+             tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n",
+        );
         let lock: Lock = toml::from_str(
             "version = 1\n\
              [realisations.s.t]\nobject = \"k\"\nlocator = { CKA_LABEL = \"k\" }\nspecDigest = \"sha256-x\"\n\
@@ -218,7 +217,7 @@ mod tests {
              [observations.o.capabilities]\n\"prove.pop-sign.CKK_EC.secp256r1\" = { answer = \"yes\" }\n",
         )
         .unwrap();
-        let stack = stack("t", &cfg.tokens["t"], &lock).unwrap().unwrap();
+        let stack = stack("t", &cfg.tokens()["t"], &lock).unwrap().unwrap();
         let notes = &stack.resolved.notes;
         assert!(notes.iter().any(|n| n.contains("answer(s) recorded")), "{notes:?}");
         assert!(notes.iter().any(|n| n.contains("chosen by provider alone")), "{notes:?}");

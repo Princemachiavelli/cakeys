@@ -174,7 +174,7 @@ mod tests {
         let nowhere = Locator { label: None, id: None };
         let ec = ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Ec));
         let run = |pin: Option<&str>, object: &ObjectCfg, locator: &Locator| {
-            import(&ImportCtx { cfg: &cfg.tokens["t"], token_name: "t", pin, object, locator, key: b"not a key" })
+            import(&ImportCtx { cfg: &cfg.tokens()["t"], token_name: "t", pin, object, locator, key: b"not a key" })
         };
         let e = run(None, &ec, &labelled).unwrap_err();
         assert!(matches!(&e, KmError::Unavailable(m) if m.contains("needs the user PIN")), "{e}");
@@ -224,7 +224,7 @@ mod tests {
         let ec = ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Ec));
         let locator = Locator { label: Some("k".into()), id: Some("ff".into()) };
         let e = import(&ImportCtx {
-            cfg: &cfg.tokens["t"],
+            cfg: &cfg.tokens()["t"],
             token_name: "t",
             pin: Some("987654"),
             object: &ec,
