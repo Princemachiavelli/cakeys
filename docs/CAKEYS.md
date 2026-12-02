@@ -47,7 +47,8 @@ for a `create --dry-run` row, `create`, `verify`, `skip` or `refuse`; or `failed
 or the failure's code), `rule` (the rule that refused the pair, where one did), `device`
 (whether the PKCS#11 return value says that the device, the token or the session failed),
 `error`, a dry run's `deferred`, and the verb's own fields beside them (the realisation that
-`lock` recorded or that `create` made, as `resolve` prints it). The exit code of a run follows
+`lock` recorded or that `create` made, as `resolve` prints it, in its order, after the row's own
+fields). The exit code of a run follows
 from its rows. It is 22 if the run wrote the lock, even if a pair failed after the write. The
 failed pair's row then shows the failure's code, and a note on stderr says why the run exits
 22. Otherwise, the exit code is 0, the code of the one failure, or 20 for several refusals of a

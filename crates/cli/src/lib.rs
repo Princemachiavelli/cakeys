@@ -395,7 +395,7 @@ impl Run<'_> {
                     let (r, changed) = ops::lock(t, &tok, lock, write, notes)?;
                     let word = if *dry_run { "compared" } else { "locked" };
                     let row = Outcome::passed(t.object_name, t.spec_name, t.token_name, word);
-                    Ok((row.with(Some(Realisation(r))), changed))
+                    Ok((row.with(Some(Realisation::from(r))), changed))
                 });
                 print(&locked)?;
                 result
@@ -732,8 +732,8 @@ impl Run<'_> {
         for r in done.reached {
             let object = Target::new(cfg, r.spec, r.token)?.object_name;
             let (word, made) = match r.made {
-                Some(ops::Made::Created(res, _)) => ("created", Some(Realisation(res))),
-                Some(ops::Made::Verified(res)) => ("verified", Some(Realisation(res))),
+                Some(ops::Made::Created(res, _)) => ("created", Some(Realisation::from(res))),
+                Some(ops::Made::Verified(res)) => ("verified", Some(Realisation::from(res))),
                 None => ("failed", None),
             };
             let mut row = Outcome::passed(object, r.spec, r.token, word).with(made);
