@@ -303,7 +303,7 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   that accepts only 1.10.x. This dependency is unusual and fragile. A better design is that
   tpm2-pkcs11 exposes what attestation needs as vendor-defined attributes or a vendor mechanism,
   so that cakeys never opens the database. This is drafted. The upstream patch
-  `upstream/tpm2-pkcs11/0002-…CKM_TPM2_CERTIFY.patch` (the PR text is in `PR-CERTIFY.md`, not
+  `upstream/tpm2-pkcs11/0002-…CKM_TPM2_CERTIFY.patch` (the first commit of one PR, `PR-ATTEST.md`, not
   filed) adds `CKM_TPM2_CERTIFY`, a `TPM2_Certify` through `C_SignInit`/`C_Sign` that a
   persistent key named by the caller signs. It also fixes `CKA_TPM2_PUB_BLOB`, which
   `C_GetAttributeValue` already returns (verified on 1.10.1 with swtpm). The provider has the
@@ -315,20 +315,20 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   the 1.10.1 tag). The profiles do not change, because they are probed on nixpkgs' tpm2-pkcs11,
   which has none of these vendor mechanisms. Not done yet: the EK chain
   (`CKM_TPM2_ACTIVATE_CREDENTIAL`) on the cakeys side, and the run on a real TPM. The second
-  upstream PR is drafted too (`0003-…attestation-key….patch`, `PR-AK.md`).
+  commit is drafted too (`0003-…attestation-key….patch`).
   `CKM_TPM2_AK_PAIR_GEN` makes the Attestation Key an object of the token, and
   `CKM_TPM2_CERTIFY_OBJECT` signs with it, so cakeys needs no TCTI on this path
   (`options.akLabel`, `tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store`). This
   path changes the pinned `attestation.root` (a re-lock), and it drops the qualified-signer
   check on that path (a client cannot compute the qualified name, and the pinned key identifies
-  the signer). The third PR is drafted as well (`0004-…ACTIVATE_CREDENTIAL….patch`,
-  `PR-ACT.md`). It adds `CKA_TPM2_EK_PUB_BLOB` on the attestation key (the EK public area and
+  the signer). The third commit is drafted as well
+  (`0004-…ACTIVATE_CREDENTIAL….patch`). It adds `CKA_TPM2_EK_PUB_BLOB` on the attestation key (the EK public area and
   certificate, readable only after the login) and `CKM_TPM2_ACTIVATE_CREDENTIAL` (`C_Decrypt`)
   for the EK chain. The client makes the credential with MakeCredential, which needs no TPM, and
   checks the certificate chain itself (docs/VENDOR.md, "What the client verifies"). All four
-  were tested on swtpm only. The series is on the branches `upstream-pr/1-certify`,
-  `upstream-pr/2-attestation-key` and `upstream-pr/3-activate-credential` of
-  Princemachiavelli/tpm2-pkcs11 (one commit each, stacked, not filed). A real TPM's endorsement
+  were tested on swtpm only. The series is one PR, not filed: the branch `jhoffer_tpm2_attestation` of
+  Princemachiavelli/tpm2-pkcs11 (three commits on #962's TLS fix; 31 of 33 pass on swtpm,
+  2026-12-02). A real TPM's endorsement
   authorization and EK are untested.
 - **A native TPM backend** beside tpm2-pkcs11, for keys bound to PCRs and policies.
 - **Vendor HSM attestation formats** (Luna PKC, Google Cloud HSM, nShield): each format needs a
@@ -380,7 +380,8 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   only for the length of every attribute would make the untouched entry a zero-length value,
   which fails to convert, instead of a false value. Reproduce it under the shim first
   ([FAULT_SHIM.md](FAULT_SHIM.md), "untouched"), and then report it.
-- **tpm2-pkcs11**: the P-521 `CKA_EC_POINT` fix (`upstream/tpm2-pkcs11/`). Another defect is not
+- **tpm2-pkcs11**: the P-521 `CKA_EC_POINT` fix is filed as #957 (`upstream/tpm2-pkcs11/PR.md`),
+  waiting on #962 for a green CI. Another defect is not
   filed yet: a secret key made by `C_CreateObject` is stored without `CKA_VALUE_LEN`, which
   PKCS#11 requires of AES and generic secret keys (the object matrix shows it; it is the same
   class of defect as SoftHSM's unwrap above), so cakeys cannot check the key's length (15).

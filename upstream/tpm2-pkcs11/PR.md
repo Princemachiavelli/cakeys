@@ -11,10 +11,14 @@ one first filed; the PR's thread has the rest.
 
 - Its ubuntu-26.04 job failed on an unrelated TLS race in `tls-tests.sh`, fixed by
   [#962](https://github.com/tpm2-software/tpm2-pkcs11/pull/962) (approved, not merged yet). The
-  maintainer asked that such fixes be prepended to the PR as a separate commit, so #957 is to be
-  rebased onto #962's commit (`db48618`), which drops out when #962 merges.
-- The patch file `0001-…` is that commit as first filed, before the review; nothing builds with
-  it.
+  maintainer asked that such fixes be prepended to the PR as a separate commit. The commit is
+  rebased onto #962's commit (`db48618`), which drops out when #962 merges: `11be7d7`, pushed as
+  `jhoffer_fix_p521_point-rebased` (2026-12-02; 27 of 29 pass, 2 skip, 0 fail on swtpm, the
+  P-521 checks for both the library's and `tpm2_ptool`'s keys among them). It reaches #957 when
+  it is pushed to `jhoffer_fix_p521_point` (a force-push).
+- The patch file `0001-…` is that rebased commit, after the review; nothing builds with it. The
+  body below still describes the first version's C test (`pkcs-keygen.int`), which the review
+  replaced with the `pkcs11-tool.sh` checks above.
 - Upstream requires the PR to pass their CI. The checks below ran through
   nixpkgs' build with `--enable-integration`, not their Docker image.
 

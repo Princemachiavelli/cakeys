@@ -1,23 +1,33 @@
-From 7ae6c809e5f4f07016a8bc80b3d1908e6d7c3b52 Mon Sep 17 00:00:00 2001
+From 11be7d70e760c7ae6b1b3fbf8dfce85505d616b4 Mon Sep 17 00:00:00 2001
 From: Josh Hoffer <jhoffer@sansorgan.es>
 Date: Wed, 11 Nov 2026 18:42:51 -0800
 Subject: [PATCH] tpm: encode the P-521 CKA_EC_POINT as DER
 
 CKA_EC_POINT is a DER OCTET STRING, but its header was built by hand
 with a one-byte length, which DER only allows below 128 bytes. The
-133-byte NIST P-521 point therefore came out as 04 85 ... instead of
-04 81 85 ..., and strict parsers such as pkcs11-tool --read-object
-reject it. Encode it with i2d_ASN1_OCTET_STRING in the library, emit
-the long form in tpm2_ptool, and add an integration test that decodes
-the P-521 point with d2i_ASN1_OCTET_STRING.
+133-byte NIST P-521 point therefore came out as 04 85 ... instead of 04
+81 85 ..., and strict parsers such as pkcs11-tool --read-object reject
+it. Encode it with i2d_ASN1_OCTET_STRING in the library and emit the
+long form in tpm2_ptool.
+
+tpm2_ptool also could not create P-521 keys at all, because tpm2-tools
+names the curve "NIST 521" rather than "NIST p521"; accept both.
+
+Extend pkcs11-tool.sh to check every curve the library supports (NIST
+P-192, P-224, P-256, P-384 and P-521) that both the TPM and OpenSSL
+support (Fedora, for one, builds OpenSSL without P-192): generate a key
+with the library and, except for P-192 which tpm2_ptool cannot create,
+with tpm2_ptool, then check that pkcs11-tool --read-object and openssl
+parse its public key and report the expected curve. The test fails if
+no curve could be checked.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Josh Hoffer <jhoffer@sansorgan.es>
 ---
- src/lib/tpm.c                      | 36 +++++++-------
- test/integration/pkcs-keygen.int.c | 75 ++++++++++++++++++++++++++++++
- tools/tpm2_pkcs11/utils.py         | 14 ++++--
- 3 files changed, 101 insertions(+), 24 deletions(-)
+ src/lib/tpm.c                   | 36 +++++++--------
+ test/integration/pkcs11-tool.sh | 79 +++++++++++++++++++++++++++++++++
+ tools/tpm2_pkcs11/utils.py      | 19 +++++---
+ 3 files changed, 109 insertions(+), 25 deletions(-)
 
 diff --git a/src/lib/tpm.c b/src/lib/tpm.c
 index 675fc42..7a4c9a2 100644
@@ -74,116 +84,118 @@ index 675fc42..7a4c9a2 100644
      if (!r) {
          goto out;
      }
-diff --git a/test/integration/pkcs-keygen.int.c b/test/integration/pkcs-keygen.int.c
-index 6b1f26e..e36cf82 100644
---- a/test/integration/pkcs-keygen.int.c
-+++ b/test/integration/pkcs-keygen.int.c
-@@ -2,6 +2,7 @@
+diff --git a/test/integration/pkcs11-tool.sh b/test/integration/pkcs11-tool.sh
+index 8d024b7..e293550 100755
+--- a/test/integration/pkcs11-tool.sh
++++ b/test/integration/pkcs11-tool.sh
+@@ -73,6 +73,85 @@ echo "Deleting pubkey"
+ pkcs11_tool --token-label label --pin=myuserpin --login --delete-object --type=pubkey --label=myecckey
+ echo "Pubkey deleted"
  
- #include <inttypes.h>
- 
-+#include <openssl/asn1.h>
- #include <openssl/evp.h>
- #include <openssl/err.h>
- #include <openssl/rsa.h>
-@@ -536,6 +537,78 @@ static void test_ecc_keygen_CKA_DERIVE_CK_TRUE(void **state) {
-     assert_int_equal(rv, CKR_OK);
- }
- 
-+/*
-+ * CKA_EC_POINT must be a DER OCTET STRING. The 133-byte NIST P-521 point needs
-+ * the long length form (0x04 0x81 0x85 ...), which a one-byte length gets wrong.
-+ */
-+static void test_ecc_keygen_p521_ec_point_is_der(void **state) {
-+
-+    test_info *ti = test_info_from_state(state);
-+    CK_SESSION_HANDLE session = ti->handle;
-+
-+    CK_BBOOL ck_true = CK_TRUE;
-+    CK_BYTE id[] = "p521-ec-point-id";
-+    CK_UTF8CHAR label[] = "p521-ec-point-label";
-+
-+    /* secp521r1 */
-+    CK_BYTE ec_params[] = {
-+        0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x23
-+    };
-+
-+    CK_ATTRIBUTE pub[] = {
-+        ADD_ATTR_BASE(CKA_TOKEN,   ck_true),
-+        ADD_ATTR_ARRAY(CKA_ID, id),
-+        ADD_ATTR_BASE(CKA_VERIFY, ck_true),
-+        ADD_ATTR_ARRAY(CKA_EC_PARAMS, ec_params),
-+        ADD_ATTR_STR(CKA_LABEL, label)
-+    };
-+
-+    CK_ATTRIBUTE priv[] = {
-+        ADD_ATTR_ARRAY(CKA_ID, id),
-+        ADD_ATTR_BASE(CKA_SIGN, ck_true),
-+        ADD_ATTR_BASE(CKA_PRIVATE, ck_true),
-+        ADD_ATTR_BASE(CKA_TOKEN,   ck_true),
-+        ADD_ATTR_STR(CKA_LABEL, label)
-+    };
-+
-+    CK_MECHANISM mech = {
-+        .mechanism = CKM_EC_KEY_PAIR_GEN,
-+        .pParameter = NULL,
-+        .ulParameterLen = 0
-+    };
-+
-+    CK_OBJECT_HANDLE pubkey;
-+    CK_OBJECT_HANDLE privkey;
-+
-+    user_login(session);
-+
-+    CK_RV rv = C_GenerateKeyPair (session,
-+            &mech,
-+            pub, ARRAY_LEN(pub),
-+            priv, ARRAY_LEN(priv),
-+            &pubkey, &privkey);
-+    if (rv == CKR_CURVE_NOT_SUPPORTED || rv == CKR_ATTRIBUTE_VALUE_INVALID) {
-+        skip(); /* the TPM does not implement NIST P-521 */
-+    }
-+    assert_int_equal(rv, CKR_OK);
-+
-+    CK_BYTE ec_point[256];
-+    CK_ATTRIBUTE a = { CKA_EC_POINT, ec_point, sizeof(ec_point) };
-+    rv = C_GetAttributeValue(session, pubkey, &a, 1);
-+    assert_int_equal(rv, CKR_OK);
-+
-+    /* 0x04 0x81 0x85 followed by the uncompressed point 0x04 || X || Y */
-+    assert_int_equal(a.ulValueLen, 3 + 133);
-+
-+    const unsigned char *p = ec_point;
-+    ASN1_OCTET_STRING *os = d2i_ASN1_OCTET_STRING(NULL, &p, a.ulValueLen);
-+    assert_non_null(os);
-+    assert_int_equal(p - ec_point, a.ulValueLen);
-+    assert_int_equal(ASN1_STRING_length(os), 133);
-+    assert_int_equal(ASN1_STRING_get0_data(os)[0], 0x04);
-+    ASN1_OCTET_STRING_free(os);
++# CKA_EC_POINT is a DER OCTET STRING. Points under 128 bytes use the short
++# length form, while the 133-byte NIST P-521 point needs the long form
++# (04 81 85 ...), so check that strict parsers accept the point for every curve
++# the library supports. pkcs11-tool --read-object DER-decodes CKA_EC_POINT and
++# fails on bad encodings, and openssl then parses the resulting
++# SubjectPublicKeyInfo and must report the expected curve.
++check_ec_pubkey_der() {
++    local label=$1 curve=$2
++    pkcs11_tool --token-label label --login --pin=myuserpin --read-object \
++                --type pubkey --label="$label" -o "$TPM2_PKCS11_STORE/$label.pub.der"
++    local text
++    text=$(openssl pkey -pubin -inform DER -in "$TPM2_PKCS11_STORE/$label.pub.der" -noout -text)
++    if ! grep -q "ASN1 OID: $curve\$" <<< "$text"; then
++        echo "Public key $label is not on curve $curve:"
++        echo "$text"
++        return 1
++    fi
 +}
 +
- static void test_destroy(void **state) {
- 
-     test_info *ti = test_info_from_state(state);
-@@ -1410,6 +1483,8 @@ int main() {
-                 test_setup, test_teardown),
-         cmocka_unit_test_setup_teardown(test_ecc_keygen_p11tool_templ,
-             test_setup, test_teardown),
-+        cmocka_unit_test_setup_teardown(test_ecc_keygen_p521_ec_point_is_der,
-+            test_setup, test_teardown),
-         cmocka_unit_test_setup_teardown(test_rsa_keygen_p11tool_templ,
-             test_setup, test_teardown),
-         cmocka_unit_test_setup_teardown(test_keygen_keytype,
++# Each entry is "<OpenSSL curve name> <tpm2_getcap ecc-curves name> <tpm2_ptool algorithm>".
++# tpm2_ptool cannot create NIST P-192 keys, so that entry has no algorithm.
++ec_curves=(
++    "prime192v1 TPM2_ECC_NIST_P192 -"
++    "secp224r1  TPM2_ECC_NIST_P224 ecc224"
++    "prime256v1 TPM2_ECC_NIST_P256 ecc256"
++    "secp384r1  TPM2_ECC_NIST_P384 ecc384"
++    "secp521r1  TPM2_ECC_NIST_P521 ecc521"
++)
++
++tpm_curves=$(tpm2_getcap ecc-curves)
++ec_curves_checked=0
++for entry in "${ec_curves[@]}"; do
++    read -r curve tpm_curve ptool_alg <<< "$entry"
++
++    if ! grep -q "^$tpm_curve:" <<< "$tpm_curves"; then
++        echo "TPM does not support $tpm_curve, skipping $curve CKA_EC_POINT DER checks"
++        continue
++    fi
++
++    # The library converts the TPM public key with OpenSSL, so it can only
++    # create keys on curves OpenSSL knows. Some distributions build OpenSSL
++    # without NIST P-192, e.g. Fedora.
++    if ! openssl ecparam -name "$curve" -noout > /dev/null 2>&1; then
++        echo "OpenSSL does not support $curve, skipping $curve CKA_EC_POINT DER checks"
++        continue
++    fi
++
++    labels=()
++
++    echo "Checking $curve CKA_EC_POINT generated by the library"
++    pkcs11_tool --token-label label --label="${curve}key" --login --pin=myuserpin \
++                --keypairgen --usage-sign --key-type "EC:$curve"
++    check_ec_pubkey_der "${curve}key" "$curve"
++    labels+=("${curve}key")
++
++    if [ "$ptool_alg" != "-" ]; then
++        echo "Checking $curve CKA_EC_POINT generated by tpm2_ptool"
++        tpm2_ptool addkey --algorithm="$ptool_alg" --label="label" --key-label="${curve}ptoolkey" \
++                   --userpin=myuserpin --path=$TPM2_PKCS11_STORE
++        check_ec_pubkey_der "${curve}ptoolkey" "$curve"
++        labels+=("${curve}ptoolkey")
++    fi
++
++    for l in "${labels[@]}"; do
++        for t in privkey pubkey; do
++            pkcs11_tool --token-label label --pin=myuserpin --login --delete-object --type=$t --label=$l
++        done
++    done
++    echo "$curve CKA_EC_POINT checks passed"
++    ec_curves_checked=$((ec_curves_checked + 1))
++done
++
++# Every TPM supports NIST P-256, so at least one curve must have been checked.
++if [ "$ec_curves_checked" -eq 0 ]; then
++    echo "No EC curve was checked; tpm2_getcap ecc-curves reported:"
++    echo "$tpm_curves"
++    exit 1
++fi
++
+ # test ECHD1 derive
+ echo "Test ECDH1-DERIVE"
+ echo "Create EC keys"
 diff --git a/tools/tpm2_pkcs11/utils.py b/tools/tpm2_pkcs11/utils.py
-index c18db9d..3928121 100644
+index c18db9d..06aac43 100644
 --- a/tools/tpm2_pkcs11/utils.py
 +++ b/tools/tpm2_pkcs11/utils.py
-@@ -241,17 +241,23 @@ def asn1_format_ec_point_uncompressed(x, y):
+@@ -212,7 +212,8 @@ def get_ec_params(alg):
+         obj = "2B81040021"
+     elif alg == "NIST p384":
+         obj = "2B81040022"
+-    elif alg == "NIST p521":
++    # tpm2-tools spells this curve "NIST 521"
++    elif alg in ("NIST p521", "NIST 521"):
+         obj = "2B81040023"
+     else:
+         raise RuntimeError("alg %s has no EC params mapping" % alg)
+@@ -241,17 +242,25 @@ def asn1_format_ec_point_uncompressed(x, y):
      len_y = len_y // 2
      len_x = len_x // 2
  
 -    # ensure that the binary representation fits into a byte
-+    # ensure that the binary representation fits into a one-byte DER length
++    # DER writes a length below 128 as one byte, and a length of 128 to 255
++    # as two bytes: 81 followed by the length. No TPM curve needs more: the
++    # largest, BN P-638, has a 161-byte point.
      total_len = len_y + len_x + 1
      if (total_len > 255):
          raise RuntimeError(
