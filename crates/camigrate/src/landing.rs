@@ -264,7 +264,7 @@ fn public_half(dst: &Target, to: &Token, lock: &Lock) -> cakeys_core::Result<Opt
 
 /// Returns whether a bundle can carry what `method` moves. A bundle carries only sealed keys and
 /// public objects.
-pub(crate) fn in_bundle(method: &Method) -> bool {
+fn in_bundle(method: &Method) -> bool {
     matches!(method, Method::RsaOaepAesKwp(_) | Method::RsaOaep(_) | Method::Public)
 }
 
