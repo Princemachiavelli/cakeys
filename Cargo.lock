@@ -334,6 +334,7 @@ dependencies = [
  "cakeys-pkcs11",
  "cakeys-profile",
  "cryptoki",
+ "serde",
  "serde_json",
 ]
 
