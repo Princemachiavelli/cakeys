@@ -109,9 +109,15 @@ pub(crate) fn read(
     }
 }
 
-/// A key file's private key (PKCS #8 DER), the certificates next to it in the file, and the format
-/// in which it was read.
-pub(crate) type PrivateKey = (Zeroizing<Vec<u8>>, Vec<Vec<u8>>, Method);
+/// A key file's private key, with the certificates next to it in the file.
+pub(crate) struct PrivateKey {
+    /// The key, as PKCS #8 DER.
+    pub pkcs8: Zeroizing<Vec<u8>>,
+    /// The DER of each certificate in the file.
+    pub certificates: Vec<Vec<u8>>,
+    /// The format in which the key was read.
+    pub format: Method,
+}
 
 /// Returns the one private key that the file content `bytes` holds, as PKCS#8 with the format that
 /// it came in, and the certificates next to it. This is what `import --in` takes from a key file,
@@ -125,8 +131,8 @@ pub(crate) fn private_key(bytes: &[u8], pass: Option<&str>) -> Result<PrivateKey
     let entries = entries(bytes, pass, None)?;
     let certificates =
         entries.iter().filter_map(|e| if let Entry::Certificate(c) = e { Some(c.clone()) } else { None }).collect();
-    let (pkcs8, method) = one_key(entries)?;
-    Ok((pkcs8, certificates, method))
+    let (pkcs8, format) = one_key(entries)?;
+    Ok(PrivateKey { pkcs8, certificates, format })
 }
 
 /// Returns whether the file content `bytes` holds a private key, plain or encrypted. It decides by

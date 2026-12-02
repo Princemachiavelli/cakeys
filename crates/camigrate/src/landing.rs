@@ -329,17 +329,6 @@ fn no_import_pair(cfg: &Config, object: &str, to: &str) -> Option<String> {
     })
 }
 
-/// Returns the source of `object` on `from`: the spec of a realisation that the lock records
-/// there.
-pub(crate) fn source_target<'a>(
-    cfg: &'a Config,
-    lock: &Lock,
-    object: &str,
-    from: &'a str,
-) -> cakeys_core::Result<Target<'a>> {
-    realised_target(cfg, lock, object, from, "object")
-}
-
 /// Returns the spec that `--spec` names for `object`, if there is one.
 pub(crate) fn spec_for<'a>(cfg: &Config, specs: &'a [String], object: &str) -> Option<&'a str> {
     specs.iter().map(String::as_str).find(|s| cfg.specs().get(*s).is_some_and(|c| c.object == object))
@@ -489,28 +478,26 @@ pub(crate) fn no_export(cfg: &Config, object: &str, from: &str) -> Option<String
     })
 }
 
-/// Returns the realisation of `object` on `token` that the lock records, as a target. `what` is
-/// the word that names the object in the refusal; its only caller, [`source_target`], passes
-/// "object".
-pub(crate) fn realised_target<'a>(
+/// Returns the source of `object` on `from`: the realisation that the lock records there, under a
+/// spec that keys.toml still names, as a target.
+pub(crate) fn source_target<'a>(
     cfg: &'a Config,
     lock: &Lock,
     object: &str,
-    token: &'a str,
-    what: &str,
+    from: &'a str,
 ) -> cakeys_core::Result<Target<'a>> {
     let spec = lock
         .realisations
         .iter()
-        .find(|(_, by_token)| by_token.get(token).is_some_and(|r| r.object == object))
+        .find(|(_, by_token)| by_token.get(from).is_some_and(|r| r.object == object))
         .and_then(|(spec, _)| cfg.specs().get_key_value(spec).map(|(name, _)| name.as_str()))
         .ok_or_else(|| {
             KmError::PreconditionFailed(Reason::check(
                 Check::LockRealised,
-                format!("{what} '{object}' has no realisation on '{token}' under a spec keys.toml still names"),
+                format!("object '{object}' has no realisation on '{from}' under a spec keys.toml still names"),
             ))
         })?;
-    Target::new(cfg, spec, token)
+    Target::new(cfg, spec, from)
 }
 
 /// Blocks the plans that a key file cannot carry, because the export would refuse them. A key
