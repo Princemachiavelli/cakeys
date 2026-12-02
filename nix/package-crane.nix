@@ -289,6 +289,10 @@ let
           else
             touch $out/${name}/{caught,missed,timeout,unviable}.txt
           fi
+          ${lib.optionalString (re != null) ''
+            # The gate applies `re` again: cargo-mutants lets its "delete field" mutants past it.
+            printf '%s\n' ${lib.escapeShellArg re} >$out/${name}/re.txt
+          ''}
           cargo mutants ${select} --list --json \
             | ${python3}/bin/python3 -I -c 'import json, sys; json.dump([{k: v for k, v in m.items() if k != "diff"} for m in json.load(sys.stdin)], sys.stdout)' \
             >$out/${name}/all-mutants.json
