@@ -525,7 +525,7 @@ impl Run<'_> {
                 if json {
                     return Err(json_refused().into());
                 }
-                self.export(&ctx, &bundle, args.out.as_deref(), notes)
+                self.export((&objects, &args.from), &bundle, &how, args.out.as_deref(), notes)
             }
         }
     }
@@ -841,15 +841,16 @@ impl Run<'_> {
     /// the export before anything is wrapped. Without names, every key that can move is exported,
     /// and the export warns about the others. The bundle is written whole or not at all, and
     /// nothing changes on either token.
-    /// `ctx.dest` is [`tokens::Dest::Bundle`] of `bundle`.
     fn export(
         &self,
-        ctx: &MoveCtx,
+        (objects, from): (&[&str], &str),
         bundle: &tokens::BundleFor,
+        how: &MoveArgs,
         out: Option<&Path>,
         notes: &mut Notes,
     ) -> anyhow::Result<()> {
-        let MoveCtx { from, how, .. } = *ctx;
+        let dest = tokens::Dest::Bundle(bundle);
+        let ctx = &MoveCtx { objects, from, dest: &dest, specs: &[], how };
         // The source is opened once, for both the plan and the wrap. A bundle's target token is
         // also opened once, for both the plan and the read of its transport key.
         let source = self.opener.open(from, Access::Scratch, notes);
