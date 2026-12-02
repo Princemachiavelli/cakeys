@@ -1281,9 +1281,8 @@ mod tests {
     /// run only compares, and a write records it again with a note. The lock's record of the old
     /// object is not compared with the new object. So a new object that was imported where the
     /// old one was generated, that has no attestation where the old one had one, and that has a
-    /// weaker binding is neither a downgrade nor a change on the token. Earlier, the run reported
-    /// all three, and `lock` refused to point the spec at the new object until someone edited
-    /// the lock by hand.
+    /// weaker binding is neither a downgrade nor a change on the token, and `lock` points the spec
+    /// at the new object without an edit of the lock by hand.
     #[test]
     fn a_retargeted_spec_is_judged_as_its_new_object() {
         let config = |object: &str| -> Config {

@@ -616,8 +616,7 @@ struct Run<'a> {
 }
 
 /// The parts of one move command, as the command line provides them: the objects that move, the
-/// source, the destination, the `--spec` values, and the move flags. Four functions once took these
-/// parts as separate arguments.
+/// source, the destination, the `--spec` values, and the move flags.
 struct MoveCtx<'a> {
     /// The named objects. An empty list means every object realised on `from`.
     objects: &'a [&'a str],
@@ -638,14 +637,14 @@ impl MoveCtx<'_> {
 }
 
 /// The record of a verb's run over its objects. `import`, `migrate` and `import` from files share
-/// it; each verb once kept its own. Each object is handled on its own, so an object that fails
-/// leaves nothing behind and the other objects still move. The record holds the outcome of each
-/// object, which is printed as the run's result, whether any object changed the lock, and the first
-/// failure. The run exits with the code of the first failure, unless it changed the lock. In that
-/// case, it exits with 22, and the failure's code appears only in that object's row. A row is
-/// cakeys' row ([`cakeys_cli_common::Outcome`]: its exit code, the rule that refused it and whether
-/// the device failed), with the method by which the object moved added to it ([`Moved`]), except
-/// in a failed row.
+/// it. Each object is handled on its own, so an object that fails leaves nothing behind and the
+/// other objects still move. The record holds the outcome of each object, which is printed as the
+/// run's result, whether any object changed the lock, and the first failure. The run exits with the
+/// code of the first failure, unless it changed the lock. In that case, it exits with 22, and the
+/// failure's code appears only in that object's row. A row is cakeys' row
+/// ([`cakeys_cli_common::Outcome`]: its exit code, the rule that refused it and whether the device
+/// failed), with the method by which the object moved added to it ([`Moved`]), except in a failed
+/// row.
 #[derive(Default)]
 struct Tally {
     changed: bool,
@@ -735,8 +734,8 @@ impl Tally {
     /// the object once the lock can be written (`hint`, from [`public::unrecorded_hint`]). The
     /// function then returns `false`, and the run moves nothing more. [`Tally::finish`] still
     /// prints every row, and the run exits with the code of the first failure, or with 22 if an
-    /// earlier object was recorded in the lock. A failed save once returned early and lost the rows
-    /// and the failure of an earlier object.
+    /// earlier object was recorded in the lock. So a failed save keeps the rows and the failure of
+    /// every earlier object.
     fn record(
         &mut self,
         run: &Run<'_>,
@@ -780,8 +779,8 @@ impl Tally {
 
 /// Prints the rows of a run that ends with the error `e` before it moves its first object. Each of
 /// `objects` on `token` gets one failed row, with the exit code, the rule or check, and the reason
-/// of `e`. The function then returns `e`, and the run exits with it. The refusal once appeared only
-/// on stderr, and no row named the objects.
+/// of `e`. The function then returns `e`, and the run exits with it. So the refusal names each
+/// object in a row, not only on stderr.
 fn unmoved(objects: &[impl AsRef<str>], token: &str, e: anyhow::Error) -> anyhow::Result<()> {
     let rows: Vec<cakeys_cli_common::Outcome> =
         objects.iter().map(|object| cakeys_cli_common::Outcome::failed(object.as_ref(), "", token, &e)).collect();
@@ -817,8 +816,8 @@ impl Run<'_> {
     /// opens that token with the access of a dry-run write. A write-protected target is therefore
     /// refused (15), as the real run's open refuses it. When a token did not open and the plan took
     /// its capabilities from the lock, the dry run opens the token again after the verdict, as the
-    /// real run opens it, and fails as the real run fails. A source that did not open was once
-    /// planned as ready, and its real run exited 16.
+    /// real run opens it, and fails as the real run fails, so a source that does not open is never
+    /// planned as ready.
     fn plan_moves(&self, ctx: &MoveCtx, notes: &mut Notes) -> anyhow::Result<()> {
         let source = self.opener.open(ctx.from, Access::Read, notes);
         let target = if let tokens::Dest::Token(_) = ctx.dest { Access::DryWrite } else { Access::Read };
@@ -940,9 +939,8 @@ impl Run<'_> {
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
         let parsed = Bundle::parse(&text, input)?;
         // An import that ends before its first key still prints a row for each key of the bundle,
-        // with the exit code and the reason. The refusal once appeared only on stderr. The rows use
-        // the object names that the file contains. These names are not verified yet, and the rows
-        // use them only as names.
+        // with the exit code and the reason. The rows use the object names that the file contains.
+        // These names are not verified yet, and the rows use them only as names.
         let objects: Vec<String> = parsed.unverified().keys.iter().map(|e| e.object.clone()).collect();
         let ready = (|| -> anyhow::Result<_> {
             // The bundle must be made for `token`, from a source that keys.toml names, and it must
@@ -1030,9 +1028,9 @@ impl Run<'_> {
     /// as it is (phase 2). A key is sealed to the target's transport key, with the bundle in memory
     /// (phase 3), or it passes through the host on a host method (phase 4). Each object is handled
     /// on its own: an object that fails is undone and reported, and the other objects still move
-    /// and are recorded. The run once stopped at the first failure. The run exits with the code of
-    /// the first failure, or with 22 if it recorded any object in the lock. A copy is never left on
-    /// the target without its realisation in the lock.
+    /// and are recorded. The run exits with the code of the first failure, or with 22 if it
+    /// recorded any object in the lock. A copy is never left on the target without its realisation
+    /// in the lock.
     fn migrate(
         &mut self,
         objects: &[&str],
@@ -1045,7 +1043,7 @@ impl Run<'_> {
         let dest = tokens::Dest::Token(to);
         let ctx = MoveCtx { objects, from, dest: &dest, specs, how };
         // A run that ends before its first move still prints a row for each object, with the exit
-        // code and the reason. The refusal once appeared only on stderr.
+        // code and the reason.
         let planned = specs_import(&self.opener.cfg, specs, to, MOVE).map_err(anyhow::Error::from).and_then(|()| {
             // The --spec values are checked before the plan, as the dry run checks them, so both
             // refuse a --spec whose pair on the target is not an import pair. Each token is opened
@@ -1182,11 +1180,10 @@ impl Run<'_> {
     /// ([`rules::block`]), and shows the plans where `show` says. A real export shows no plan,
     /// because it may write the bundle to stdout. The target token is opened with `target` access.
     /// When it opens, it is returned together with the source, so a `migrate` that writes there
-    /// opens it only once, read-write. The target was once opened read-only for the plan and then
-    /// again for the run. A dry run also reads the object of each ready plan on the source, as the
-    /// run reads it ([`rules::search`]). When the planning fails before the plans exist, the plan
-    /// of each object is shown as blocked, with the failure as its reason, and the failure is
-    /// returned. Such a dry run once printed no plan.
+    /// opens it only once, read-write. A dry run also reads the object of each ready plan on the
+    /// source, as the run reads it ([`rules::search`]). When the planning fails before the plans
+    /// exist, the plan of each object is shown as blocked, with the failure as its reason, and the
+    /// failure is returned.
     fn plan(
         &self,
         ctx: &MoveCtx,
@@ -1221,8 +1218,7 @@ impl Run<'_> {
         Shown::of(ctx.from, &moves).show(show, ctx.how.json, notes)?;
         // Every --spec must select an object that moves to the token. This is checked where the run
         // checks it: only when no plan is blocked, so that the 15 of a blocked plan comes first.
-        // The check is here so that the dry run exits as the run does (D9). The dry run once said
-        // ready for a --spec that the run refused.
+        // The check is here so that the dry run exits as the run does (D9).
         if let (false, Some(to), true) = (ctx.dest.bundle(), ctx.dest.to(), all_ready) {
             specs_select(&self.opener.cfg, ctx.specs, moves.plans.iter().map(|p| p.object.as_str()), to, MOVE)?;
         }
@@ -1412,7 +1408,7 @@ mod tests {
     }
 
     /// Checks that the row of a failed pair names the check that refused it when no rule refused
-    /// it. The rows of `migrate` with exit 12 once named nothing. A material that is not the locked
+    /// it, including the rows of `migrate` with exit 12. A material that is not the locked
     /// one (exit 10) names `import.identity`, the name under which a dry run defers that check, and
     /// a transport key mismatch keeps its own check.
     #[test]
@@ -1452,8 +1448,7 @@ mod tests {
         text.split(|c: char| !c.is_ascii_alphanumeric()).filter_map(|w| w.parse().ok()).collect()
     }
 
-    /// Checks that `--help` lists every exit code from the one shared table. The help once left out
-    /// 10, 12, 13 and 21, and each tool had its own list.
+    /// Checks that `--help` lists every exit code from the one shared table.
     #[test]
     fn the_help_lists_the_documented_exit_codes() {
         let help = super::command().render_help().to_string();

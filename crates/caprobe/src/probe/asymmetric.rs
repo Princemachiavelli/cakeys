@@ -749,8 +749,7 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
     let sha256 = Sha256::digest(MSG).to_vec();
     // The host verifies each signature over the message with the mechanism's hash (the raw
     // forms sign the message's SHA-256 digest). The host does not compute SHA-1, so the SHA-1
-    // signatures are not checked (before the fix, all but two signatures went unverified and
-    // produced `add` rows).
+    // signatures are not checked, and an unchecked signature produces no `add` row.
     let signs: [(Mechanism, Vec<u8>, RsaCheck); 11] = [
         (Mechanism::RsaPkcs, digest_info, Some(sig::rsa_pkcs1v15::<Sha256>)),
         (Mechanism::Sha1RsaPkcs, MSG.to_vec(), None),

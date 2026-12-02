@@ -104,8 +104,8 @@ pub(crate) fn source_key(
 /// Brings the key `h` of `from` into this process's memory (`Token::extract`, by RFC 5649), and
 /// checks its identity against what the lock pins for `dst` (`ops::check_identity`) before any path
 /// can write it. A token that cannot delete what it imported (a `YubiKey`'s PIV slot, or a TPM)
-/// must never receive the wrong key, and `tpm2_ptool` once did receive one. Every writer here takes
-/// the [`Checked`] value that this function returns.
+/// must never receive the wrong key, `tpm2_ptool`'s import included. Every writer here takes the
+/// [`Checked`] value that this function returns.
 fn hand_over(from: &Token, h: ObjectHandle, dst: &Target, lock: &Lock) -> Result<Checked> {
     let kwp = rfc5649(from).ok_or_else(|| {
         from.unsupported_for(

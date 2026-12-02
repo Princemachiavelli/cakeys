@@ -142,7 +142,7 @@ fn a_move_the_module_fails_is_refused_and_undone() {
     // `C_Sign` is first called for the length, so the second call of a signature is the one that
     // signs. That call fails after the real call, which ends the operation (docs/FAULT_SHIM.md). A
     // step that fails with a device error (`CKR_DEVICE_ERROR`) exits 16 and names the step. Only
-    // the module's refusal of the step exits 15 (device failures once exited 15 too).
+    // the module's refusal of the step exits 15.
     let cases: Vec<(&str, &[&str], String, i32)> = vec![
         // The source (softhsm) wraps. The faults hit its key-encryption key, the transport key
         // that it loads, and each wrap.
@@ -157,8 +157,7 @@ fn a_move_the_module_fails_is_refused_and_undone() {
         // The target (softhsm) unwraps, after its transport key proved possession by unwrapping
         // twice (calls 1 and 2), and then proves possession of what it unwrapped. When the module
         // fails the unwrap, the run exits 16 and says that the bundle may be damaged. When the
-        // module says that the blob is invalid, the run exits 13 (every unwrap failure was once 13,
-        // "tampered with").
+        // module says that the blob is invalid, the run exits 13.
         ("unwrap-kek", into, fails("C_UnwrapKey", "call = 3\n"), 16),
         ("unwrap-key", into, fails("C_UnwrapKey", "call = 4\n"), 16),
         ("unwrap-bad", into, bad("C_UnwrapKey", "call = 4\n"), 13),
@@ -180,8 +179,8 @@ fn a_move_the_module_fails_is_refused_and_undone() {
         open_session(module, "kmtest", "1234").labelled(label).len()
     };
     // Take a snapshot of both tokens, including the source, and of the lock. A key-encryption key
-    // or a loaded transport key that the error path left as a token object would show there (the
-    // test once checked only the target's label).
+    // or a loaded transport key that the error path left as a token object would show there, on
+    // either token.
     let before = now(&e, &real);
     let mut transcript = String::new();
     for (name, args, plan, exit) in &cases {
@@ -189,8 +188,8 @@ fn a_move_the_module_fails_is_refused_and_undone() {
         assert_eq!(code, *exit, "{name}: {said}");
         writeln!(transcript, "{name}: {said}").unwrap();
         assert_eq!(fired, 1, "{name}: the rule fired {fired} times");
-        // The shimmed token, as the source or the target, is opened once in each run (a target was
-        // once opened read-only for the plan, and then again read-write for the move).
+        // The shimmed token, as the source or the target, is opened once in each run, for both the
+        // plan and the move.
         assert_eq!(sessions(&e, name).len(), 1, "{name}: sessions opened {:?}", sessions(&e, name));
         assert_eq!(on_target(&format!("f-{}", args[1])), 0, "{name}: left objects on the target");
         state::assert_unchanged(&before, &now(&e, &real), name);
@@ -205,8 +204,7 @@ fn a_move_the_module_fails_is_refused_and_undone() {
     assert!(on_target("f-kk") > 0);
     assert_eq!(std::fs::read(e.dir.join("keys.lock")).unwrap(), lock, "kept: changed the lock");
     // The failures came only from the fault plans. Without a plan, the three moves that were not
-    // left half-done go through, and each lands where it was sent, recorded and verified (a check
-    // of exit 0 alone once passed a move that recorded nothing).
+    // left half-done go through, and each lands where it was sent, recorded and verified.
     for args in [out, host, cert] {
         let o = e.run_alone(&e.refs[0], args);
         assert_eq!(common::code(&o), 22, "{args:?}: {}", stderr(&o));
@@ -352,8 +350,8 @@ fn a_transport_key_never_leaves() {
 }
 
 /// Checks that an export to a bundle opens its target token once. When the lock has no public key
-/// for the transport key, the plan's session reads it. Before this change, the export opened the
-/// token a second time and logged in again (`CKR_USER_ALREADY_LOGGED_IN` in the coverage trace).
+/// for the transport key, the plan's session reads it, so the export never opens the token a second
+/// time or logs in again.
 #[test]
 fn an_export_opens_its_target_once() {
     let Some((e, _)) = tokens("export-opens-once") else { return };
@@ -377,9 +375,9 @@ fn an_export_opens_its_target_once() {
 /// Checks that each object of a `migrate` moves on its own, in the same way as a bundle's keys
 /// import. The object that the module fails is undone, and its row shows the failure's code. The
 /// other objects still move, and the lock records them. Because the lock was written, the run exits
-/// 22 (it once exited with the failure's code although the lock had changed). Two certificates on
-/// kryoptic move into `SoftHSM`. `SoftHSM` reports the first one as a type other than X.509 after
-/// it is created (13), and the second one moves.
+/// 22, not with the failure's code. Two certificates on kryoptic move into `SoftHSM`. `SoftHSM`
+/// reports the first one as a type other than X.509 after it is created (13), and the second one
+/// moves.
 #[test]
 fn a_failed_move_leaves_the_others_moving() {
     let name = "fault-migrate-rest";
@@ -436,11 +434,10 @@ fn a_failed_move_leaves_the_others_moving() {
 }
 
 /// Checks that every entry path that would write to a write-protected target
-/// (`CKF_WRITE_PROTECTED`) refuses it (15), in the dry run as in the run. The dry runs once opened
-/// their target read-only and passed it. The entry paths are a `migrate`, whose plan takes the
-/// target from the lock when the target does not open, an `import` of a bundle, and an `import` of
-/// a key file. Nothing changes, and the injected fault fires. Without the fault, each dry run
-/// passes.
+/// (`CKF_WRITE_PROTECTED`) refuses it (15), in the dry run as in the run. The entry paths are a
+/// `migrate`, whose plan takes the target from the lock when the target does not open, an `import`
+/// of a bundle, and an `import` of a key file. Nothing changes, and the injected fault fires.
+/// Without the fault, each dry run passes.
 #[test]
 fn a_write_protected_target_is_refused_by_each_dry_run_as_by_its_run() {
     let Some((e, real)) = tokens("write-protected") else { return };

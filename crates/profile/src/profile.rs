@@ -908,10 +908,9 @@ mod tests {
         assert_eq!(wrong("\"CKM_X\" = { why = \"cakeys\" }").len(), 1);
     }
 
-    /// No committed row loads as unknown. Such a row is a legacy device failure: a `no` that an
-    /// older probe wrote from a failure of the device, before each row said who showed it (`by`).
-    /// Every committed profile has been probed again since, and the probe now writes a device
-    /// failure as an `[untested]` entry. A legacy row that comes back fails this test.
+    /// No committed row loads as unknown. Such a row is a legacy device failure: a `no` without
+    /// `by` that a failure of the device showed. The probe writes a device failure as an
+    /// `[untested]` entry, so a legacy row in a committed profile fails this test.
     #[test]
     fn the_committed_device_failures_are_these() {
         let mut found: Vec<String> = Vec::new();

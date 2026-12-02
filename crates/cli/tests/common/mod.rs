@@ -1251,8 +1251,8 @@ pub fn created_ref(name: &'static str, module: String) -> xref::Ref {
 }
 
 /// Returns `vars` as the environment of an [`xref::Ref`], which must be `'static`. The function
-/// leaks the values, and it is the only place that does so (each test once leaked its own). An
-/// owned environment in `Ref` would remove the leak.
+/// leaks the values, and it is the only place that does so. An owned environment in `Ref` would
+/// remove the leak.
 pub fn ref_env(vars: &[(&'static str, &str)]) -> &'static [(&'static str, &'static str)] {
     let leak = |v: &str| -> &'static str { Box::leak(v.to_owned().into_boxed_str()) };
     Box::leak(vars.iter().map(|(k, v)| (*k, leak(v))).collect::<Vec<_>>().into_boxed_slice())

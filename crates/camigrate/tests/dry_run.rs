@@ -672,7 +672,7 @@ fn a_lock_that_cannot_be_saved_mid_run_keeps_the_rows() {
     let limit = std::fs::metadata(&lock).unwrap().len();
     // Under coverage the child is instrumented, and the limit cuts short the profile it writes at
     // exit. That profile goes to this test's directory: in cargo-llvm-cov's directory, its corrupt
-    // header would fail the merge of every profile (the `coverage` job from d89a9ed to a236415).
+    // header would fail the merge of every profile.
     let mut run = Run::new(BIN, &e.dir.join("keys.toml"))
         .envs(kry.env.iter().copied())
         .env("LLVM_PROFILE_FILE", e.dir.join("size-limited-%p.profraw"))

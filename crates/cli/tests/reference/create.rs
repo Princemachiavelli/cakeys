@@ -30,8 +30,7 @@ tokens.ref = { locator = { CKA_LABEL = "occupied" }, origin = "create" }
 /// code and the same rule name, and neither run changes the lock or the token. The cases are
 /// another class under the locator (`locator-free`, 13), a key under the locator that the lock does
 /// not pin (`unpinned-exists`, 19), a pinned key that the token lost (`pinned-lost`, 14), and a
-/// token without login (`needs-login`, 16). The dry run once planned without the token and passed
-/// with 0 in each case.
+/// token without login (`needs-login`, 16).
 #[test]
 fn a_dry_run_refuses_what_the_run_refuses_on_the_token() {
     let Some(e) = env("create-twins") else { return };
@@ -66,8 +65,7 @@ fn a_dry_run_refuses_what_the_run_refuses_on_the_token() {
 
 /// A session without login cannot see a private key. So a `create` of a pair whose key the lock
 /// pins, through a token with no PIN configured, is refused because of the login (`needs-login`,
-/// 16). It once reported that the key was gone and that creating it would make other material (14),
-/// for a key that was there.
+/// 16), not as a lost key whose creation would make other material (14).
 #[test]
 fn create_without_login_asks_for_a_pin() {
     let Some(e) = env("create-no-login") else { return };
@@ -159,8 +157,7 @@ fn create_makes_keys_and_nothing_else_does() {
     assert_eq!(e.code(&["lock", "--spec", "ec", "--token", "ref"]), 11);
     assert_eq!(e.code(&["check", "ec", "--spec", "ec"]), 11);
 
-    // A dry run of a plan that would make keys passes, and it makes nothing and writes nothing (the
-    // tests once showed this only for the dry run of a refused plan).
+    // A dry run of a plan that would make keys passes, and it makes nothing and writes nothing.
     let lock_before = std::fs::read(e.dir.join("keys.lock")).ok();
     let o = e.run(&["create", "--token", "ref", "--dry-run"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
@@ -181,8 +178,7 @@ fn create_makes_keys_and_nothing_else_does() {
     assert_eq!(e.code(&["check", "--spec", "ec", "--token", "ref"]), 0);
 
     // Run again: both keys are pinned now, so each is verified as `check` verifies it, and nothing
-    // is created twice. The same holds when the pair is named. Each verified pair has its row
-    // (verified pairs once had no row).
+    // is created twice. The same holds when the pair is named. Each verified pair has its row.
     let mut said = String::new();
     for (args, specs) in [
         (&["create", "--token", "ref"][..], &["ec", "aes"][..]),

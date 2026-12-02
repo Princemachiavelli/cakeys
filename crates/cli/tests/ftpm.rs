@@ -37,8 +37,7 @@ fn env(name: &str) -> Option<(Suite, String)> {
 
 /// Checks the attestation tests' own opt-in, `CAKEYS_FTPM_ATTEST=1` (these tests make the AK at
 /// 0x81000016). When the variable is unset, test `name` is skipped ([`skip`]) unless
-/// `CAKEYS_FTPM_ATTEST_REQUIRE` is set. Any value other than 1 fails (`=true` used to skip without
-/// a message, even under `CAKEYS_FTPM_REQUIRE`).
+/// `CAKEYS_FTPM_ATTEST_REQUIRE` is set. Any value other than 1, `=true` among them, fails.
 fn attest_asked(name: &str) -> bool {
     match std::env::var("CAKEYS_FTPM_ATTEST").as_deref() {
         Ok("1") => true,
@@ -170,7 +169,7 @@ fn keys_attest_their_residence_on_the_real_tpm() {
 fn keys_attest_to_the_manufacturer_on_the_real_tpm() {
     let Some((e, _)) = env("attest-ek") else { return };
     // A set certificate asks for this test, which needs the AK, so without CAKEYS_FTPM_ATTEST=1 the
-    // test fails (it used to skip).
+    // test fails instead of skipping.
     let certificate = std::env::var("CAKEYS_FTPM_EK_CERTIFICATE").ok();
     let asked = attest_asked("attest-ek");
     assert!(asked || certificate.is_none(), "CAKEYS_FTPM_EK_CERTIFICATE is set, CAKEYS_FTPM_ATTEST=1 is not");

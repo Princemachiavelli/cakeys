@@ -427,8 +427,7 @@ craneLib.buildPackage (
       );
       # What packages.cakeys ships (pkgs.nix; the NixOS module's default and the apps too): this
       # build without its check phase, on the same dependency artifacts, so what users run is what
-      # every check and CI job builds, and its first use runs no token suite (it was once a second,
-      # regular buildRustPackage build that nothing built).
+      # every check and CI job builds, and its first use runs no token suite.
       unchecked = craneLib.buildPackage (
         common.args
         // base
@@ -544,13 +543,13 @@ craneLib.buildPackage (
       #     "(builtins.getFlake \"git+file://$PWD\").packages.x86_64-linux.cakeys-crane.mutantsDiff { diff = builtins.path { path = \"$PWD/pr.diff\"; name = \"pr.diff\"; }; tier = \"unit\"; }"
       inherit mutantsTier;
       mutantsDiff = { diff, ... }@args: mutantsTier (args // { inherit diff; });
-      # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with
-      # every module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
+      # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with every
+      # module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
       # regenerated from that trace, with the tests behind each used row (coverage-report.txt). A
-      # report, never a check (it was once a second full traced pass in every check build, for a
-      # file only it kept current): `nix build .#spec-coverage`, then copy result/cakeys.toml over
-      # spec-coverage/cakeys.toml. Traced on a pass of its own: the check phase keeps every test
-      # talking to its module directly (p11-fault exports the 2.40 interface only).
+      # report, never a check, so no check build pays for a second traced pass: `nix build
+      # .#spec-coverage`, then copy result/cakeys.toml over spec-coverage/cakeys.toml. Traced on a
+      # pass of its own: the check phase keeps every test talking to its module directly (p11-fault
+      # exports the 2.40 interface only).
       spec-coverage = craneLib.mkCargoDerivation (
         base
         // {
