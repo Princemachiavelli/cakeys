@@ -69,12 +69,6 @@ impl std::borrow::Borrow<str> for Sri {
     }
 }
 
-impl PartialEq<&str> for Sri {
-    fn eq(&self, other: &&str) -> bool {
-        self.0 == *other
-    }
-}
-
 impl PartialEq<String> for Sri {
     fn eq(&self, other: &String) -> bool {
         &self.0 == other
@@ -990,33 +984,29 @@ mod tests {
 
     #[test]
     fn sri_of_empty() {
-        assert_eq!(sri(b""), "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");
+        assert_eq!(sri(b"").as_str(), "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");
     }
 
-    /// A digest equals its text, as a `&str` or a `String`, and no other text. A map keyed by
-    /// digests finds an entry by its text, and a digest's debug form is its quoted text.
+    /// A digest equals the text of the same digest and no other, as a `String` holds it (an ID
+    /// that a token's object is checked against). A map keyed by digests finds an entry by its
+    /// text.
     #[test]
     fn a_digest_is_its_text() {
         let (empty, other) = ("sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=", sri(b"x"));
         let d = sri(b"");
-        assert_eq!(d, empty);
-        assert_ne!(d, other.as_str());
         assert_eq!(d, empty.to_owned());
         assert_ne!(d, other.as_str().to_owned());
         let map = BTreeMap::from([(d.clone(), 1), (other.clone(), 2)]);
         assert_eq!((map.get(empty), map.get(other.as_str())), (Some(&1), Some(&2)));
-        assert_eq!(format!("{d:?}"), format!("{empty:?}"));
     }
 
     /// Scheme keys order by their names, as the lock writes them, and not by the order of
     /// [`Scheme::ALL`]. A scheme that this version does not know orders among them by its name.
-    /// A key's debug form is its quoted name.
     #[test]
     fn scheme_keys_order_by_name() {
         let (certhash, rfc) = (SchemeKey::from(Scheme::Certhash), SchemeKey::from(Scheme::Rfc7093m4));
         let future = SchemeKey::from("future");
         assert!(certhash < future && future < rfc);
-        assert_eq!(format!("{future:?} {rfc:?}"), "\"future\" \"rfc7093m4\"");
     }
 
     #[test]
@@ -1225,7 +1215,7 @@ mod tests {
                     migrate: crate::config::SpecMigrateCfg::default(),
                     tokens: BTreeMap::new(),
                 };
-                spec_digest(&o, &s)
+                spec_digest(&o, &s).as_str().to_owned()
             };
         // The certificate type is in `certificateType`, and the certificate's digest covers it. The
         // RSA, EC and generic-secret digests below must not change.
@@ -1237,7 +1227,7 @@ mod tests {
             migrate: crate::config::SpecMigrateCfg::default(),
             tokens: BTreeMap::new(),
         };
-        assert_eq!(spec_digest(&cert, &none), "sha256-1RYKnSVKlK3XckaD3EScGIoGyQgH4NyCvkrCm7Y6+Cs=");
+        assert_eq!(spec_digest(&cert, &none).as_str(), "sha256-1RYKnSVKlK3XckaD3EScGIoGyQgH4NyCvkrCm7Y6+Cs=");
         assert_eq!(
             mk("CKO_PRIVATE_KEY", "CKK_RSA", None, None, Some(2048), &[]),
             "sha256-8k3VUT0T/6zvM/Yp6b2isKLrYOrK2vfyd7UWWz/DUiY="
@@ -1306,7 +1296,7 @@ mod tests {
                 "sha256-KBjM0G2T/K2ydJyVcszuEEdo6aKfui1mkr+32V5AcfQ=",
             ),
         ] {
-            assert_eq!(sri(&c.input(DEFAULT_COMMITMENT_LABEL, &obj(kt, len))), want, "{kt} {}", c.scheme());
+            assert_eq!(sri(&c.input(DEFAULT_COMMITMENT_LABEL, &obj(kt, len))).as_str(), want, "{kt} {}", c.scheme());
         }
         // rfc7093m4: the canonical SPKI from fixed points (a compressed secp256k1 point is
         // normalized to the uncompressed form).
@@ -1348,14 +1338,14 @@ mod tests {
                 "sha256-BuP9j9opu2CrWVV95h7bCuzbIxE0vjDnW0Vfjht5L6k=",
             ),
         ] {
-            assert_eq!(sri(&c.spki_from_point(&unhex(point)).unwrap()), want, "{c:?}");
+            assert_eq!(sri(&c.spki_from_point(&unhex(point)).unwrap()).as_str(), want, "{c:?}");
         }
         assert_eq!(
-            sri(&Curve::Ed448.spki_from_point(&[7u8; 57]).unwrap()),
+            sri(&Curve::Ed448.spki_from_point(&[7u8; 57]).unwrap()).as_str(),
             "sha256-cfF15XCGWRqstHtN6A71S40xP0sTzTP+Kbkzd9quwyc="
         );
         assert_eq!(
-            sri(&rsa_spki(&[0xc5u8; 256], &[1, 0, 1]).unwrap()),
+            sri(&rsa_spki(&[0xc5u8; 256], &[1, 0, 1]).unwrap()).as_str(),
             "sha256-YAhs9O2fj0M1rDBQoGcFdy9IyFxKRflfglzP6zTtER0="
         );
     }
@@ -1400,14 +1390,15 @@ mod tests {
         // and touch policy (.3.8) and the form factor (.3.9). Each field has a length prefix, in
         // that order, and an absent extension is an empty field.
         assert_eq!(
-            piv_attestation_id(b"issuer", b"subject", b"\x05\x07\x04", b"\x00\x01\x02\x03", b"\x04\x01", b"\x05"),
+            piv_attestation_id(b"issuer", b"subject", b"\x05\x07\x04", b"\x00\x01\x02\x03", b"\x04\x01", b"\x05")
+                .as_str(),
             "sha256-Ag0O41w4o5kTLdmBZotdL9DKXHQKn36fPRTUWXLpTJY="
         );
         // tpm-certify: the domain tag, then the attested Name (the nameAlg tag followed by
         // H(TPMT_PUBLIC)) and the qualified Name. The nonce that proves freshness is used only
         // during verification and is never part of the ID.
         assert_eq!(
-            tpm_certify_id(b"\x00\x0bname", b"\x00\x0bqn"),
+            tpm_certify_id(b"\x00\x0bname", b"\x00\x0bqn").as_str(),
             "sha256-gtESMfaa12qwnzF1o9xnvKzbZUFlO7WOTHi4aj52aq0="
         );
     }

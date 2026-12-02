@@ -177,11 +177,11 @@ mod tests {
         // f9 certificates of firmware before 5.7.4, and "Yubico Attestation Root 1" ends the
         // chains of firmware 5.7.4 and later.
         assert_eq!(
-            anchors[0].spki().map(|s| id::sri(&s)).unwrap(),
+            anchors[0].spki().map(|s| id::sri(&s)).unwrap().as_str(),
             "sha256-Sxhbd4PXkvkCzZYM0clBeXfYjTB3sWvJ69zvcxPy4p4="
         );
         assert_eq!(
-            anchors[1].spki().map(|s| id::sri(&s)).unwrap(),
+            anchors[1].spki().map(|s| id::sri(&s)).unwrap().as_str(),
             "sha256-H0PiuI6WSl0DuAWLuqztaBmcklYgDxuyjqqy+CoeBvI="
         );
         // The whole published pool chains to the pinned roots.
@@ -223,7 +223,7 @@ mod tests {
             None,
         )
         .unwrap();
-        assert_eq!(attested.id, "sha256-gKyFL3YX9/6UtxWv5JbcU4a5Rj5Ev9IVC0SV25gIQoc=");
+        assert_eq!(attested.id.as_str(), "sha256-gKyFL3YX9/6UtxWv5JbcU4a5Rj5Ev9IVC0SV25gIQoc=");
         assert_eq!(attested.root, id::sri(&anchors[0].spki().unwrap()));
         // Other material: the attestation names the slot's key, not another key's.
         let err = verify_piv_attestation(
