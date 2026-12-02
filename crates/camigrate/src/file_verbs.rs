@@ -21,7 +21,9 @@ impl Run<'_> {
         let source = self.opener.open(from, Access::Scratch, notes);
         let (moves, source, _) = self.plan(ctx, super::Show::No, source, Access::Read, notes)?;
         moves.verdict(ctx.take(), from)?;
-        let [p] = moves.plans.as_slice() else { unreachable!("the verdict takes one plan, ready") };
+        let [p @ plan::Plan { status: plan::Status::Ready { method, .. }, .. }] = moves.plans.as_slice() else {
+            unreachable!("the verdict takes one plan, ready")
+        };
         let cfg = &self.opener.cfg;
         let pass = read_passphrase(pass)?;
         let src = source_target(cfg, &self.lock, &p.object, from)?;
@@ -39,8 +41,8 @@ impl Run<'_> {
         // The key that the source extracted must be the key that the lock pins. This is checked
         // before the key is written to a file.
         let pkcs8 = cakeys_pkcs11::ops::check_identity(&src, &self.lock, source.extract(h, &kwp)?)?;
-        let bytes = match p.method {
-            Some(Method::Pkcs12) => {
+        let bytes = match method {
+            Method::Pkcs12 => {
                 let cert = self.paired_certificate(&p.object, from, &source, notes)?;
                 let id = local_key_id(&self.lock, &p.object)?;
                 file::write_pkcs12(pkcs8.plaintext(), &cert, &pass, id.as_bytes())?
@@ -49,8 +51,7 @@ impl Run<'_> {
         };
         drop(pkcs8);
         write_whole(out, &bytes, 0o600)?;
-        let method = p.method.as_ref().map_or_else(String::new, Method::name);
-        notes.say(format!("wrote {} ({} by {method}, file)", out.display(), p.object));
+        notes.say(format!("wrote {} ({} by {}, file)", out.display(), p.object, method.name()));
         Ok(())
     }
 

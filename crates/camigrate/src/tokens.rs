@@ -640,15 +640,19 @@ impl Moves {
     ///
     /// # Errors
     ///
-    /// The refusal of the first blocked plan ([`Plan::refused`]), or else `Unsupported` (15). The
+    /// The refusal of the first blocked plan ([`Plan::refusal`]), or else `Unsupported` (15). The
     /// message gives the reason for each blocked plan, or says that nothing on `from` can move.
     /// `Validation` (17) for a key file when no key is planned.
     pub(crate) fn verdict(&self, take: Take, from: &str) -> Result<()> {
-        if take == Take::WhatCanGo && self.plans.iter().any(|p| p.ready) {
+        if take == Take::WhatCanGo && self.plans.iter().any(Plan::is_ready) {
             return Ok(());
         }
-        let blocked: Vec<String> =
-            self.plans.iter().filter(|p| !p.ready).map(|p| format!("{}: {}", p.object, p.reasons.join("; "))).collect();
+        let blocked: Vec<String> = self
+            .plans
+            .iter()
+            .filter(|p| !p.is_ready())
+            .map(|p| format!("{}: {}", p.object, p.reasons().join("; ")))
+            .collect();
         match (take, blocked.is_empty()) {
             // Each plan gives its own reason, in the plan's rows or in the export's warnings, so
             // this message does not repeat the reasons.
@@ -668,11 +672,11 @@ impl Moves {
         }
     }
 
-    /// Returns `text` as the error of the first blocked plan's refusal ([`Plan::refused`]). That is
+    /// Returns `text` as the error of the first blocked plan's refusal ([`Plan::refusal`]). That is
     /// the error that the real run would end with when it reached the refusal. When no plan is
     /// blocked, it returns `Unsupported` (15).
     fn refusal(&self, text: String) -> KmError {
-        match self.plans.iter().find(|p| !p.ready) {
+        match self.plans.iter().find(|p| !p.is_ready()) {
             Some(p) => p.refusal(text),
             None => KmError::Unsupported(text.into()),
         }
@@ -735,7 +739,7 @@ pub(crate) fn plan_moves(
     // binds to the named target and that is realised there, or, when the key comes in a transport
     // file, the key that this lock pins. The lock is the authenticated channel for the key (D3;
     // `trust::BoundTransport`).
-    let sealed = |p: &Plan| matches!(p.method, Some(Method::RsaOaepAesKwp(_) | Method::RsaOaep(_)));
+    let ready_sealed = |p: &Plan| matches!(p.ready(), Some((Method::RsaOaepAesKwp(_) | Method::RsaOaep(_), _)));
     let missing = match req.dest {
         Dest::Token(name) | Dest::Bundle(name) => {
             match trust::planned(BoundTransport::from_lock(req.cfg, lock, name, req.transport_spec))? {
@@ -754,7 +758,7 @@ pub(crate) fn plan_moves(
         Dest::File(_) => None,
     };
     if let Some(why) = missing {
-        for p in plans.iter_mut().filter(|p| p.ready && sealed(p)) {
+        for p in plans.iter_mut().filter(|p| ready_sealed(p)) {
             p.block(why.clone());
         }
     }
