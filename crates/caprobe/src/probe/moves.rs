@@ -79,7 +79,7 @@ const P256_KEY: &[u8] = fixture!("ec-secp256r1.der");
 ///
 /// The p256 crate's ECDSA signature is deterministic (RFC 6979), so the guard builds the same
 /// bytes again from the key that it finds in the slot. A mark therefore matches one key, not the
-/// whole slot (a fixed certificate once kept matching a key that was put into the slot later).
+/// whole slot, and a key that is put into the slot later does not match it.
 /// Returns `None` when this function cannot encode a certificate that holds `spki`.
 pub(super) fn slot_mark(spki: &[u8]) -> Option<Vec<u8>> {
     use p256::ecdsa::signature::Signer as _;
@@ -1283,8 +1283,7 @@ mod tests {
 
     /// The slot's mark is a certificate for the key that it is given, signed by the P-256 test
     /// key. It has the same bytes each time, because the guard builds it again from the slot's
-    /// key, and it differs for another key. It is not the fixed certificate that the probe used
-    /// as its mark before (that certificate matched whatever key the slot held).
+    /// key, and it differs for another key, so it matches only the key that it was made for.
     #[test]
     fn the_slot_mark_names_its_key() {
         use cakeys_core::sig::{self, Encoding};

@@ -13,15 +13,14 @@
 //!
 //! A row with none of these statuses fails the test, and the test lists the row, so a new spec
 //! revision or a new code path shows up as a difference. When `CAKEYS_COVERAGE_TRACE` names a
-//! trace directory, the `used` rows come from the trace. `CAKEYS_UPDATE_COVERAGE=1` then
-//! regenerates the committed file (beside it as `.new`, or over it with `CAKEYS_ACCEPT=1`:
-//! `cakeys_profile::regenerate`), and writes `coverage-report.txt` into the trace directory,
-//! which lists the tests behind each used row. Without a trace directory, the committed file's
-//! own `used` rows take the place of the trace, so every other status is still checked on every
-//! run.
+//! trace directory, the `used` rows come from the trace, and the test writes
+//! `coverage-report.txt` into that directory, which lists the tests behind each used row. Without
+//! a trace directory, the committed file's own `used` rows take the place of the trace, so every
+//! other status is still checked on every run. The file is compared with expect-test, so
+//! `UPDATE_EXPECT=1` rewrites it (docs/DEVELOPMENT.md, "Snapshots").
 
+use cakeys_profile::Baseline;
 use cakeys_profile::baseline::TABLES;
-use cakeys_profile::{Baseline, regenerate};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -378,17 +377,15 @@ fn committed_coverage_is_generated_from_the_trace() {
         Some(dir) => {
             let seen = observe(&b, dir);
             assert!(!seen.rows.is_empty(), "no tool call in the trace under {}", dir.display());
-            if std::env::var_os("CAKEYS_UPDATE_COVERAGE").is_some() {
-                let mut report = String::new();
-                for ((table, name), tests) in &seen.rows {
-                    let _ = writeln!(report, "{table} {name}: {}", tests.iter().cloned().collect::<Vec<_>>().join(" "));
-                }
-                for (table, values) in &seen.unnamed {
-                    let values = values.iter().cloned().collect::<Vec<_>>().join(" ");
-                    let _ = writeln!(report, "{table}, no baseline name: {values}");
-                }
-                std::fs::write(dir.join("coverage-report.txt"), report).unwrap();
+            let mut report = String::new();
+            for ((table, name), tests) in &seen.rows {
+                let _ = writeln!(report, "{table} {name}: {}", tests.iter().cloned().collect::<Vec<_>>().join(" "));
             }
+            for (table, values) in &seen.unnamed {
+                let values = values.iter().cloned().collect::<Vec<_>>().join(" ");
+                let _ = writeln!(report, "{table}, no baseline name: {values}");
+            }
+            std::fs::write(dir.join("coverage-report.txt"), report).unwrap();
             seen.rows.into_keys().collect()
         }
         None => committed_used(&committed),
@@ -397,16 +394,11 @@ fn committed_coverage_is_generated_from_the_trace() {
         Ok(g) => g,
         Err(problems) => panic!("{} problems:\n{}", problems.len(), problems.join("\n")),
     };
-    if trace.is_some() && std::env::var_os("CAKEYS_UPDATE_COVERAGE").is_some() {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        eprintln!("{}", regenerate::write(&path, &generated, regenerate::accepted()).unwrap());
-        return;
-    }
-    assert!(
-        committed == generated,
-        "spec-coverage/cakeys.toml is not what the {} and manual.toml give; regenerate (docs/CAPROBE.md, \"Coverage\")",
+    eprintln!(
+        "spec-coverage/cakeys.toml is compared with what the {} and manual.toml give (docs/CAPROBE.md, \"Coverage\")",
         if trace.is_some() { "trace" } else { "committed used rows" },
     );
+    expect_test::expect_file![path].assert_eq(&generated);
 }
 
 /// Every flag that the families name is a flag in the baseline, and no flag is named in two

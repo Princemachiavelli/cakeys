@@ -398,7 +398,7 @@ mod tests {
         mode(&path, 0o444);
         // access(2) grants every write to root, so the permission cases test nothing when the test
         // runs as root. The test then skips, and a run that requires every test
-        // (`CAKEYS_REQUIRE_ALL`) fails instead. Earlier, the test returned here without a message.
+        // (`CAKEYS_REQUIRE_ALL`) fails instead.
         if rustix::fs::access(&path, rustix::fs::Access::WRITE_OK).is_ok() {
             let why = "the permission cases: this user writes a mode-444 file";
             crate::test_skip::skip("an_unwritable_lock_says_why", crate::test_skip::REQUIRE_ALL, why);

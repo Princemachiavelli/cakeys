@@ -870,8 +870,7 @@ mod tests {
     /// legacy no whose evidence is a device failure, or an `[untested]` entry that the device or
     /// cakeys left undecided. It is never read as the module's own no, and it is never skipped. The
     /// plan refuses it (15) and names the re-probe that is needed (docs/CAPROBE.md, "What the probe
-    /// measures"). Before the fix, the device's no was read as the module's no, and the
-    /// `[untested]` entry was skipped, so the claims planned the move as ready.
+    /// measures").
     #[test]
     fn an_undecided_row_refuses_naming_the_reprobe() {
         use cakeys_core::config::ObjectCfg;
@@ -902,8 +901,8 @@ mod tests {
     }
 
     /// Checks that a failed resolution is the token's own error (17), and that the error names the
-    /// token and the reason. It is never read as "no provider". A transport file whose resolution
-    /// failed was once reported as a provider that is not in this build.
+    /// token and the reason. It is never read as "no provider", a provider that is not in this
+    /// build.
     #[test]
     fn a_failed_resolution_is_invalid_not_absent() {
         let e = resolved("far", Err("two families claim one manufacturer".into())).unwrap_err();

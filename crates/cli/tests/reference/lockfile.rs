@@ -238,8 +238,8 @@ fn update_lock_waits_for_the_sidecar_lock() {
     assert!(status.success());
     drop(held);
     // An updater waits, and prints a note before it blocks. The test waits for that note, and never
-    // for a timer, because a slow build (the fault shim's) once outlasted the timer without taking
-    // any lock.
+    // for a timer, because a slow build (the fault shim's) can outlast a timer without taking any
+    // lock.
     let (waited, code) = waits_for_the_sidecar(&e, &r);
     waited.unwrap_or_else(|said| panic!("the updater did not wait for the sidecar lock: {said}"));
     assert_eq!(code, Some(0));
@@ -343,7 +343,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     let o = e.run(&[&["--new-lock"][..], &resolve].concat());
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     state::assert_unchanged(&before, &state::snapshot(&[&lock], &[e.token_view()]), "resolve");
-    // `--update-lock` no longer exists (2), because writing is the default.
+    // There is no `--update-lock` (2), because writing is the default.
     assert_eq!(e.code(&[&r[..], &["--update-lock"]].concat()), 2);
     // A writing run records the first use, prints that it wrote the lock, and exits 22.
     let o = e.run(&[&["--new-lock"][..], &r[..]].concat());
@@ -399,7 +399,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
 
 /// `CAKEYS_CONFIG` and `CAKEYS_LOCK` stand in for `--config` and `--lock`, and the flags take
 /// precedence over them. A lock that exists but cannot be read is an I/O failure (1), and never a
-/// first use. Neither the variables nor exit 1 had a test before.
+/// first use.
 #[test]
 fn the_variables_name_the_files_and_an_unreadable_lock_is_an_io_failure() {
     use std::os::unix::fs::PermissionsExt;

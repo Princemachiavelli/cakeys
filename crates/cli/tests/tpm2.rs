@@ -232,8 +232,8 @@ fn tpm2_identity_failure_after_create_leaves_nothing() {
 
 /// tpm2-pkcs11's `C_DestroyObject` leaves private keys behind (the swtpm profile measured this:
 /// `delete.CKO_PRIVATE_KEY = no`). `delete` refuses before it calls `C_DestroyObject`
-/// (`delete-refused`, 15) and names the profile row, and the key and the lock stay. It once
-/// reported the key as deleted. A dry run gives the same result.
+/// (`delete-refused`, 15) and names the profile row, and the key and the lock stay. A dry run gives
+/// the same result.
 #[test]
 fn tpm2_delete_is_refused_where_the_module_keeps_keys() {
     let Some(e) = env("delete-refused") else { return };
@@ -272,7 +272,7 @@ fn tpm2_delete_is_refused_where_the_module_keeps_keys() {
 /// `pop-ecdh` on tpm2-pkcs11. The module derives, but cannot compute a MAC with a sealed derived
 /// secret (its `C_SignInit` requires a `CKA_ALLOWED_MECHANISMS` that the derived object lacks), so
 /// the committed profile says `derive.sealed = false`, and the proof compares an extractable
-/// derived secret instead. Before the probe recorded that, every ECDH proof on this token failed.
+/// derived secret instead. Without that row, every ECDH proof on this token would fail.
 #[test]
 fn tpm2_proves_possession_by_deriving() {
     let Some(e) = env("ecdh") else { return };
@@ -1095,8 +1095,8 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
 /// commitment again with the same object that it certified, and the result must equal the
 /// commitment that the module computed. A copy of the store (`tpm2Store`) whose row for the key
 /// carries another HMAC key's TPM blobs makes cakeys certify that other key while the module
-/// computes the commitment with the real key. cakeys refuses this (13); before the fix, it pinned
-/// the other key's attestation. An AES key has no HMAC commitment for the TPM to compute again, so
+/// computes the commitment with the real key. cakeys refuses this (13), and never pins the other
+/// key's attestation. An AES key has no HMAC commitment for the TPM to compute again, so
 /// it is refused (15).
 #[test]
 fn tpm2_a_secret_keys_attestation_is_bound_to_its_material() {
@@ -1476,8 +1476,8 @@ fn tpm2_object_matrix_is_the_committed_one() {
 /// swtpm's, "SW  " and " TPM" \[run\]. When the marker is set on another TPM, the run is
 /// misconfigured, and the function panics. It also panics when a suite that requires the TPM
 /// (`CAKEYS_TPM_REQUIRE`) runs on any other TPM, because the steps that change the TPM are part of
-/// what the suite requires, and they are never skipped silently. The check was once a substring of
-/// the D-Bus address, and a renamed bus skipped those steps while every test passed.
+/// what the suite requires, and they are never skipped silently. The check asks the TPM, not the
+/// D-Bus address, whose name can change.
 fn on_swtpm() -> bool {
     let said = std::env::var_os("CAKEYS_TPM_SWTPM").is_some();
     let software = said && tpm_is_software();

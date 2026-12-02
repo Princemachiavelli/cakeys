@@ -797,7 +797,7 @@ mod tests {
                 }
             }
         }
-        // The case that once slipped through: a BEGIN after text on its line.
+        // A BEGIN after text on its line is found too.
         let pasted = String::from_utf8(fixture("p256.pkcs8.pem")).unwrap().replacen("-----BEGIN", "key: -----BEGIN", 1);
         assert!(decodes_a_key(pasted.as_bytes()) && holds_private_key(pasted.as_bytes()));
     }

@@ -203,8 +203,8 @@ pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> Sri {
         "type": object,
         "attributes": spec.attributes,
     });
-    // The public attributes are added only when the spec declares them, so that the digests of
-    // the specs without them did not change when this field was introduced.
+    // The public attributes are added only when the spec declares them, so that the pinned
+    // digests of the specs without them stay the same.
     if !spec.public_attributes.is_empty() {
         doc["publicAttributes"] = serde_json::json!(spec.public_attributes);
     }
@@ -958,8 +958,8 @@ mod tests {
     use crate::config::AttrValue;
 
     /// The OIDs of a key determine its type (ISSUES.md Q20). The P-256 parser refuses a P-256 key
-    /// whose point is not on the curve, and the error names P-256; earlier, such a key was passed
-    /// on to the RSA parser. The error for an algorithm that cakeys does not read names its OID.
+    /// whose point is not on the curve, and the error names P-256; such a key never reaches the
+    /// RSA parser. The error for an algorithm that cakeys does not read names its OID.
     /// The key of every curve is read as a key of that curve.
     #[test]
     fn a_key_is_read_by_the_parser_its_oids_name() {
@@ -1201,9 +1201,8 @@ mod tests {
                 };
                 spec_digest(&o, &s)
             };
-        // The certificate type is in `certificateType`. This digest changed when the field was
-        // introduced and is pinned since then. The RSA, EC and generic-secret digests below must
-        // not change.
+        // The certificate type is in `certificateType`, and the certificate's digest covers it. The
+        // RSA, EC and generic-secret digests below must not change.
         let cert = ObjectCfg { certificate_type: Some("CKC_X_509".into()), ..cfg("CKO_CERTIFICATE", "") };
         let none = SpecCfg {
             object: "x".into(),
@@ -1403,9 +1402,8 @@ mod tests {
         assert_eq!(curve(fixture!("adopt-cert-ed25519.der")), Some(Curve::Ed25519));
     }
 
-    /// There was once a second dispatcher, which read some SPKI forms that `KeyAlg::of_spki` does
-    /// not read. Both `KeyAlg::of_spki` and `spki_canonical` refuse each of those forms. Every SPKI
-    /// that a caller passes has gone through `spki_canonical`, so one dispatcher decides both.
+    /// Both `KeyAlg::of_spki` and `spki_canonical` refuse the same SPKI forms. Every SPKI that a
+    /// caller passes has gone through `spki_canonical`, so one dispatcher decides both.
     #[test]
     fn spki_curve_reads_what_canonical_spkis_hold() {
         let tlv = |tag: u8, body: &[&[u8]]| {

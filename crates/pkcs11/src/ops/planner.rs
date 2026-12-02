@@ -252,8 +252,7 @@ pub fn plan_create<'a>(
 /// failure that belongs to no rule (at the open of the token, at a login, or at a search; exit 16
 /// when the token is absent or fails) ends the dry run at that pair, as it ends the run
 /// ([`create_selected`]). The failure is stored in that pair's [`Planned::failed`], and the
-/// pair's row shows it (the dry run once exited 16 while every row showed 0). No pair after that
-/// pair is checked.
+/// pair's row shows it, so the rows agree with the exit code. No pair after that pair is checked.
 pub fn plan_on_tokens(
     cfg: &Config,
     planned: &mut [Planned<'_>],

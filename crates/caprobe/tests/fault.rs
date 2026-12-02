@@ -57,8 +57,8 @@ fn rules(plan: &str) -> Vec<toml::Value> {
 
 /// Checks that each rule fired as often as it should. A rule with a `call` number decides
 /// exactly that one call, once. A rule without `call` decides every call that it matches, and
-/// must decide at least one. (Before this check, any firing passed, so a numbered rule could hit
-/// another step, or a plan's second rule could never fire.)
+/// must decide at least one. So a numbered rule cannot hit another step, and every rule of a plan
+/// must fire.
 fn assert_fired(name: &str, plan: &str, fired: &[usize], said: &str) {
     for (i, (rule, n)) in rules(plan).iter().zip(fired).enumerate() {
         if rule.get("call").is_some() {
@@ -94,9 +94,9 @@ fn rule(text: &str) -> String {
 
 /// Probes under each case's plan and checks the result. The probe succeeds, its rules fired, the
 /// profile and the notes hold what the case says, and the profile holds none of the rows that
-/// `SoftHSM` would have earned without the fault. (Earlier, only the presence of rows was checked,
-/// so a probe that noted the fault and still wrote the row passed.) Each of those rows is a row of
-/// the committed profile, so the check cannot pass on a row that no probe writes.
+/// `SoftHSM` would have earned without the fault, so a probe that notes the fault and still writes
+/// the row fails. Each of those rows is a row of the committed profile, so the check cannot pass on
+/// a row that no probe writes.
 fn probe_cases(w: &Workdir, cases: &[Case]) {
     let honest = std::fs::read_to_string(committed_profile(SOFTHSM.profile.1)).unwrap();
     // Counts the decoy pairs that no probe made (one for each `scratch` call, all on the one
@@ -226,7 +226,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
             &[POP_SIGN],
         ),
         // A device failure is not an answer from the module, so it produces no `no` row, but an
-        // `[untested]` entry that names it (this case used to assert the two `no` rows).
+        // `[untested]` entry that names it.
         (
             "wraps but does not unwrap",
             rule("fn = \"C_UnwrapKey\"\nrv = \"CKR_DEVICE_ERROR\""),
@@ -361,11 +361,10 @@ fn the_probe_notes_which_derive_template_took() {
 /// An OAEP hash counts only when a blob that the host made with that hash unwraps to the host's
 /// key. A module whose own wrap round trip works, but which decodes no blob from another party,
 /// gets no `wrap.rsa-oaep` yes for that hash. In this test, the shim puts another RSA key in
-/// place of the unwrapping key for the unwrap of the host-made blob. (The module's own round trip
-/// used to be enough.) The test finds the call in the trace of a clean run: it is the OAEP SHA-1
-/// unwrap that follows the wrap and the round-trip unwrap of the same hash (a wrap, the round
-/// trip's unwrap, and then the unwrap of the host's blob). Earlier SHA-1 unwraps by other probes
-/// have no wrap before them, so they do not match.
+/// place of the unwrapping key for the unwrap of the host-made blob. The test finds the call in
+/// the trace of a clean run: it is the OAEP SHA-1 unwrap that follows the wrap and the round-trip
+/// unwrap of the same hash (a wrap, the round trip's unwrap, and then the unwrap of the host's
+/// blob). Earlier SHA-1 unwraps by other probes have no wrap before them, so they do not match.
 #[test]
 fn an_oaep_hash_counts_only_when_a_host_made_blob_decodes() {
     let Some(w) = scratch("fault-probe-host-blob") else { return };
@@ -411,11 +410,11 @@ fn an_oaep_hash_counts_only_when_a_host_made_blob_decodes() {
     assert!(profile.contains("unwraps its own blob but not one the host made"), "{profile}");
 }
 
-/// `CKA_ALLOWED_MECHANISMS` is "enforced" only when the key encrypts with a mechanism that its
-/// list allows and the module then refuses CBC, which is outside the list. When the ECB call,
-/// which is in the list, also fails, the CBC refusal shows nothing, and the row says nothing
-/// about enforcement (any CBC failure used to count as "enforced"). The plan fails the clean run's
-/// ECB `C_EncryptInit` that comes just before the CBC one.
+/// `CKA_ALLOWED_MECHANISMS` is "enforced" only when the key encrypts with a mechanism that its list
+/// allows and the module then refuses CBC, which is outside the list. When the ECB call, which is
+/// in the list, also fails, the CBC refusal shows nothing, and the row says nothing about
+/// enforcement. The plan fails the clean run's ECB `C_EncryptInit` that comes just before the CBC
+/// one.
 #[test]
 fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
     let Some(w) = scratch("fault-probe-allowed") else { return };
@@ -501,7 +500,7 @@ fn the_probe_clears_what_an_interrupted_run_left() {
 
 /// A probe that an error ends still destroys what it made. The first lookup after the third
 /// key-pair generation fails with `CKR_DEVICE_ERROR`, which ends the run, and nothing is left under
-/// a probe label. Before the fix, every key made so far stayed for the next run's stale check.
+/// a probe label, so the next run's stale check finds nothing.
 #[test]
 fn a_probe_an_error_ends_destroys_what_it_made() {
     let Some(w) = scratch("fault-probe-ends") else { return };

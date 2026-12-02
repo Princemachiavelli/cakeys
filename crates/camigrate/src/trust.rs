@@ -163,8 +163,7 @@ impl BoundTransport {
             Some("must allow CKA_UNWRAP".to_owned())
         } else {
             // The key must be known never to leave the token. A policy that does not record
-            // CKA_EXTRACTABLE gives no answer, so it fails this check (an absent CKA_EXTRACTABLE
-            // used to pass).
+            // CKA_EXTRACTABLE gives no answer, so it fails this check.
             match r.observed(Permission::Extractable.attr()) {
                 Known::Is(false) => None,
                 Known::Is(true) => Some("must never leave the token (CKA_EXTRACTABLE = false)".to_owned()),

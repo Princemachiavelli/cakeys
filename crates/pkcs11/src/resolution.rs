@@ -333,9 +333,10 @@ impl Resolved {
 /// the provider that an observation records) says what that module is.
 fn hidden_module(cfg: &TokenCfg, layers: &[Profile]) -> Option<String> {
     let named = |l: &Profile| cfg.named_provider().is_some_and(|p| p != l.family() && p != l.profile);
-    let l = layers.iter().find(|l| l.requires_provider && !named(l))?;
-    let why = l.notes.get("requires-provider").map_or("it hides the module behind it", String::as_str);
-    Some(format!("{}: {why}", l.profile))
+    layers
+        .iter()
+        .filter(|l| !named(l))
+        .find_map(|l| l.requires_provider.as_ref().map(|why| format!("{}: {why}", l.profile)))
 }
 
 /// Returns a match key in the form in which a note quotes it.
@@ -439,9 +440,8 @@ fn clear_hardware_rows(p: &mut Profile) {
 
 /// Returns whether a capability row's answer belongs to the hardware on which it was observed,
 /// so that it is unknown on other hardware. Each kind is classified here without a wildcard, so
-/// a kind that is added to `Capability` does not compile until it is classified (a `matches!`
-/// list once carried 12 of 20 kinds, `prove.*` and `commit.*` among them, over to hardware that
-/// was never measured).
+/// a kind that is added to `Capability` does not compile until it is classified, so no kind is
+/// carried over by default to hardware that was never measured.
 ///
 /// Every measured kind depends on the hardware. Each such row is an operation that was run on a
 /// key of that pair, and nothing in PKCS#11 says whether the module or the device refused it
@@ -626,12 +626,12 @@ mod tests {
     }
 
     /// On other hardware, no measured row of any kind is kept, and neither is an entry that the
-    /// probe left undecided (`[untested]`). The test walks every row of every committed profile
-    /// by kind, and each measured row belongs to the hardware on which it was measured (`prove.*`
-    /// and `commit.*` rows once carried a measured no over to hardware that was never measured,
-    /// and that no became a refusal there). Every claim that this repository makes about the
-    /// module (`move.*`, [`Capability::probed`]) belongs to the module and is kept. The `prove.*`
-    /// and `commit.*` kinds are among the kinds walked, so the walk covers them.
+    /// probe left undecided (`[untested]`). The test walks every row of every committed profile by
+    /// kind, and each measured row belongs to the hardware on which it was measured, so a measured
+    /// no never becomes a refusal on hardware that was never measured. Every claim that this
+    /// repository makes about the module (`move.*`, [`Capability::probed`]) belongs to the module
+    /// and is kept. The `prove.*` and `commit.*` kinds are among the kinds walked, so the walk
+    /// covers them.
     #[test]
     fn other_hardware_keeps_no_measured_row_of_any_kind() {
         /// Whether a row is of one kind.

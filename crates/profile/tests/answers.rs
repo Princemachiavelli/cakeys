@@ -85,7 +85,7 @@ fn rows(p: &Profile) -> String {
 }
 
 fn answers(set: &Set) -> String {
-    let baseline = set.baseline().unwrap();
+    let baseline = set.baseline();
     let mut out = String::new();
     for p in set.all() {
         let layers = [p];
@@ -136,10 +136,9 @@ fn answers(set: &Set) -> String {
         for (h, v) in eff.oaep() {
             answer(format!("oaep {h}"), v);
         }
-        // The test asks about each commitment for which the profile has rows: without a length,
-        // at each length that its rows name, and at the lengths at which generation is asked.
-        // Earlier, no commitment verdict was pinned, so a wrong verdict went unnoticed. A test that
-        // asked only at lengths that rows decide never ran the rule for an untried length.
+        // The test asks about each commitment for which the profile has rows: without a length, at
+        // each length that its rows name, and at the lengths at which generation is asked. So every
+        // commitment verdict is pinned, including the rule for a length that no row decides.
         let mut commits = std::collections::BTreeMap::<(String, String), Vec<u32>>::new();
         for c in p.capabilities.keys() {
             if let Capability::Commit { kind, key_type, bytes } = c {

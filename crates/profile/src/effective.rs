@@ -741,10 +741,9 @@ mod tests {
         unknown(stack.generate("CKK_RSA", None, Some(8192)), "probed 2048, 4096 bits only");
     }
 
-    /// A query about a key type without a curve or size is no when every row for that key type
-    /// is a no. (Before the fix, any row at all made the answer yes.) A size between two sizes
-    /// that generated is unknown when a refused size lies between them, because a TPM generates
-    /// only its discrete sizes.
+    /// A query about a key type without a curve or size is no when every row for that key type is a
+    /// no. A size between two sizes that generated is unknown when a refused size lies between
+    /// them, because a TPM generates only its discrete sizes.
     #[test]
     fn refused_rows_never_add_up_to_yes() {
         let b = baseline();
@@ -769,8 +768,8 @@ mod tests {
     /// A secret-key length that the probe did not try is yes only when it lies between the
     /// nearest two tried lengths and both of them worked. This holds for a commitment and for a
     /// generation. A length below a refused length, beyond the last tried length, or across a
-    /// refused length is unknown, and never a guess. Before the fix, `SoftHSM`'s rows (16 bytes
-    /// refused, 32 and 64 bytes computed) made 8 bytes a yes.
+    /// refused length is unknown, and never a guess: with `SoftHSM`'s rows (16 bytes refused, 32
+    /// and 64 bytes computed), 8 bytes is unknown.
     #[test]
     fn secret_lengths_interpolate_only_between_two_that_worked() {
         let b = baseline();

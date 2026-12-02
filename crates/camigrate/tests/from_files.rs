@@ -436,12 +436,11 @@ fn an_import_the_provider_cannot_attest_is_refused_before_the_write() {
 }
 
 /// Checks that a file import that ends before its first object still prints a row for each object,
-/// with the exit code of the refusal. The bundle's import and `migrate` once printed no row in that
-/// case, and the imports from files had the same early returns. A `--spec` that selects nothing is
-/// refused (17) before the target opens. The table holds both entry paths from files: the objects
-/// born in files (`import --to`), where each object has a row, and a key file (`import --in`),
-/// where the key, which is the only object, has a row. Each dry run is first checked in the same
-/// way ([`Env::run`]).
+/// with the exit code of the refusal, as the bundle's import and `migrate` do. A `--spec` that
+/// selects nothing is refused (17) before the target opens. The table holds both entry paths from
+/// files: the objects born in files (`import --to`), where each object has a row, and a key file
+/// (`import --in`), where the key, which is the only object, has a row. Each dry run is first
+/// checked in the same way ([`Env::run`]).
 #[test]
 fn a_file_import_that_ends_before_its_objects_prints_a_row_for_each() {
     let Some(e) = env("from-files-rows") else { return };

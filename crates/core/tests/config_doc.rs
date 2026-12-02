@@ -1,5 +1,5 @@
-//! This test checks that the annotated example in docs/CONFIG.md loads as written. The document
-//! once said that it loads, but no test loaded it.
+//! This test checks that the annotated example in docs/CONFIG.md loads as written, as the document
+//! says it does.
 
 use std::path::Path;
 

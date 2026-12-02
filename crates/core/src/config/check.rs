@@ -63,7 +63,7 @@ pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
 
 /// Checks that a token's `probe.scratchId` is not the `CKA_ID` of any locator that keys.toml has on
 /// that token. The write probes overwrite the key in that slot, and a key that keys.toml declares
-/// there is a real key. With an ID that differed by one digit, the probe once replaced a real key.
+/// there is a real key.
 pub(super) fn check_scratch_slots(cfg: &Config) -> std::result::Result<(), String> {
     for (token, t) in &cfg.tokens {
         let Some(scratch) = &t.probe.scratch_id else { continue };

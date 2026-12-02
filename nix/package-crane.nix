@@ -427,8 +427,7 @@ craneLib.buildPackage (
       );
       # What packages.cakeys ships (pkgs.nix; the NixOS module's default and the apps too): this
       # build without its check phase, on the same dependency artifacts, so what users run is what
-      # every check and CI job builds, and its first use runs no token suite (it was once a second,
-      # regular buildRustPackage build that nothing built).
+      # every check and CI job builds, and its first use runs no token suite.
       unchecked = craneLib.buildPackage (
         common.args
         // base
@@ -544,13 +543,13 @@ craneLib.buildPackage (
       #     "(builtins.getFlake \"git+file://$PWD\").packages.x86_64-linux.cakeys-crane.mutantsDiff { diff = builtins.path { path = \"$PWD/pr.diff\"; name = \"pr.diff\"; }; tier = \"unit\"; }"
       inherit mutantsTier;
       mutantsDiff = { diff, ... }@args: mutantsTier (args // { inherit diff; });
-      # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with
-      # every module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
+      # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with every
+      # module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
       # regenerated from that trace, with the tests behind each used row (coverage-report.txt). A
-      # report, never a check (it was once a second full traced pass in every check build, for a
-      # file only it kept current): `nix build .#spec-coverage`, then copy result/cakeys.toml over
-      # spec-coverage/cakeys.toml. Traced on a pass of its own: the check phase keeps every test
-      # talking to its module directly (p11-fault exports the 2.40 interface only).
+      # report, never a check, so no check build pays for a second traced pass: `nix build
+      # .#spec-coverage`, then copy result/cakeys.toml over spec-coverage/cakeys.toml. Traced on a
+      # pass of its own: the check phase keeps every test talking to its module directly (p11-fault
+      # exports the 2.40 interface only).
       spec-coverage = craneLib.mkCargoDerivation (
         base
         // {
@@ -561,15 +560,15 @@ craneLib.buildPackage (
           preBuild = common.args.preCheck;
           ${runner} = "bash ${./test-tokens.sh}";
           # Not traced: the coverage test, and the fault suites (nix/test-tokens.sh leaves them
-          # untraced, with the other tests it names). The rewrite is accepted (CAKEYS_ACCEPT): the
-          # file it replaces is this build's copy; copying the result over the committed one is a
-          # change for review.
+          # untraced, with the other tests it names). The test rewrites the file under
+          # UPDATE_EXPECT=1: the file it replaces is this build's copy; copying the result over the
+          # committed one is a change for review.
           buildPhaseCargoCommand = ''
             export CAKEYS_TRACE_DIR=$TMPDIR/coverage-trace
             ${cargoTestCommandFor "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))"}
             ${testCount "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))" "$TMPDIR/nextest-list.json"}
             unset CAKEYS_TRACE_DIR
-            CAKEYS_COVERAGE_TRACE=$TMPDIR/coverage-trace CAKEYS_UPDATE_COVERAGE=1 CAKEYS_ACCEPT=1 \
+            CAKEYS_COVERAGE_TRACE=$TMPDIR/coverage-trace UPDATE_EXPECT=1 \
               ${cargoTestCommandFor "test(committed_coverage_is_generated_from_the_trace)"}
           '';
           installPhaseCommand = ''

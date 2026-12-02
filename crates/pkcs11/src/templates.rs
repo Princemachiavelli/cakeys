@@ -51,10 +51,10 @@ pub fn policy(
 ///
 /// # Errors
 ///
-/// The same errors as [`policy`], and the baseline's parse error, which is a bug in the commit.
+/// The same errors as [`policy`], and `Validation` when no profile set is active.
 pub fn known_policy(attrs: &BTreeMap<String, AttrValue>) -> Result<Option<Vec<Attribute>>> {
     let baseline =
-        cakeys_profile::Set::active().and_then(|s| s.baseline()).map_err(|e| KmError::Validation(e.into()))?;
+        cakeys_profile::Set::active().map(cakeys_profile::Set::baseline).map_err(|e| KmError::Validation(e.into()))?;
     // This flag records whether the mapper found a name that it does not know. That is the only
     // failure that means "cannot decide". The flag, and not the kind of the error, distinguishes
     // it from every other error that `policy` returns.

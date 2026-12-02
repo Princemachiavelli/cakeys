@@ -114,6 +114,8 @@ fn supports_reads_profiles_from_a_directory() {
     assert_eq!(exit(&with), 15);
 }
 
+/// A profile in the installed directory (`CAKEYS_PROFILE_DIR`) answers without keys.toml, and one
+/// that names an embedded profile is refused (17).
 #[test]
 fn installed_profiles_are_available_offline_and_cannot_replace_embedded_profiles() {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("installed-profiles");
@@ -134,7 +136,10 @@ fn installed_profiles_are_available_offline_and_cannot_replace_embedded_profiles
     std::fs::write(dir.join("external.toml"), profile.replace("external/1", "softhsm/2.7")).unwrap();
     let out = run();
     assert_eq!(code(&out), 17, "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("already loaded"));
+    assert_said!(
+        String::from_utf8_lossy(&out.stderr),
+        @"error: invalid: profileDirs: [TESTS]/installed-profiles/external.toml: 'softhsm/2.7' is already loaded: a profile directory only adds"
+    );
 }
 
 /// `--token` asks about the profile that a keys.toml token names with its `provider`. A
