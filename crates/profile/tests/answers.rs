@@ -40,8 +40,8 @@ const PARAMETER_SET_KEYS: [&str; 3] = ["CKK_ML_DSA", "CKK_ML_KEM", "CKK_SLH_DSA"
 const BYTES: [u32; 10] = [1, 8, 16, 24, 32, 48, 64, 128, 1024, 4096];
 
 /// Formats a list in sorted order, because no consumer reads the order of these lists.
-fn sorted<T: Ord + Clone + std::fmt::Debug>(v: &[T]) -> String {
-    let mut v = v.to_vec();
+fn sorted<'a, T: Ord + std::fmt::Debug + 'a>(v: impl IntoIterator<Item = &'a T>) -> String {
+    let mut v: Vec<&T> = v.into_iter().collect();
     v.sort();
     format!("{v:?}")
 }
@@ -51,7 +51,7 @@ fn sorted<T: Ord + Clone + std::fmt::Debug>(v: &[T]) -> String {
 /// hardware rows that resolution clears (`clear_hardware_rows` in cakeys-pkcs11).
 fn rows(p: &Profile) -> String {
     let mut out = String::new();
-    let list = |v: &Option<Vec<String>>| v.as_ref().map(|v| sorted(v));
+    let list = |v: &Option<Vec<String>>| v.as_ref().map(sorted);
     let _ = writeln!(out, "  wrap.oaep {:?}", list(&p.wrap_oaep()));
     let _ = writeln!(out, "  decrypt.oaep {:?}", list(&p.decrypt_oaep()));
     let _ = writeln!(out, "  unwrap.refuse {:?}", list(&p.unwrap_refuse()));

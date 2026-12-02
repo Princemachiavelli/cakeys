@@ -247,7 +247,7 @@ pub(super) fn probe_unmanaged_keys(made: &mut Made, profile: &mut Draft) {
         let mut row = profile.generate.remove(&kind).unwrap_or_default();
         match s.generate_key(&mech, &template) {
             Ok(h) => {
-                row.can_bytes.push(bytes);
+                row.can_bytes.insert(bytes);
                 let _ = s.destroy_object(h);
             }
             Err(e) => profile.generation_refused(
@@ -453,7 +453,7 @@ pub(super) fn probe_pq(made: &mut Made, profile: &mut Draft) {
             };
             match s.generate_key_pair(&family.keygen, &public, &private) {
                 Ok((pu, pr)) => {
-                    row.can.push(name.clone());
+                    row.can.insert(name.clone());
                     if first {
                         first = false;
                         if kem {

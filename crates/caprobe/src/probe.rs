@@ -496,10 +496,10 @@ impl Draft {
         match Refusal::of(rv) {
             Refusal::Module => {
                 match &on {
-                    On::Item(i) => row.cannot.push(i.clone()),
-                    On::Bits(b) if matches!(key_type, KeyKind::Rsa) => row.cannot_bits.push(*b),
-                    On::Bits(b) | On::Bytes(b) => row.cannot_bytes.push(*b),
-                }
+                    On::Item(i) => row.cannot.insert(i.clone()),
+                    On::Bits(b) if matches!(key_type, KeyKind::Rsa) => row.cannot_bits.insert(*b),
+                    On::Bits(b) | On::Bytes(b) => row.cannot_bytes.insert(*b),
+                };
                 self.evidence.insert(c, evidence);
             }
             class => {
@@ -742,7 +742,7 @@ impl Ops {
                 );
                 continue;
             }
-            profile.out.add.push(mech.clone());
+            profile.out.add.insert(mech.clone());
             profile.note(mech.clone(), "not listed; works".into());
         }
         for (mech, why) in self.failed {
@@ -755,7 +755,7 @@ impl Ops {
                 continue;
             }
             if !self.worked.contains(&mech) {
-                profile.out.subtract.mechanisms.push(mech.clone());
+                profile.out.subtract.mechanisms.insert(mech.clone());
             }
             let why = why.join("; ");
             profile
@@ -768,8 +768,6 @@ impl Ops {
                 })
                 .or_insert(why);
         }
-        profile.out.subtract.mechanisms.sort();
-        profile.out.subtract.mechanisms.dedup();
         self.busy
     }
 }
@@ -1170,7 +1168,7 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
                 ObjectCfg { value_len: value_len.map(Into::into), ..ObjectCfg::new(Class::SecretKey, Some(kt)) };
             match made.create_secret(&object, &usage)? {
                 Ok(h) => {
-                    row.can_bytes.push(bytes);
+                    row.can_bytes.insert(bytes);
                     if kt == Kt::Aes && bytes == 32 && aes.is_none() {
                         aes = Some(h);
                     }
@@ -1198,7 +1196,7 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
         if row.can_bytes.is_empty()
             && let Some(why) = first_refusal
         {
-            profile.out.subtract.mechanisms.push(mech.to_string());
+            profile.out.subtract.mechanisms.insert(mech.to_string());
             profile.note(mech.to_string(), format!("advertised but generation fails: {why}"));
         }
         profile.generate.insert(kind, row);
@@ -1466,7 +1464,7 @@ mod tests {
         ops.record(MechanismType::RSA_PKCS_OAEP, "RSA-2048 decrypt SHA-256", Err("CKR_ARGUMENTS_BAD".into()));
         let mut profile = Draft::new(Profile::from_toml("profile = \"t\"\nmode = \"observed\"\n").unwrap());
         ops.finish(&mut profile);
-        assert_eq!(profile.out.subtract.mechanisms, ["CKM_ECDSA_SHA1"]);
+        assert_eq!(profile.out.subtract.mechanisms, BTreeSet::from(["CKM_ECDSA_SHA1".to_owned()]));
         assert_eq!(profile.out.notes["CKM_ECDSA_SHA1"], "secp256r1: CKR_MECHANISM_INVALID");
         // OAEP worked with one hash, so the mechanism is usable, and the other hash's failure is
         // only a note.
@@ -1491,9 +1489,9 @@ mod tests {
         ops.record_signed(MechanismType::SHA224_RSA_PKCS, "RSA-3072", Ok(true));
         let mut profile = Draft::new(Profile::from_toml("profile = \"t\"\nmode = \"observed\"\n").unwrap());
         ops.finish(&mut profile);
-        assert_eq!(profile.out.add, ["CKM_ECDSA_SHA224", "CKM_SHA224_RSA_PKCS"]);
+        assert_eq!(profile.out.add, BTreeSet::from(["CKM_ECDSA_SHA224".to_owned(), "CKM_SHA224_RSA_PKCS".to_owned()]));
         assert!(profile.out.notes["CKM_SHA1_RSA_PKCS"].contains("cannot verify its signatures"));
-        assert_eq!(profile.out.subtract.mechanisms, [] as [String; 0]);
+        assert!(profile.out.subtract.mechanisms.is_empty());
     }
 
     /// One classifier decides every failure. A failure is the module's no only when its return

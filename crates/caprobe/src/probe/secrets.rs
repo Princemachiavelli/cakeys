@@ -20,6 +20,7 @@ use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
 use cryptoki::session::Session;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 
 /// The label every commitment probe computes over.
 const COMMIT_LABEL: &str = "cakeys probe: commitment";
@@ -68,7 +69,7 @@ pub(super) fn secret_object(kt: Kt, bytes: u32) -> ObjectCfg {
 
 /// Returns the lengths of `kt` that the module generated, as the secret-key generation probes
 /// recorded them.
-fn generated(profile: &Draft, kt: Kt) -> Vec<u32> {
+fn generated(profile: &Draft, kt: Kt) -> BTreeSet<u32> {
     profile.generate.get(&KeyKind::from(kt.name())).map(|r| r.can_bytes.clone()).unwrap_or_default()
 }
 
@@ -85,7 +86,7 @@ fn refusal_row(made: &mut Made, profile: &mut Draft, cap: Capability, e: &cakeys
 /// another key must give another value.
 pub(super) fn probe_commits(made: &mut Made, profile: &mut Draft) -> Result<()> {
     for (kt, commits) in commit_plan() {
-        let lengths: Vec<u32> = generated(profile, kt);
+        let lengths = generated(profile, kt);
         for c in commits {
             if !made.tok.lists(token::commit_mechanism(c)) {
                 continue;

@@ -239,14 +239,12 @@ pub(super) fn probe_key_wraps(
             .any(|(_, e)| matches!(e, CkError::Pkcs11(RvError::MechanismInvalid | RvError::FunctionNotSupported, _)));
         let what: Vec<String> = refusals.iter().map(|(f, e)| format!("{f}: {}", ckr(e))).collect();
         if refused_as_such {
-            profile.out.subtract.mechanisms.push(name.to_owned());
+            profile.out.subtract.mechanisms.insert(name.to_owned());
             profile.note(name.to_owned(), format!("advertised but refused: {}", what.join("; ")));
         } else {
             profile.note(name.to_owned(), format!("no round trip, not a mechanism refusal: {}", what.join("; ")));
         }
     }
-    profile.out.subtract.mechanisms.sort();
-    profile.out.subtract.mechanisms.dedup();
 }
 
 /// Generates a scratch AES-256 key that wraps and unwraps, for the AES wraps of

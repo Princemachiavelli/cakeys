@@ -100,9 +100,9 @@ pub(super) fn probe_curves(made: &mut Made, profile: &mut Draft) -> Result<()> {
             }
             match outcome {
                 Some((Ok((public, private)), usable, by_name)) => {
-                    row.can.push(curve.to_owned());
+                    row.can.insert(curve.to_owned());
                     if by_name {
-                        row.by_name.push(curve.to_owned());
+                        row.by_name.insert(curve.to_owned());
                     }
                     if !probed_ops {
                         probed_ops = true;
@@ -137,7 +137,7 @@ pub(super) fn probe_curves(made: &mut Made, profile: &mut Draft) -> Result<()> {
 /// no stand-in. The mechanism goes into `add` when a curve generated with it anyway.
 pub(super) fn record_unlisted(profile: &mut Draft, unlisted: bool, keygen: MechanismType, row: &GenerateRow) {
     if unlisted && !row.can.is_empty() {
-        profile.out.add.push(keygen.to_string());
+        profile.out.add.insert(keygen.to_string());
         profile.note(keygen.to_string(), "not listed; generates".into());
     }
 }
@@ -166,9 +166,9 @@ pub(super) fn create_curves(
         };
         match made.create_for_use(&object, &usage, &spec(&[], &[]))? {
             (Created::Made(public, private, note), usable) => {
-                row.can.push((*curve).to_owned());
+                row.can.insert((*curve).to_owned());
                 if note.as_ref().is_some_and(|n| n.by_name.is_some()) {
-                    row.by_name.push((*curve).to_owned());
+                    row.by_name.insert((*curve).to_owned());
                 }
                 // The module refused the default CKA_PRIVATE = false on the public key (AWS
                 // CloudHSM).
@@ -229,7 +229,7 @@ pub(super) fn record_stand_in(
     if row.can.is_empty() {
         profile.note(keygen.to_string(), "not listed; the provider's stand-in generates nothing".into());
     } else {
-        profile.out.add.push(keygen.to_string());
+        profile.out.add.insert(keygen.to_string());
         profile.note(keygen.to_string(), format!("not listed; generates through the provider's stand-in, {ran}"));
     }
 }
@@ -271,7 +271,7 @@ pub(super) fn probe_rsa(made: &mut Made, profile: &mut Draft) -> Result<Option<(
                         "no operation probes or proofs on {on}: the module refused the usage attributes"
                     )),
                 }
-                row.can_bits.push(bits);
+                row.can_bits.insert(bits);
             }
             (Created::Refused(e), _) => {
                 let why = format!("modulusBits = {bits}: {}", refused(made.tok, &e));
@@ -373,7 +373,7 @@ pub(super) fn operate(
                 let name = MechanismType::EDDSA.to_string();
                 match sign(made.session, &mech, private, MSG, |s| sig::ed25519(&spki, MSG, s)) {
                     Ok(true) => {
-                        profile.out.add.push(name.clone());
+                        profile.out.add.insert(name.clone());
                         profile.note(name, format!("not listed; signs through the provider's stand-in, {vendor:#x}"));
                     }
                     Ok(false) => profile.note(
