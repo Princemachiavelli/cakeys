@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/delete.rs
+expression: stderr(&absent)
+---
+error: not found: 'signing' (spec 'signing-soft') on token 'ref': not under its locator; `cakeys create` makes it

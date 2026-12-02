@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/check.rs
+expression: stderr(&o)
+---
+error: unsupported: token 'ref' implements none of CKM_AES_CMAC needed for mode 'commitment' of 'k' (spec 'k-sign') on token 'ref'

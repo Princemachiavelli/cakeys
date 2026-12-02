@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: precondition failed: 'k' (spec 'k') on token 'ref' changed on the token since it was realised (CKA_ENCRYPT false -> true); review, then `lock`

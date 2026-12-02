@@ -31,7 +31,7 @@ fn a_certificates_declared_attributes_are_checked() {
     assert_eq!(e.code(&["lock", "--spec", "agrees", "--token", "ref"]), 22);
     let o = e.run(&["lock", "--spec", "differs", "--token", "ref"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert!(stderr(&o).contains("CKA_PRIVATE is true"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&["check", "--spec", "agrees", "--token", "ref"]), 0);
 }
 
@@ -76,11 +76,13 @@ fn a_certificate_stands_in_for_an_imported_keys_public_half() {
     let cert = <x509_cert::Certificate as x509_cert::der::Decode>::from_der(own).unwrap();
     let spki = x509_cert::der::Encode::to_der(cert.tbs_certificate().subject_public_key_info()).unwrap();
     assert_eq!(e.locked_id("k", "rfc7093m4"), sri(&spki), "the certificate's key is the identity");
+    let mut said = String::new();
     for other in ["other", "other-proven"] {
         let o = e.run(&["lock", "--spec", other, "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 13, "{other}: {}", stderr(&o));
-        assert!(stderr(&o).contains("is RSA") && stderr(&o).contains("private key is secp256r1"), "{}", stderr(&o));
+        writeln!(said, "{other}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
 }
 
 #[test]
@@ -185,7 +187,7 @@ tokens.ref-anon = { locator = { CKA_ID = "42" }, origin = "adopt" }
     write(&unlisted);
     let o = e.run(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert!(stderr(&o).contains("not listed as its pairs"), "a partner not listing back is warned: {}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "adopted-pub", "--token", "ref-anon"]), 22);
     assert_eq!(e.lock(), full);
     // A listed partner that is present must also list this object, or the lock is invalid (17).
@@ -276,7 +278,7 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-legacy" }, origin = "adopt", pu
     // because of the size, and not as a conflict.
     let o = e.run(&["lock", "--spec", "r-proved", "--token", "ref"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("an RSA key of 768 bits"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // Each `lock` records (22); each `check` only reads (0).
     for (spec, want) in [
         (&["lock", "--spec", "r-old", "--token", "ref"][..], 22),

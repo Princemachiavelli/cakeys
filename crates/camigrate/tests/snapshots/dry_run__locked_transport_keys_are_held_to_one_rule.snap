@@ -1,0 +1,16 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+CKA_EXTRACTABLE:
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  mv                       rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 'tk-kryoptic' on 'kryoptic' is no transport key: a transport key must never leave the token (CKA_EXTRACTABLE = false), and its CKA_EXTRACTABLE is not recorded, as the lock records it
+      note: imported, so CKA_LOCAL is false on the target
+error: unsupported: 1 of 1 objects cannot move as invoked (mv: 'tk-kryoptic' on 'kryoptic' is no transport key: a transport key must never leave the token (CKA_EXTRACTABLE = false), and its CKA_EXTRACTABLE is not recorded, as the lock records it)
+CKA_EXTRACTABLE:
+
+error: precondition failed: 'tk-kryoptic' on 'kryoptic' is no transport key: a transport key must never leave the token (CKA_EXTRACTABLE = false), and its CKA_EXTRACTABLE is not recorded, as the lock records it
+at least 2048 bits:
+
+error: invalid: a transport key is an RSA key of at least 2048 bits; this one has 1024

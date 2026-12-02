@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: conflict: proof of possession failed: the private key did not derive for the public key [SRI]

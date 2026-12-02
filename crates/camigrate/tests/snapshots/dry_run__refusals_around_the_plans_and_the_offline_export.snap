@@ -1,0 +1,41 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+needs --out and --passphrase-file:
+
+error: invalid: writing a key file needs --out and --passphrase-file
+passphrase is empty:
+
+error: invalid: [TESTS]/camigrate-dry_run-xref-refusals/empty: the passphrase is empty
+a key file holds one key:
+
+error: unsupported: 2 of 2 objects cannot move as invoked (ek1: a key file holds one key, and 2 are planned: name the one to export | ek2: a key file holds one key, and 2 are planned: name the one to export)
+pairs no certificate:
+
+error: unsupported: 1 of 1 objects cannot move as invoked (ek1: pkcs12 carries the key with its certificate, and the lock pairs no certificate with 'ek1' on 'softhsm': lock it there, or export --to-key-file pkcs8)
+pins no private key with this key's identity:
+
+error: precondition failed: [TESTS]/camigrate-dry_run-xref-refusals/ek1.pem: the lock pins no private key with this key's identity ([SRI])
+unknown token 'softhsm-nope':
+
+error: invalid: unknown token 'softhsm-nope'
+realises 'tk-kryoptic':
+
+error: invalid: spec 'tk-kryoptic' realises 'tk-kryoptic', not 'ek1'
+--spec 'ek1-kry' selects nothing:
+[
+  {
+    "object": "sk2",
+    "spec": "",
+    "token": "kryoptic",
+    "outcome": "failed",
+    "exit": 17,
+    "device": false,
+    "error": "invalid: --spec 'ek1-kry' selects nothing: it realises 'ek1', which is not being moved to 'kryoptic' under it"
+  }
+]
+error: invalid: --spec 'ek1-kry' selects nothing: it realises 'ek1', which is not being moved to 'kryoptic' under it
+the lock records no realisation on token 'p11kit':
+p11kit -> kryoptic (capabilities: p11kit from the -, kryoptic from the -)
+error: precondition failed: the lock records no realisation on token 'p11kit': nothing to plan

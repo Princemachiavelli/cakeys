@@ -1,0 +1,40 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+the plan:
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  mv                       rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module
+      note: imported, so CKA_LOCAL is false on the target
+error: unsupported: 1 of 1 objects cannot move as invoked (mv: 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module)
+the export:
+
+error: unsupported: 1 of 1 objects cannot move as invoked (mv: 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module)
+the plan:
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the transport file)
+  mv                       rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module
+      note: imported, so CKA_LOCAL is false on the target
+error: unsupported: 1 of 1 objects cannot move as invoked (mv: 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module)
+the export:
+
+error: unsupported: 1 of 1 objects cannot move as invoked (mv: 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module)
+the move:
+[
+  {
+    "object": "mv",
+    "spec": "",
+    "token": "kryoptic",
+    "outcome": "failed",
+    "exit": 15,
+    "rule": "attestation-cover",
+    "device": false,
+    "error": "unsupported: mv: 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module"
+  }
+]
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  mv                       rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module
+      note: imported, so CKA_LOCAL is false on the target
+error: unsupported: 1 of 1 objects cannot move as invoked (mv: 'mv' (spec 'mv-kry') on token 'kryoptic' opts into attestation, but provider 'kryoptic' attests nothing on this module)

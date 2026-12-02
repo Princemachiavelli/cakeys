@@ -39,6 +39,8 @@ clap_complete.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+insta.workspace = true
+expect-test.workspace = true
 aes.workspace = true
 aes-kw.workspace = true
 base64.workspace = true

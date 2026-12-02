@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/identity.rs
+expression: stderr(&o)
+---
+note: create: 1 pair cannot be created, as the capability profiles say: nothing was created; pass --skip-unsupported to create the others
+error: unsupported: 'gen384' (spec 'gen384') on token 'ref': token 'ref' cannot do what mode 'commitment' needs (CKM_SHA384_KEY_GEN: no — softhsm/2.7: not advertised)

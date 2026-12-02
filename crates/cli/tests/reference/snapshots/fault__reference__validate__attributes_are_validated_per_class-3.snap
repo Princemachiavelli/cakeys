@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/validate.rs
+expression: stderr(&o)
+---
+error: invalid: [TESTS]/cakeys-fault-attr-class/keys.toml: spec 's' on token 'ref': CKA_TRUSTED = true cannot be generated (the token's security officer sets it): origin = "adopt" or "import"

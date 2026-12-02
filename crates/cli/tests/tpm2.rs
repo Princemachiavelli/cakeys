@@ -12,6 +12,7 @@ use cryptoki::mechanism::Mechanism;
 use cryptoki::object::{Attribute, ObjectClass};
 use cryptoki::session::Session;
 use hmac::{Hmac, KeyInit, Mac};
+use std::fmt::Write as _;
 use std::process::Command;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
@@ -117,16 +118,35 @@ tokens.tpm = { locator = { CKA_LABEL = "refusal-des3" }, origin = "create" }
     // lists, before anything is created.
     let o = e.run(&["create", "--spec", "des3", "--token", "tpm", "--no-update-lock"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("CKM_DES3_ECB"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    note: create: 'des3' (spec 'des3') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: unsupported: token 'tpm' lacks CKM_DES3_ECB needed for mode 'commitment' of 'des3' (spec 'des3') on token 'tpm'
+    "#);
     assert_eq!(labelled(&e.session(), "refusal-des3"), 0);
     // Secret-key generation is refused before it starts, with the provider's advice, and it
     // creates nothing.
+    let mut said = String::new();
     for (spec, label) in [("aes-gen", "refusal-aes-gen"), ("hmac-gen", "refusal-hmac-gen")] {
         let o = e.run(&["create", "--spec", spec, "--token", "tpm", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{spec}");
-        assert!(stderr(&o).contains("tpm2_ptool addkey"), "{spec}");
+        let _ = write!(said, "{spec}: {}", stderr(&o));
         assert_eq!(labelled(&e.session(), label), 0, "{spec}");
     }
+    assert_said!(said, @r#"
+    aes-gen: note: create: 'aes-gen' (spec 'aes-gen') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: unsupported: token 'tpm' lacks CKM_AES_KEY_GEN needed for mode 'commitment' of 'aes-gen' (spec 'aes-gen') on token 'tpm' (hint for tpm2-pkcs11: secret keys cannot be generated through tpm2-pkcs11; create them with `tpm2_ptool addkey` or `tpm2_ptool import` and adopt them (`lock`, never `cakeys create`))
+    hmac-gen: note: create: 'hmac-gen' (spec 'hmac-gen') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: unsupported: token 'tpm' lacks CKM_SHA256_KEY_GEN needed for mode 'commitment' of 'hmac-gen' (spec 'hmac-gen') on token 'tpm' (hint for tpm2-pkcs11: secret keys cannot be generated through tpm2-pkcs11; create them with `tpm2_ptool addkey` or `tpm2_ptool import` and adopt them (`lock`, never `cakeys create`))
+    "#);
     assert_eq!(e.code(&["create", "--spec", "ed", "--token", "tpm", "--no-update-lock"]), 15);
     // The module has no CKM_AES_CMAC, so a sign-only AES spec has no commitment on this token.
     assert_eq!(e.code(&["lock", "--spec", "aes-mac", "--token", "tpm", "--dry-run"]), 15);
@@ -198,8 +218,15 @@ fn tpm2_identity_failure_after_create_leaves_nothing() {
         &[("P11_FAULT_MODULE", std::path::Path::new(&e.module)), ("P11_FAULT_PLAN", &plan)],
     );
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert!(stderr(&o).contains("is not a P256 point"), "{}", stderr(&o));
-    assert!(stderr(&o).contains("removed 2 object(s) just created"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    note: create: 'p' (spec 'p') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    created 'p' (spec 'p') on token 'tpm'
+    removed 2 object(s) just created for 'p' (spec 'p') on token 'tpm': its identity could not be established
+    error: conflict: CKA_EC_POINT is not a P256 point: crypto error
+    "#);
     assert_eq!(labelled(&e.session(), "orphan-p256"), 0, "what the failed create made is still there");
 }
 
@@ -217,6 +244,7 @@ fn tpm2_delete_is_refused_where_the_module_keeps_keys() {
     );
     assert_eq!(e.code(&["create", "--spec", "p", "--token", "tpm"]), 22);
     let before = std::fs::read(e.dir.join("keys.lock")).unwrap();
+    let mut said = String::new();
     for dry in [true, false] {
         let args = if dry {
             vec!["delete", "--spec", "p", "--token", "tpm", "--dry-run"]
@@ -225,8 +253,18 @@ fn tpm2_delete_is_refused_where_the_module_keeps_keys() {
         };
         let o = e.run(&args);
         assert_eq!(code(&o), 15, "{}", stderr(&o));
-        assert!(stderr(&o).contains("delete.CKO_PRIVATE_KEY"), "{}", stderr(&o));
+        let _ = write!(said, "dry run {dry}: {}", stderr(&o));
     }
+    assert_said!(said, @r#"
+    dry run true: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: unsupported: 'p' (spec 'p') on token 'tpm': token 'tpm' does not remove a CKO_PRIVATE_KEY when asked (tpm2-pkcs11/1.10+swtpm says delete.CKO_PRIVATE_KEY = no: C_DestroyObject leaves 4 of 6 behind); remove it with the module's own tools, then `cakeys delete` finds it absent
+    dry run false: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: unsupported: 'p' (spec 'p') on token 'tpm': token 'tpm' does not remove a CKO_PRIVATE_KEY when asked (tpm2-pkcs11/1.10+swtpm says delete.CKO_PRIVATE_KEY = no: C_DestroyObject leaves 4 of 6 behind); remove it with the module's own tools, then `cakeys delete` finds it absent
+    "#);
     assert_eq!(std::fs::read(e.dir.join("keys.lock")).unwrap(), before, "the lock is kept");
     assert!(labelled(&e.session(), "kept-p256") > 0, "the key is there");
 }
@@ -397,7 +435,12 @@ fn tpm2_private_data_object_is_identified_by_its_value() {
     // of the value offline, which nobody agreed to, so cakeys refuses the spec (15).
     let o = e.run(&["lock", "--spec", "blob-undeclared", "--token", "tpm"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("declare CKA_PRIVATE = true"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: unsupported: data object is CKA_PRIVATE (Some(Private(true))): its value hash would let anyone with the lock guess the value offline; declare CKA_PRIVATE = true in the spec to identify it anyway, for a value nobody can guess (a random secret, never a password or PIN)
+    "#);
     let o = e.run(&["lock", "--spec", "blob", "--token", "tpm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(e.locked_id("blob", "valuehash"), sri(&value));
@@ -460,10 +503,11 @@ fn tpm2_keys_attest_their_tpm_residence() {
         )
     };
     std::fs::write(e.dir.join("keys.toml"), alt("0x81000017")).unwrap();
+    let mut said = String::new();
     for _ in 0..2 {
         let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
-        assert!(stderr(&o).contains("no Attestation Key at 0x81000017"));
+        said += &stderr(&o);
     }
     // A `check` of the attestation ID is a read, like a verification (docs/DESIGN.md §3.7). It
     // fails in the same way and leaves the TPM's persistent handles as they were, so the AK is
@@ -472,8 +516,9 @@ fn tpm2_keys_attest_their_tpm_residence() {
     for _ in 0..2 {
         let o = e.run(&["check", "p256.id.tpm-certify", "--token", "tpm"]);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
-        assert!(stderr(&o).contains("no Attestation Key at 0x81000017"));
+        said += &stderr(&o);
     }
+    assert_said!(said);
     assert_eq!(persistent_handles(), before);
     assert!(!before.contains("0x81000017"), "{before}");
     // A key at the AK handle that is not a restricted signing key is never trusted as the AK (13),
@@ -485,7 +530,13 @@ fn tpm2_keys_attest_their_tpm_residence() {
     std::fs::write(e.dir.join("keys.toml"), alt("0x81000018")).unwrap();
     let o = e.run(&r);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert!(stderr(&o).contains("is not a cakeys Attestation Key"));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: conflict: the object at akHandle 0x81000018 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.akHandle to another
+    "#);
     std::fs::write(e.dir.join("keys.toml"), &base).unwrap();
 
     // HMAC keys are attested too (TPM2_Certify covers any loaded object), together with the
@@ -545,9 +596,10 @@ fn tpm2_attestation_activates_a_credential_to_the_certified_ek() {
     let ek = |cert: &str, roots: &str| {
         config(&format!("options = {{ ekCertificate = \"{}\", ekRoots = \"{}\" }}", path(cert), path(roots)));
     };
-    let refused = |o: &std::process::Output, want: i32, why: &str| {
-        assert_eq!(code(o), want, "{why}: {}", stderr(o));
-        assert!(stderr(o).contains(why), "expected {why:?} in {}", stderr(o));
+    let said = std::cell::RefCell::new(String::new());
+    let refused = |o: &std::process::Output, want: i32, case: &str| {
+        assert_eq!(code(o), want, "{case}: {}", stderr(o));
+        let _ = write!(said.borrow_mut(), "{case}: {}", stderr(o));
     };
     let lock = ["lock", "--spec", "a", "--token", "tpm"];
     let verify = ["check", "--spec", "a", "--token", "tpm"];
@@ -586,6 +638,7 @@ fn tpm2_attestation_activates_a_credential_to_the_certified_ek() {
     // which differs from the locked anchor (14).
     config("");
     refused(&e.run(&verify), 14, "anchor");
+    assert_said!(said.take());
     // Activation leaves no persistent object behind, because the EK is created again and flushed
     // every time.
     assert_eq!(persistent_handles(), handles);
@@ -880,7 +933,7 @@ fn tpm2_attested_material_travels_to_a_second_hsm() {
     // A request for attestation on a module that attests nothing is refused before any work (15).
     let o = e.run(&["lock", "--spec", "hmac-attest-soft", "--token", "soft", "--dry-run"]);
     assert_eq!(code(&o), 15);
-    assert!(stderr(&o).contains("attests nothing"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"error: unsupported: 'hmac' (spec 'hmac-attest-soft') on token 'soft' opts into attestation, but provider 'softhsm' attests nothing on this module");
 }
 
 /// `pop-unwrap` (a transport key's proof, docs/CAMIGRATE.md D3). tpm2-pkcs11 never unwraps (its
@@ -897,7 +950,12 @@ fn unwrap_only_keys_are_refused_before_generation() {
     );
     let o = e.run(&["lock", "--spec", "u", "--token", "tpm", "--dry-run"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("never unwraps") && !stderr(&o).contains("created"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: unsupported: token 'tpm' never unwraps (C_UnwrapKey; profile tpm2-pkcs11/1.10+swtpm), so binding = "pop-unwrap" cannot prove possession there: use pop-decrypt or pop-sign, or opt in with binding = "token-asserted"
+    "#);
 }
 
 /// Returns the value of attribute `ty` in the attrs of a tpm2-pkcs11 store row (YAML with explicit
@@ -955,10 +1013,11 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
     let r = ["lock", "--spec", "a", "--token", "tpm", "--dry-run"];
     let o = e.run(&r);
     assert_eq!(code(&o), 18, "{}", stderr(&o));
-    let refused = |why: &str| {
+    let said = std::cell::RefCell::new(String::new());
+    let refused = |case: &str| {
         let o = e.run(&r);
         assert_eq!(code(&o), 13, "{}", stderr(&o));
-        assert!(stderr(&o).contains(why), "expected {why:?} in {}", stderr(&o));
+        let _ = write!(said.borrow_mut(), "{case}: {}", stderr(&o));
     };
 
     // CKA_EXTRACTABLE (0x162) is true in the store, and the key in the TPM is fixedTPM.
@@ -1002,6 +1061,7 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
         tpm_attrs.iter().zip(&mac_values).fold(attrs.to_owned(), |a, (t, b)| a.replace(&row_value(&a, *t), b))
     });
     refused("the TPM object is a symmetric object, but the PKCS#11 object is an asymmetric key");
+    assert_said!(said.take());
 
     // A second, transient primary, with a token of its own.
     let store = tpm2_store();
@@ -1021,8 +1081,14 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
         e.dir.join("pin").display()
     ));
     let o = e.run(&["lock", "--spec", "t", "--token", "trans", "--dry-run"]);
-    assert!(stderr(&o).contains("the token's primary is transient"), "{}", stderr(&o));
     assert_eq!(code(&o), 16, "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: unavailable: tpm2-pkcs11 store: primary object: the token's primary is transient; attestation needs a persistent one (tpm2_ptool init default)
+    "#);
 }
 
 /// A secret key's `tpm-certify` is bound to its material. The TPM computes the key's HMAC
@@ -1090,12 +1156,24 @@ fn tpm2_a_secret_keys_attestation_is_bound_to_its_material() {
     config(&format!("options = {{ tpm2Store = \"{copy}\" }}"));
     let o = lock("mac");
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert!(stderr(&o).contains("its HMAC commitment is not the one the key computes"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: conflict: the TPM object certified is another key: its HMAC commitment is not the one the key computes through PKCS#11
+    "#);
     // An AES key has no HMAC commitment to bind its certify to.
     config("");
     let o = lock("aes");
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("binds a secret key to the TPM object it certifies"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: unsupported: tpm-certify binds a secret key to the TPM object it certifies through the key's HMAC commitment (the commitment scheme: an HMAC or generic secret key with CKA_SIGN), which the TPM computes again with that object; this key computes none, so its attestation could name an object that is not it
+    "#);
 }
 
 /// Every key type that tpm2-pkcs11 generates is attested with its own public area: P-384, P-521
@@ -1184,15 +1262,23 @@ fn tpm2_vendor_module_attests_as_the_store_path_does() {
     );
     let first = e.run(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
     assert_eq!(code(&first), 18, "{}", stderr(&first));
-    let resolve = |token: &str| -> serde_json::Value {
+    let resolve = |token: &str| -> (serde_json::Value, String) {
         let o = e.run(&["resolve", "--spec", "p256", "--token", token]);
         assert_eq!(code(&o), 0, "{token}: {}", stderr(&o));
-        // The persistent AK is read from the TPM, so cakeys prints no caveat about the signer,
-        // unlike for akLabel.
-        assert!(!stderr(&o).contains("only the module vouches for"), "{token}: {}", stderr(&o));
-        serde_json::from_str(&stdout(&o)).unwrap()
+        (serde_json::from_str(&stdout(&o)).unwrap(), format!("{token}: {}", stderr(&o)))
     };
-    let (vendor, store) = (resolve("tpm"), resolve("store"));
+    let ((vendor, said_tpm), (store, said_store)) = (resolve("tpm"), resolve("store"));
+    // The persistent AK is read from the TPM, so cakeys prints no caveat about the signer, unlike
+    // for akLabel.
+    assert_said!(said_tpm + &said_store, @r#"
+    tpm: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    store: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    "#);
     assert!(vendor["attestation"]["id"].as_str().unwrap().starts_with("sha256-"));
     assert_eq!(vendor["attestation"]["id"], store["attestation"]["id"], "one key, one attestation ID");
     assert_eq!(vendor["attestation"]["root"], store["attestation"]["root"], "the same persistent AK signed");
@@ -1229,14 +1315,24 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     assert_eq!(e.code(&recording(&["lock", "--spec", "p256", "--token", "tpm", "--dry-run"])), 22);
     let att = e.locked_attestation("p256", "tpm");
     assert_eq!(att["kind"].as_str(), Some("tpm-certify"));
+    let mut said = String::new();
     for _ in 0..2 {
-        // Each run reports what this signer cannot establish: only the module vouches for it (no
-        // run reported this before).
+        // Each run reports what this signer cannot establish: only the module vouches for it.
         let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
-        assert!(stderr(&o).contains("its tpm-certify signer (akLabel) is a key only the module vouches for"));
+        said += &stderr(&o);
         assert_eq!(e.code(&["check", "p256.id.tpm-certify", "--token", "tpm"]), 0);
     }
+    assert_said!(said, @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    warning: 'p256' (spec 'p256') on token 'tpm': its tpm-certify signer (akLabel) is a key only the module vouches for: the attestation is as trustworthy as the module, not the TPM; akHandle reads the Attestation Key from the TPM
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    warning: 'p256' (spec 'p256') on token 'tpm': its tpm-certify signer (akLabel) is a key only the module vouches for: the attestation is as trustworthy as the module, not the TPM; akHandle reads the Attestation Key from the TPM
+    "#);
     // No persistent AK was made, so the TPM's handles are as they were.
     assert_eq!(before.map(|b| b == persistent_handles()), on_swtpm().then_some(true));
     // The Attestation Key is on the token, and the next run reuses it, so the root does not
@@ -1249,16 +1345,32 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     // Reads never make an Attestation Key, so another label is a downgrade (14), and the message
     // names the label.
     config(&format!("akLabel = \"other-ak\", {none}"));
+    let mut said = String::new();
     for _ in 0..2 {
         let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
-        assert!(stderr(&o).contains("no Attestation Key labelled \"other-ak\""), "{}", stderr(&o));
+        said += &stderr(&o);
     }
+    assert_said!(said, @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unavailable: no Attestation Key labelled "other-ak" on this token; `lock` makes it
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unavailable: no Attestation Key labelled "other-ak" on this token; `lock` makes it
+    "#);
     // An ordinary key is not an Attestation Key, because it could sign a forged statement (13).
     config(&format!("akLabel = \"vendor-ak-p256\", {none}"));
     let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert!(stderr(&o).contains("is not a cakeys Attestation Key"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    error: conflict: the key labelled "vendor-ak-p256" is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM and fixedParent): an unrestricted key could sign forged attestations; rename it or set tokens.<t>.options.akLabel to another
+    "#);
     // Both an `akLabel` and an `akHandle` give two answers to one question, so the configuration
     // is invalid (17).
     config("akLabel = \"cakeys-ak\", akHandle = \"0x81000017\"");
@@ -1274,7 +1386,13 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     );
     let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
     assert_eq!(code(&o), 14, "{}", stderr(&o));
-    assert!(stderr(&o).contains("CKM_TPM2_AK_PAIR_GEN"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000002
+    error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unsupported: tokens.tpm.options.akLabel needs a tpm2-pkcs11 that lists CKM_TPM2_AK_PAIR_GEN and CKM_TPM2_CERTIFY_OBJECT; this module (1.10) does not
+    "#);
 }
 
 /// Where the attestation finds the store and the TPM: a TCTI named in the token's options, and,
@@ -1318,7 +1436,13 @@ fn tpm2_attestation_finds_its_store_and_tpm_as_configured() {
     config(&format!("options = {{ tpm2Store = \"{}\" }}", other.display()));
     let o = e.run(&r);
     assert_eq!(code(&o), 11, "{}", stderr(&o));
-    assert!(stderr(&o).contains("token 'kmtest' in the tpm2-pkcs11 store"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: not found: token 'kmtest' in the tpm2-pkcs11 store [TESTS]/cakeys-tpm2-tpm2-attest-find/other-store/tpm2_pkcs11.sqlite3
+    "#);
 }
 
 /// The object matrix (`tests/object_matrix/`) on tpm2-pkcs11, against the software TPM only. The
@@ -1425,9 +1549,10 @@ fn tpm2_attestation_says_what_it_lacks() {
     };
     let pin = format!("pinFile = \"{}\"", e.dir.join("pin").display());
     let r = ["lock", "--spec", "a", "--token", "tpm", "--dry-run"];
-    let refused = |o: &std::process::Output, want: i32, why: &str| {
-        assert_eq!(code(o), want, "{why}: {}", stderr(o));
-        assert!(stderr(o).contains(why), "expected {why:?} in {}", stderr(o));
+    let said = std::cell::RefCell::new(String::new());
+    let refused = |o: &std::process::Output, want: i32, case: &str| {
+        assert_eq!(code(o), want, "{case}: {}", stderr(o));
+        let _ = write!(said.borrow_mut(), "{case}: {}", stderr(o));
     };
 
     config(&format!("{pin}\noptions = {{ tpm2Store = \"~/no-store\" }}"));
@@ -1448,6 +1573,18 @@ fn tpm2_attestation_says_what_it_lacks() {
     refused(&withheld("CKA_ID"), 15, "the key object exposes no CKA_ID to find its store row by");
     let o = withheld("CKA_LABEL");
     assert_eq!(code(&o), 18, "{}", stderr(&o));
+    assert_said!(said.take(), @r#"
+    opening tpm2-pkcs11 store ~/no-store: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: unavailable: opening tpm2-pkcs11 store ~/no-store/tpm2_pkcs11.sqlite3: unable to open database file: ~/no-store/tpm2_pkcs11.sqlite3
+    the key object exposes no CKA_ID to find its store row by: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: unsupported: the key object exposes no CKA_ID to find its store row by
+    "#);
 
     if !swtpm_or_skip("attest-lacks", "the Attestation Key cases change the TPM, and this is not the suite's swtpm") {
         return;
@@ -1464,6 +1601,18 @@ fn tpm2_attestation_says_what_it_lacks() {
     tpm2_tool("changeauth", &["-c", "owner", "an owner password"]);
     config(&format!("{pin}\noptions = {{ akHandle = \"0x81000018\" }}"));
     refused(&e.run(&r), 16, "creating the Attestation Key in the owner hierarchy (is owner auth empty?)");
+    assert_said!(said.take(), @r#"
+    the object at akHandle 0x81000017 is not a cakeys Attestation Key: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: conflict: the object at akHandle 0x81000017 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.akHandle to another
+    creating the Attestation Key in the owner hierarchy (is owner auth empty?): WARNING: Listing FAPI token objects failed: "fapi:[..]"
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    WARNING: FAPI backend was not initialized.
+    ERROR: Mechanism not supported, got: 0x8f000001
+    error: unavailable: creating the Attestation Key in the owner hierarchy (is owner auth empty?): authorization failure without DA implications (associated with session number 1)
+    "#);
 }
 
 /// False results of the module's own attestation (`CKM_TPM2_CERTIFY`) (`tests/fault_matrix/tpm2.toml`).

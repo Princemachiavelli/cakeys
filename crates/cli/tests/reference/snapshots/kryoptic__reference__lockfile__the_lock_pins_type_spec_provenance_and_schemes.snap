@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+error: precondition failed: spec 'signing-soft' changed in keys.toml since it was realised on 'ref' (spec digest [SRI] -> [SRI]); review the change, then `lock`

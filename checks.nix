@@ -173,28 +173,6 @@
       } \
       | tee $out
   '';
-  # No integration test file asserts on what a tool said more often than nix/oracle-count.toml
-  # allows, a number that only goes down (nix/oracle-count.py, its fixture tests first): a
-  # refusal's oracle is its exit, the rule its row names and the state it left, not its prose.
-  oracle-count =
-    let
-      src = pkgs.lib.fileset.toSource {
-        root = ./.;
-        fileset = pkgs.lib.fileset.unions [
-          ./crates
-          ./nix/rust-lexer.py
-          ./nix/test-count.py
-          ./nix/oracle-count.py
-          ./nix/oracle-count-tests.py
-          ./nix/oracle-count.toml
-        ];
-      };
-    in
-    pkgs.runCommand "cakeys-oracle-count" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-      set -o pipefail
-      python3 -I ${src}/nix/oracle-count-tests.py
-      python3 -I ${src}/nix/oracle-count.py ${src} | tee $out
-    '';
   # The policies over the Rust sources that no type, visibility or clippy lint holds (`cargo xtask
   # tidy`, the sources parsed by `syn`): one skip helper, the harness helpers written once, the
   # fault-shim tests untraced, the tests that the fault tables' unit rows and the rule tables

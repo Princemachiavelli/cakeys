@@ -96,22 +96,26 @@ fn derive_and_decrypt_only_keys_prove_possession() {
                   [specs.u]\nobject = \"u\"\nattributes = { CKA_UNWRAP = true, CKA_SENSITIVE = true, CKA_EXTRACTABLE = false }\n";
     // Each case is invalid (17) for its own reason, so a refusal of the shared configuration
     // cannot be mistaken for the refusal under test.
-    for (body, token, why) in [
-        (ec, "binding = \"pop-decrypt\"", "by decrypting: it applies to RSA private keys only"),
-        (ec.replace("CKA_DERIVE = true, ", "").as_str(), "binding = \"pop-ecdh\"", "needs CKA_DERIVE = true"),
-        (rsa, "binding = \"pop-ecdh\"", "by deriving: it applies to EC private keys only"),
-        (rsa.replace("CKA_DECRYPT = true, ", "").as_str(), "binding = \"pop-decrypt\"", "needs CKA_DECRYPT = true"),
-        (ec, "binding = \"pop-unwrap\"", "by unwrapping: it applies to RSA private keys only"),
-        (unwrap.replace("CKA_UNWRAP = true, ", "").as_str(), "binding = \"pop-unwrap\"", "needs CKA_UNWRAP = true"),
+    let mut said = String::new();
+    for (body, token) in [
+        (ec, "binding = \"pop-decrypt\""),
+        (ec.replace("CKA_DERIVE = true, ", "").as_str(), "binding = \"pop-ecdh\""),
+        (rsa, "binding = \"pop-ecdh\""),
+        (rsa.replace("CKA_DECRYPT = true, ", "").as_str(), "binding = \"pop-decrypt\""),
+        (ec, "binding = \"pop-unwrap\""),
+        (unwrap.replace("CKA_UNWRAP = true, ", "").as_str(), "binding = \"pop-unwrap\""),
     ] {
         e.config(&format!("{body}tokens.ref = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\", {token} }}\n"));
         let o = e.run(&["validate"]);
-        assert!(code(&o) == 17 && stderr(&o).contains(why), "{token}: expected 17 and {why:?}: {}", stderr(&o));
+        assert_eq!(code(&o), 17, "{token}: {}", stderr(&o));
+        writeln!(said, "{token}:\n{}", stderr(&o)).unwrap();
     }
     // The default proof (pop-sign) still needs CKA_SIGN.
     e.config(&format!("{ec}tokens.ref = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\" }}\n"));
     let o = e.run(&["validate"]);
-    assert!(code(&o) == 17 && stderr(&o).contains("needs CKA_SIGN = true"), "{}", stderr(&o));
+    assert_eq!(code(&o), 17, "{}", stderr(&o));
+    writeln!(said, "pop-sign:\n{}", stderr(&o)).unwrap();
+    assert_said!(said);
 
     // A derive-only EC key, proven by deriving: the key is created, recorded as pop-ecdh, and
     // verified.
@@ -158,7 +162,9 @@ fn derive_and_decrypt_only_keys_prove_possession() {
         &usage,
         &[],
     );
-    assert_swapped_key_conflict(&e.run(&["check", "--spec", "k", "--token", "ref"]));
+    let o = e.run(&["check", "--spec", "k", "--token", "ref"]);
+    assert_swapped_key_conflict(&o);
+    assert_said!(stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "k", "--token", "ref", "--dry-run"]), 13);
 }
 
@@ -177,8 +183,7 @@ fn proofs_the_token_cannot_give_are_refused() {
     let (var, hidden) = e.hiding("CKM_ECDH1_DERIVE");
     let o = e.run_env(&["check", "k", "--token", "ref"], &[(var, hidden.as_path())]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    let said = stderr(&o);
-    assert!(said.contains("CKM_ECDH1_DERIVE") && said.contains("token-asserted"), "{said}");
+    assert_said!(stderr(&o));
     // A key that needs its PIN for each use, under a proof that has no use for a per-use login.
     // If the spec declared the attribute, the spec would be invalid
     // (attributes_are_validated_per_class), so here only the token reports the attribute. (The
@@ -200,9 +205,8 @@ fn proofs_the_token_cannot_give_are_refused() {
         .replace(", CKA_SENSITIVE = true, CKA_EXTRACTABLE = false", "");
     e.config(&format!("{ec}{always}"));
     let o = e.run(&["lock", "a", "--token", "ref", "--dry-run"]);
-    let said = stderr(&o);
-    assert!(said.contains("CKA_ALWAYS_AUTHENTICATE") && said.contains("pop-sign"), "{said}");
-    assert_eq!(code(&o), 16, "{said}");
+    assert_eq!(code(&o), 16, "{}", stderr(&o));
+    assert_said!(stderr(&o));
 }
 
 /// A proof falls back to another mechanism where the token lacks its first choice, and it still
@@ -237,7 +241,9 @@ fn proofs_fall_back_to_what_the_token_has() {
     let p256 = [Attribute::EcParams(P256.to_vec())];
     swap_private_key(&e.session(), "pop-fallback-d", &Mechanism::EccKeyPairGen, &p256, &usage, &[]);
     let (var, conf) = e.hiding("CKM_SHA256_HMAC");
-    assert_swapped_key_conflict(&e.run_env(&["check", "--spec", "d", "--token", "ref"], &[(var, conf.as_path())]));
+    let o = e.run_env(&["check", "--spec", "d", "--token", "ref"], &[(var, conf.as_path())]);
+    assert_swapped_key_conflict(&o);
+    assert_said!(stderr(&o));
 }
 
 /// Keys that cannot give their proof: a `CKA_ALWAYS_AUTHENTICATE` key on a token with no PIN
@@ -297,20 +303,24 @@ fn proofs_the_key_will_not_give_are_refused() {
     if anon {
         let o = e.run(&["lock", "--spec", "anon", "--token", "ref-anon", "--dry-run"]);
         assert_eq!(code(&o), 16, "{}", stderr(&o));
-        assert!(stderr(&o).contains("needs the user PIN per use"), "{}", stderr(&o));
+        assert_said!(stderr(&o));
     }
-    for (name, mechanism) in [("derive", "CKM_ECDH1_DERIVE"), ("unwrap", "CKM_RSA_PKCS_OAEP")] {
+    // Each names the mechanism that CKA_ALLOWED_MECHANISMS leaves out: CKM_ECDH1_DERIVE, and
+    // CKM_RSA_PKCS_OAEP.
+    let mut said = String::new();
+    for name in ["derive", "unwrap"] {
         let o = e.run(&["lock", "--spec", name, "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 15, "{name}: {}", stderr(&o));
-        assert!(stderr(&o).contains(&format!("CKA_ALLOWED_MECHANISMS allows none of {mechanism}")), "{}", stderr(&o));
+        writeln!(said, "{name}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
     assert_eq!(e.code(&["lock", "--spec", "decrypt", "--token", "ref"]), 22);
     // The same refusal happens on the extractable derive path, which is used when the token has
     // no HMAC for the sealed path.
     let (var, conf) = e.hiding("CKM_SHA256_HMAC");
     let o = e.run_env(&["lock", "--spec", "derive", "--token", "ref", "--dry-run"], &[(var, conf.as_path())]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("allows none of CKM_ECDH1_DERIVE"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 }
 
 /// A key that is bound to one RSA signature scheme proves possession with that scheme (Cloud KMS
@@ -433,37 +443,37 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     let piv = Piv::plant(&e, &s);
     let slot_cert = piv.slot_cert();
     let device_cert = piv.device_cert();
-    let refused = |exit: i32, why: &str| {
+    let refused = |exit: i32, name: &str| {
         let o = e.run(&["lock", "--spec", "piv", "--token", "yk", "--dry-run"]);
         assert_eq!(code(&o), exit, "{}", stderr(&o));
-        assert!(stderr(&o).contains(why), "expected {why:?} in {}", stderr(&o));
+        assert_said!(format!("piv-{name}"), stderr(&o));
     };
-    refused(13, "is signed by no pinned root and no intermediate given");
+    refused(13, "unpinned-root");
     let second = piv.slot_cert();
-    refused(12, "2 attestation certificates share the key's CKA_ID");
+    refused(12, "two-slot-certificates");
     s.destroy_object(second).unwrap();
     s.destroy_object(slot_cert).unwrap();
-    refused(15, "no attestation certificate for this key");
+    refused(15, "no-slot-certificate");
     piv.slot_cert();
     let second = piv.device_cert();
-    refused(12, "2 objects carry the f9 device certificate label");
+    refused(12, "two-device-certificates");
     s.destroy_object(second).unwrap();
     s.destroy_object(device_cert).unwrap();
-    refused(15, "the device attestation certificate (slot f9) is not exposed");
+    refused(15, "no-device-certificate");
 
     // `check --at` reaches the chain (ISSUES.md B8). At a time before the device certificate's
     // notBefore (2026-11-12), the dates are refused first. With `--ignore-validity`, the check of
     // the chain continues to its root, which no pinned root signed. At the current time, the result
     // is the same.
     let device_cert = piv.device_cert();
-    let checked = |more: &[&str], why: &str| {
+    let checked = |more: &[&str], name: &str| {
         let o = e.run(&[&["check", "piv", "--token", "yk"][..], more].concat());
         assert_eq!(code(&o), 13, "{more:?}: {}", stderr(&o));
-        assert!(stderr(&o).contains(why), "{more:?}: expected {why:?} in {}", stderr(&o));
+        assert_said!(format!("piv-check-{name}"), stderr(&o));
     };
-    checked(&["--at", "2026-01-01T00:00:00Z"], "is not valid at 2026-01-01T00:00:00Z");
-    checked(&["--ignore-validity"], "is signed by no pinned root and no intermediate given");
-    checked(&[], "is signed by no pinned root and no intermediate given");
+    checked(&["--at", "2026-01-01T00:00:00Z"], "before-not-before");
+    checked(&["--ignore-validity"], "ignore-validity");
+    checked(&[], "now");
     s.destroy_object(device_cert).unwrap();
 
     // ykcs11 reports CKA_DERIVE as false on every private key, although it derives with any EC
@@ -496,13 +506,13 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     assert_eq!(resolved["policy"]["CKA_DERIVE"].as_bool(), Some(true), "{resolved}");
     let o = e.run(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("needs a Security Officer session"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // On delete, ykcs11 clears only a slot's certificate and keeps the key. So a delete is refused
     // (15) before it destroys anything, the message names the tool that does remove the key, and
     // the delete is never reported as done.
     assert_eq!(e.code(&["lock", "--spec", "sig", "--token", "yk"]), 22);
     let rows = e.refused(&["delete", "--spec", "sig", "--token", "yk"], 15, "delete-refused");
-    assert!(rows[0].error.as_deref().is_some_and(|e| e.contains("ykman piv keys delete")), "{rows:?}");
+    assert_said!(rows[0].error.as_deref().unwrap_or_default());
     // When the module refuses the admin credential, the SO step is unavailable (16), and it is
     // never retried.
     std::fs::write(e.dir.join("bad-so"), "0000\n").unwrap();
@@ -511,5 +521,5 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     e.write_config(&text.replacen("provider = \"ykcs11\"\n", &bad_so, 1));
     let o = e.run(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("C_Login (SO) with soCredentialFile/soCredentialEnv"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 }

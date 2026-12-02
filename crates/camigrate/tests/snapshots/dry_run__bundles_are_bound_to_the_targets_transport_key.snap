@@ -1,0 +1,46 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+sealed to 'tk-alt':
+[
+  {
+    "object": "mv",
+    "spec": "",
+    "token": "kryoptic",
+    "outcome": "failed",
+    "exit": 14,
+    "rule": "import.transport",
+    "device": false,
+    "error": "precondition failed: [TESTS]/camigrate-dry_run-xref-bound-bundle/alt.bundle.toml: the bundle is sealed to 'tk-alt' ([SRI]), not to the transport key of 'kryoptic', 'tk-kryoptic' ([SRI], spec 'tk-kryoptic'): name the key it was sealed to with --transport-spec if it is that token's (docs/CAMIGRATE.md D3)"
+  }
+]
+error: precondition failed: [TESTS]/camigrate-dry_run-xref-bound-bundle/alt.bundle.toml: the bundle is sealed to 'tk-alt' ([SRI]), not to the transport key of 'kryoptic', 'tk-kryoptic' ([SRI], spec 'tk-kryoptic'): name the key it was sealed to with --transport-spec if it is that token's (docs/CAMIGRATE.md D3)
+sealed to 'tk-alt':
+[
+  {
+    "object": "mv",
+    "spec": "",
+    "token": "kryoptic",
+    "outcome": "failed",
+    "exit": 14,
+    "rule": "import.transport",
+    "device": false,
+    "error": "precondition failed: [TESTS]/camigrate-dry_run-xref-bound-bundle/alt.bundle.toml: the bundle is sealed to 'tk-alt' ([SRI]), not to the transport key of 'kryoptic', 'tk-kryoptic' ([SRI], spec 'tk-kryoptic'): name the key it was sealed to with --transport-spec if it is that token's (docs/CAMIGRATE.md D3)"
+  }
+]
+error: precondition failed: [TESTS]/camigrate-dry_run-xref-bound-bundle/alt.bundle.toml: the bundle is sealed to 'tk-alt' ([SRI]), not to the transport key of 'kryoptic', 'tk-kryoptic' ([SRI], spec 'tk-kryoptic'): name the key it was sealed to with --transport-spec if it is that token's (docs/CAMIGRATE.md D3)
+a version-1 bundle names no target:
+[
+  {
+    "object": "mv",
+    "spec": "mv-kry",
+    "token": "kryoptic",
+    "outcome": "already-there",
+    "exit": 0,
+    "device": false,
+    "method": null
+  }
+]
+warning: a version-1 bundle names no target: it is held to the transport key of 'kryoptic' alone; export it again for one that names its target
+note: 'mv' (spec 'mv-kry') on token 'kryoptic' is already realised and verifies; nothing to import

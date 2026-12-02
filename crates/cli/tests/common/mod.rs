@@ -610,16 +610,19 @@ pub fn assert_profile_conforms(
     // the probe made. Without `--accept`, a profile that drifted would be written next to the
     // copy, and the unchanged copy would then compare equal.
     let probe = run(&["regenerate", name, "--token", token, "--out", out, "--accept"]);
+    // The profile is compared before the exit code, which says only that it drifted. A run with
+    // UPDATE_EXPECT=1 writes the regenerated profile over the committed one (expect-test;
+    // docs/DEVELOPMENT.md, "Snapshots").
+    let regenerated = std::fs::read_to_string(scratch).unwrap();
+    expect_test::expect_file![committed_profile(path)].assert_eq(&regenerated);
+    if std::env::var_os("UPDATE_EXPECT").is_some() {
+        return;
+    }
     assert_eq!(code(&probe), 0, "a fresh probe drifts from {name}: {}", String::from_utf8_lossy(&probe.stderr));
-    assert!(
-        std::fs::read(scratch).unwrap() == committed,
-        "{path} is not what the probe generates: regenerate it with `caprobe regenerate` (docs/CAPROBE.md, \
-         \"Provenance\"), never by hand"
-    );
     // A read-only probe conforms on what it observes, and it may never overwrite the file (17).
     assert_eq!(code(&run(&["probe", "--token", token, "--diff", name])), 0);
     assert_eq!(code(&run(&["probe", "--token", token, "--out", out])), 17);
-    assert_eq!(std::fs::read(scratch).unwrap(), committed, "a read-only probe overwrote the file");
+    assert_eq!(std::fs::read_to_string(scratch).unwrap(), regenerated, "a read-only probe overwrote the file");
 }
 
 /// Returns the writing form of a compare-only `lock` or `delete` argument list, which is the list
@@ -661,6 +664,58 @@ pub fn stdout(o: &Output) -> String {
 
 pub fn stderr(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+/// insta's `assert_snapshot!` of what a tool said, with [`snapshot_settings`]: an inline
+/// `@"…"` snapshot, reviewed with `cargo insta review` (docs/DEVELOPMENT.md, "Snapshots").
+#[allow(unused_macros, reason = "each test binary uses a subset")]
+macro_rules! assert_said {
+    ($($snapshot:tt)*) => {
+        $crate::common::snapshot_settings().bind(|| ::insta::assert_snapshot!($($snapshot)*))
+    };
+}
+#[allow(unused_imports, reason = "each test binary uses a subset")]
+pub(crate) use assert_said;
+
+/// The settings of every snapshot of what a tool said. What varies from run to run is redacted:
+/// the build's directory (the binaries, p11-fault), the source tree, the tests' scratch
+/// directories, the store paths of the modules, SRI digests (of keys a test generates, and of
+/// modules), token serials, and FAPI's reason for a store it cannot open.
+pub fn snapshot_settings() -> insta::Settings {
+    fn literal(text: &OsStr) -> String {
+        let mut out = String::new();
+        for c in text.to_string_lossy().chars() {
+            if "\\.+*?()|[]{}^$#&-~".contains(c) {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out
+    }
+    let mut s = insta::Settings::clone_current();
+    s.add_filter(&literal(env!("CARGO_TARGET_TMPDIR").as_ref()), "[TESTS]");
+    s.add_filter(&literal(Path::new(BIN).parent().unwrap().as_os_str()), "[BINS]");
+    // Where cargo put p11-fault depends on the build: beside the binaries or in deps/.
+    s.add_filter(r"\[BINS\]/deps/libp11_fault", "[BINS]/libp11_fault");
+    // The source tree: the fixtures a test names.
+    s.add_filter(
+        &literal(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap().as_os_str()),
+        "[ROOT]",
+    );
+    if let Some(tmp) = std::env::var_os("TMPDIR") {
+        s.add_filter(&literal(&tmp), "[TMPDIR]");
+    }
+    s.add_filter(r"/nix/store/[0-9a-z]{32}-[^/\s'`\x22]+", "[STORE]");
+    s.add_filter(r"sha(256|384|512)-[A-Za-z0-9+/]{43,86}={0,2}", "[SRI]");
+    // A token as the tools name it, `<model> #<serial>`: a software token's serial is new for
+    // each token set.
+    s.add_filter(r"#[0-9a-f]{16}\b", "#[SERIAL]");
+    // tpm2-pkcs11's FAPI says why a store it cannot open failed in words that depend on the host.
+    s.add_filter(
+        r#"Listing FAPI token objects failed: "fapi:[^"]*""#,
+        r#"Listing FAPI token objects failed: "fapi:[..]""#,
+    );
+    s
 }
 
 /// A test's scratch directory, which holds keys.toml, keys.lock (empty, as `--new-lock` starts
