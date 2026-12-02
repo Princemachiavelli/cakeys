@@ -8,6 +8,7 @@
 mod common;
 
 use common::*;
+use std::process::Command;
 
 /// Runs `caprobe supports <args>` and returns its exit code and its output (the verdicts, and
 /// then the notes).
@@ -108,6 +109,29 @@ fn supports_reads_profiles_from_a_directory() {
     std::fs::write(dir.join("layer.toml"), layer).unwrap();
     let with = ["--profile", "softhsm/2.7", "--layer", "mine", "--profiles", dir.to_str().unwrap(), "CKM_SHA512_HMAC"];
     assert_eq!(exit(&with), 15);
+}
+
+#[test]
+fn installed_profiles_are_available_offline_and_cannot_replace_embedded_profiles() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("installed-profiles");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let profile = "profile = \"external/1\"\nmode = \"observed\"\n[capabilities]\n\"generate.CKK_RSA.2048\" = { answer = \"yes\" }\n";
+    std::fs::write(dir.join("external.toml"), profile).unwrap();
+    let run = || {
+        Command::new(BIN)
+            .env("CAKEYS_PROFILE_DIR", &dir)
+            .arg("supports")
+            .args(["--profile", "external/1", "--bits", "2048", "CKK_RSA"])
+            .output()
+            .unwrap()
+    };
+    let out = run();
+    assert_eq!(code(&out), 0, "{}", String::from_utf8_lossy(&out.stderr));
+    std::fs::write(dir.join("external.toml"), profile.replace("external/1", "softhsm/2.7")).unwrap();
+    let out = run();
+    assert_eq!(code(&out), 17, "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("already loaded"));
 }
 
 /// `--token` asks about the profile that a keys.toml token names with its `provider`. A

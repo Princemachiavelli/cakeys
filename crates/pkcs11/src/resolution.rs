@@ -353,7 +353,7 @@ fn module_candidates<'a>(set: &'a Set, family: &str, pinned: Option<&str>) -> Re
     if let Some(p) = pinned
         && !set.all().iter().any(|q| q.mode == Mode::Observed && q.profile == p)
     {
-        return Err(format!("moduleProfile '{p}' is no module profile this build or a profileDirs entry has"));
+        return Err(format!("moduleProfile '{p}' is not a loaded module profile"));
     }
     Ok(set
         .all()

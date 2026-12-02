@@ -1,0 +1,9 @@
+[package]
+name = "cakeys-test-provider"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cakeys-core = { git = "ssh://git@ghe.anduril.dev/jhoffer/cakeys.git", branch = "main" }
+cakeys-pkcs11 = { git = "ssh://git@ghe.anduril.dev/jhoffer/cakeys.git", branch = "main" }

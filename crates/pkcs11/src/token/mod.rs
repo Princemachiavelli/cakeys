@@ -47,7 +47,7 @@ pub use identity::commit_mechanism;
 pub use library::unpadded;
 use library::{Library, Logins, library, module_info};
 pub use login::has_admin;
-use login::{Pin, PinState, read_pin, session};
+use login::{Pin, PinState, open_session, read_pin, session, session_mode};
 pub use policy::bool_attr;
 pub use possession::{
     Derived, OAEP, ProofSide, derive_any, digest_info, is_policy_default, oaep_of, oaep_params, proof_refusal, show,
@@ -87,6 +87,15 @@ pub enum Access {
     DryWrite,
 }
 
+/// The PKCS#11 session mode selected for an operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionMode {
+    /// Open without `CKF_RW_SESSION`.
+    ReadOnly,
+    /// Open with `CKF_RW_SESSION`.
+    ReadWrite,
+}
+
 /// An open token: its module and the session that cakeys works in, with the provider that
 /// handles the module and the mechanisms that cakeys may rely on.
 pub struct Token {
@@ -124,6 +133,7 @@ pub struct Token {
     /// The token's configuration, for provider hooks that need more than the module, such as
     /// the `options` of the native TPM attestation path (`tcti`, `tpm2Store` and `akHandle`).
     pub cfg: TokenCfg,
+    write_protected: bool,
     /// The PIN counters as they were when the token was opened. They are checked before every
     /// login.
     pins: PinState,
@@ -293,7 +303,8 @@ impl Token {
             .flatten()
             .map(|i| (i.min_key_size() as u64, i.max_key_size() as u64));
         let mechanisms = usable_mechanisms(&advertised, &profiles)?;
-        let (session, pin) = session(ctx, &module_guard.2, slot, name, cfg, access, write_protected, pins)?;
+        let (session, pin) =
+            session(ctx, &module_guard.2, slot, name, cfg, provider.as_ref(), access, write_protected, pins)?;
         Ok(Token {
             name: name.to_owned(),
             label: cfg.token_label.clone(),
@@ -307,6 +318,7 @@ impl Token {
             slot,
             logged_in: pin.is_some(),
             cfg: cfg.clone(),
+            write_protected,
             pins,
             so_refused: std::sync::atomic::AtomicBool::new(false),
             in_so: std::sync::atomic::AtomicBool::new(false),
@@ -368,14 +380,17 @@ impl Token {
     ///
     /// `Unavailable` when the module refuses another session (`C_OpenSession`).
     pub fn extra_session(&self, access: Access) -> Result<Session> {
-        let ctx = &self.library.0;
-        match access {
-            Access::Read | Access::DryWrite => ctx.open_ro_session(self.slot).map_err(ck("C_OpenSession (read-only)")),
-            Access::Scratch if ctx.get_token_info(self.slot).is_ok_and(|i| i.write_protected()) => {
-                ctx.open_ro_session(self.slot).map_err(ck("C_OpenSession (read-only)"))
-            }
-            Access::Write | Access::Scratch => ctx.open_rw_session(self.slot).map_err(ck("C_OpenSession")),
-        }
+        let mode = session_mode(self.provider.as_ref(), &self.name, access, self.write_protected)?;
+        open_session(&self.library.0, self.slot, mode)
+    }
+
+    /// Opens an actual read-only session for a probe, regardless of provider policy.
+    ///
+    /// # Errors
+    ///
+    /// `Unavailable` when the module refuses `C_OpenSession`.
+    pub fn probe_ro_session(&self) -> Result<Session> {
+        open_session(&self.library.0, self.slot, SessionMode::ReadOnly)
     }
 
     /// Returns whether the token may be relied on for mechanism `m`, after the filtering of

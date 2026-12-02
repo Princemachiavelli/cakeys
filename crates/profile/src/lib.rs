@@ -181,6 +181,18 @@ impl Set {
     /// Returns the error of a file that loading refuses, or an error if a set is already active.
     pub fn activate_replacing(dirs: &[std::path::PathBuf], replacing: Option<&Path>) -> Result<&'static Set, String> {
         let mut set = Set::embedded()?;
+        let override_dir = std::env::var_os("CAKEYS_PROFILE_DIR");
+        let dir = if let Some(ref dir) = override_dir {
+            Some(std::path::PathBuf::from(dir))
+        } else {
+            let exe = std::env::current_exe().map_err(|e| format!("locating executable: {e}"))?;
+            exe.parent().and_then(Path::parent).map(|prefix| prefix.join("share/cakeys/profiles"))
+        };
+        if let Some(dir) = dir
+            && (override_dir.is_some() || dir.is_dir())
+        {
+            set = set.adding_dir(&dir)?;
+        }
         for dir in dirs {
             set = set.adding_dir(dir)?;
         }

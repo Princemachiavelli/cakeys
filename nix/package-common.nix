@@ -62,6 +62,7 @@ in
   # itself, not a local copy: an RvError converts back to its CK_RV and names its CKR_* constant
   # (upstream/rust-cryptoki/PR-RV-VALUE.md). Drop each as the main in Cargo.toml gets it. The
   # patches are relative to the crate (cryptoki/), a subdirectory of the vendored git checkout.
+  # The sixth tolerates nonzero reserved CK_INFO.flags reported by some HSM modules.
   cryptoki = {
     version = "0.12.0";
     patches = [
@@ -70,6 +71,7 @@ in
       ./patches/cryptoki-rsa-aes-key-wrap.patch
       ./patches/cryptoki-allowed-mechanisms-unnamed.patch
       ../upstream/rust-cryptoki/0003-Add-RvError-to-CK_RV-and-its-name.patch
+      ./patches/cryptoki-nonzero-info-flags.patch
     ];
   };
 

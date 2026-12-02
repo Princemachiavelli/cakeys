@@ -30,6 +30,7 @@ hmac.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 libc.workspace = true
+inventory.workspace = true
 getrandom.workspace = true
 rsa.workspace = true
 x509-cert.workspace = true

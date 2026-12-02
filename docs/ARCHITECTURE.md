@@ -240,8 +240,8 @@ PKCS#11:
   not declared separately.
 - **Data providers:** a module that needs none of these hooks needs no code. Its provider is the
   family of the module profile whose `[match] manufacturer` is the manufacturer that the module
-  reports (`provider::Data`). softhsm and kryoptic are data providers, and the `profileDirs`
-  setting of keys.toml can add more data providers without a rebuild (CAPROBE.md).
+  reports (`provider::Data`). softhsm and kryoptic are data providers, and installed profiles or
+  keys.toml's `profileDirs` can add more data providers without a rebuild (CAPROBE.md).
 - **Selection:** an explicit `provider` setting takes precedence, and it may name either a code
   provider or a profile family. An unknown name fails with exit 17. Without an explicit setting,
   cakeys selects the first registered code provider that matches the module, then the profile
@@ -253,7 +253,9 @@ PKCS#11:
   module (a YubiHSM also reports Yubico as its manufacturer), the module gets `generic`. The
   registry's unit tests are `selection_explicit_then_detected_then_generic`,
   `profiles_name_the_modules_code_does_not_claim` and
-  `a_code_family_never_resolves_to_its_data`.
+  `a_code_family_never_resolves_to_its_data`. External crates can register a constructor with
+  `cakeys_pkcs11::provider::inventory::submit!` and `Registration`; the final binary must link
+  each crate, and duplicate provider names are refused.
 - **The fix-up rule:** a hook must return exactly what a spec-compliant module would return, so
   that identities are portable between modules. For the same reason, the provider is never part
   of an identity. The lock records the provider only as an observation
