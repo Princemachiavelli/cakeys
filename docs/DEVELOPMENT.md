@@ -74,9 +74,9 @@ so run the repository's scripts through `nix develop -c`.
 - A generated profile must stay byte-identical to the committed one. The probe refuses to write
   through a cryptoki without the patches, and the Nix-built binary carries them.
   `profiles/LEDGER.toml` names the command that regenerates each profile (`scripts/regen-profiles.sh`
-  for the software tokens). To regenerate the baseline, run its test with
-  `CAKEYS_UPDATE_BASELINE=1 CAKEYS_ACCEPT=1` set, and then run `nix fmt`. Until a regeneration is
-  accepted, it is written beside the file that it would replace ("Golden files", below).
+  for the software tokens). The tests that compare the software tokens' profiles and the baseline
+  rewrite them under `UPDATE_EXPECT=1` ("Snapshots", below); run `nix fmt` after the baseline is
+  rewritten.
 - `profiles/LEDGER.toml` records what only hardware or a cloud account can measure, with the last
   run of each. A change to the code on the path of such a file, or a hand edit of the file, fails
   `checks.ledger` until the ledger records it. The record is either an `[artifact.acknowledged]`
@@ -113,7 +113,7 @@ what it needs, and when it must pass.
 
 | Tier | What | Needs | Must pass |
 |---|---|---|---|
-| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each universal claim of the documents that say what the tools guarantee names its tests in `docs/claims.toml`, or is counted against a number that only goes down). It holds `test-count`, `oracle-count` (no test file asserts on a tool's prose more often than `nix/oracle-count.toml` allows, and that number only goes down), `source-lint` (the policies over the Rust sources that no type, visibility or clippy lint holds, read by token) and `mutants-scopes`. It holds `ledger`, which also covers the golden files: each change to a file that a build regenerates and compares with is recorded with the rows that it moved and why, and on a pull request, `nix/golden-rows.py` in the `light` job requires that each record lists exactly the rows that its change moved and that each change of a watched golden file has a record. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
+| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each universal claim of the documents that say what the tools guarantee names its tests in `docs/claims.toml`, or is counted against a number that only goes down). It holds `test-count`, `source-lint` (the policies over the Rust sources that no type, visibility or clippy lint holds, read by token) and `mutants-scopes`. It holds `ledger`, which also covers the golden files: each change to a file that a build regenerates and compares with is recorded with the rows that it moved and why, and on a pull request, `nix/golden-rows.py` in the `light` job requires that each record lists exactly the rows that its change moved and that each change of a watched golden file has a record. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
 | T1 | `.#checks-vm`: the NixOS VM tests and the fuzz smoke run. On a pull request, the token tier of the mutation gate is also T1 | Linux with KVM | before a merge, or within a day after it. When T1 fails, the fix is a new commit, and it comes before other work |
 | T2 | the YubiKey, AMD fTPM, Cloud KMS and CloudHSM suites and probes (`nix run .#coverage-full`, `scripts/cloud/*.sh`) | the device, or a cloud account that bills | on a schedule or before a release, and recorded in the [ledger](CAPROBE.md#the-ledger) |
 
@@ -211,7 +211,6 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 | `checks.ledger` | sandbox | `nix/ledger.py` and its fixture tests (`nix/ledger-test.py`). Every file that `profiles/LEDGER.toml` records from a run on hardware or a cloud must be the file that the ledger records, every hand edit since the run must be listed, and the code on the file's path must be the run's code or an acknowledged change. Every module profile must have an entry. Every regeneration must be `caprobe regenerate`, which probes RSA up to `[regen] rsa-max-bits`. Every golden file (a file that a build regenerates and compares with) must be the file that a record names, and that record may list only rows that moved, each with a written reason (CAPROBE.md, "The ledger") |
 | `checks.formatting` | treefmt | `nix fmt` would change nothing. The check runs the formatters and linters in `treefmt.nix`: rustfmt with `rustfmt.toml`, nixfmt, taplo, shfmt, rumdl, keep-sorted, statix, deadnix, shellcheck and typos |
 | `checks.test-count` | sandbox | No test binary may have fewer tests in its source than `nix/test-count.toml` gives it (`nix/test-count.py`; its own tests in `nix/test-count-tests.py` run first, after those of `nix/rust-lexer.py`, the lexer that the `nix/` scripts read Rust sources with). See "No test goes unnoticed" below |
-| `checks.oracle-count` | sandbox | No integration test file may have more prose assertion sites than `nix/oracle-count.toml` gives it, and a file that the manifest does not name may have none. A prose assertion site is an assert whose subject calls `.contains(…)` on a tool's stderr, stdout or rows. Exit-code sites are counted but not limited (`nix/oracle-count.py`; its fixture tests in `nix/oracle-count-tests.py` run first). A test of a refusal asserts the exit code, the rule that its row names and the state that it left, through `Workdir::refused` (`crates/cli/tests/common/state.rs`), instead of the prose. The check also fails when a number is above its file's count, so a diff that removes a site also lowers the manifest, as `claims` does. `--write` lowers the numbers and never raises them |
 | `checks.source-lint` | sandbox | The policies over the Rust sources that no type, visibility or clippy lint can hold, read by token with `nix/rust-lexer.py` (`nix/source-lint.py`; its fixture tests in `nix/source-lint-tests.py` run first). Every test skips through `crates/test-skip.rs`. The harness helpers of `crates/cli/tests/common/` are written once, and no test reads a hardware suite's opt-in variable past `opted_in`. A test that puts its own p11-fault in front of a module is in `nix/test-tokens.sh`'s untraced case. Each `[[unit]]` row of a fault table names a `fn` that fires its rule. `crates/cli/tests/rules.toml` and `crates/camigrate/tests/rules.toml` give every plan rule the `#[test]` fns that hold it, or the reason that no path meets it. Only the parsers call `Reason::malformed`. Every check by which `reconcile.rs` refuses is a lock check or `identity.material`. Every `mod fuzzing` carries `#[cfg(any(test, feature = "fuzzing", kani))]`. Every `` `Variant` (NN) `` in a comment of a crate's `src/` gives the code with which that `KmError` exits. Each policy fails when it finds nothing to check |
 | `checks.mutants-scopes` | sandbox | Every source file of a workspace crate must be in a scope of one of the mutation gate's tiers, or be left out with a reason. Every pattern in `nix/mutants-scopes.toml` must match a source file, and every part of a scope's `re` must match a function (`nix/mutants-scopes.py`; its fixture tests in `nix/mutants-scopes-tests.py` run first). So a new crate, a new file, or a renamed file or function fails the check until the scopes decide it ("Mutation testing" below) |
 | `scripts/xversion.sh` | by hand, for each refactor | A lock recorded by one build verifies, compares and records again byte-identically with another build, for every object class |
@@ -360,6 +359,37 @@ with that reason instead, and raise `max` by one in the same commit.
    in the repository's settings. No check is required today, so without this step a new survivor
    fails the job but does not block a merge.
 
+### Snapshots
+
+What a tool says (its errors, notes and refusals, on stderr or stdout) is compared with a reviewed
+snapshot, never searched for a phrase. The tests use [insta](https://insta.rs): `assert_said!`
+(`crates/cli/tests/common/mod.rs`) is insta's `assert_snapshot!` with the redactions of what
+varies from run to run (the build's, the source's and the tests' directories, store paths, SRI
+digests, token serials). A snapshot is inline (`@"…"`) where one output is short, and a file
+under `tests/snapshots/` otherwise; the shared reference suite takes files, which insta names by
+the binary that ran them,
+because each token says it differently. A snapshot holds the whole output, so a change to any of
+it shows in review. What a refusal means is still asserted by its exit code, the rule that its row
+names and the state that it left (`Workdir::refused`, `crates/cli/tests/common/state.rs`).
+
+A committed file that a test regenerates and that must stay a plain file, the profiles of the
+software tokens and the baseline, is compared with [expect-test](https://docs.rs/expect-test)'s
+`expect_file!`.
+
+One command updates both after a change of what a tool says or of a regenerated file:
+
+```console
+$ scripts/local-tests.sh --update-snapshots [nextest arguments]
+$ nix develop -c cargo insta review
+```
+
+The first runs the suites with `INSTA_UPDATE=new INSTA_FORCE_PASS=1 UPDATE_EXPECT=1`. Each
+snapshot that differs is kept as pending (`.pending-snap`, `.snap.new`; git ignores both) and each
+expect-test file is rewritten, and the script copies them back from its copy of the tree. The
+second shows each pending snapshot's diff to accept or reject. For the tests that need no token,
+`UPDATE_EXPECT=1 nix develop -c cargo insta test --review -p <crate>` does both in one step. The Nix build sets `INSTA_UPDATE=no`, so
+it never writes a snapshot, and a missing snapshot fails.
+
 ### Golden files
 
 A golden file is a file that a build regenerates and compares with: the object matrix's tables
@@ -382,13 +412,15 @@ protect them:
   its first record names, and that first record lists no row. The script writes the listed rows,
   old and new, to the job summary. `nix develop -c python3 -I nix/golden-rows.py --stub` prints
   the record to fill in.
-- **A regeneration is written beside the file.** Every writer of a golden file
-  (`caprobe probe --out`, each `CAKEYS_UPDATE_*` test, the regeneration scripts) goes through
-  `cakeys_profile::regenerate`. A file that differs from the new text is replaced only when the
-  regeneration is accepted, by `caprobe probe --accept` or by `CAKEYS_ACCEPT=1` (for a test or a
-  script). Otherwise, the text is written beside the file as `<file>.new`, which git ignores and
-  `golden-rows.py --stub` reads. The baseline is formatted after it is written, so run the stub
-  once the baseline is accepted and formatted.
+- **A regeneration is reviewed before it replaces the file.** The tests that compare the software
+  tokens' profiles and the baseline do it with expect-test, and rewrite the file only under
+  `UPDATE_EXPECT=1` ("Snapshots", below); git shows the diff. The other writers
+  (`caprobe probe --out`, the `CAKEYS_UPDATE_OBJECTS` and `CAKEYS_UPDATE_COVERAGE` runs, the
+  regeneration scripts) go through `cakeys_profile::regenerate`: a file that differs from the new
+  text is replaced only when the regeneration is accepted, by `caprobe probe --accept` or by
+  `CAKEYS_ACCEPT=1` (for a test or a script). Otherwise, the text is written beside the file as
+  `<file>.new`, which git ignores and `golden-rows.py --stub` reads. The baseline is formatted
+  after it is written, so run the stub once the baseline is rewritten and formatted.
 - **Properties check the tables and the profiles.** A property states what a golden file must say
   whatever the code produces. It is derived from PKCS #11, from DESIGN.md or from the module's own
   documentation, and never from the file. The properties are in
