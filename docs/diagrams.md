@@ -113,7 +113,7 @@ the session's PIN, and the lock records `pop-sign-pin` for it ([DESIGN.md](DESIG
 
 The lock may hold several IDs per object, one per *scheme*, and each ID is an SRI digest. A
 scheme never changes once it is defined ([DESIGN.md §10](DESIGN.md#10-frozen-identifiers-and-what-makes-a-lock-portable)): a changed computation gets a new scheme
-name. `Scheme::DEPRECATED` lists the deprecated schemes, and it is empty today.
+name. No scheme is deprecated today.
 
 ```mermaid
 flowchart LR

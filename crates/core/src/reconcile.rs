@@ -473,17 +473,6 @@ fn object_diff(r: &Resolved, prev: &LockRealisation) -> Vec<String> {
 /// each locked scheme that the run did not check.
 fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut Notes) -> Result<()> {
     let locked = lock.objects.get(t.object_name).map(|o| &o.ids);
-    // A scheme with a deprecated computation still verifies, because the lock pins its IDs, but
-    // the lock should move to the replacement scheme (docs/DESIGN.md §3.1). A write of the lock
-    // never adds a new ID of a deprecated scheme.
-    for scheme in
-        locked.iter().flat_map(|ids| ids.keys()).filter(|s| Scheme::from_name(s).is_some_and(Scheme::is_deprecated))
-    {
-        notes.warn(format_args!(
-            "the {scheme} identity of '{}' uses a deprecated computation; migrate to its replacement (docs/DESIGN.md §3.1)",
-            t.object_name
-        ));
-    }
     // Only a scheme that both the run and the lock have can show that the material is the same.
     // So the run never adds IDs to an object when none of them can be compared with an ID that
     // the lock already records (for example, a spec that computes only `cmac` for an object that
@@ -516,7 +505,7 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
                     check: Check::IdentityMaterial,
                 });
             }
-            // `record` adds this ID to the lock later, unless its scheme is deprecated.
+            // `record` adds this ID to the lock later.
             None if update => {}
             None => unlocked.push((scheme, got)),
         }
@@ -541,15 +530,7 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
         )));
     }
     for (scheme, _) in &unlocked {
-        // `record_object` does not add a deprecated scheme, so the note does not promise it.
-        if Scheme::from_name(scheme).is_some_and(Scheme::is_deprecated) {
-            notes.note(format_args!(
-                "{t} also has a {scheme} identity the lock does not record; `lock` does not add it: that \
-                 computation is deprecated (docs/DESIGN.md §3.1)"
-            ));
-        } else {
-            notes.note(format_args!("{t} also has a {scheme} identity the lock does not record; `lock` adds it"));
-        }
+        notes.note(format_args!("{t} also has a {scheme} identity the lock does not record; `lock` adds it"));
     }
     // These locked schemes were not checked by this run. Either this version of cakeys does not
     // know them (for example, a newer version recorded them), or they cannot be computed for this
@@ -570,9 +551,9 @@ fn compare_ids(t: &Target, r: &Resolved, lock: &Lock, update: bool, notes: &mut 
 }
 
 /// Adds to the object's lock entry what it does not record yet: the object type (or a missing
-/// `modulusBits` value), the commitment label, the IDs that `r` computed (except an ID of a
-/// deprecated scheme), and the public key of a transport key. Returns whether the entry changed.
-fn record_object(t: &Target, r: &Resolved, entry: &mut crate::config::LockObject, notes: &mut Notes) -> bool {
+/// `modulusBits` value), the commitment label, the IDs that `r` computed, and the public key of a
+/// transport key. Returns whether the entry changed.
+fn record_object(t: &Target, r: &Resolved, entry: &mut crate::config::LockObject) -> bool {
     let mut changed = false;
     match &mut entry.object_type {
         None => {
@@ -595,12 +576,6 @@ fn record_object(t: &Target, r: &Resolved, entry: &mut crate::config::LockObject
         changed = true;
     }
     for (scheme, got) in &r.ids {
-        if Scheme::from_name(scheme).is_some_and(Scheme::is_deprecated) && !entry.ids.contains_key(scheme) {
-            notes.note(format_args!(
-                    "{t} also computes a {scheme} identity; not recorded: that computation is deprecated (docs/DESIGN.md §3.1)"
-                ));
-            continue;
-        }
         if !entry.ids.contains_key(scheme) {
             entry.ids.insert(scheme.clone(), got.clone());
             changed = true;
@@ -651,11 +626,8 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
         }
     }
     let entry = lock.objects.entry(t.object_name.into()).or_default();
-    changed |= record_object(t, r, entry, notes);
-    // The schemes that the object's IDs now hold. A deprecated scheme that `record_object` did not
-    // record is left out, because a realisation names only schemes among its object's IDs, and a
-    // lock that names another one does not load (`Lock::check`).
-    let schemes = r.ids.keys().filter(|s| entry.ids.contains_key(*s)).cloned().collect();
+    changed |= record_object(t, r, entry);
+    let schemes = r.ids.keys().cloned().collect();
     let real = LockRealisation {
         object: t.object_name.to_owned(),
         locator: t.on_token.locator.clone(),
@@ -899,53 +871,6 @@ mod tests {
         assert!(!reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap(), "nothing new");
         compare(&t, &r, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap();
         assert!(notes.lines().is_empty(), "{:?}", notes.lines());
-    }
-
-    /// A deprecated scheme (docs/DESIGN.md §3.1) is never newly recorded. A first write and a
-    /// second write record the other scheme that the realisation computes, add a note that the
-    /// deprecated identity was not recorded, and leave a lock that loads again. An identity that
-    /// the lock recorded under the scheme before it was deprecated still verifies, with a
-    /// warning, and another value under it is still a mismatch (10). `Scheme::DEPRECATED` is
-    /// empty, so the test marks `certhash` deprecated on its own thread (`DEPRECATED_IN_TEST`).
-    #[test]
-    fn a_deprecated_scheme_is_never_newly_recorded() {
-        let cfg = config();
-        let t = Target::new(&cfg, "s", "t").unwrap();
-        let ids = |cert: &str| [("rfc7093m4".to_owned(), SRI_A.to_owned()), ("certhash".to_owned(), cert.to_owned())];
-        let both = Resolved { ids: ids(SRI_B).into(), ..resolved(&t) };
-        let said = |notes: &Notes, what: &str| notes.lines().iter().any(|l| l.contains(what));
-        let mut before = empty_lock();
-        reconcile(&t, &both, &mut before, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
-        assert_eq!(before.objects["k"].ids.len(), 2, "recorded before the deprecation");
-
-        id::DEPRECATED_IN_TEST.with(|d| d.set(Some(Scheme::Certhash)));
-        let mut lock = empty_lock();
-        for write in ["first", "second"] {
-            let mut notes = Notes::default();
-            reconcile(&t, &both, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap();
-            let recorded: Vec<&String> = lock.objects["k"].ids.keys().collect();
-            assert_eq!(recorded, ["rfc7093m4"], "the {write} write");
-            assert!(said(&notes, "not recorded: that computation is deprecated"), "{:?}", notes.lines());
-            let text = toml::to_string_pretty(&lock).unwrap();
-            if let Err(e) = crate::config::parse_lock(&text, std::path::Path::new("keys.lock")) {
-                panic!("the lock after the {write} write does not load: {e}");
-            }
-        }
-        // A compare against that lock passes by rfc7093m4, and its note does not say that `lock`
-        // adds the deprecated identity.
-        let mut notes = Notes::default();
-        compare(&t, &both, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap();
-        assert!(said(&notes, "`lock` does not add it"), "{:?}", notes.lines());
-        assert!(!said(&notes, "`lock` adds it"), "{:?}", notes.lines());
-        for write in [LockWrite::Compare, LockWrite::Record] {
-            let mut notes = Notes::default();
-            compare(&t, &both, &before, &facts("1"), write, &mut notes).unwrap();
-            assert!(said(&notes, "uses a deprecated computation"), "{:?}", notes.lines());
-            let other = Resolved { ids: ids(SRI_A).into(), ..resolved(&t) };
-            let e = compare(&t, &other, &before, &facts("1"), write, &mut Notes::default()).unwrap_err();
-            assert_eq!(e.exit_code(), 10, "{e}");
-        }
-        id::DEPRECATED_IN_TEST.with(|d| d.set(None));
     }
 
     /// A changed spec and a changed policy, which a write exists to record, fail only a compare. A

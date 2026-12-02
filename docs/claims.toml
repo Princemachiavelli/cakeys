@@ -885,16 +885,8 @@ tests = [
   "commitment_label_comes_from_the_lock",
 ]
 
-# Two claims with no test until c7c4eb8 added them. The reconcile test marks a scheme deprecated on
-# its own thread, since Scheme::DEPRECATED is empty, and checks that two writes leave it out of the
-# object's IDs and the realisation's schemes. The lock test adds a binding to a realisation of each
-# class that is not a private key, and removes it from a private key's, and expects 17.
-
-[[claim]]
-doc = "docs/DESIGN.md"
-says = "`lock` never records a *new* identity under it"
-kind = "enforced"
-tests = ["a_deprecated_scheme_is_never_newly_recorded"]
+# The lock test adds a binding to a realisation of each class that is not a private key, and
+# removes it from a private key's, and expects 17.
 
 [[claim]]
 doc = "docs/DESIGN.md"
