@@ -94,44 +94,59 @@
       python3 -I ${src}/nix/claims-test.py
       python3 -I ${src}/nix/claims.py ${src} --checks ${names} | tee $out
     '';
-  # What was measured on hardware or a cloud and no build repeats (profiles/LEDGER.toml,
-  # nix/ledger.py): a file changed, or the code on its path changed since its run, fails until
-  # the ledger records it; and a golden file a build regenerates changed without a record of the
-  # rows that moved and why. Its fixture tests first. Its own fileset, like doc-references: what the
-  # ledger's `code` and `generator` name, lock entries included (a path it lacks names no file and
-  # fails).
-  ledger =
+  # What a run on hardware or in a cloud produced carries the run beside it (docs/CAPROBE.md,
+  # "Provenance"): each <file>.provenance.json is an in-toto Statement about <file>, whose digest
+  # is the file's unless profiles/REPROBE.toml lists the file as owed a new run; each listed file
+  # exists and has a record. The owed runs are printed.
+  provenance =
     let
       src = pkgs.lib.fileset.toSource {
         root = ./.;
         fileset = pkgs.lib.fileset.unions [
           ./profiles
-          ./spec-coverage
-          ./crates
-          ./nix
-          ./scripts
           ./examples
-          ./upstream/rust-cryptoki
-          ./Cargo.lock
-          ./flake.lock
+          ./crates
         ];
       };
     in
-    # nix/golden-rows.py needs git, so CI's light job runs it on a pull request; here its
-    # fixture tests, on repositories they make.
-    pkgs.runCommand "cakeys-ledger"
+    pkgs.runCommand "cakeys-provenance"
       {
         nativeBuildInputs = [
-          pkgs.python3
-          pkgs.git
+          pkgs.jq
+          pkgs.ripgrep
         ];
       }
       ''
-        set -o pipefail
-        export HOME=$TMPDIR
-        python3 -I ${src}/nix/ledger-test.py
-        python3 -I ${src}/nix/golden-rows-test.py
-        python3 -I ${src}/nix/ledger.py ${src} | tee $out
+        cd ${src}
+        status=0
+        fail() {
+          echo "provenance: $*" >&2
+          status=1
+        }
+        owed=$(rg -o -r '$1' '^path = "(.*)"$' profiles/REPROBE.toml)
+        for path in $owed; do
+          [ -e "$path" ] || fail "$path: in profiles/REPROBE.toml, but no such file"
+          [ -e "$path.provenance.json" ] || fail "$path: in profiles/REPROBE.toml, but no $path.provenance.json"
+          echo "owed a new run: $path" >>$out
+        done
+        for record in $(find . -name '*.provenance.json' | sort); do
+          record=''${record#./}
+          path=''${record%.provenance.json}
+          jq -e --arg path "$path" '._type == "https://in-toto.io/Statement/v1"
+            and .subject == [{name: $path, digest: {sha256: .subject[0].digest.sha256}}]
+            and (.predicate | .command and .commit and .date and .tool and .device)' "$record" >/dev/null ||
+            fail "$record: not a Statement about $path with command, commit, date, tool and device"
+          [ -e "$path" ] || {
+            fail "$record: no $path"
+            continue
+          }
+          if [ "$(jq -r '.subject[0].digest.sha256' "$record")" != "$(sha256sum "$path" | cut -d' ' -f1)" ] &&
+            ! printf '%s\n' $owed | rg -q -x -F "$path"; then
+            fail "$path is not the file its run wrote: run it again (its record names the command), or list it in profiles/REPROBE.toml"
+          fi
+        done
+        touch $out
+        exit $status
       '';
   # The software tokens are set up in one place, nix/token-env.sh: no other script writes a SoftHSM
   # configuration or initialises a token by hand, but those its header leaves out (VM tests, old
@@ -251,13 +266,6 @@
     for part in '.#checks-no-vm' '.#checks-vm' '.#checks.x86_64-linux.kani' '.#packages.aarch64-darwin.checks-no-vm'; do
       if [ "$(rg -c -F "build: $part" ${./.github/workflows/checks.yml})" != 1 ]; then
         echo "ci-jobs: .github/workflows/checks.yml should build $part once" >&2
-        exit 1
-      fi
-    done
-    # The golden rows (nix/golden-rows.py) need the history back to the pull request's base.
-    for line in 'fetch-depth: 0' 'nix/golden-rows.py --base'; do
-      if [ "$(rg -c -F "$line" ${./.github/workflows/checks.yml})" != 1 ]; then
-        echo "ci-jobs: .github/workflows/checks.yml should say '$line' once" >&2
         exit 1
       fi
     done

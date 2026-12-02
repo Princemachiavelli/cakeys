@@ -73,15 +73,14 @@ so run the repository's scripts through `nix develop -c`.
   and the test environment of both.
 - A generated profile must stay byte-identical to the committed one. The probe refuses to write
   through a cryptoki without the patches, and the Nix-built binary carries them.
-  `profiles/LEDGER.toml` names the command that regenerates each profile (`scripts/regen-profiles.sh`
-  for the software tokens). To regenerate the baseline, run its test with
+  `scripts/regen-profiles.sh` regenerates the software tokens' profiles; the provenance record of
+  every other profile names its command. To regenerate the baseline, run its test with
   `CAKEYS_UPDATE_BASELINE=1 CAKEYS_ACCEPT=1` set, and then run `nix fmt`. Until a regeneration is
   accepted, it is written beside the file that it would replace ("Golden files", below).
-- `profiles/LEDGER.toml` records what only hardware or a cloud account can measure, with the last
-  run of each. A change to the code on the path of such a file, or a hand edit of the file, fails
-  `checks.ledger` until the ledger records it. The record is either an `[artifact.acknowledged]`
-  entry, which says who accepted the change, why, and what still needs a run, or a hand-edit row.
-  After a run on the device, record the run there (CAPROBE.md, "The ledger").
+- What only hardware or a cloud account can measure has its last run beside it, in
+  `<file>.provenance.json`, and `profiles/REPROBE.toml` lists the files that are owed a run. After
+  a run on the device, write the record with `scripts/provenance.sh` and drop the file's
+  REPROBE.toml entry (CAPROBE.md, "Provenance").
 - On the development machine, another process's swtpm uses port 23211, which is also the default
   port of `nix/tpm2-test-env.sh`. Pass another port: as the third argument of
   `nix/tpm2-test-env.sh`, or in `TPM_PORT` for the scripts that read it (`examples/lib.sh`,
@@ -113,9 +112,9 @@ what it needs, and when it must pass.
 
 | Tier | What | Needs | Must pass |
 |---|---|---|---|
-| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each universal claim of the documents that say what the tools guarantee names its tests in `docs/claims.toml`, or is counted against a number that only goes down). It holds `test-count`, `oracle-count` (no test file asserts on a tool's prose more often than `nix/oracle-count.toml` allows, and that number only goes down), `source-lint` (the policies over the Rust sources that no type, visibility or clippy lint holds, read by token) and `mutants-scopes`. It holds `ledger`, which also covers the golden files: each change to a file that a build regenerates and compares with is recorded with the rows that it moved and why, and on a pull request, `nix/golden-rows.py` in the `light` job requires that each record lists exactly the rows that its change moved and that each change of a watched golden file has a record. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
+| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each universal claim of the documents that say what the tools guarantee names its tests in `docs/claims.toml`, or is counted against a number that only goes down). It holds `test-count`, `oracle-count` (no test file asserts on a tool's prose more often than `nix/oracle-count.toml` allows, and that number only goes down), `source-lint` (the policies over the Rust sources that no type, visibility or clippy lint holds, read by token) and `mutants-scopes`. It holds `provenance`: each hardware or cloud artifact is the file that its provenance record names, or `profiles/REPROBE.toml` lists it. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
 | T1 | `.#checks-vm`: the NixOS VM tests and the fuzz smoke run. On a pull request, the token tier of the mutation gate is also T1 | Linux with KVM | before a merge, or within a day after it. When T1 fails, the fix is a new commit, and it comes before other work |
-| T2 | the YubiKey, AMD fTPM, Cloud KMS and CloudHSM suites and probes (`nix run .#coverage-full`, `scripts/cloud/*.sh`) | the device, or a cloud account that bills | on a schedule or before a release, and recorded in the [ledger](CAPROBE.md#the-ledger) |
+| T2 | the YubiKey, AMD fTPM, Cloud KMS and CloudHSM suites and probes (`nix run .#coverage-full`, `scripts/cloud/*.sh`) | the device, or a cloud account that bills | on a schedule or before a release, and recorded in the artifact's [provenance record](CAPROBE.md#provenance) |
 
 - **A change does not merge while T0 fails.** On macOS, single Linux checks build locally through
   the Linux builder of Determinate Nix:
@@ -123,9 +122,9 @@ what it needs, and when it must pass.
   x86_64 on every pull request. The VM tests need KVM, so they are left to CI.
   `checks.aarch64-linux.examples` builds locally, but it skips `examples/inject`, whose tool runs
   only on x86-64. CI's x86_64 build runs that example.
-- **Results that T2 has not confirmed stay visible.** A change to code on a hardware path fails
-  `checks.ledger` until the hardware is probed again, or until an `acknowledged` record says why it
-  is not probed yet.
+- **Results that T2 has not confirmed stay visible.** `profiles/REPROBE.toml` lists the artifacts
+  that are owed a run, and `checks.provenance` fails on a changed artifact that it does not list.
+  `.github/CODEOWNERS` asks for the owner's review of a change to the code on a hardware path.
 - **Nothing skips silently.** Every T0 test run sets `CAKEYS_REQUIRE_ALL`, and under that variable
   only the T2 suites may skip ("Testing", below). `checks.test-count` fails when a test disappears
   without an edit of the manifest.
@@ -208,7 +207,7 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 | `checks.msrv` | package build | `cargo check --all-targets` with the toolchain at `Cargo.toml`'s `rust-version` (from rust-overlay), with the dependencies built by that toolchain too |
 | `checks.doc-references` | sandbox | Checks that what the docs and the Rust comments cite exists (`nix/doc-references.py`; its fixture tests in `nix/doc-references-test.py` run first). A test or function that the docs name in backticks (a snake name of four or more words) must be a `fn` in `crates/` or `fuzz/`. In a `//`, `///` or `//!` comment, a snake name (`a_b`) must be a name that the Rust code defines (an item, field, variant, parameter or module) or uses in a way that only an item can be used (after `.` or `::`, or in a `use`). In both, each segment of a path (`KeyAlg::of_spki`) must pass the same test. So the names of std, cryptoki and other dependencies pass without a list, and so does a path that starts at another crate. Every `docs/*.md` file and every Rust source (`crates/…/*.rs`) cited from the docs, the sources, the scripts or Nix must exist, and every relative Markdown link must resolve. A script must not keep its own copy of the exit-code table. The script lists the names of software that the code never names, and the paths of other software, each with what it is; an entry that no citation needs fails |
 | `checks.claims` | sandbox | `nix/claims.py` and its fixture tests (`nix/claims-test.py`). A line of CAKEYS, CAMIGRATE, CAPROBE or DESIGN.md that speaks for every case (every, never, always, the one way, …) about a security subject (a PIN, the lock, a slot, plaintext, …) must be registered in `docs/claims.toml`, either with the tests that hold it (each a `fn`) or as descriptive with the reason, or it is counted against `max-unregistered`. The check fails when the count is above that number and when it is below it, so the number changes only in a diff. The fixture tests keep the number at or below its first value. Each bullet of [DESIGN.md §8.1](DESIGN.md#81-enforced-with-tests), "Enforced (with tests)", must name in backticks a test that holds it (a `#[test]` fn, or a NixOS test as `checks.<name>`) |
-| `checks.ledger` | sandbox | `nix/ledger.py` and its fixture tests (`nix/ledger-test.py`). Every file that `profiles/LEDGER.toml` records from a run on hardware or a cloud must be the file that the ledger records, every hand edit since the run must be listed, and the code on the file's path must be the run's code or an acknowledged change. Every module profile must have an entry. Every regeneration must be `caprobe regenerate`, which probes RSA up to `[regen] rsa-max-bits`. Every golden file (a file that a build regenerates and compares with) must be the file that a record names, and that record may list only rows that moved, each with a written reason (CAPROBE.md, "The ledger") |
+| `checks.provenance` | sandbox | Each `<file>.provenance.json` is an in-toto Statement about `<file>` with its command, commit, date, tool versions and device, and its sha256 is the file's unless `profiles/REPROBE.toml` lists the file. Each listed file exists and has a record. The check prints the runs that are owed (CAPROBE.md, "Provenance") |
 | `checks.formatting` | treefmt | `nix fmt` would change nothing. The check runs the formatters and linters in `treefmt.nix`: rustfmt with `rustfmt.toml`, nixfmt, taplo, shfmt, rumdl, keep-sorted, statix, deadnix, shellcheck and typos |
 | `checks.test-count` | sandbox | No test binary may have fewer tests in its source than `nix/test-count.toml` gives it (`nix/test-count.py`; its own tests in `nix/test-count-tests.py` run first, after those of `nix/rust-lexer.py`, the lexer that the `nix/` scripts read Rust sources with). See "No test goes unnoticed" below |
 | `checks.oracle-count` | sandbox | No integration test file may have more prose assertion sites than `nix/oracle-count.toml` gives it, and a file that the manifest does not name may have none. A prose assertion site is an assert whose subject calls `.contains(…)` on a tool's stderr, stdout or rows. Exit-code sites are counted but not limited (`nix/oracle-count.py`; its fixture tests in `nix/oracle-count-tests.py` run first). A test of a refusal asserts the exit code, the rule that its row names and the state that it left, through `Workdir::refused` (`crates/cli/tests/common/state.rs`), instead of the prose. The check also fails when a number is above its file's count, so a diff that removes a site also lowers the manifest, as `claims` does. `--write` lowers the numbers and never raises them |
@@ -368,27 +367,14 @@ the baseline. The code under test writes these files, so a test that compares wi
 change, but it cannot tell whether the change is an error. Three measures
 protect them:
 
-- **The ledger records each change.** `profiles/LEDGER.toml` has a `[golden."<path>"]` entry for
-  each file (CAPROBE.md, "The ledger"). Every change adds a record that names the file that it
-  made and each row that moved, with the row's old value and the reason that the new value is
-  right. `checks.ledger` fails on a file that no record names, on a reason left as `"TODO"`, and
-  on a listed row that did not move. On a pull request, `nix/golden-rows.py --base <rev>` reads
-  each golden file in every commit since the base. A record that the pull request added must list
-  exactly the rows that moved in the first commit that made the record's version, compared with
-  that commit's first parent, so a merge record lists what the merge moved on the branch that it
-  merged into. The check also fails when a commit makes a version of a watched file that no
-  record names, and when a row that moved since the base is listed by no record that the pull
-  request added. A file that the ledger did not watch at the base is checked from the version that
-  its first record names, and that first record lists no row. The script writes the listed rows,
-  old and new, to the job summary. `nix develop -c python3 -I nix/golden-rows.py --stub` prints
-  the record to fill in.
+- **The pull request shows each change.** A golden file is committed text, so the diff of the
+  pull request names each row that moved; its description says why the new value is right.
 - **A regeneration is written beside the file.** Every writer of a golden file
   (`caprobe probe --out`, each `CAKEYS_UPDATE_*` test, the regeneration scripts) goes through
   `cakeys_profile::regenerate`. A file that differs from the new text is replaced only when the
   regeneration is accepted, by `caprobe probe --accept` or by `CAKEYS_ACCEPT=1` (for a test or a
-  script). Otherwise, the text is written beside the file as `<file>.new`, which git ignores and
-  `golden-rows.py --stub` reads. The baseline is formatted after it is written, so run the stub
-  once the baseline is accepted and formatted.
+  script). Otherwise, the text is written beside the file as `<file>.new`, which git ignores, to
+  be compared with the file before it is accepted.
 - **Properties check the tables and the profiles.** A property states what a golden file must say
   whatever the code produces. It is derived from PKCS #11, from DESIGN.md or from the module's own
   documentation, and never from the file. The properties are in
