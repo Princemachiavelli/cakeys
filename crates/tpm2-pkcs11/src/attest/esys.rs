@@ -621,20 +621,21 @@ pub(crate) fn hmac_algorithm(hash: id::HmacHash) -> Result<HashingAlgorithm> {
     }
 }
 
-/// Binds the secret key to the certified object. The TPM computes the key's HMAC commitment with
-/// the same object that it loaded and certified, `key` (whose auth [`certify`] set), authorized
-/// through `auth`. The result must equal the commitment that the run computed through PKCS#11.
-/// Without this check, a module or a store row that points to another TPM object would cause
-/// that object's attestation to be pinned for this key.
+/// Binds the secret key to the certified object. `hmac` is `TPM2_HMAC` with the same object that
+/// the TPM loaded and certified ([`certify_loaded`] passes the loaded key, whose auth [`certify`]
+/// set, and its session). The TPM computes the key's HMAC commitment with it, and the result must
+/// equal the commitment that the run computed through PKCS#11. Without this check, a module or a
+/// store row that points to another TPM object would cause that object's attestation to be pinned
+/// for this key.
 ///
 /// # Errors
 ///
 /// Returns `Unavailable` when `TPM2_HMAC` fails, and `Conflict` when it returns a different
 /// commitment.
-fn bound(ctx: &mut Context, key: KeyHandle, bind: Bind<'_>, auth: AuthSession) -> Result<()> {
+fn bound(bind: Bind<'_>, hmac: impl FnOnce(MaxBuffer, HashingAlgorithm) -> tss_esapi::Result<Digest>) -> Result<()> {
     let buffer = MaxBuffer::try_from(bind.input.to_vec())
         .map_err(|e| KmError::Unavailable(format!("the commitment's input: {e}").into()))?;
-    let digest = ctx.execute_with_session(Some(auth), |ctx| ctx.hmac(key.into(), buffer, bind.hash)).map_err(|e| {
+    let digest = hmac(buffer, bind.hash).map_err(|e| {
         KmError::Unavailable(format!("TPM2_HMAC of the commitment with the certified object: {e}").into())
     })?;
     if id::sri(digest.value()) == *bind.id {
@@ -755,7 +756,7 @@ fn certify_loaded(
     let certified =
         verify_certified(&attest, &signature, &tobj.pub_blob, &live, ak_public, ak_qualified_name, want.spki())?;
     if let Expected::Commitment(bind) = want {
-        bound(ctx, key, bind, auth)?;
+        bound(bind, |buffer, hash| ctx.execute_with_session(Some(auth), |ctx| ctx.hmac(key.into(), buffer, hash)))?;
     }
     Ok(certified)
 }
@@ -1122,6 +1123,26 @@ pub(crate) mod tests {
         let bind = Bind { hash: HashingAlgorithm::Sha256, input: b"label", id: &id::sri(b"x") };
         assert_eq!(Expected::Commitment(bind).spki(), None);
         assert_eq!(Expected::Spki(b"spki").spki(), Some(&b"spki"[..]));
+    }
+
+    /// The certified object binds a secret key only when the TPM's HMAC of the commitment's input,
+    /// with the commitment's hash, is the commitment that the lock records. Another digest is
+    /// another key (13, `attest.tpm.material`), and a failed `TPM2_HMAC` is unavailable (16).
+    #[test]
+    fn a_secret_key_is_bound_only_by_its_own_commitment() {
+        use tss_esapi::constants::response_code::Tss2ResponseCode;
+        let recorded = id::sri(b"commitment");
+        let bind = || Bind { hash: HashingAlgorithm::Sha384, input: b"label", id: &recorded };
+        let tpm = |digest: &'static [u8]| {
+            move |input: MaxBuffer, hash| {
+                assert_eq!((input.value(), hash), (&b"label"[..], HashingAlgorithm::Sha384));
+                Ok(Digest::try_from(digest.to_vec()).unwrap())
+            }
+        };
+        bound(bind(), tpm(b"commitment")).unwrap();
+        assert_fires(&bound(bind(), tpm(b"another key")), Check::AttestTpmMaterial);
+        let failed = bound(bind(), |_, _| Err(tss_esapi::Error::Tss2Error(Tss2ResponseCode::from(0x101))));
+        assert!(matches!(&failed, Err(KmError::Unavailable(m)) if m.contains("TPM2_HMAC")), "{failed:?}");
     }
 
     /// The Name is the `nameAlg` followed by the digest of the public area with that algorithm,

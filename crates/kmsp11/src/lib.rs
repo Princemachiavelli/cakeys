@@ -197,14 +197,13 @@ fn reported(row: &Row, public: bool) -> Vec<(&'static str, bool)> {
 
 /// Refuses a declared attribute that libkmsp11 would report with another value or would not
 /// report at all. A key's `CKA_ALLOWED_MECHANISMS` is its algorithm's set of mechanisms. On the
-/// private key, the declared set has already chosen the row ([`algorithm_for`]). On the public
-/// key, the declared set must be that same set, and it is never skipped.
+/// private key, the declared set has already chosen the row ([`algorithm_for`]), so it is that
+/// set. On the public key, the declared set must be that same set, and it is never skipped.
 fn check_reported(row: &Row, declared: &std::collections::BTreeMap<String, AttrValue>, public: bool) -> Result<()> {
     let reported = reported(row, public);
     for (name, value) in declared {
         let want = match value {
             AttrValue::Bool(want) => want,
-            AttrValue::Mechanisms(_) if !public && name == "CKA_ALLOWED_MECHANISMS" => continue,
             AttrValue::Mechanisms(declared) if name == "CKA_ALLOWED_MECHANISMS" => {
                 let allowed = row.mechanism_names();
                 if *declared == allowed {
@@ -480,6 +479,10 @@ mod tests {
         (name, AttrValue::Bool(true))
     }
 
+    fn no(name: &str) -> (&str, AttrValue) {
+        (name, AttrValue::Bool(false))
+    }
+
     fn pick(o: &ObjectCfg, s: &SpecCfg, b: Option<Binding>) -> std::result::Result<String, String> {
         Object::parse(o).and_then(|o| algorithm_for(o, s, b)).map(|r| r.algorithm.clone()).map_err(|e| e.to_string())
     }
@@ -497,6 +500,19 @@ mod tests {
         assert_eq!(labels.len(), keys.len(), "two algorithms share a label");
         assert_eq!(keys[0].label, "caprobe-ec-sign-p256-sha256");
         assert_eq!(keys[0].keygen, MechanismType::ECC_KEY_PAIR_GEN);
+        // Each key's size is in its profile row's unit: a curve, an RSA modulus in bits, and an
+        // AES key in bytes although the table gives it in bits.
+        let on = |name: &str| keys.iter().find(|k| k.name == name).map(|k| k.on.clone());
+        assert_eq!(on("EC_SIGN_P256_SHA256"), Some(On::Item("secp256r1".into())));
+        assert_eq!(on("AES_256_GCM"), Some(On::Bytes(32)));
+        assert_eq!(on("AES_256_CBC"), Some(On::Bytes(32)));
+    }
+
+    /// The provider is named by its family, which the registry resolves only to this code.
+    #[test]
+    fn the_provider_is_named_by_its_family() {
+        assert_eq!(Kmsp11.name(), "kmsp11");
+        assert!(cakeys_pkcs11::CODE_FAMILIES.contains(&Kmsp11.name()));
     }
 
     /// Every MAC row serves its key type's HMAC (libkmsp11's `algorithm_details.cc`), so a spec
@@ -600,7 +616,12 @@ mod tests {
         refused(&rsa, &spec(&[], &[]), None, "for good");
         refused(&ec, &spec(&[yes("CKA_DECRYPT")], &[]), None, "only sign");
         refused(&object(Kt::Ec, Some("secp521r1"), None, None), &spec(&[], &[]), None, "offers: secp256r1, secp384r1");
-        refused(&object(Kt::Rsa, None, Some(1024), None), &spec(&[yes("CKA_SIGN")], &[]), None, "no CKK_RSA");
+        refused(
+            &object(Kt::Rsa, None, Some(1024), None),
+            &spec(&[yes("CKA_SIGN")], &[]),
+            None,
+            "no CKK_RSA ASYMMETRIC_SIGN key of 1024",
+        );
         // pop-decrypt is proven with the key's own OAEP hash, and no key unwraps.
         let decrypt = spec(&[yes("CKA_DECRYPT")], &[]);
         assert_eq!(pick(&rsa, &decrypt, Some(Binding::PopDecrypt)), Ok("RSA_DECRYPT_OAEP_2048_SHA256".into()));
@@ -621,6 +642,69 @@ mod tests {
         refused(&object(Kt::Aes, None, None, Some(32)), &spec(&[], &[]), None, "CMAC");
         refused(&object(Kt::GenericSecret, None, None, Some(32)), &spec(&[], &[]), None, "typed");
         refused(&object(Kt::Sha256Hmac, None, None, Some(16)), &spec(&[yes("CKA_SIGN")], &[]), None, "of 128");
+    }
+
+    /// A purpose is named as Cloud KMS and the table name it, so a refusal names the purpose that
+    /// the table lacks.
+    #[test]
+    fn a_purpose_is_named_as_the_table_names_it() {
+        for p in [Purpose::AsymmetricSign, Purpose::AsymmetricDecrypt, Purpose::Mac, Purpose::RawEncryptDecrypt] {
+            assert_eq!(serde_json::from_value::<Purpose>(p.name().into()).ok(), Some(p), "{}", p.name());
+        }
+        let e = pick(&object(Kt::Rsa, None, Some(1024), None), &spec(&[yes("CKA_DECRYPT")], &[]), None).unwrap_err();
+        assert!(e.contains("no CKK_RSA ASYMMETRIC_DECRYPT key of 1024"), "{e}");
+    }
+
+    /// A key reports the operations of its one purpose and no other: a signing key and its
+    /// public key sign and verify, a decryption key and its public key decrypt and encrypt. A
+    /// spec that declares an operation of the other purpose is refused.
+    #[test]
+    fn a_key_reports_the_operations_of_its_purpose_alone() {
+        let rsa = object(Kt::Rsa, None, Some(2048), None);
+        let sign = |public: &[(&str, AttrValue)]| spec(&[yes("CKA_SIGN"), no("CKA_DECRYPT")], public);
+        let decrypt = |public: &[(&str, AttrValue)]| spec(&[yes("CKA_DECRYPT"), no("CKA_SIGN")], public);
+        let signer = Ok("RSA_SIGN_PKCS1_2048_SHA256".into());
+        assert_eq!(pick(&rsa, &sign(&[yes("CKA_VERIFY"), no("CKA_ENCRYPT")]), None), signer);
+        let decrypter = Ok("RSA_DECRYPT_OAEP_2048_SHA256".into());
+        assert_eq!(pick(&rsa, &decrypt(&[yes("CKA_ENCRYPT"), no("CKA_VERIFY")]), None), decrypter);
+        let e = pick(&rsa, &sign(&[yes("CKA_ENCRYPT")]), None).unwrap_err();
+        assert!(e.contains("report CKA_ENCRYPT = false on the public key"), "{e}");
+        let e = pick(&rsa, &decrypt(&[yes("CKA_VERIFY")]), None).unwrap_err();
+        assert!(e.contains("report CKA_VERIFY = false on the public key"), "{e}");
+        for r in rows() {
+            assert!(!(r.signs() && r.decrypts()), "{} serves two purposes", r.algorithm);
+            assert!(r.signs() || r.decrypts(), "{} serves none", r.algorithm);
+        }
+    }
+
+    /// An HMAC key is a secret key, so it reports what libkmsp11 reports for one: the operations
+    /// of both halves (`CKA_VERIFY` with `CKA_SIGN`) and none of an asymmetric private key's
+    /// (`CKA_SIGN_RECOVER`). An EC private key reports the reverse.
+    #[test]
+    fn a_secret_key_reports_both_halves_and_a_private_key_one() {
+        let hmac = object(Kt::Sha256Hmac, None, None, Some(32));
+        let ec = object(Kt::Ec, Some("secp256r1"), None, None);
+        assert_eq!(pick(&hmac, &spec(&[yes("CKA_SIGN"), yes("CKA_VERIFY")], &[]), None), Ok("HMAC_SHA256".into()));
+        let e = pick(&hmac, &spec(&[yes("CKA_SIGN"), no("CKA_SIGN_RECOVER")], &[]), None).unwrap_err();
+        assert!(e.contains("do not report CKA_SIGN_RECOVER"), "{e}");
+        assert_eq!(
+            pick(&ec, &spec(&[yes("CKA_SIGN"), no("CKA_SIGN_RECOVER")], &[]), None),
+            Ok("EC_SIGN_P256_SHA256".into())
+        );
+        let e = pick(&ec, &spec(&[yes("CKA_SIGN"), yes("CKA_VERIFY")], &[]), None).unwrap_err();
+        assert!(e.contains("do not report CKA_VERIFY"), "{e}");
+    }
+
+    /// Only `CKA_ALLOWED_MECHANISMS` is a set of mechanisms that a key reports. A set under any
+    /// other name is refused on either half, even when it is the key's own set.
+    #[test]
+    fn a_mechanism_set_is_reported_only_as_the_allowed_mechanisms() {
+        let ec = object(Kt::Ec, Some("secp256r1"), None, None);
+        let own = ("CKA_X", AttrValue::mechanisms(["CKM_ECDSA".into(), "CKM_ECDSA_SHA256".into()]));
+        for s in [spec(&[yes("CKA_SIGN"), own.clone()], &[]), spec(&[yes("CKA_SIGN")], std::slice::from_ref(&own))] {
+            let e = pick(&ec, &s, None).unwrap_err();
+            assert!(e.contains("do not report CKA_X"), "{e}");
+        }
     }
 
     #[test]

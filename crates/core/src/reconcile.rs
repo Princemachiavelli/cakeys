@@ -857,6 +857,20 @@ mod tests {
         assert!(notes.lines().is_empty(), "{:?}", notes.lines());
     }
 
+    /// A write restores the object's entry when only that entry is gone from the lock, and says
+    /// that the lock changed, so that the lock is written.
+    #[test]
+    fn a_write_restores_a_missing_object_entry() {
+        let cfg = config();
+        let t = Target::new(&cfg, "s", "t").unwrap();
+        let r = resolved(&t);
+        let mut lock = empty_lock();
+        reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
+        lock.objects.remove("k");
+        assert!(reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap());
+        assert_eq!(lock.objects["k"].ids["rfc7093m4"], SRI_A);
+    }
+
     /// A changed spec and a changed policy, which a write exists to record, fail only a compare. A
     /// downgrade, a replaced object and a hash mismatch fail a write too. An attestation change
     /// also fails a write; `attestation_changes_are_never_rerecorded` tests it.

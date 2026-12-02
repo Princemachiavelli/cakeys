@@ -863,6 +863,7 @@ mod tests {
             "profile = \"m/1\"\nmode = \"observed\"\nadvertise = [\"CKM_X\"]\n[capabilities]\n\
              \"generate.CKK_RSA.1024\" = { answer = \"yes\", by = \"host\" }\n\
              \"generate.CKK_RSA.2048\" = { answer = \"yes\", by = \"host\" }\n\
+             \"generate.CKK_RSA.2560\" = { answer = \"yes\", evidence = \"generated after a CKR_DEVICE_ERROR\" }\n\
              \"generate.CKK_RSA.3072\" = { answer = \"no\", evidence = \"generation refused: CKR_GENERAL_ERROR\" }\n\
              \"generate.CKK_RSA.4096\" = { answer = \"no\", evidence = \"generation refused: CKR_KEY_SIZE_RANGE\" }\n\
              \"import.CKK_EC.secp256r1\" = { answer = \"no\", evidence = \"CKR_DEVICE_ERROR\" }\n\
@@ -894,6 +895,10 @@ mod tests {
         assert_eq!(p.unknown(&rsa(4096)), None);
         assert_eq!(p.unknown(&Capability::parse("import.CKK_EC.secp521r1").unwrap()), None);
         assert_eq!(p.answer(&rsa(2048)), Some(true));
+        // A legacy yes stays a yes although its evidence names a device failure: only a legacy
+        // no is read as a failure of the device.
+        assert_eq!(p.unknown(&rsa(2560)), None);
+        assert_eq!(p.answer(&rsa(2560)), Some(true));
         assert_eq!(p.answer(&rsa(8192)), None);
         let g = p.generation("CKK_RSA").unwrap();
         assert!(g.cannot_bits.contains(&1536) && g.cannot_bits.contains(&3072), "{g:?}");
@@ -971,8 +976,30 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p.wrap_oaep_failures().as_deref(), Some("SHA-1: CKR_DEVICE_ERROR; SHA-256: wrapping fails"));
-        let yes = profile("\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\", by = \"host\" }\n");
+        // A yes is no failure, whatever its evidence says.
+        let yes = profile("\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\", by = \"host\", evidence = \"round trip\" }\n");
         assert_eq!(yes.wrap_oaep_failures(), None);
+    }
+
+    /// `[untested]` is read into its two halves by the form of each key, and `by_key` gives every
+    /// entry back under the key that the file wrote, in the file's order. The table is empty only
+    /// when both halves are.
+    #[test]
+    fn the_untested_table_writes_back_the_keys_it_read() {
+        let read = |t: &str| toml::from_str::<UntestedTable>(t).unwrap();
+        let both = read(
+            "\"wrap.rsa-oaep.SHA-1\" = { why = \"device\", note = \"CKR_DEVICE_ERROR\" }\n\
+             \"CKM_X\" = { why = \"unprobed\" }\n",
+        );
+        assert_eq!(both.capabilities.len(), 1);
+        assert_eq!(both.mechanisms.len(), 1);
+        let keys: Vec<(String, Why)> = both.by_key().into_iter().map(|(k, u)| (k, u.why)).collect();
+        assert_eq!(keys, [("CKM_X".into(), Why::Unprobed), ("wrap.rsa-oaep.SHA-1".into(), Why::Device)]);
+        assert!(!both.is_empty());
+        let only_capability = UntestedTable { mechanisms: BTreeMap::new(), ..both.clone() };
+        let only_mechanism = UntestedTable { capabilities: BTreeMap::new(), ..both };
+        assert!(!only_capability.is_empty() && !only_mechanism.is_empty());
+        assert!(UntestedTable::default().is_empty() && read("").is_empty());
     }
 
     /// The family is the name before the first `/`, or the whole name without one.
