@@ -158,7 +158,7 @@ fn resolve_with(
         object: t.object_name.into(),
         spec: t.spec_name.into(),
         token: t.token_name.into(),
-        uri: tok.uri(t.object.cfg(), &t.on_token.locator)?,
+        uri: tok.uri(t.object.cfg(), &t.on_token.locator),
         mode,
         public_only,
         spec_digest: id::spec_digest(t.object.cfg(), t.spec),

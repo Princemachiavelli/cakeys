@@ -512,9 +512,9 @@ fn k2_templates_keep_their_security_attributes() {
                 // A module's own generation sets the locator and no other attribute of the
                 // security set.
                 let loc = &t.on_token.locator;
-                assert!(loc.id.is_none(), "the samples are located by label");
+                assert!(loc.id().is_none(), "the samples are located by label");
                 let locator: Vec<Attribute> =
-                    loc.label.iter().map(|l| Attribute::Label(l.as_bytes().to_vec())).collect();
+                    loc.label().iter().map(|l| Attribute::Label(l.as_bytes().to_vec())).collect();
                 match p.generation(t.object, t.spec, &t.on_token.locator, None) {
                     Ok(Some(g)) => {
                         assert!(keygen_mechanism(g.keygen).is_some(), "{name}: {spec}: {:?}", g.keygen);

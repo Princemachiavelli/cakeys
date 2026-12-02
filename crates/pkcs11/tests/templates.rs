@@ -63,7 +63,7 @@ impl Provider for Stamp {
 
     fn template(&self, req: &Template<'_>, attrs: &mut Attributes) -> Result<()> {
         match req {
-            Template::Generate(on, _) if on.locator.label.as_deref() == Some(REFUSED) => {
+            Template::Generate(on, _) if on.locator.label() == Some(REFUSED) => {
                 return Err(KmError::Unsupported("stamp refuses this key".into()));
             }
             Template::Generate(on, Half::Key) if on.object.class() == Class::PrivateKey => {
@@ -88,7 +88,7 @@ fn spec(attributes: &[(&str, bool)]) -> SpecCfg {
 }
 
 fn at(label: &str) -> Locator {
-    Locator { label: Some(label.into()), id: None }
+    Locator::Label(label.into())
 }
 
 /// Each test holds this lock while it uses the token. The login belongs to the process, so one

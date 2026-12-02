@@ -10,21 +10,18 @@ impl Token {
     /// Returns the RFC 7512 URI of the object that consumers use. For a key that was adopted
     /// with `publicOnly`, this is still the private key, because only its verification went
     /// through the public half.
-    ///
-    /// # Errors
-    ///
-    /// `Validation` when the locator's `CKA_ID` is not hex.
-    pub fn uri(&self, object: &ObjectCfg, loc: &Locator) -> Result<String> {
+    #[must_use]
+    pub fn uri(&self, object: &ObjectCfg, loc: &Locator) -> String {
         // The serial number distinguishes tokens that share a label (RFC 7512 `serial`).
         let mut parts = vec![format!("token={}", pct(self.label.as_bytes()))];
         if !self.token.serial.is_empty() {
             parts.push(format!("serial={}", pct(self.token.serial.as_bytes())));
         }
-        if let Some(l) = &loc.label {
+        if let Some(l) = loc.label() {
             parts.push(format!("object={}", pct(l.as_bytes())));
         }
-        if let Some(i) = &loc.id {
-            parts.push(format!("id={}", pct_all(&hex_decode(i)?)));
+        if let Some(i) = loc.id() {
+            parts.push(format!("id={}", pct_all(i.as_bytes())));
         }
         let kind = match class_of(object) {
             c if c == ObjectClass::PRIVATE_KEY => "private",
@@ -36,7 +33,7 @@ impl Token {
         parts.push(format!("type={kind}"));
         // The URI is only a locator. The module that realised it is recorded separately
         // (`ModuleInfo`).
-        Ok(format!("pkcs11:{}", parts.join(";")))
+        format!("pkcs11:{}", parts.join(";"))
     }
 }
 
@@ -178,26 +175,11 @@ fn der_length(out: Option<&mut Vec<u8>>, len: usize) -> usize {
 
 /// Returns the template attributes that put an object under `loc`: `CKA_LABEL`, `CKA_ID`, or
 /// both.
-///
-/// # Errors
-///
-/// `Validation` for a locator with neither attribute, or for a `CKA_ID` that is not hex.
-pub fn locator_attrs(loc: &Locator) -> Result<Vec<Attribute>> {
-    let mut v = Vec::new();
-    if let Some(l) = &loc.label {
-        v.push(Attribute::Label(l.as_bytes().to_vec()));
-    }
-    if let Some(i) = &loc.id {
-        v.push(Attribute::Id(hex_decode(i)?));
-    }
-    if v.is_empty() {
-        return Err(KmError::Validation("locator needs CKA_LABEL and/or CKA_ID".into()));
-    }
-    Ok(v)
-}
-
-pub(super) fn hex_decode(s: &str) -> Result<Vec<u8>> {
-    cakeys_core::hex::decode(s).ok_or_else(|| KmError::Validation(format!("CKA_ID '{s}' is not hex").into()))
+#[must_use]
+pub fn locator_attrs(loc: &Locator) -> Vec<Attribute> {
+    let label = loc.label().map(|l| Attribute::Label(l.as_bytes().to_vec()));
+    let id = loc.id().map(|i| Attribute::Id(i.as_bytes().to_vec()));
+    label.into_iter().chain(id).collect()
 }
 
 /// Percent-encodes the value of a path attribute (`token=`, `serial=`, `object=`). Unreserved
@@ -241,14 +223,6 @@ pub(super) fn pct_all(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn hex_decode_rejects_non_hex_without_panicking() {
-        assert_eq!(hex_decode("0aFF").unwrap(), [0x0a, 0xff]);
-        for bad in ["0", "zz", "aéb", "éé", "0x12"] {
-            assert!(matches!(hex_decode(bad), Err(KmError::Validation(_))), "{bad}");
-        }
-    }
 
     const LOCATOR: &str = "pkcs11:token=kmtest;serial=7c1ab3d4e5f60718;object=ec-lifecycle;type=private";
     const MODULE: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-softhsm-2.7.0/lib/softhsm/libsofthsm2.so";

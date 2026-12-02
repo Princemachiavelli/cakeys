@@ -199,11 +199,11 @@ impl std::fmt::Display for KeyOrigin {
 impl std::fmt::Display for Locator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut fields = Vec::new();
-        if let Some(l) = &self.label {
+        if let Some(l) = self.label() {
             fields.push(format!("CKA_LABEL = {l:?}"));
         }
-        if let Some(i) = &self.id {
-            fields.push(format!("CKA_ID = {i:?}"));
+        if let Some(i) = self.id() {
+            fields.push(format!("CKA_ID = \"{i}\""));
         }
         write!(f, "{{ {} }}", fields.join(", "))
     }
@@ -312,14 +312,11 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
             return Err(invalid(&format_args!("spec '{spec}' is realised on unknown token '{token}'")));
         }
     }
-    for (spec, s) in &mut raw.specs {
+    for s in raw.specs.values_mut() {
         for v in s.attributes.values_mut().chain(s.public_attributes.values_mut()) {
             if let AttrValue::Mechanisms(m) = v {
                 *v = AttrValue::mechanisms(std::mem::take(m));
             }
-        }
-        for (token, on) in &mut s.tokens {
-            on.locator.canonicalize().map_err(|e| invalid(&format_args!("spec '{spec}' on token '{token}': {e}")))?;
         }
     }
     let cfg = Config { tokens: raw.tokens, objects, object_migrate, specs: raw.specs, profile_dirs: raw.profile_dirs };

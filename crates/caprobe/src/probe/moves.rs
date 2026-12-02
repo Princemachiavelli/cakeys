@@ -275,7 +275,7 @@ fn host_transport(made: &mut Made) -> Option<Transport> {
             Attribute::Unwrap(true),
             Attribute::Sensitive(true),
         ];
-        t.extend(locator_attrs(&loc)?);
+        t.extend(locator_attrs(&loc));
         let t = made.tok.provider.adjusted(&Template::Import(declared, Via::CreateObject), t)?;
         let private = made.tok.create_private(o, t, &parts)?;
         made.track(private, label.as_ref());
@@ -346,7 +346,7 @@ fn slot_keys(made: &Made) -> Result<Vec<Vec<u8>>> {
         return Err(KmError::Validation("no scratch slot".into()));
     };
     let find = |class| {
-        made.session.find_objects(&[Attribute::Class(class), Attribute::Id(id.clone())]).map_err(|e| {
+        made.session.find_objects(&[Attribute::Class(class), Attribute::Id(id.as_bytes().to_vec())]).map_err(|e| {
             made.tok.refused_for(Topic::Create, &e, format!("finding the slot's keys: C_FindObjects: {}", ckr(&e)))
         })
     };
@@ -416,9 +416,9 @@ impl Made<'_> {
         match &self.scratch.target {
             Target::Labels => {
                 let label = self.scratch.label();
-                (Locator { label: Some(label.clone()), id: None }, Some(label))
+                (Locator::Label(label.clone()), Some(label))
             }
-            Target::Slot(id) => (Locator { label: None, id: Some(cakeys_core::hex::encode(id)) }, None),
+            Target::Slot(id) => (Locator::Id(id.clone()), None),
         }
     }
 
@@ -456,15 +456,7 @@ fn import_private(
     };
     let labels = matches!(made.scratch.target, Target::Labels);
     let (loc, label) = made.locator();
-    // A failure of cakeys' own encoding is not an answer from the module, so it never ends the
-    // probe.
-    let at = match locator_attrs(&loc) {
-        Ok(at) => at,
-        Err(e) => {
-            made.undetermined.push(format!("no {cap} row: the host cannot encode its locator: {e}"));
-            return Ok(());
-        }
-    };
+    let at = locator_attrs(&loc);
     // The provider adjusts every template here in the same way as it does for the verbs
     // (`Provider::template`).
     let probe_spec = spec(&[], &[]);
@@ -531,7 +523,7 @@ fn import_private(
             Attribute::Sign(true),
             Attribute::Sensitive(true),
         ];
-        let locator = Locator { label: Some(label.to_owned()), id: None };
+        let locator = Locator::Label(label.to_owned());
         adjusted(Template::Import(Declared { locator: &locator, ..declared }, Via::Unwrap), t)
     };
     let same = |m: &Made, h2| Checked::verified(m.tok.prove_binding(h2, object, &spki, Binding::PopSign));
@@ -600,7 +592,7 @@ fn public_object(class: Class) -> ObjectCfg {
 /// Returns an error when the host cannot encode the object: when cakeys has no attributes for the
 /// locator or the value.
 fn host_encoding(locator: &Locator, object: &ObjectCfg, value: &[u8]) -> Result<Vec<Attribute>> {
-    let mut t = locator_attrs(locator)?;
+    let mut t = locator_attrs(locator);
     t.extend(public_object_attrs(Object::parse(object)?, value)?);
     Ok(t)
 }
@@ -1125,7 +1117,7 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
     let probe_spec = spec(&[], &[]);
     let provider = made.tok.provider.clone();
     let adjusted = |label: &str, via, t| {
-        let locator = Locator { label: Some(label.to_owned()), id: None };
+        let locator = Locator::Label(label.to_owned());
         provider.adjusted(&Template::Import(Declared { object, spec: &probe_spec, locator: &locator }, via), t)
     };
     let h = match adjusted(&label, Via::CreateObject, base).and_then(|t| made.tok.create_secret(t, value)) {
@@ -1335,9 +1327,8 @@ mod tests {
     #[test]
     fn the_host_encoding_fails_as_a_value() {
         let cert = public_object(Class::Certificate);
-        let ok = Locator { label: Some("cakeys-probe-01".into()), id: None };
+        let ok = Locator::Label("cakeys-probe-01".into());
         assert!(host_encoding(&ok, &cert, CERTIFICATE).is_ok());
-        let odd = Locator { label: None, id: Some("not hex".into()) };
-        assert!(host_encoding(&odd, &cert, CERTIFICATE).is_err());
+        assert!(host_encoding(&ok, &cert, b"no certificate").is_err());
     }
 }

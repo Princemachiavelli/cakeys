@@ -396,14 +396,14 @@ impl Provider for Kmsp11 {
         if !matches!(object.class(), Class::PrivateKey | Class::SecretKey) {
             return Ok(None);
         }
-        let label = match (&loc.label, &loc.id) {
-            (Some(label), None) if is_crypto_key_id(label) => label,
-            (_, Some(_)) => {
+        let label = match loc {
+            Locator::Label(label) if is_crypto_key_id(label) => label,
+            Locator::Id(_) | Locator::Both { .. } => {
                 return Err(KmError::Validation(
                     "Cloud KMS assigns CKA_ID (the CryptoKeyVersion's name): locate the key by CKA_LABEL alone".into(),
                 ));
             }
-            _ => {
+            Locator::Label(_) => {
                 return Err(KmError::Validation(
                     "Cloud KMS keys are created under a CKA_LABEL that is a CryptoKey ID: 1 to 63 of \
                      [a-zA-Z0-9_-]"
@@ -444,7 +444,7 @@ impl Provider for Kmsp11 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cakeys_core::config::ObjectCfg;
+    use cakeys_core::config::{CkaId, ObjectCfg};
     use std::collections::BTreeMap;
 
     /// The note about destruction concerns the creation of a key, so only a refused generation or
@@ -627,15 +627,15 @@ mod tests {
     fn keys_are_placed_by_a_crypto_key_id_label_alone() {
         let ec = object(Kt::Ec, Some("secp256r1"), None, None);
         let s = spec(&[yes("CKA_SIGN")], &[]);
-        let at =
-            |label: Option<&str>, id: Option<&str>| Locator { label: label.map(Into::into), id: id.map(Into::into) };
+        let at = |label: &str| Locator::Label(label.into());
         let g = Kmsp11
-            .generation(Object::parse(&ec).unwrap(), &s, &at(Some("signing-1"), None), Some(Binding::PopSign))
+            .generation(Object::parse(&ec).unwrap(), &s, &at("signing-1"), Some(Binding::PopSign))
             .unwrap()
             .unwrap();
         assert_eq!(g.keygen, MechanismType::ECC_KEY_PAIR_GEN);
         assert_eq!(g.template[0], Attribute::Label(b"signing-1".to_vec()));
-        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &at(Some("a b"), None), None).is_err());
-        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &at(Some("x"), Some("01")), None).is_err());
+        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &at("a b"), None).is_err());
+        let with_id = Locator::Both { label: "x".into(), id: CkaId::new(vec![1]) };
+        assert!(Kmsp11.generation(Object::parse(&ec).unwrap(), &s, &with_id, None).is_err());
     }
 }
