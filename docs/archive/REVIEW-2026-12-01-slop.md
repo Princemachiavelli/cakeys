@@ -1,7 +1,7 @@
 # Review 2026-12-01: AI-slop patterns
 
 Checked against the ten patterns of Ohad Ravid's "The Big List of Slop"
-(https://ohadravid.github.io/posts/2026-11-list-of-slop/). Four read-only reviewers split the
+(<https://ohadravid.github.io/posts/2026-11-list-of-slop/>). Four read-only reviewers split the
 tree: (A) core, profile, names, p11-names; (B) pkcs11, tpm2-pkcs11, ykcs11, kmsp11, aws-cloudhsm,
 p11-fault; (C) cli, cli-common, caprobe; (D) camigrate, fuzz, nix/*.py, scripts, examples. Fixtures,
 patches, headers, lock files, spec-coverage data and docs/archive were skipped. Line numbers are as

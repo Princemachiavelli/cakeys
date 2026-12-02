@@ -807,7 +807,8 @@ mod tests {
             assert_eq!(p.answer(&c), Some(false), "{c}");
             let why = p.evidence(&c, "").unwrap_or_default();
             assert!(
-                why.starts_with("unknown, not the module's no") && why.contains("(profiles/LEDGER.toml names the command)"),
+                why.starts_with("unknown, not the module's no")
+                    && why.contains("(profiles/LEDGER.toml names the command)"),
                 "{c}: {why}"
             );
         }

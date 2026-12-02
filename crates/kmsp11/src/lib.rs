@@ -64,7 +64,11 @@ impl TryFrom<String> for Mechanism {
     type Error = String;
 
     fn try_from(name: String) -> std::result::Result<Self, String> {
-        MECHANISMS.iter().find(|m| m.to_string() == name).map(|m| Mechanism(*m)).ok_or(format!("unknown mechanism {name}"))
+        MECHANISMS
+            .iter()
+            .find(|m| m.to_string() == name)
+            .map(|m| Mechanism(*m))
+            .ok_or(format!("unknown mechanism {name}"))
     }
 }
 
