@@ -643,7 +643,8 @@ impl Run<'_> {
         }
         // stdout holds only the result: the modes of a run that passes, and nothing for a run
         // that fails.
-        if refusals.is_empty() {
+        let mut refusals = refusals.into_iter();
+        let Some(first) = refusals.next() else {
             if self.json {
                 let rows: Vec<serde_json::Value> = modes
                     .iter()
@@ -655,10 +656,10 @@ impl Run<'_> {
                 println!("{spec} on {token}: mode {mode}");
             }
             return Ok(());
-        }
+        };
         // The exit code is the refusal's own code when there is one refusal, or 20 when there are
         // several, and then each refusal is listed with its code.
-        Err(refused(refusals, "refusals by the static gate").map_or_else(|| anyhow::anyhow!("no refusal"), Into::into))
+        Err(refused(first, refusals, "refusals by the static gate").into())
     }
 
     /// `create`: decides what each selected pair gets before any token is opened
@@ -677,7 +678,15 @@ impl Run<'_> {
             }
         }
         let refusing = planned.iter().filter(|p| p.action == ops::Action::Refuse).count();
-        let stopped = refusing > 0 && !how.skip_unsupported;
+        // The profiles' refusals stop the run unless --skip-unsupported is given: the first one,
+        // and the others after it.
+        let stop = if how.skip_unsupported {
+            None
+        } else {
+            let mut errors = planned.iter().flat_map(|p| &p.refusals).map(|r| r.error.clone());
+            errors.next().map(|first| (first, errors.collect::<Vec<_>>()))
+        };
+        let stopped = stop.is_some();
         for p in &planned {
             for r in &p.reasons() {
                 match p.action {
@@ -713,7 +722,7 @@ impl Run<'_> {
                 return Err(e.into());
             }
         }
-        if stopped {
+        if let Some((first, rest)) = stop {
             let one = refusing == 1;
             notes.note(format_args!(
                 "create: {refusing} pair{} cannot be created, as the capability profiles say{}; pass \
@@ -721,8 +730,7 @@ impl Run<'_> {
                 if one { "" } else { "s" },
                 if how.dry_run { "" } else { ": nothing was created" }
             ));
-            let errors = planned.into_iter().flat_map(|p| p.refusals).map(KmError::from).collect();
-            return Err(refused(errors, "refusals").map_or_else(|| anyhow::anyhow!("no refusal"), Into::into));
+            return Err(refused(first, rest, "refusals").into());
         }
         if how.dry_run {
             // The first refusal that the run would meet ends the dry run with its own exit code.
