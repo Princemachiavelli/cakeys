@@ -30,6 +30,7 @@ failure, 2 on a source it cannot read.
 import argparse
 import collections
 import contextlib
+import importlib.util
 import io
 import pathlib
 import posixpath
@@ -43,6 +44,12 @@ import xml.etree.ElementTree as ET
 
 MANIFEST = "nix/test-count.toml"
 
+# Read-only in the Nix sandbox, and no file to leave in a checkout.
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("rust_lexer", pathlib.Path(__file__).with_name("rust-lexer.py"))
+rust_lexer = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rust_lexer)
+
 # The test attributes counted: `#[test]` and a runtime's (`#[tokio::test]`). The ones below make
 # a number of tests the source does not show, or one per attribute: refused until counted here.
 UNCOUNTED = {"rstest", "test_case", "quickcheck", "test_matrix"}
@@ -52,64 +59,27 @@ class Unreadable(Exception):
     """A source this script cannot follow: exit 2, never a count."""
 
 
-LEX = re.compile(
-    r"""
-    (?P<space>\s+)
-  | (?P<line>//[^\n]*)
-  | (?P<block>/\*)
-  | (?P<raw>(?:b|c)?r(?P<hashes>\#*)")
-  | (?P<str>(?:b|c)?")
-  | (?P<char>'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f_]+\}|.)|[^\\'\n])')
-  | (?P<life>')
-  | (?P<id>(?:r\#)?[A-Za-z0-9_]+)
-  | (?P<p>.)
-    """,
-    re.X | re.S,
-)
-STRING_BODY = re.compile(r'(?:[^"\\]|\\.)*"', re.S)
+# The tokens that do not end, as this script names them.
+UNCLOSED = {
+    "block_comment": "a block comment that does not end",
+    "raw_str": "a raw string that does not end",
+    "str": "a string that does not end",
+}
 
 
 def tokens(text, where):
     """The tokens of a Rust source that matter here: ("id", name), ("str", value) and ("p",
     punctuation); comments, whitespace, character literals and lifetimes are dropped."""
     out = []
-    at, end = 0, len(text)
-    while at < end:
-        m = LEX.match(text, at)
-        kind = m.lastgroup
-        if kind == "hashes":
-            kind = "raw"
-        if kind == "block":
-            depth, at = 1, m.end()
-            while depth:
-                opens, closes = text.find("/*", at), text.find("*/", at)
-                if closes < 0:
-                    raise Unreadable(f"{where}: a block comment that does not end")
-                if 0 <= opens < closes:
-                    depth, at = depth + 1, opens + 2
-                else:
-                    depth, at = depth - 1, closes + 2
-            continue
-        if kind == "raw":
-            close = '"' + m.group("hashes")
-            stop = text.find(close, m.end())
-            if stop < 0:
-                raise Unreadable(f"{where}: a raw string that does not end")
-            out.append(("str", text[m.end() : stop]))
-            at = stop + len(close)
-            continue
-        if kind == "str":
-            body = STRING_BODY.match(text, m.end())
-            if not body:
-                raise Unreadable(f"{where}: a string that does not end")
-            out.append(("str", body.group(0)[:-1]))
-            at = body.end()
-            continue
-        if kind == "id":
-            out.append(("id", m.group("id").removeprefix("r#")))
-        elif kind == "p":
-            out.append(("p", m.group("p")))
-        at = m.end()
+    for t in rust_lexer.lex(text):
+        if not t.closed:
+            raise Unreadable(f"{where}: {UNCLOSED[t.kind]}")
+        if t.kind in ("ident", "number"):
+            out.append(("id", t.text.removeprefix("r#")))
+        elif t.kind in ("str", "raw_str"):
+            out.append(("str", rust_lexer.string_value(t)))
+        elif t.kind == "punct":
+            out.append(("p", t.text))
     return out
 
 

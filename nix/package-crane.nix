@@ -78,9 +78,19 @@ let
   # What a nextest run ran and skipped, per test binary (nix/test-count.py): it fails when a
   # binary the cargo arguments build ran other tests than its source has (one lost, or a whole
   # binary). `partial` for a run a filter narrows: the counts alone.
+  # The script with the lexer it loads beside it (nix/rust-lexer.py).
+  testCountScript = "${
+    lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [
+        ./test-count.py
+        ./rust-lexer.py
+      ];
+    }
+  }/test-count.py";
   testCount =
     partial:
-    "${python3}/bin/python3 -I ${./test-count.py} . --junit \${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml"
+    "${python3}/bin/python3 -I ${testCountScript} . --junit \${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml"
     + " --skips $CAKEYS_SKIP_LOG ${lib.optionalString partial "--partial"} -- ${base.cargoExtraArgs}";
 
   # Without the `tpm2` and `ykcs11` features: the tools build without tpm2-tss and sqlite (their
