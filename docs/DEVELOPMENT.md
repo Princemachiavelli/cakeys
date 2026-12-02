@@ -315,9 +315,10 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   The token tier is T1, in 4 shards. It fails when the first pass leaves more than 120 mutants,
   instead of testing a sample. In that case, split the change, or run the token tier on a Linux
   builder (below) and record the run in `Ran:`.
-- Every Monday at 02:00 UTC, both tiers run on the last week's changes to `main`. On the first
+- Every Monday at 02:00 UTC, both tiers run on the last week's changes to `main`, with the unit
+  tier in 4 shards, the token tier's first pass in 4 and its second pass in 16. On the first
   Monday of a month, the sweep runs instead: every mutant of both tiers, with the unit tier in 4
-  shards, the token tier's first pass in 4 and its second pass in 16. The sweep publishes the
+  shards, the token tier's first pass in 4 and its second pass in 32. The sweep publishes the
   README's badge (the caught mutants as a share of the viable ones).
 - Every gate writes `missed.md`. It lists the survivors by file and function, each function with
   the `Check` and `Rule` variants that its code names, and each survivor with its baseline status
@@ -345,11 +346,13 @@ with that reason instead, and raise `max` by one in the same commit.
 **Seeding the baseline.** This is done once, and the gate stays in report mode until it is done.
 
 1. Run `gh workflow run mutants.yml --ref main -f run=calibrate`, and read the time per mutant
-   in the summaries of its two `tokens` jobs. Each of the sweep's 16 token shards must end within
+   in the summaries of its two `tokens` jobs. Each of the sweep's 32 token shards must end within
    the job limit of 355 minutes, after a build of about 30 minutes. A shard's time is about 1,900
-   mutants, less those that the first pass catches, divided by 16, times the time per mutant. If
+   mutants, less those that the first pass catches, divided by 32, times the time per mutant. If
    that is more than about 300 minutes, raise the third number in the `sweep` case of the `plan`
-   job (`set -- 4 4 16`) before step 2.
+   job (`set -- 4 4 32`) before step 2. The sweep of 2026-11-27 (run 45925263162) left about
+   1,250 mutants to the second pass at about 4 minutes each, and 10 of its then 16 shards ran out
+   of time.
 2. Run `gh workflow run mutants.yml --ref main -f run=sweep`. The sweep's gate passes in report
    mode, and the job `sweep` uploads two artifacts: `mutants-baseline-seeded` (the baseline with
    every survivor listed as `{ why = "seeded <date>", reviewed = false }` and `max` set to their
