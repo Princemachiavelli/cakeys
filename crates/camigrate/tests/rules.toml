@@ -1,0 +1,50 @@
+# Every plan rule (`cakeys_pkcs11::ops::Rule`) and where camigrate enforces it: the tests that run
+# it on camigrate's entry paths (`migrate`, `export`, and `import` of a bundle, of a key file or of
+# objects' own files), each in a dry run and in a real run, as "<path> <fn>"; or, as `not-met`, why
+# none of those paths meets the rule. checks.source-lint (nix/source-lint.py, `held`) requires an
+# entry for every rule and no other, and each test to be a `#[test]` fn of the file named.
+
+[placement]
+tests = ["crates/camigrate/tests/dry_run.rs placement_is_planned_where_a_move_lands"]
+
+[attestation-cover]
+tests = ["crates/camigrate/tests/dry_run.rs exports_plan_against_their_target_either_way"]
+
+[imported-attestation]
+tests = ["crates/camigrate/tests/from_files.rs an_import_the_provider_cannot_attest_is_refused_before_the_write"]
+
+[own-generation]
+not-met = "camigrate generates nothing: a move creates what it imports"
+
+[templates]
+tests = ["crates/camigrate/src/tokens.rs a_plan_asks_the_providers_what_the_move_sends"]
+
+[capability]
+tests = ["crates/camigrate/tests/dry_run.rs export_plans_follow_each_sides_capabilities"]
+
+[locator-free]
+tests = [
+  "crates/camigrate/tests/dry_run.rs an_occupied_locator_is_planned",
+  "crates/camigrate/tests/dry_run.rs objects_sharing_a_locator_move_in_any_order",
+]
+
+[unpinned-exists]
+not-met = "`create`'s: camigrate lands only what the lock pins, on a pair that says import or file"
+
+[pinned-lost]
+not-met = "`create`'s: camigrate lands only what the lock pins, on a pair that says import or file"
+
+[needs-login]
+tests = ["crates/camigrate/tests/dry_run.rs a_target_without_a_pin_is_refused_before_any_plan"]
+
+[if-match]
+not-met = "`delete`'s: camigrate removes only what its own run just made"
+
+[delete-refused]
+not-met = "`delete`'s: camigrate removes only what its own run just made"
+
+[delete-kept]
+not-met = "`delete`'s: camigrate removes only what its own run just made"
+
+[lock-writable]
+tests = ["crates/camigrate/tests/dry_run.rs a_lock_that_cannot_be_saved_mid_run_keeps_the_rows"]
