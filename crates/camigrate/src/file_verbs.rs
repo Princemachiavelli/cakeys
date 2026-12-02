@@ -5,7 +5,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the verbs split from lib.rs work on its imports and helpers, as pkcs11's token/ (R9)"
+    reason = "the verbs split from lib.rs work on its imports and helpers, as pkcs11's token/"
 )]
 use super::*;
 use cakeys_core::{Check, Reason};

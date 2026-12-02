@@ -10,7 +10,7 @@
 
 #[allow(
     clippy::wildcard_imports,
-    reason = "the ops/ split files work on the parent module's imports, as token/'s (R9); `expect` is not fulfilled on a `use` item"
+    reason = "the ops/ split files work on the parent module's imports, as token/'s; `expect` is not fulfilled on a `use` item"
 )]
 use super::*;
 use crate::resolution::Resolved as Profiles;

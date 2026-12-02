@@ -829,9 +829,9 @@ mod tests {
         let rsa = ObjectCfg { modulus_bits: Some(2048), ..ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Rsa)) };
         let said = |r: Option<&Probed>| r.map(|r| (r.yes, r.said("unwrap.*")));
         let device = said(ProbedWays::of(&ways.unwrap, &ec("secp256r1")));
-        assert!(device.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it (T2")), "{device:?}");
+        assert!(device.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it on the device")), "{device:?}");
         let undecided = said(ProbedWays::of(&ways.export_sealed, &ec("secp384r1")));
-        assert!(undecided.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it (T2")), "{undecided:?}");
+        assert!(undecided.as_ref().is_some_and(|(yes, why)| !yes && why.contains("re-probe it on the device")), "{undecided:?}");
         // A no that the module itself gave is reported as that row's no.
         assert_eq!(said(ProbedWays::of(&ways.unwrap, &rsa)), Some((false, "its unwrap.* row says no".to_owned())));
     }
