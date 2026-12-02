@@ -61,7 +61,8 @@ so run the repository's scripts through `nix develop -c`.
   examples (`examples/lib.sh`) all source it. Because each test has tokens of its own, the tests
   run in parallel, and no test depends on what another test left on a token. On 2026-11-14, the
   268 tests of that time ran in about 40 s, where the camigrate suite alone had taken 130 s on one
-  thread. `checks.test-count` prints each test binary's count from cargo-nextest's list.
+  thread. `checks.test-count` prints each test binary's count from cargo-nextest's list, and
+  `nix/test-count.toml` holds the counts that it requires.
   `nix build .#cakeys-crane` runs this test run alone.
 - `scripts/local-tests.sh [nextest arguments]` runs the same test run outside Nix, in seconds per
   test. It is the quickest way to test a change to how cakeys uses a token. The script builds
