@@ -18,12 +18,12 @@ Fuzz targets and the cloud scripts' jq usage are clean.
 
 | # | Item | Status |
 |---|------|--------|
-| P1 | camigrate `Plan` as an enum instead of `ready: bool` + Options | see git log |
-| P2 | `Outcome.more` (`serde_json::Map`) side channel → typed payload | see git log |
-| P3 | kmsp11 `keys.json` via `#[derive(Deserialize)]` | see git log |
-| P4 | One shared Rust lexer for nix/*.py | see git log |
-| P5 | caprobe `bound.rs` `dedup()` before sort | see git log |
-| P6 | `(R9)` allow-reasons and `T2, profiles/LEDGER.toml` in a user message | see git log |
+| P1 | camigrate `Plan` as an enum instead of `ready: bool` + Options | done, 9f6a8f9: `status: Status { Ready { method, exposure } \| Blocked { way, reasons, refused } }`; private `Wire` keeps the JSON; the 4 `unwrap_or(Sealed)` gone |
+| P2 | `Outcome.more` (`serde_json::Map`) side channel → typed payload | done, 58106e4: `Outcome<X = NoFields>`, `DryPlan`/`RefusalRow`, `Realisation`, camigrate `Moved`; `Outcome::twin` deleted |
+| P3 | kmsp11 `keys.json` via `#[derive(Deserialize)]` | done, bc8c20d: `Purpose` enum, `KeyType`, `Mechanism` newtype, `deny_unknown_fields`; row-count pins dropped |
+| P4 | One shared Rust lexer for nix/*.py | done, deb4775: `nix/rust-lexer.py` + tests; every script's output byte-identical; mutants-scopes no longer ends a test module at a `}` in a string |
+| P5 | caprobe `bound.rs` `dedup()` before sort | done, 3b9b44e: not a bug (set_generation keys rows by capability); the dead `dedup()` calls removed |
+| P6 | `(R9)` allow-reasons and `T2, profiles/LEDGER.toml` in a user message | done, 9ec169b; ledger acknowledged in 868cc84 |
 
 ## Findings
 
@@ -160,7 +160,21 @@ or a re-probe. Each step: clippy `-D warnings`, the crate's tests, and `nix buil
 .#checks-crane-only` before merging.
 
 Already resolved as a side effect: `KeyType::is_hash_bound_hmac` (pattern 3) now has a real caller
-in kmsp11 (P3).
+in kmsp11 (P3); `Outcome::twin` (pattern 3) was deleted by P2.
+
+Left open by the first six:
+
+- P1 kept two `unreachable!`s that guard invariants the type cannot hold: camigrate lib.rs export
+  ("ready implies the method travels in a bundle", enforced by `limit_bundle_plans`) and
+  file_verbs.rs ("the verdict returns one plan"). Closing them means `verdict` and the `limit_*`
+  passes return proof types; fold into D1.
+- P2's `Realisation` still serializes through `serde_json::Value`, because the printed rows sort
+  their keys (serde_json without `preserve_order`) and `Resolved` declares its fields in another
+  order. Typing it fully means either sorting `Resolved`'s field declarations or accepting a
+  one-time change of the row key order (a format change: docs/CAKEYS.md, golden rows). Decide
+  with the owner; see E3.
+- P4's lexer makes E1 cheaper: a single token-based lint can replace the substring tests.
+- docs/DEVELOPMENT.md says "900 tests"; the count is 905 (already so at 24ff6a5).
 
 ### Phase A — type the configuration (core)
 
