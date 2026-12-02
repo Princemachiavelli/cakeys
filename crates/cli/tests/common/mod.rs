@@ -630,12 +630,25 @@ pub fn recording<'a>(args: &[&'a str]) -> Vec<&'a str> {
     args.iter().copied().filter(|a| *a != "--dry-run").collect()
 }
 
-/// Returns what a one-object `lock` run printed: the one row of the JSON array that `lock` prints
-/// (one row per object).
-pub fn lock_result(o: &Output) -> serde_json::Value {
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&o.stdout).unwrap();
-    let [row] = <[serde_json::Value; 1]>::try_from(rows).unwrap_or_else(|rows| panic!("not one lock result: {rows:?}"));
+/// A row of `lock` for a pair that it recorded, with the realisation.
+pub type LockedRow = cakeys_cli_common::Outcome<cakeys_cli_common::Realisation>;
+
+/// Returns what a one-object `lock` run that recorded its pair printed: the one row of the JSON
+/// array that `lock` prints (one row per object).
+///
+/// # Panics
+///
+/// Panics when stdout holds no such rows, or more than one.
+pub fn lock_result(o: &Output) -> LockedRow {
+    let rows: Vec<LockedRow> =
+        serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("stdout is no recorded rows ({e}): {}", stdout(o)));
+    let [row] = <[LockedRow; 1]>::try_from(rows).unwrap_or_else(|rows| panic!("not one lock result: {rows:?}"));
     row
+}
+
+/// Returns the names of the schemes of `row`'s IDs, in the order of their names.
+pub fn scheme_names(row: &LockedRow) -> Vec<&str> {
+    row.more.ids.keys().map(cakeys_core::id::SchemeKey::name).collect()
 }
 
 pub fn got_hash(o: &Output) -> String {

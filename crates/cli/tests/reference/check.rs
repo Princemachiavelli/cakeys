@@ -145,8 +145,7 @@ tokens.ref = { locator = { CKA_LABEL = "no-cmac" }, origin = "create" }
     assert_eq!(code(&e.km_env(&["check", "k.id.kw"], &env)), 18);
     let o = e.km_env(&["lock", "--spec", "k", "--token", "ref"], &env);
     assert_eq!(code(&o), 22);
-    let ids = lock_result(&o);
-    assert_eq!(ids["ids"].as_object().unwrap().keys().collect::<Vec<_>>(), ["kw"]);
+    assert_eq!(scheme_names(&lock_result(&o)), ["kw"]);
     // This run saw the configuration that hides CMAC (the lock's observation records the
     // mechanisms).
     let seen = e.observation("k", "ref")["mechanisms"].to_string();

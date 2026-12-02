@@ -1,5 +1,4 @@
-//! Checks that nothing changed (the only such check was once private to the dry-run twin). A
-//! [`Snapshot`] records the files and the tokens that a run must leave as they were, and
+//! Checks that nothing changed, and the rows and plans that the tools print. A [`Snapshot`] records the files and the tokens that a run must leave as they were, and
 //! [`assert_unchanged`] names what changed. The dry-run twin ([`super::xref`]) takes its snapshots
 //! here, and so does the refusal check ([`Workdir::refused`]), which asserts the exit code, the
 //! rule that the refused row names, and that the lock and the token are as they were. The refusal
@@ -16,6 +15,22 @@ pub type Row = cakeys_cli_common::Outcome;
 
 /// A row of `create --dry-run`, with the pair's plan.
 pub type PlanRow = cakeys_cli_common::Outcome<cakeys_cli_common::DryPlan>;
+
+/// What camigrate's dry run of an `export` prints (`--json`): its plans.
+#[derive(Debug, serde::Deserialize)]
+pub struct MovePlans {
+    pub plans: Vec<MovePlan>,
+}
+
+/// One plan of camigrate's dry run, as far as the tests read it: how the object would move, and
+/// the rules that only the run decides.
+#[derive(Debug, serde::Deserialize)]
+pub struct MovePlan {
+    pub method: Option<String>,
+    pub exposure: Option<String>,
+    #[serde(default)]
+    pub deferred: Vec<String>,
+}
 
 /// Returns the rows that a per-object verb printed on stdout (a JSON array), or no rows when it
 /// printed nothing.
