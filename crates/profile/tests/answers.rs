@@ -232,22 +232,18 @@ fn regenerating_fails_and_a_difference_says_where() {
     std::fs::remove_file(&path).unwrap();
 }
 
-/// Returns two lists of profiles from profiles/LEDGER.toml: the profiles that every build
-/// regenerates (`verified-by`), and the profiles that it records as runs on hardware or in a
-/// cloud (`[artifact.probed]`). The ledger's fixtures and locks are skipped.
-fn ledger_profiles() -> (Vec<String>, Vec<String>) {
-    let path = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../profiles/LEDGER.toml"));
-    let ledger: toml::Table = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+/// Returns two lists of the embedded module profiles: the profiles that every build regenerates,
+/// and the profiles from a run on hardware or in a cloud, which carry that run's provenance
+/// record beside them (`<file>.provenance.json`).
+fn module_profiles() -> (Vec<String>, Vec<String>) {
+    let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let (mut regenerated, mut hardware) = (Vec::new(), Vec::new());
-    for a in ledger["artifact"].as_array().unwrap().iter().filter_map(toml::Value::as_table) {
-        let file = a["path"].as_str().unwrap().to_owned();
-        if !file.starts_with("profiles/") {
-            continue;
-        }
-        if a.contains_key("verified-by") {
-            regenerated.push(file);
-        } else if a.contains_key("probed") {
-            hardware.push(file);
+    for (path, _) in cakeys_profile::embedded::PROFILE_FILES.iter().filter(|(p, _)| p.starts_with("profiles/modules/"))
+    {
+        if root.join(format!("{path}.provenance.json")).exists() {
+            hardware.push((*path).to_owned());
+        } else {
+            regenerated.push((*path).to_owned());
         }
     }
     (regenerated, hardware)
@@ -256,7 +252,7 @@ fn ledger_profiles() -> (Vec<String>, Vec<String>) {
 /// Returns what is wrong with the provenance of the yes rows in `text`. In a profile that every
 /// build regenerates, each yes must record whether the host checked it (`host`) or only the module
 /// reported it (`unverified`). A yes without recorded provenance (a legacy row) is allowed only in
-/// a profile that was last probed on hardware, for which the ledger records that a new run is owed.
+/// a profile that was last probed on hardware, whose provenance record names that run.
 fn yes_provenance(path: &str, text: &str, regenerated: &[String], hardware: &[String]) -> Vec<String> {
     let profile = Profile::from_toml(text).unwrap_or_else(|e| panic!("{path}: {e}"));
     let regenerated = regenerated.iter().any(|r| r == path);
@@ -267,7 +263,7 @@ fn yes_provenance(path: &str, text: &str, regenerated: &[String], hardware: &[St
             Some(by) => out.push(format!("{path}: {cap} = yes by {by:?}")),
             None if regenerated => out.push(format!("{path}: {cap} = yes, of no provenance, in a regenerated profile")),
             None if !hardware.iter().any(|h| h == path) => {
-                out.push(format!("{path}: {cap} = yes, of no provenance, and the ledger records no run of it"));
+                out.push(format!("{path}: {cap} = yes, of no provenance, and no record of its run"));
             }
             None => {}
         }
@@ -277,19 +273,15 @@ fn yes_provenance(path: &str, text: &str, regenerated: &[String], hardware: &[St
 
 #[test]
 fn every_regenerated_yes_says_by_whom() {
-    let (regenerated, hardware) = ledger_profiles();
+    let (regenerated, hardware) = module_profiles();
     assert_eq!(regenerated.len(), 3, "the software profiles every build regenerates: {regenerated:?}");
-    let embedded: Vec<&str> = cakeys_profile::embedded::PROFILE_FILES.iter().map(|(p, _)| *p).collect();
-    for path in regenerated.iter().chain(&hardware) {
-        assert!(embedded.contains(&path.as_str()), "{path}: in the ledger, not embedded");
-    }
     let wrong: Vec<String> = cakeys_profile::embedded::PROFILE_FILES
         .iter()
         .flat_map(|(path, text)| yes_provenance(path, text, &regenerated, &hardware))
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     // The check is seen to fail for a yes without its `by` in a regenerated profile, and for a
-    // legacy yes in a hardware profile that the ledger does not record.
+    // legacy yes in a hardware profile without a record of its run.
     let softhsm =
         cakeys_profile::embedded::PROFILE_FILES.iter().find(|(p, _)| p.ends_with("softhsm/2.7.toml")).unwrap();
     let stripped = softhsm.1.replacen(
@@ -308,5 +300,5 @@ fn every_regenerated_yes_says_by_whom() {
     );
     assert_ne!(legacy, ykcs11.1);
     assert!(yes_provenance(ykcs11.0, ykcs11.1, &[], &[]).is_empty(), "ykcs11/2.7: every yes says by whom");
-    assert_eq!(yes_provenance(ykcs11.0, &legacy, &[], &[]).len(), 1, "a legacy yes the ledger does not record");
+    assert_eq!(yes_provenance(ykcs11.0, &legacy, &[], &[]).len(), 1, "a legacy yes of no recorded run");
 }

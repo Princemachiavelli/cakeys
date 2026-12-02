@@ -5,8 +5,8 @@
 //! with the code. Every writer therefore goes through [`write`](fn@write). It writes a file that
 //! does not exist yet. It replaces an existing file only when the regeneration is accepted
 //! (`caprobe probe --accept`, or [`ACCEPT`] for a `CAKEYS_UPDATE_*` run). Otherwise it writes the
-//! text next to the file, as `<file>.new`, so that a person can read the changed rows
-//! (`nix/golden-rows.py --stub`) and record them in profiles/LEDGER.toml before accepting the file.
+//! text next to the file, as `<file>.new`, so that a person can review the changed rows before
+//! accepting the file.
 
 use std::path::{Path, PathBuf};
 
@@ -44,9 +44,8 @@ impl std::fmt::Display for Written {
             Written::Replaced(p) => write!(f, "replaced {} (accepted)", p.display()),
             Written::Pending(p) => write!(
                 f,
-                "wrote {}, beside the file it would replace: review what moved (a golden file's rows \
-                 are recorded in profiles/LEDGER.toml: `nix develop -c python3 -I nix/golden-rows.py \
-                 --stub`), then regenerate with --accept, or {ACCEPT}=1 for a CAKEYS_UPDATE_* run",
+                "wrote {}, beside the file it would replace: review what moved (`diff` the two), then \
+                 regenerate with --accept, or {ACCEPT}=1 for a CAKEYS_UPDATE_* run",
                 p.display()
             ),
         }
@@ -151,7 +150,7 @@ mod tests {
         assert_eq!(write(&file, "two\n", true).unwrap(), Written::Replaced(file.clone()));
         assert_eq!(read(&file).as_deref(), Some("two\n"));
         assert_eq!(read(&new), None);
-        assert!(Written::Pending(new.clone()).to_string().contains("nix/golden-rows.py --stub"));
+        assert!(Written::Pending(new.clone()).to_string().contains("--accept"));
     }
 
     /// A file that cannot be read is not treated as an absent file, because an absent file would

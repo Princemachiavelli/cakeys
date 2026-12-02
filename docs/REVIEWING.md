@@ -32,7 +32,7 @@ A finding is closed only when all four of the following conditions hold:
    - A test that was never seen failing does not count.
 4. **The gate's first tier passes** ([DEVELOPMENT.md](DEVELOPMENT.md)). Nothing merges without
    being built. When a fix can only be verified on hardware, the commit says so in `Not run:`, and
-   the [ledger](CAPROBE.md#the-ledger) records it.
+   `profiles/REPROBE.toml` lists the artifact that is owed a run ([CAPROBE.md](CAPROBE.md#provenance)).
 
 Prefer the change that removes the class to the test that detects it. Examples of such a change
 are a type that cannot hold the bad state, and a rule that is checked inside the operation instead
@@ -54,7 +54,7 @@ commits (340 of 406) said nothing about what ran.
 ## Running a review
 
 - **Start from what runs.** Read CI's state for the commit under review, run the first tier, and
-  read the [ledger](CAPROBE.md#the-ledger) for the results that are stale. A review that does not
+  read `profiles/REPROBE.toml` for the results that are stale ([CAPROBE.md](CAPROBE.md#provenance)). A review that does not
   know which checks fail cannot tell which parts of the code it reads are built and tested.
 - **Start from the survivors.** A survivor is a mutant that no test caught: a small change that
   cargo-mutants made to the code, such as `==` replaced by `!=`, with which every test still

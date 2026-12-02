@@ -1,0 +1,39 @@
+# The hardware and cloud artifacts that are owed a new run (docs/CAPROBE.md, "Provenance").
+# `since` is the first commit that made the run owed. Remove the entry when the run's new
+# <path>.provenance.json is committed. checks.provenance checks that each path exists and has a
+# record, and that each record whose digest is not its file's is listed here.
+
+[[reprobe]]
+path = "profiles/modules/ykcs11/2.7.toml"
+since = "3b9b44e"
+reason = "the probe and token code changed after the run; the owner deferred the re-probe"
+
+[[reprobe]]
+path = "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml"
+since = "3b9b44e"
+reason = "the probe and token code changed after the run; the owner deferred the re-probe"
+
+[[reprobe]]
+path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml"
+since = "3b9b44e"
+reason = "the probe and token code changed after the run; the owner deferred the re-probe"
+
+[[reprobe]]
+path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-non-fips.toml"
+since = "3b9b44e"
+reason = "the probe and token code changed after the run; the owner deferred the re-probe"
+
+[[reprobe]]
+path = "profiles/modules/kmsp11/1.9+hsm.toml"
+since = "3b9b44e"
+reason = "the probe and token code changed after the run; the owner deferred the re-probe"
+
+[[reprobe]]
+path = "profiles/modules/kmsp11/1.9+hsm-fips.toml"
+since = "3b9b44e"
+reason = "the probe and token code changed after the run; the owner deferred the re-probe"
+
+[[reprobe]]
+path = "examples/yubikey-secureboot.lock"
+since = "9ec169b"
+reason = "the token and lock code changed after the run; the owner deferred the re-probe"
