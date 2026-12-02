@@ -92,8 +92,10 @@ jobs:
             ;;
           sweep)
             echo "mode=sweep" >>"$GITHUB_OUTPUT"
-            # About 1,250 mutants reach the second pass, about 4 minutes each: in 16 shards, 10
-            # ran out of time (run 45925263162); in 32, a shard is about 3 hours.
+            # A second-pass mutant takes about 10 minutes (100 s build, 510 s of token suites), and
+            # each scope a shard touches adds an unmutated run of as long. In 32 shards dealt
+            # round-robin, a shard is about 3.5 hours; dealt in slices, one ran out of time (run
+            # 46890926532), as 10 of 16 did before (run 45925263162).
             set -- 4 4 32
             ;;
           calibrate)
