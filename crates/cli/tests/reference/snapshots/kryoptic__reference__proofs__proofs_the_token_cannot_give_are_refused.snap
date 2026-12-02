@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: unsupported: token 'ref' lacks CKM_ECDH1_DERIVE to prove possession of the private key; opt in with binding = "token-asserted"

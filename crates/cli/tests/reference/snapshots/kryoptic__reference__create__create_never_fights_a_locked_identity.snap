@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: said
+---
+["create", "--spec", "second-slot", "--token", "ref", "--no-update-lock"]: precondition failed: 'signing' (spec 'second-slot') on token 'ref': the lock already pins object 'signing' (rfc7093m4); creating it would generate different material that can never match; put the same material under the locator, or give this token's key its own object name
+["create", "--spec", "second-slot", "--token", "ref"]: precondition failed: 'signing' (spec 'second-slot') on token 'ref': the lock already pins object 'signing' (rfc7093m4); creating it would generate different material that can never match; put the same material under the locator, or give this token's key its own object name

@@ -1,0 +1,19 @@
+---
+source: crates/cli/tests/tpm2.rs
+expression: said.take()
+---
+the module does not report what the TPM holds: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+ERROR: Mechanism not supported, got: 0x8f000001
+error: conflict: the module reports CKA_LOCAL true / CKA_EXTRACTABLE true, but the TPM certified true / false: the module does not report what the TPM holds
+the TPM attests the public key: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+ERROR: Mechanism not supported, got: 0x8f000001
+error: conflict: the TPM attests the public key [SRI], but the object's material is [SRI]
+the TPM object is a symmetric object, but the PKCS#11 object is an asymmetric key: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+ERROR: Mechanism not supported, got: 0x8f000001
+error: conflict: the TPM object is a symmetric object, but the PKCS#11 object is an asymmetric key

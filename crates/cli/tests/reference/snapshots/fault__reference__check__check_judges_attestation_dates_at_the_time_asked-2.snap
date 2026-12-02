@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/check.rs
+expression: stderr(&o)
+---
+error: invalid: --at 2030-01-01: not an RFC 3339 time in UTC (YYYY-MM-DDTHH:MM:SSZ): date/time error

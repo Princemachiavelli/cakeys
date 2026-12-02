@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+warning: the lock records a futurehash identity for 'signing' that this cakeys does not know; it is not checked

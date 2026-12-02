@@ -1,0 +1,11 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: stderr(&o)
+---
+note: create: 'aes' (spec 'aes') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+note: create: skipped 'cert' (spec 'cert') on token 'ref': origin = "adopt": it is found there, never created
+note: create: 'ec' (spec 'ec') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+note: create: skipped 'ec' (spec 'ec-public') on token 'ref': origin = "adopt": it is found there, never created
+created 'aes' (spec 'aes') on token 'ref'
+created 'ec' (spec 'ec') on token 'ref'
+updated [TESTS]/cakeys-fault-create/keys.lock

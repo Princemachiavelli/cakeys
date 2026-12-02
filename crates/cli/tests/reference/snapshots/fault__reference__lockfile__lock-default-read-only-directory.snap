@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(o)
+---
+error: lock cannot be written: cannot write the lock [TESTS]/cakeys-fault-lock-default/ro/keys.lock: the lock's directory [TESTS]/cakeys-fault-lock-default/ro is not writable; pass --dry-run to compare without writing

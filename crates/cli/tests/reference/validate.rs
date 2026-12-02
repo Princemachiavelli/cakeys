@@ -37,31 +37,24 @@ fn attributes_are_validated_per_class() {
     // Each case is invalid (17) for its own reason. The configuration around each case is valid,
     // so a refusal of that configuration (a label, origin or locator rule) cannot be mistaken for
     // the refusal under test.
-    for (object, attrs, why) in [
-        (
-            "certificateType = \"CKC_X_509\"\nclass = \"CKO_CERTIFICATE\"",
-            "attributes = { CKA_SIGN = true }",
-            "CKA_SIGN does not apply to CKO_CERTIFICATE",
-        ),
+    let mut said = String::new();
+    for (object, attrs) in [
+        ("certificateType = \"CKC_X_509\"\nclass = \"CKO_CERTIFICATE\"", "attributes = { CKA_SIGN = true }"),
         (
             "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"",
             "attributes = { CKA_SIGN = true, CKA_TRUSTED = true }",
-            "CKA_TRUSTED does not apply to CKO_PRIVATE_KEY",
         ),
         (
             "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"",
             "attributes = { CKA_SIGN = true }\npublicAttributes = { CKA_ALWAYS_AUTHENTICATE = true }",
-            "CKA_ALWAYS_AUTHENTICATE does not apply to CKO_PUBLIC_KEY",
         ),
         (
             "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32",
             "attributes = { CKA_ALWAYS_AUTHENTICATE = true }",
-            "CKA_ALWAYS_AUTHENTICATE does not apply to CKO_SECRET_KEY",
         ),
         (
             "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"",
             "attributes = { CKA_SIGN = true, CKA_DERIVE = [\"CKM_ECDSA\"] }",
-            "only CKA_ALLOWED_MECHANISMS takes a mechanism list",
         ),
     ] {
         e.config(&format!(
@@ -69,8 +62,10 @@ fn attributes_are_validated_per_class() {
              tokens.ref = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\" }}\n"
         ));
         let o = e.run(&["validate"]);
-        assert!(code(&o) == 17 && stderr(&o).contains(why), "{attrs}: expected 17 and {why:?}: {}", stderr(&o));
+        assert_eq!(code(&o), 17, "{attrs}: {}", stderr(&o));
+        writeln!(said, "{attrs}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
 
     // A CKA_ALWAYS_AUTHENTICATE key proves possession with a PIN for each use (pop-sign, the
     // default)...
@@ -104,7 +99,7 @@ fn attributes_are_validated_per_class() {
     );
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("only \"pop-sign\" proves possession with it"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // The token's security officer sets CKA_TRUSTED, and generation never sets it. Such a key is
     // therefore adopted (or imported), and it never has `origin = "create"`.
@@ -119,7 +114,7 @@ fn attributes_are_validated_per_class() {
     assert_eq!(code(&trusted("adopt")), 0, "adopted, a trusted key is only read");
     let o = trusted("create");
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("CKA_TRUSTED = true cannot be generated"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // The extra booleans can be set: the key is created with them, and the policy records them.
     // binding = "token-asserted" replaces the proof of possession, which this key cannot perform.
@@ -154,7 +149,7 @@ fn brainpool_p512_is_refused_clearly() {
     );
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 15);
-    assert!(stderr(&o).contains("no RustCrypto crate"));
+    assert_said!(stderr(&o));
 }
 
 /// `[tokens.<t>.options]` belong to the token's provider, which checks them when the token is
@@ -174,8 +169,7 @@ fn provider_options_are_checked_by_the_provider() {
     .unwrap();
     let o = e.run(&["resolve", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    let refused = format!("provider {} takes no options", REF.provider);
-    assert!(stderr(&o).contains(&format!("tokens.ref.options.tcti: {refused}")));
+    assert_said!(stderr(&o));
     // With the provider named, `validate` checks them without opening the token.
     let named = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap().replacen(
         "tokenLabel",
@@ -185,7 +179,7 @@ fn provider_options_are_checked_by_the_provider() {
     std::fs::write(e.dir.join("keys.toml"), named).unwrap();
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert!(stderr(&o).contains(&refused));
+    assert_said!(stderr(&o));
 }
 
 /// Every verb takes the same address (docs/CAKEYS.md): the object first, narrowed by `--spec`

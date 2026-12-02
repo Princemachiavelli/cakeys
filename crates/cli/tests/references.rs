@@ -393,16 +393,21 @@ fn the_same_scenario_gets_the_same_verdict_on_every_reference() {
         let (p256, usage) = ([Attribute::EcParams(P256.to_vec())], [Attribute::Sign(true), Attribute::Sensitive(true)]);
         swap_private_key(&s, "xref-v-swap", &Mechanism::EccKeyPairGen, &p256, &usage, &[]);
     }
-    let swapped: BTreeMap<&str, (i32, bool)> = created
+    let swapped: BTreeMap<&str, (i32, String)> = created
         .iter()
         .map(|r| {
             let o = e.run(r, &["check", "--spec", "swap", "--token", r.name]);
-            let err = String::from_utf8_lossy(&o.stderr);
-            let why = err.contains("proof of possession failed") || err.contains("disagrees with the key material");
-            (r.name, (code(&o), why))
+            (r.name, (code(&o), stderr(&o)))
         })
         .collect();
-    assert!(swapped.values().all(|v| *v == (13, true)), "swap: want 13 everywhere, got {swapped:?}");
+    assert!(swapped.values().all(|(c, _)| *c == 13), "swap: want 13 everywhere, got {swapped:?}");
+    let said = swapped.iter().map(|(name, (_, err))| [name, ": ", err.as_str()].concat()).collect::<String>();
+    assert_said!(said, @"
+    kryoptic: error: conflict: token 'kryoptic' reports a CKA_PUBLIC_KEY_INFO ([SRI]) that disagrees with the key material ([SRI])
+    kryoptic-der: error: conflict: token 'kryoptic-der' reports a CKA_PUBLIC_KEY_INFO ([SRI]) that disagrees with the key material ([SRI])
+    p11kit: error: conflict: proof of possession failed: the private key did not sign for the public key [SRI] (signature error)
+    softhsm: error: conflict: proof of possession failed: the private key did not sign for the public key [SRI] (signature error)
+    ");
 }
 
 /// `origin` (keys.toml): an object on several tokens is created on the pair whose origin is
@@ -432,7 +437,12 @@ fn create_happens_where_origin_says_create() {
     e.config(&body);
     let o = e.run(soft, &["create", "--spec", "born"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert!(stderr(&o).contains("origin = \"import\": camigrate brings its material here"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    note: create: skipped 'born' (spec 'born') on token 'kryoptic': origin = "import": camigrate brings its material here (camigrate migrate born --to kryoptic), never `create`
+    note: create: 'born' (spec 'born') on token 'softhsm': token 'softhsm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    created 'born' (spec 'born') on token 'softhsm'
+    updated [TESTS]/cakeys-references-xref-create-on/keys.lock
+    "#);
     assert_eq!(open_session(&soft.module, soft.token_label, "1234").labelled("xref-born").len(), 2, "the pair");
     assert_eq!(open_session(&kry.module, kry.token_label, "1234").labelled("xref-born"), []);
     assert_eq!(code(&e.run(kry, &["create", "--spec", "born", "--token", "kryoptic"])), 17);

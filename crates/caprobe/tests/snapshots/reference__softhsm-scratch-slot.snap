@@ -1,0 +1,32 @@
+---
+source: crates/caprobe/tests/reference.rs
+expression: said
+---
+no-slot:
+error: invalid: token 'no-slot': its provider creates keys only in a Security Officer session, into device slots that may hold real keys: name the one slot the write probes may overwrite with tokens.no-slot.probe.scratchId (a hex CKA_ID); `scratch` cannot mark the whole device
+no-admin:
+error: invalid: token 'no-admin': the write probes generate as Security Officer: set tokens.no-admin.soCredentialFile or soCredentialEnv
+user-slot:
+error: invalid: token 'user-slot': probe.scratchId names a slot for providers that create only as Security Officer into device slots; provider softhsm creates as the user: mark the token probe.scratch = true
+no-pin:
+error: invalid: token 'no-pin' has no PIN configured: the write probes need a user session
+taken:
+error: invalid: token 'taken': probe.scratchId 06 holds objects caprobe did not leave there (a slot it probed holds its own certificate, CN=cakeys-probe, over the key beside it), so it may hold a real key: refusing to overwrite it; empty the slot or name another
+key-only:
+error: invalid: token 'key-only': probe.scratchId 16 holds objects caprobe did not leave there (a slot it probed holds its own certificate, CN=cakeys-probe, over the key beside it), so it may hold a real key: refusing to overwrite it; empty the slot or name another
+old-mark:
+error: invalid: token 'old-mark': probe.scratchId 17 holds objects caprobe did not leave there (a slot it probed holds its own certificate, CN=cakeys-probe, over the key beside it), so it may hold a real key: refusing to overwrite it; empty the slot or name another
+placeholder:
+error: invalid: token 'placeholder': probe.scratchId 18 holds objects caprobe did not leave there (a slot it probed holds its own certificate, CN=cakeys-probe, over the key beside it), so it may hold a real key: refusing to overwrite it; empty the slot or name another
+empty:
+note: probe: no RSA operation, wrap or move probes: they run on an RSA key of 2048 bits or more, and the module made none of them usable
+note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+note: probe: no import rows of edwards448: no test key of that curve the host reads
+note: probe: the scratch slot holds the last key the import probes put there: generating over it: unsupported: generating key on 'empty': CKR_USER_NOT_LOGGED_IN (Function::GenerateKeyPair)
+note: probe: in a scratch slot: no secret-key, wrap, export or delete probes (each needs a second object, or erasing the slot's key)
+empty:
+note: probe: no RSA operation, wrap or move probes: they run on an RSA key of 2048 bits or more, and the module made none of them usable
+note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+note: probe: no import rows of edwards448: no test key of that curve the host reads
+note: probe: the scratch slot holds the last key the import probes put there: generating over it: unsupported: generating key on 'empty': CKR_USER_NOT_LOGGED_IN (Function::GenerateKeyPair)
+note: probe: in a scratch slot: no secret-key, wrap, export or delete probes (each needs a second object, or erasing the slot's key)

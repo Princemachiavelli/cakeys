@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: unsupported: token 'ref': the key's CKA_ALLOWED_MECHANISMS allows none of CKM_ECDH1_DERIVE for a proof of possession

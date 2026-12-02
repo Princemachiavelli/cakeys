@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: stderr(&o)
+---
+note: validate: token 'ref' (the lock's recorded module and token): 3 answer(s) recorded for token 'ref' decide before profile softhsm/2.7
+error: unsupported: 'derive' (spec 'derive') on token 'ref': token 'ref' cannot prove possession by prove.pop-ecdh.CKK_EC.secp256r1 (softhsm/2.7: as recorded (a legacy row: provenance unknown))

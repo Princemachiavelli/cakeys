@@ -104,13 +104,15 @@ fn create_never_fights_a_locked_identity() {
     e.config(&format!(
         "{first}{second}tokens.ref = {{ locator = {{ CKA_LABEL = \"d1-second\" }}, origin = \"create\" }}\n"
     ));
+    let mut said = String::new();
     for args in [
         &["create", "--spec", "second-slot", "--token", "ref", "--no-update-lock"][..],
         &["create", "--spec", "second-slot", "--token", "ref"][..],
     ] {
         let rows = e.refused(args, 14, "pinned-lost");
-        assert!(rows[0].error.as_deref().is_some_and(|e| e.contains("rfc7093m4")), "{rows:?}");
+        writeln!(said, "{args:?}: {}", rows[0].error.as_deref().unwrap_or_default()).unwrap();
     }
+    assert_said!(said);
     let s = e.session();
 
     // The same material under the locator still realises (like `two_specs_same_material`): the
@@ -122,7 +124,7 @@ fn create_never_fights_a_locked_identity() {
     ));
     let o = e.run(&["create", "--spec", "second-slot", "--token", "ref", "--no-update-lock"]);
     assert_eq!(code(&o), 14, "{}", stderr(&o));
-    assert!(stderr(&o).contains("the lock records no realisation of spec 'second-slot'"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert_eq!(s.labelled("d1-first").len(), 2, "the pair that was there, and no other");
     assert_eq!(e.code(&["lock", "--spec", "second-slot", "--token", "ref"]), 22);
     let lock = e.lock();
@@ -169,9 +171,7 @@ fn create_makes_keys_and_nothing_else_does() {
     // made is skipped.
     let o = e.run(&["create", "--token", "ref"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    let said = stderr(&o);
-    assert!(said.contains("'cert' (spec 'cert') on token 'ref': origin = \"adopt\""), "{said}");
-    assert!(said.contains("(spec 'ec-public') on token 'ref': origin = \"adopt\""), "{said}");
+    assert_said!(stderr(&o));
     let made: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(made.as_array().map(Vec::len), Some(2), "{made}");
     let lock = e.lock();
@@ -183,6 +183,7 @@ fn create_makes_keys_and_nothing_else_does() {
     // Run again: both keys are pinned now, so each is verified as `check` verifies it, and nothing
     // is created twice. The same holds when the pair is named. Each verified pair has its row
     // (verified pairs once had no row).
+    let mut said = String::new();
     for (args, specs) in [
         (&["create", "--token", "ref"][..], &["ec", "aes"][..]),
         (&["create", "--spec", "ec", "--token", "ref"], &["ec"]),
@@ -196,10 +197,10 @@ fn create_makes_keys_and_nothing_else_does() {
         let mut want: Vec<(&str, &str)> = specs.iter().map(|s| (*s, "verified")).collect();
         want.sort_unstable();
         assert_eq!(verified, want, "{args:?}");
-        assert!(stderr(&o).contains("already pins object 'ec'"), "{}", stderr(&o));
-        assert!(stderr(&o).contains("'ec' (spec 'ec') on token 'ref' is already there and matches the lock"));
+        writeln!(said, "{args:?}:\n{}", stderr(&o)).unwrap();
         assert_eq!(s.labelled("create-ec").len(), 2, "no second pair");
     }
+    assert_said!(said);
     assert_eq!(e.code(&["create", "--dry-run"]), 0);
     let plan: serde_json::Value = serde_json::from_str(&stdout(&e.run(&["create", "--dry-run"]))).unwrap();
     let action = |spec: &str| plan.as_array().unwrap().iter().find(|p| p["spec"] == spec).unwrap()["action"].clone();
@@ -244,7 +245,7 @@ fn create_makes_keys_and_nothing_else_does() {
     // A pair whose origin is not `create` is not created even when it is named (17).
     let o = e.run(&["create", "--spec", "cert", "--token", "ref"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert!(stderr(&o).contains("origin = \"adopt\": it is found there, never created"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert!(s.labelled("create-ec").is_empty(), "nothing regenerated");
 }
 
@@ -279,20 +280,20 @@ fn create_checks_the_profiles_before_it_makes_anything() {
     let row = |spec: &str| plan.iter().find(|p| p.spec == spec).unwrap();
     let action = |spec: &str| row(spec).more.action.clone();
     assert_eq!((action("p256"), action("k1")), ("create".into(), "refuse".into()), "{plan:?}");
-    // The test checks the profile that decided, not the sentence around it.
-    assert!(row("k1").error.as_deref().is_some_and(|e| e.contains("kryoptic/1.5")), "{plan:?}");
+    // The row names the profile that decided.
+    assert_said!(row("k1").error.as_deref().unwrap_or_default());
     assert_eq!(e.code(&["create", "--dry-run", "--skip-unsupported"]), 0);
     assert!(nothing_made(), "a dry run makes nothing");
 
     let o = e.run(&["create"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("--skip-unsupported"), "names the way past it: {}", stderr(&o));
+    assert_said!(stderr(&o));
     assert!(nothing_made(), "a refused run makes nothing");
 
     let o = e.run(&["create", "--skip-unsupported"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    let warned = stderr(&o).lines().any(|l| l.starts_with("warning:") && l.contains("'k1' (spec 'k1')"));
-    assert!(warned, "the skipped pair warned: {}", stderr(&o));
+    // The skipped pair warns.
+    assert_said!(stderr(&o));
     assert!(made("gate-p256") && !made("gate-k1"));
     assert!(e.lock()["realisations"]["p256"]["ref"].is_table());
 }
@@ -339,8 +340,7 @@ fn a_tokens_own_answers_decide_before_its_profile() {
     std::fs::write(&path, toml::to_string(&lock).unwrap()).unwrap();
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("cannot prove possession by prove.pop-ecdh.CKK_EC.secp256r1"), "{}", stderr(&o));
-    assert!(stderr(&o).contains("as recorded"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // `create`'s gate refuses too. The profile allowed the key (`validate` exited 0 before), so
     // the recorded answer is what refused it.
     e.refused(&["create", "derive", "--dry-run"], 15, "capability");
@@ -386,20 +386,23 @@ fn create_records_what_it_made_before_a_failure() {
     e.config(&body("two", "ref-anon"));
     let o = e.run(&["create"]);
     let err = stderr(&o);
-    assert!(!err.contains("already been initialized"), "{err}");
     assert_eq!(code(&o), 22, "{err}");
     assert_eq!(exits(&o), [("a-two".to_owned(), 0), ("b-second".to_owned(), 16)], "{err}");
-    assert!(err.contains("cannot see private objects"), "{err}");
+    // The module is initialized once for both tokens, and the second token says why it refused.
+    assert_said!(err);
     assert!(recorded("a-two"), "{}", e.lock());
 
     // An address that names nothing in keys.toml is invalid (17), as for every verb.
-    for (args, why) in [
-        (&["create", "--token", "typo"][..], "unknown token 'typo'"),
-        (&["create", "--spec", "a-two", "--token", "ref-anon"][..], "no spec places spec 'a-two' on token 'ref-anon'"),
-        (&["create", "typo"][..], "unknown object 'typo'"),
-        (&["create", "two", "--spec", "b-second"][..], "spec 'b-second' realises 'second', not 'two'"),
+    let mut said = String::new();
+    for args in [
+        &["create", "--token", "typo"][..],
+        &["create", "--spec", "a-two", "--token", "ref-anon"][..],
+        &["create", "typo"][..],
+        &["create", "two", "--spec", "b-second"][..],
     ] {
         let o = e.run(args);
-        assert!(code(&o) == 17 && stderr(&o).contains(why), "{args:?}: expected 17 and {why:?}: {}", stderr(&o));
+        assert_eq!(code(&o), 17, "{args:?}: {}", stderr(&o));
+        writeln!(said, "{args:?}:\n{}", stderr(&o)).unwrap();
     }
+    assert_said!(said);
 }

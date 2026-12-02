@@ -8,6 +8,7 @@
 mod common;
 
 use common::*;
+use std::fmt::Write as _;
 
 /// Runs `caprobe supports <args>` and returns its exit code and its output (the verdicts, and
 /// then the notes).
@@ -32,11 +33,13 @@ fn supports_answers_from_the_embedded_profiles() {
     // The answer is unknown because the profile does not decide it, not because there is no
     // profile, so the output names the profile that was consulted (a profile that is not found at
     // all also answers 16).
-    let unknown = |args: &[&str], module: &str| {
-        let (exit, said) = supports(args);
-        assert!(exit == 16 && said.contains(&format!("profiles: module {module},")), "{args:?}: exit {exit}: {said}");
+    let mut said = String::new();
+    let mut unknown = |args: &[&str]| {
+        let (exit, out) = supports(args);
+        assert_eq!(exit, 16, "{args:?}: {out}");
+        let _ = write!(said, "{args:?}:\n{out}");
     };
-    unknown(&["--profile", "softhsm/2.7", "CKM_NOT_A_MECHANISM"], "softhsm/2.7");
+    unknown(&["--profile", "softhsm/2.7", "CKM_NOT_A_MECHANISM"]);
     assert_eq!(exit(&["--profile", "softhsm/2.7", "--layer", "p11-kit/0.26", "CKM_AES_KEY_WRAP"]), 15);
     assert_eq!(exit(&["--profile", "kryoptic/1.5", "secp256k1"]), 15);
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "4096", "CKK_RSA"]), 15);
@@ -51,12 +54,13 @@ fn supports_answers_from_the_embedded_profiles() {
     // swtpm generates 1024, refuses 1536, and generates 2048 and 3072, so 2560 is yes and 1280
     // is unknown.
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "2560", "CKK_RSA"]), 0);
-    unknown(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "1280", "CKK_RSA"], "tpm2-pkcs11/1.10+swtpm");
+    unknown(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "1280", "CKK_RSA"]);
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "2048", "CKK_RSA"]), 0);
     // A PBKDF2 parameter set names no key type to generate, so the profiles cannot decide it.
-    unknown(&["--profile", "softhsm/2.7", "CKP_PKCS5_PBKD2_HMAC_SHA1"], "softhsm/2.7");
+    unknown(&["--profile", "softhsm/2.7", "CKP_PKCS5_PBKD2_HMAC_SHA1"]);
     // With no module profile at all, only the binding layer and the baseline answer.
-    unknown(&["CKM_SHA512_HMAC"], "(none)");
+    unknown(&["CKM_SHA512_HMAC"]);
+    assert_said!(said);
 }
 
 /// `--json` gives the same verdicts as the text output, as `{name, verdict}` rows, with the same
@@ -78,7 +82,8 @@ fn supports_asks_one_question_and_answers_it_as_json_too() {
     assert_eq!(exit(&["--profile", "softhsm/2.7", "--class", "hmac", "--oaep"]), 2);
     assert_eq!(exit(&["--profile", "softhsm/2.7", "--bits", "2048"]), 2);
     let (exit, said) = supports(&["--profile", "softhsm/2.7", "--bits", "2048", "CKK_EC"]);
-    assert!(exit == 17 && said.contains("CKK_RSA"), "{exit}: {said}");
+    assert_eq!(exit, 17, "{said}");
+    assert_said!(said, @"error: invalid: --bits 2048 asks for an RSA size: NAME is CKK_RSA, not CKK_EC");
 }
 
 /// The layers that the help of `supports --layer` names resolve, and naming the binding layer
@@ -86,10 +91,10 @@ fn supports_asks_one_question_and_answers_it_as_json_too() {
 /// it.
 #[test]
 fn the_layers_the_help_names_resolve() {
-    let help = tool(BIN).args(["supports", "--help"]).output().unwrap();
-    let help = String::from_utf8_lossy(&help.stdout);
+    // COLUMNS would set the width that the help wraps at: the snapshot holds the default width.
+    let help = tool(BIN).args(["supports", "--help"]).env_remove("COLUMNS").output().unwrap();
+    assert_said!(String::from_utf8_lossy(&help.stdout));
     for (module, layer) in [("softhsm/2.7", "p11-kit/0.26"), ("tpm2-pkcs11", "swtpm")] {
-        assert!(help.contains(layer), "{layer} not in\n{help}");
         assert_ne!(exit(&["--profile", module, "--layer", layer, "CKM_SHA256"]), 17, "{layer}");
     }
     let kwp = ["--profile", "softhsm/2.7", "CKM_AES_KEY_WRAP_KWP"];
@@ -122,13 +127,24 @@ fn supports_asks_by_token_and_refuses_what_it_cannot_ask() {
         (code(&out), String::from_utf8_lossy(&out.stderr).into_owned())
     };
     assert_eq!(ask(&["--token", "soft", "secp256r1"]).0, 0);
-    let refused = |args: &[&str], why: &str| {
-        let (exit, said) = ask(args);
-        assert!(exit == 17 && said.contains(why), "{args:?}: exit {exit}: {said}");
-    };
-    refused(&["--token", "nope", "secp256r1"], "unknown token 'nope'");
-    refused(&["--token", "bare", "secp256r1"], "no provider named");
-    refused(&["--token", "soft", "--class", "nope"], "no class 'nope'");
+    let mut said = String::new();
+    for args in [
+        &["--token", "nope", "secp256r1"][..],
+        &["--token", "bare", "secp256r1"],
+        &["--token", "soft", "--class", "nope"],
+    ] {
+        let (exit, out) = ask(args);
+        assert_eq!(exit, 17, "{args:?}: {out}");
+        let _ = write!(said, "{args:?}:\n{out}");
+    }
+    assert_said!(said, @r#"
+    ["--token", "nope", "secp256r1"]:
+    error: invalid: unknown token 'nope'
+    ["--token", "bare", "secp256r1"]:
+    error: invalid: token 'bare': no provider named and nothing recorded in the lock, so its profile is known only when it opens; set tokens.bare.provider or pass --profile
+    ["--token", "soft", "--class", "nope"]:
+    error: invalid: no class 'nope' in baseline pkcs11-3.2 (classes: hmac, key-wrap, oaep, pq)
+    "#);
 
     // The token's own stack includes its configured layers (`profiles`) and the module profiles
     // that the `profileDirs` of keys.toml add, as token resolution and `cakeys validate` use
@@ -142,14 +158,23 @@ fn supports_asks_by_token_and_refuses_what_it_cannot_ask() {
     // generated is unknown for the token, although asking about the profile by name answers yes.
     // A stack of its own that took the whole profile would answer yes.
     let (exit, said) = ask(&["--token", "tpm", "--bits", "2048", "CKK_RSA"]);
-    assert!(exit == 16 && said.contains("chosen by provider alone"), "exit {exit}: {said}");
+    assert_eq!(exit, 16, "{said}");
+    assert_said!(said, @"
+    note: module profile tpm2-pkcs11/1.10+swtpm chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: profiles: module tpm2-pkcs11/1.10+swtpm, layers [cryptoki/0.12, swtpm] (docs/CAPROBE.md)
+    error: unavailable: the profiles do not decide this: run the probe (docs/CAPROBE.md) or a fuller profile
+    ");
     assert_eq!(ask(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "2048", "CKK_RSA"]).0, 0);
     assert_eq!(ask(&["--token", "soft", "CKM_AES_KEY_WRAP"]).0, 0);
     // The layer is in the stack once, even when the command line also names it.
-    for args in [&["--token", "proxied"][..], &["--token", "proxied", "--layer", "p11-kit/0.26"]] {
-        let (exit, said) = ask(&[args, &["CKM_AES_KEY_WRAP"]].concat());
-        assert!(exit == 15 && said.contains("layers [cryptoki/0.12, p11-kit/0.26]"), "{args:?}: exit {exit}: {said}");
-    }
+    let once = ask(&["--token", "proxied", "CKM_AES_KEY_WRAP"]);
+    assert_eq!(once.0, 15, "{}", once.1);
+    assert_eq!(ask(&["--token", "proxied", "--layer", "p11-kit/0.26", "CKM_AES_KEY_WRAP"]), once);
+    assert_said!(once.1, @"
+    note: module profile softhsm/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: profiles: module softhsm/2.7, layers [cryptoki/0.12, p11-kit/0.26] (docs/CAPROBE.md)
+    error: unsupported: not supported: CKM_AES_KEY_WRAP
+    ");
     let profiles = dir.join("profiles");
     std::fs::create_dir_all(&profiles).unwrap();
     let committed = std::fs::read_to_string(committed_profile("modules/softhsm/2.7.toml")).unwrap();
@@ -159,7 +184,13 @@ fn supports_asks_by_token_and_refuses_what_it_cannot_ask() {
     let site = "[tokens.site]\ntokenLabel = \"s\"\nprovider = \"softhsm\"\nmoduleProfile = \"softhsm/2.7+site\"\n";
     std::fs::write(&config, format!("profileDirs = [\"{}\"]\n\n{site}", profiles.display())).unwrap();
     let (exit, said) = ask(&["--token", "site", "CKM_AES_KEY_WRAP"]);
-    assert!(exit == 15 && said.contains("softhsm/2.7+site"), "exit {exit}: {said}");
+    assert_eq!(exit, 15, "{said}");
+    assert_said!(said, @"
+    profiles added from profileDirs ([TESTS]/caprobe-supports-supports-token/profiles): softhsm/2.7+site
+    note: module profile softhsm/2.7+site chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: profiles: module softhsm/2.7+site, layers [cryptoki/0.12] (docs/CAPROBE.md)
+    error: unsupported: not supported: CKM_AES_KEY_WRAP
+    ");
     assert_eq!(ask(&["--token", "site", "CKM_SHA512_HMAC"]).0, 0);
 
     // `caps` reads a token, so running it without keys.toml is a usage error.

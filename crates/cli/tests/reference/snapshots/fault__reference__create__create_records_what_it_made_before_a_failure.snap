@@ -1,0 +1,9 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: err
+---
+note: create: 'second' (spec 'b-second') on token 'ref-anon': token 'ref-anon': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+created 'two' (spec 'a-two') on token 'ref'
+updated [TESTS]/cakeys-fault-create_failure/keys.lock
+error: unavailable: 'second' (spec 'b-second') on token 'ref-anon': a session without login cannot see private objects, so it cannot tell the locator is free; configure pinFile or pinEnv for token 'ref-anon'
+note: the run exits 22, not 16, because it wrote the lock before this failure. Review and commit the lock, then retry the failed pairs; each failed row shows its exit code.

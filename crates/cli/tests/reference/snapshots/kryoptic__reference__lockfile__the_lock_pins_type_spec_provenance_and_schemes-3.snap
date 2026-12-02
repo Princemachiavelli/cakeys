@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+note: 'signing' (spec 'signing-soft') on token 'ref' was realised by cakeys 0.0.0, now 0.1.0

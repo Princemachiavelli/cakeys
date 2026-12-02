@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/identity.rs
+expression: stderr(&v)
+---
+note: 'u' (spec 'u') on token 'ref' also has a kcv-ecb identity the lock does not record; `lock` adds it

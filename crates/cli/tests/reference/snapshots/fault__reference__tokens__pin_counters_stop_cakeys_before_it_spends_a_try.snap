@@ -1,0 +1,9 @@
+---
+source: crates/cli/tests/reference/tokens.rs
+expression: stderr(&o)
+---
+note: create: 'signing' (spec 'signing-soft') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+warning: token 'ref': a user PIN login failed since the last success (CKF_USER_PIN_COUNT_LOW); check the PIN source before a wrong one spends more retries
+created 'signing' (spec 'signing-soft') on token 'ref'
+error: first use of 'signing' (spec 'signing-soft') on token 'ref': the lock pins no identity for it yet; review, then `lock` records it
+     got:    [SRI]

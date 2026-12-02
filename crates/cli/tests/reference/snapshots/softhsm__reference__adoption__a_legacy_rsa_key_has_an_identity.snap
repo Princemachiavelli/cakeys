@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/adoption.rs
+expression: stderr(&o)
+---
+error: unsupported: proof of possession for the public key [SRI]: an RSA key of 768 bits, outside the 1024 to 8192 cakeys verifies signatures of (exponent at most 2^33 - 1; SPKI cryptographic key data malformed); opt in with binding = "token-asserted"

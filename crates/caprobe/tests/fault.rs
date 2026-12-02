@@ -132,6 +132,7 @@ fn probe_cases(w: &Workdir, cases: &[Case]) {
 /// of the profile and a note that says what was seen, or a note that says what could not be
 /// probed. The probe never writes the row that a correctly behaving module would have earned.
 #[test]
+#[expect(clippy::too_many_lines, reason = "the snapshots of what each run said")]
 fn the_probe_records_what_a_misbehaving_module_does() {
     let Some(w) = scratch("fault-probe") else { return };
     // Each case is (the fault, what the profile then holds, what the probe says that it could
@@ -253,7 +254,15 @@ fn the_probe_records_what_a_misbehaving_module_does() {
     // conformance check would not accept its profile as SoftHSM's.
     let (exit, _, said, _) = probed(&w, "drift", &cases[4].1, &["--diff", SOFTHSM.profile.0]);
     assert_eq!(exit, 15, "{said}");
-    assert!(said.contains("derive.ecdh.sealed"), "{said}");
+    assert_said!(said, @r#"
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    derive.ecdh.sealed: observed no, claimed yes
+    error: unsupported: ref: 1 row differ from profile softhsm/2.7
+    "#);
 }
 
 /// Makes every call of one function fail with a device failure, for each function from which
@@ -435,7 +444,14 @@ fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
         profile.contains("\"attr.set.CKA_ALLOWED_MECHANISMS.CKK_AES\" = { answer = \"yes\", by = \"unverified\" }"),
         "{profile}"
     );
-    assert!(said.contains("whether it is enforced is not told"), "{said}");
+    assert_said!(said, @r#"
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    note: probe: CKA_ALLOWED_MECHANISMS: whether it is enforced is not told: the key does not encrypt by CKM_AES_ECB, which its list allows, or the module has no CKM_AES_CBC to refuse
+    "#);
 }
 
 /// A key pair that the module made but that the probe cannot find under its locator is not a
@@ -448,7 +464,14 @@ fn a_pair_made_but_not_found_is_no_refusal() {
     let (exit, profile, said, fired) = probed(&w, "lost", &plan, &[]);
     assert_eq!(exit, 0, "{said}");
     assert_fired("lost", &plan, &fired, &said);
-    assert!(said.contains("no generate row for CKK_EC on secp256r1: the module generated, but"), "{said}");
+    assert_said!(said, @r#"
+    note: probe: no generate row for CKK_EC on secp256r1: the module generated, but not found: the pair it reported made is not under its locator
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    "#);
     assert!(!profile.contains("not under its locator"), "a refusal row for a pair the module made:\n{profile}");
 }
 
@@ -465,7 +488,14 @@ fn the_probe_clears_what_an_interrupted_run_left() {
     drop(s);
     let o = w.run(&["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "4096"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert!(stderr(&o).contains("destroyed objects an interrupted probe left: cakeys-probe-stale"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @r#"
+    note: probe: destroyed objects an interrupted probe left: cakeys-probe-stale
+    note: probe: no prove.pop-sign.CKK_EC_EDWARDS.edwards448 row: unsupported: no Ed448 signature verifier to prove possession with; opt in with binding = "token-asserted" (never asked of the module)
+    note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
+    note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
+    note: probe: no import rows of edwards448: no test key of that curve the host reads
+    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
+    "#);
     assert_eq!(open_session(&real, "kmtest", "1234").labelled("cakeys-probe-stale").len(), 0);
 }
 

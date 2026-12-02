@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: stderr(&o)
+---
+note: create: the lock already pins object 'signing': the run verifies it is there and matches, as `check` does, and makes nothing
+error: precondition failed: 'signing' (spec 'second-slot') on token 'ref' matches the locked identity, but the lock records no realisation of spec 'second-slot' on token 'ref'; review, then `lock`

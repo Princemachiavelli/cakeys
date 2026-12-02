@@ -1,0 +1,59 @@
+---
+source: crates/caprobe/tests/reference.rs
+expression: "format!(\"probe --diff {other}:\\n{}\\nprobe --token ref-anon:\\n{}\",\nstderr(&drift), stderr(&anon))"
+---
+probe --diff kryoptic/1.5:
+note: probe: read-only probes only: pass --write-probes against a token marked scratch in keys.toml to generate, operate, wrap and delete
+advertise: only claimed: CKM_AES_CFB128
+advertise: only claimed: CKM_AES_KEY_WRAP_KWP
+advertise: only claimed: CKM_EC_MONTGOMERY_KEY_PAIR_GEN
+advertise: only claimed: CKM_EXTRACT_KEY_FROM_KEY
+advertise: only claimed: CKM_HASH_ML_DSA
+advertise: only claimed: CKM_HASH_ML_DSA_SHA224
+advertise: only claimed: CKM_HASH_ML_DSA_SHA256
+advertise: only claimed: CKM_HASH_ML_DSA_SHA384
+advertise: only claimed: CKM_HASH_ML_DSA_SHA3_224
+advertise: only claimed: CKM_HASH_ML_DSA_SHA3_256
+advertise: only claimed: CKM_HASH_ML_DSA_SHA3_384
+advertise: only claimed: CKM_HASH_ML_DSA_SHA3_512
+advertise: only claimed: CKM_HASH_ML_DSA_SHA512
+advertise: only claimed: CKM_HASH_SLH_DSA
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA224
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA256
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA384
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA3_224
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA3_256
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA3_384
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA3_512
+advertise: only claimed: CKM_HASH_SLH_DSA_SHA512
+advertise: only claimed: CKM_HKDF_DATA
+advertise: only claimed: CKM_HKDF_DERIVE
+advertise: only claimed: CKM_HKDF_KEY_GEN
+advertise: only claimed: CKM_ML_DSA
+advertise: only claimed: CKM_ML_DSA_KEY_PAIR_GEN
+advertise: only claimed: CKM_ML_KEM
+advertise: only claimed: CKM_ML_KEM_KEY_PAIR_GEN
+advertise: only claimed: CKM_SHA224_KEY_GEN
+advertise: only claimed: CKM_SHA256_KEY_GEN
+advertise: only claimed: CKM_SHA384_KEY_GEN
+advertise: only claimed: CKM_SHA512_KEY_GEN
+advertise: only claimed: CKM_SHA_1_KEY_GEN
+advertise: only claimed: CKM_SLH_DSA
+advertise: only claimed: CKM_SLH_DSA_KEY_PAIR_GEN
+advertise: only claimed: CKM_SP800_108_COUNTER_KDF
+advertise: only claimed: CKM_SP800_108_FEEDBACK_KDF
+advertise: only claimed: CKM_XOR_BASE_AND_DATA
+advertise: only claimed: unknown 8007678c
+advertise: only observed: CKM_AES_KEY_WRAP_PAD
+advertise: only observed: CKM_DES3_ECB
+advertise: only observed: CKM_DES3_KEY_GEN
+advertise: only observed: CKM_RSA_AES_KEY_WRAP
+match.firmware: observed "2.7", claimed "1.5"
+match.manufacturer: observed "SoftHSM", claimed "Kryoptic"
+match.model: observed "SoftHSM v2", claimed "v1"
+match.module-version: only observed: 2.7
+reported.CKK_RSA.min-bits: observed 512, claimed 1024
+error: unsupported: ref: 49 rows differ from profile kryoptic/1.5
+
+probe --token ref-anon:
+error: invalid: token 'ref-anon' is not marked scratch in keys.toml: the write probes would create and destroy objects on it (tokens.ref-anon.probe.scratch = true)

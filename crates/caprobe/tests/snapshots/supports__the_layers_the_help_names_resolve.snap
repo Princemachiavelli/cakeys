@@ -1,0 +1,32 @@
+---
+source: crates/caprobe/tests/supports.rs
+expression: "String::from_utf8_lossy(&help.stdout)"
+---
+Ask the capability profiles what a module version supports (docs/CAPROBE.md). The query reads only
+data and touches no token. NAME is a mechanism (`CKM_*`), a key type (`CKK_*`), a parameter set
+(`CKP_*`) or a curve. `--bits` asks about an RSA size, `--class` lists a baseline class, and
+`--oaep` lists the wrap hashes. The exit code is 0 for yes, 15 for no and 16 for unknown
+
+Usage: caprobe supports [OPTIONS] [NAME]
+
+Arguments:
+  [NAME]  What to ask about: `CKM_*`, `CKK_*`, `CKP_*` or a curve name
+
+Options:
+      --profile <PROFILE>  The module profile, for example softhsm/2.7 (or its family, when only one
+                           profile of the family is loaded)
+      --token <TOKEN>      The token in keys.toml whose `provider` names the profile family
+      --layer <LAYERS>     A delta layer to put on top (repeatable): p11-kit/0.26, swtpm, or a layer
+                           from --profiles. The cryptoki binding layer is always applied as this
+                           build decides it, so `--layer cryptoki/0.12` adds nothing
+      --profiles <DIR>     A directory of extra or replacement profile files, read recursively,
+                           which are loaded over the built-in profiles and the `profileDirs` of
+                           keys.toml. `probe` still probes the token without a profile, and uses the
+                           directory only for its --diff
+      --class <CLASS>      List the members of a baseline class (pq, hmac, key-wrap, oaep) with
+                           verdicts
+      --json               Print the verdicts of `supports` as JSON. `caps` always prints JSON, and
+                           `probe` prints a profile
+      --oaep               List the RSA-OAEP hashes usable for wrapping
+      --bits <BITS>        An RSA modulus size to ask about, with NAME `CKK_RSA`
+  -h, --help               Print help

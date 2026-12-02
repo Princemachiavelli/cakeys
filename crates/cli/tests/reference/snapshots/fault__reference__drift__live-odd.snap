@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: conflict: a public key object under locator { CKA_LABEL = "live-rsa-odd" } on token 'ref' exposes no key material, so it cannot be told apart from another key's
