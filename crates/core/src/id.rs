@@ -111,12 +111,6 @@ impl Scheme {
         Scheme::TpmCertify,
     ];
 
-    /// The schemes whose computation is deprecated (docs/DESIGN.md §3.1). An identity that the lock
-    /// already records under such a scheme still verifies, with a warning, but `lock` never records
-    /// a new one. A changed or weakened computation gets a *new* scheme name (docs/DESIGN.md §10).
-    /// The list is empty because nothing is deprecated now, and a test checks that.
-    pub const DEPRECATED: [Scheme; 0] = [];
-
     /// The aliases that only the input accepts (the command line and the Nix library). A lock
     /// always uses the scheme name.
     pub const ALIASES: [(&str, Scheme); 1] = [("pubkeyhash", Scheme::Rfc7093m4)];
@@ -189,36 +183,6 @@ impl Scheme {
     pub fn from_attestation_kind(kind: &str) -> Option<Scheme> {
         Scheme::ALL.into_iter().find(|s| s.attestation_kind() == Some(kind))
     }
-
-    /// Returns whether the scheme is listed in [`Scheme::DEPRECATED`]. Such a scheme verifies with
-    /// a warning, and the lock never records a new ID of it.
-    #[must_use]
-    pub(crate) fn is_deprecated(self) -> bool {
-        Scheme::DEPRECATED.contains(&self) || deprecated_in_test(self)
-    }
-}
-
-/// Whether a unit test of this crate marked `scheme` deprecated on its own thread
-/// (`DEPRECATED_IN_TEST`, which only the unit tests compile). [`Scheme::DEPRECATED`] is empty, so
-/// without this mark no test could reach the rule that a deprecated scheme is never newly
-/// recorded. Outside this crate's unit tests the function always returns false.
-#[cfg(not(test))]
-fn deprecated_in_test(_scheme: Scheme) -> bool {
-    false
-}
-
-/// See the other definition of this function, which every build outside this crate's unit tests
-/// uses.
-#[cfg(test)]
-fn deprecated_in_test(scheme: Scheme) -> bool {
-    DEPRECATED_IN_TEST.with(|d| d.get() == Some(scheme))
-}
-
-#[cfg(test)]
-thread_local! {
-    /// The scheme that a unit test treats as deprecated on its own thread. Each test runs on its
-    /// own thread, so a mark that one test sets does not reach another test.
-    pub(crate) static DEPRECATED_IN_TEST: std::cell::Cell<Option<Scheme>> = const { std::cell::Cell::new(None) };
 }
 
 impl std::fmt::Display for Scheme {
@@ -1213,14 +1177,6 @@ mod tests {
             sri(&rsa_spki(&[0xc5u8; 256], &[1, 0, 1]).unwrap()),
             "sha256-YAhs9O2fj0M1rDBQoGcFdy9IyFxKRflfglzP6zTtER0="
         );
-    }
-
-    /// The list of deprecated schemes (docs/DESIGN.md §3.1) is empty today, so the addition of a
-    /// name must be a deliberate change that a person reviews. A deprecated name must be a scheme
-    /// that this cakeys knows.
-    #[test]
-    fn the_deprecation_register_is_pinned() {
-        assert!(Scheme::DEPRECATED.is_empty(), "deprecating a scheme is a design decision; see docs/DESIGN.md §3.1");
     }
 
     /// Scheme names are keys in the lock, so a renamed scheme breaks every lock that records it
