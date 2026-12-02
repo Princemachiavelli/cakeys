@@ -1,60 +1,9 @@
-//! These tests check that the exit code that the documentation gives for an error is the code with
-//! which the error exits. Every `` `Variant` (NN) `` in the workspace's sources must name a `KmError` variant and the
-//! code that [`KmError::exit_code`] returns for it.
+//! These tests check that the exit-code tables that the documentation gives are the codes with which
+//! the errors exit. The codes that the sources' comments give (`` `Variant` (NN) ``) are
+//! checks.source-lint's (nix/source-lint.py).
 
 use cakeys_core::KmError;
-use std::path::{Path, PathBuf};
-
-fn code_of(variant: &str) -> Option<u8> {
-    KmError::every_variant().into_iter().find(|(name, _)| *name == variant).map(|(_, e)| e.exit_code())
-}
-
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            sources(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push(path);
-        }
-    }
-}
-
-#[test]
-fn documented_exit_codes_are_the_ones_returned() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut files = Vec::new();
-    for krate in std::fs::read_dir(crates).unwrap() {
-        let src = krate.unwrap().path().join("src");
-        if src.is_dir() {
-            sources(&src, &mut files);
-        }
-    }
-    let (mut checked, mut wrong) = (0, Vec::new());
-    for file in &files {
-        let text = std::fs::read_to_string(file).unwrap();
-        for (n, line) in text.lines().enumerate() {
-            let mut rest = line;
-            while let Some(at) = rest.find('`') {
-                rest = &rest[at + 1..];
-                let Some(end) = rest.find('`') else { break };
-                let (name, after) = (&rest[..end], &rest[end + 1..]);
-                rest = after;
-                let Some(code) = code_of(name) else { continue };
-                let Some(digits) = after.strip_prefix(" (").and_then(|a| a.split_once(')')).map(|(d, _)| d) else {
-                    continue;
-                };
-                let Ok(said) = digits.parse::<u8>() else { continue };
-                checked += 1;
-                if said != code {
-                    wrong.push(format!("{}:{}: `{name}` ({said}), but it exits {code}", file.display(), n + 1));
-                }
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_ne!(checked, 0, "the scan found no documented code");
-}
+use std::path::Path;
 
 /// `EXIT_CODES`, the table that every `--help` prints, holds every code with which an error exits,
 /// the lock-written code, 0, 1 and 2, and no other code. The exit-code table of docs/CAKEYS.md

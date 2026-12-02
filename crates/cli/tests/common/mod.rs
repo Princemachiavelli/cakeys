@@ -452,25 +452,29 @@ pub fn run_within(config: &Path, args: &[&str], limit: Duration) -> Output {
 }
 
 /// Returns whether the linked cryptoki has the HMAC key type fix (nix/patches/), which the Nix
-/// build has. Without the fix, tests that need SHA-224/384/512 HMAC keys skip, unless `require` is
-/// true, in which case they fail. A suite that may skip names the variable that requires it
-/// through [`hmac_types_fixed`]. Pass `true` for a suite that never skips (a hardware suite, after
-/// it is opted in).
+/// build has. Tests that need SHA-224/384/512 HMAC keys ask through [`hmac_types_fixed`], which
+/// skips without the fix, or through [`require_hmac_types_fixed`], which fails.
+fn cryptoki_hmac_types_fixed() -> bool {
+    std::os::raw::c_ulong::from(cryptoki::object::KeyType::SHA384_HMAC) == 0x2c
+}
+
+/// Fails without the HMAC key type fix ([`cryptoki_hmac_types_fixed`]): for a suite that never
+/// skips (a hardware suite, after it is opted in).
 ///
 /// # Panics
 ///
-/// Panics when `require` is true and the fix is missing.
-pub fn cryptoki_hmac_types_fixed(require: bool) -> bool {
-    let fixed = std::os::raw::c_ulong::from(cryptoki::object::KeyType::SHA384_HMAC) == 0x2c;
-    assert!(fixed || !require, "cryptoki lacks the HMAC key type fix (nix/patches/cryptoki-hmac-key-types.patch)");
-    fixed
+/// Panics when the fix is missing.
+pub fn require_hmac_types_fixed() {
+    assert!(
+        cryptoki_hmac_types_fixed(),
+        "cryptoki lacks the HMAC key type fix (nix/patches/cryptoki-hmac-key-types.patch)"
+    );
 }
 
-/// Calls [`cryptoki_hmac_types_fixed`], and skips ([`skip`]) when the fix is missing, unless the
-/// run requires the suite through `require_var` (callers that computed the flag themselves passed
-/// `false`, or another suite's variable).
+/// Returns whether the HMAC key type fix is there ([`cryptoki_hmac_types_fixed`]), and skips
+/// ([`skip`]) when it is missing, unless the run requires the suite through `require_var`.
 pub fn hmac_types_fixed(require_var: &str) -> bool {
-    let fixed = cryptoki_hmac_types_fixed(false);
+    let fixed = cryptoki_hmac_types_fixed();
     if !fixed {
         skip("", require_var, "cryptoki lacks the HMAC key type fix; run through the Nix build");
     }

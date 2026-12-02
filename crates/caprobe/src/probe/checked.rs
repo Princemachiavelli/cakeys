@@ -1,9 +1,8 @@
 //! What checked a probe's `yes` (the `by` field in the profile): the host, with a check of its own,
-//! or nothing outside the module. Only this file makes a [`Checked`] value. The host's checks make
-//! it (a comparison with what the host knows, or a verification that the host ran), or
-//! [`Checked::unverified`] makes it. No probe family can therefore record that the host checked
-//! something that it did not check. The test `checked_is_made_only_here` keeps the constructor in
-//! this file.
+//! or nothing outside the module. Only this file makes a [`Checked`] value, because its field is
+//! private. The host's checks make it (a comparison with what the host knows, or a verification
+//! that the host ran), or [`Checked::unverified`] makes it. No probe family can therefore record
+//! that the host checked something that it did not check.
 
 use cakeys_profile::By;
 
@@ -47,27 +46,13 @@ impl Checked {
 mod tests {
     use super::*;
 
-    /// Only this file uses the constructor. Every other source file of the crate makes a
-    /// [`Checked`] with one of the functions above, and never with the struct literal, so that a
-    /// `Checked` cannot be faked.
+    /// A comparison checks on the host when the values are equal, and a verification when it
+    /// passed; anything else records that nothing outside the module checked.
     #[test]
-    fn checked_is_made_only_here() {
-        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files = vec![src];
-        let mut offenders = Vec::new();
-        while let Some(path) = files.pop() {
-            if path.is_dir() {
-                files.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
-            } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("probe/checked.rs") {
-                let text = std::fs::read_to_string(&path).unwrap();
-                if text.contains("Checked {") {
-                    offenders.push(path.display().to_string());
-                }
-            }
-        }
-        assert!(offenders.is_empty(), "a Checked made outside checked.rs: {offenders:?}");
+    fn what_checked_is_the_host_only_when_it_checked() {
         assert_eq!(Checked::same(&1, &1).map(Checked::by), Some(By::Host));
         assert_eq!(Checked::same(&1, &2), None);
+        assert_eq!(Checked::verified(Ok::<(), &str>(())).map(Checked::by), Ok(By::Host));
         assert_eq!(Checked::verified(Err::<(), _>("no")), Err("no"));
         assert_eq!(Checked::unverified().by(), By::Unverified);
     }
