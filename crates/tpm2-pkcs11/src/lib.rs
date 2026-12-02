@@ -109,28 +109,29 @@ pub mod fuzzing {
     use std::borrow::Cow;
 
     /// Checks `fix_ec_point` on `raw`. It must repair exactly the malformed
-    /// `04 <len> <len bytes>` with `len >= 0x80` that is not already DER. What it repairs must
-    /// be the DER of the same point, what it does not repair must be the input unchanged, and a
-    /// repaired value must not be changed again.
+    /// `04 <len> <len bytes>` with `len >= 0x80` that is not already DER, as the `der` crate
+    /// reads an OCTET STRING. What it repairs must be the DER of an OCTET STRING that holds the
+    /// same point, what it does not repair must be the input unchanged, and a repaired value
+    /// must not be changed again.
     ///
     /// # Panics
     ///
     /// Panics when any of these conditions does not hold.
     pub fn ec_point_fix(raw: &[u8]) {
-        let short =
-            |raw: &[u8]| matches!(raw, [0x04, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
-        let der = matches!(raw, [0x04, 0x81, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
-        let malformed = short(raw) && !der;
+        /// Returns the content of the DER OCTET STRING `b`, or `None` when `b` is not one.
+        fn octets(b: &[u8]) -> Option<&[u8]> {
+            use der::{Decode, asn1::OctetStringRef};
+            <&OctetStringRef>::from_der(b).ok().map(OctetStringRef::as_bytes)
+        }
+        // tpm2-pkcs11's encoding: a length of 0x80 or more written in one byte, as the short form.
+        let short = matches!(raw, [0x04, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
+        let malformed = short && octets(raw).is_none();
         let fixed = fix_ec_point(raw);
         assert_eq!(matches!(fixed, Cow::Owned(_)), malformed, "{raw:02x?}");
         match fixed {
             Cow::Borrowed(same) => assert_eq!(same, raw),
             Cow::Owned(fixed) => {
-                // `04 81 <len> <len bytes>` is the long form of the length that the input wrote
-                // in the short form.
-                assert_eq!(&fixed[..2], &[0x04, 0x81]);
-                assert_eq!(usize::from(fixed[2]), fixed.len() - 3);
-                assert_eq!(&fixed[3..], &raw[2..]);
+                assert_eq!(octets(&fixed), Some(&raw[2..]), "the repair is not the DER of the point");
                 assert!(matches!(fix_ec_point(&fixed), Cow::Borrowed(_)), "a repaired point is repaired again");
             }
         }
