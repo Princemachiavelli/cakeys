@@ -10,6 +10,7 @@
 //! (`--userpin`), where other local users can read it while the tool runs.
 
 use crate::attest::{Tpm2Options, store_dir_of};
+use cakeys_core::config::CkaId;
 use cakeys_core::types::{KeyType, ObjectClass};
 use cakeys_core::{KmError, Result};
 use cakeys_pkcs11::provider::ImportCtx;
@@ -22,7 +23,7 @@ use zeroize::Zeroizing;
 ///
 /// # Errors
 ///
-/// Returns `Validation` for a locator with neither `CKA_LABEL` nor `CKA_ID`. Returns
+/// Returns `Validation` for a `CKA_ID` that is not the text that `tpm2_ptool` takes. Returns
 /// `Unsupported` for a key type that the tool cannot import, or when `tpm2_ptool` is not on
 /// `PATH`. Returns `Unavailable` without a user PIN, or when the tool fails (with the tool's
 /// message, from which the PIN is removed).
@@ -43,14 +44,8 @@ pub(crate) fn import(ctx: &ImportCtx<'_>) -> Result<()> {
         }
         _ => return Err(unsupported(ctx)),
     };
-    let label = &ctx.locator.label;
-    if label.is_none() && ctx.locator.id.is_none() {
-        return Err(KmError::Validation(
-            format!("{}: tpm2_ptool imports under CKA_LABEL or CKA_ID, and the locator names neither", ctx.token_name)
-                .into(),
-        ));
-    }
-    let id = ctx.locator.id.as_deref().map(|hex| id_text(ctx.token_name, hex)).transpose()?;
+    let label = ctx.locator.label();
+    let id = ctx.locator.id().map(|id| id_text(ctx.token_name, id)).transpose()?;
     // The key never touches a disk. It goes into an anonymous in-memory file, which stays open in
     // this process until the tool is done. The tool and its children open the file through
     // /proc.
@@ -95,23 +90,22 @@ pub(crate) fn import(ctx: &ImportCtx<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Returns the `--id` value that makes `tpm2_ptool` store the `CKA_ID` that the locator names
-/// (`hex` is the ID's bytes in hex). The tool stores the text that it is given as the ID's bytes
+/// Returns the `--id` value that makes `tpm2_ptool` store the `CKA_ID` that the locator names.
+/// The tool stores the text that it is given as the ID's bytes
 /// (`CKA_ID = hexlify(id.encode())` in `commandlets_keys.py` of tpm2-pkcs11 1.10), so the function
 /// passes the text that those bytes spell. Bytes that do not spell such a text (bytes that are
 /// not UTF-8, a NUL byte, or no bytes at all) cannot reach the tool, so they are refused before
 /// the tool runs.
-fn id_text(token: &str, hex: &str) -> Result<String> {
+fn id_text(token: &str, id: &CkaId) -> Result<String> {
     let refuse = |why: &str| {
         KmError::Validation(
-            format!("{token}: tpm2_ptool takes CKA_ID as text, and the locator's CKA_ID '{hex}' {why}").into(),
+            format!("{token}: tpm2_ptool takes CKA_ID as text, and the locator's CKA_ID '{id}' {why}").into(),
         )
     };
-    let bytes = cakeys_core::hex::decode(hex).ok_or_else(|| refuse("is not hex"))?;
-    if bytes.is_empty() {
+    if id.as_bytes().is_empty() {
         return Err(refuse("is empty"));
     }
-    let text = String::from_utf8(bytes).map_err(|_| refuse("is not UTF-8 text"))?;
+    let text = String::from_utf8(id.as_bytes().to_vec()).map_err(|_| refuse("is not UTF-8 text"))?;
     if text.contains('\0') {
         return Err(refuse("holds a NUL byte"));
     }
@@ -162,19 +156,18 @@ mod tests {
     use super::*;
     use cakeys_core::config::{Locator, ObjectCfg, parse_config_with};
 
-    /// The import refuses these cases before `tpm2_ptool` runs: no PIN, a key that the tool
-    /// cannot import, and a locator with nothing to import under. The test also checks the
+    /// The import refuses these cases before `tpm2_ptool` runs: no PIN, and a key that the tool
+    /// cannot import. The test also checks the
     /// algorithm name of each HMAC key type, and that a failed run reports the failure without
     /// the PIN.
     #[test]
     fn imports_are_refused_before_the_tool_runs() {
         let text = "[tokens.t]\ntokenLabel = \"t\"\n[tokens.t.options]\ntpm2Store = \"/nonexistent/store\"\n";
         let cfg = parse_config_with(text, std::path::Path::new("keys.toml"), &|_| None).unwrap();
-        let labelled = Locator { label: Some("k".into()), id: Some("6b".into()) };
-        let nowhere = Locator { label: None, id: None };
+        let labelled = Locator::Both { label: "k".into(), id: CkaId::new(b"k".to_vec()) };
         let ec = ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Ec));
         let run = |pin: Option<&str>, object: &ObjectCfg, locator: &Locator| {
-            import(&ImportCtx { cfg: &cfg.tokens["t"], token_name: "t", pin, object, locator, key: b"not a key" })
+            import(&ImportCtx { cfg: &cfg.tokens()["t"], token_name: "t", pin, object, locator, key: b"not a key" })
         };
         let e = run(None, &ec, &labelled).unwrap_err();
         assert!(matches!(&e, KmError::Unavailable(m) if m.contains("needs the user PIN")), "{e}");
@@ -186,8 +179,6 @@ mod tests {
             let e = run(Some("987654"), &object, &labelled).unwrap_err();
             assert!(matches!(&e, KmError::Unsupported(m) if m.contains("imports EC and RSA private keys")), "{e}");
         }
-        let e = run(Some("987654"), &ec, &nowhere).unwrap_err();
-        assert!(matches!(&e, KmError::Validation(m) if m.contains("names neither")), "{e}");
         // The tool itself runs on a store that does not exist (or there is no tool at all), and
         // the failure never repeats the PIN.
         let hmac_key = ObjectCfg::new(ObjectClass::SecretKey, Some(KeyType::Sha256Hmac));
@@ -207,12 +198,13 @@ mod tests {
     /// text is refused before the tool runs, and is never imported under other bytes.
     #[test]
     fn the_id_is_passed_as_the_text_its_bytes_spell() {
-        assert_eq!(id_text("t", "3061").unwrap(), "0a");
-        assert_eq!(id_text("t", "6b6579").unwrap(), "key");
-        assert_eq!(id_text("t", "C3A9").unwrap(), "é");
-        assert_eq!(id_text("t", "0a01").unwrap(), "\n\u{1}");
-        for (hex, why) in [("ff", "not UTF-8"), ("6b00", "NUL"), ("", "empty"), ("0", "not hex")] {
-            let e = id_text("t", hex).unwrap_err();
+        let text = |hex: &str| id_text("t", &hex.parse().unwrap());
+        assert_eq!(text("3061").unwrap(), "0a");
+        assert_eq!(text("6b6579").unwrap(), "key");
+        assert_eq!(text("C3A9").unwrap(), "é");
+        assert_eq!(text("0a01").unwrap(), "\n\u{1}");
+        for (hex, why) in [("ff", "not UTF-8"), ("6b00", "NUL"), ("", "empty")] {
+            let e = text(hex).unwrap_err();
             assert!(
                 matches!(&e, KmError::Validation(m) if m.contains("takes CKA_ID as text") && m.contains(why)),
                 "{hex}: {e}"
@@ -222,9 +214,9 @@ mod tests {
         let text = "[tokens.t]\ntokenLabel = \"t\"\n[tokens.t.options]\ntpm2Store = \"/nonexistent/store\"\n";
         let cfg = parse_config_with(text, std::path::Path::new("keys.toml"), &|_| None).unwrap();
         let ec = ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Ec));
-        let locator = Locator { label: Some("k".into()), id: Some("ff".into()) };
+        let locator = Locator::Both { label: "k".into(), id: CkaId::new(vec![0xff]) };
         let e = import(&ImportCtx {
-            cfg: &cfg.tokens["t"],
+            cfg: &cfg.tokens()["t"],
             token_name: "t",
             pin: Some("987654"),
             object: &ec,

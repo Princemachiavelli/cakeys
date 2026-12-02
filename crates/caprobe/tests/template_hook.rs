@@ -57,20 +57,20 @@ impl Provider for RefusesSecrets {
         };
         ASKED.lock().unwrap().push(kind.to_owned());
         match req {
-            Template::Generate(d, Half::Key) if d.object.class == ObjectClass::SecretKey => {
+            Template::Generate(d, Half::Key) if d.object.class() == ObjectClass::SecretKey => {
                 Err(KmError::Unsupported("the test provider refuses secret-key generation".into()))
             }
-            Template::Generate(d, Half::Key) if d.object.curve.as_deref() == Some("secp256k1") => {
+            Template::Generate(d, Half::Key) if d.object.cfg().curve.as_deref() == Some("secp256k1") => {
                 Err(KmError::Unsupported("the test provider refuses secp256k1".into()))
             }
             // Each kind of move template is refused for one input.
-            Template::Import(d, Via::CreateObject) if d.object.curve.as_deref() == Some("secp384r1") => {
+            Template::Import(d, Via::CreateObject) if d.object.cfg().curve.as_deref() == Some("secp384r1") => {
                 Err(KmError::Unsupported("the test provider refuses the secp384r1 import".into()))
             }
-            Template::PublicHalf(d) if d.object.curve.as_deref() == Some("secp521r1") => {
+            Template::PublicHalf(d) if d.object.cfg().curve.as_deref() == Some("secp521r1") => {
                 Err(KmError::Unsupported("the test provider refuses the secp521r1 public half".into()))
             }
-            Template::Object(d) if d.object.class == ObjectClass::Data => {
+            Template::Object(d) if d.object.class() == ObjectClass::Data => {
                 Err(KmError::Unsupported("the test provider refuses data objects".into()))
             }
             _ => Ok(()),
@@ -111,7 +111,8 @@ fn the_write_probes_make_their_secret_keys_through_the_provider() {
     // each one.
     for cap in REFUSED_MOVES {
         assert_eq!(row(&profile, cap), None, "{cap}");
-        assert_eq!(profile.untested.get(cap).map(|u| u.why), Some(Why::Cakeys), "{cap}");
+        let c = Capability::parse(cap).unwrap();
+        assert_eq!(profile.untested.capabilities.get(&c).map(|u| u.why), Some(Why::Cakeys), "{cap}");
     }
     // No other row is the provider's refusal written as the module's no.
     let provider_said = |r: &&Row| r.evidence.as_deref().is_some_and(|e| e.starts_with("the test provider"));

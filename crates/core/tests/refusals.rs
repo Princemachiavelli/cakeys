@@ -133,7 +133,7 @@ fn every_object_is_typed_at_load() {
         assert!(e.to_string().contains("object 'unused'") && e.to_string().contains(why), "{why}: {e}");
     }
     let des3 = load(&unused("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_DES3\"")).unwrap();
-    let kind = des3.objects["unused"].kind().unwrap();
+    let kind = des3.object("unused").unwrap().kind();
     assert_eq!(kind, ObjectKind::Secret { key_type: KeyType::Des3, value_len: Some(24) });
 }
 
@@ -166,7 +166,7 @@ fn what_loads_is_usable() {
     at_load(&keys(AES, SIGN, ", binding = \"pop-sign\""), "applies to private keys only");
     at_load(&keys(AES, "attributes = { CKA_SIGN = false }", ""), "no re-verifiable identity");
 
-    let id = |cfg: &Config| cfg.specs["s"].tokens["t"].locator.id.clone();
+    let id = |cfg: &Config| cfg.specs()["s"].tokens["t"].locator.id().map(ToString::to_string);
     assert_eq!(id(&load(&located("{ CKA_LABEL = \"o\", CKA_ID = \"\" }")).unwrap()), Some(String::new()));
     assert_eq!(id(&load(&located("{ CKA_ID = \"0A\" }")).unwrap()), Some("0a".into()));
 }
@@ -178,10 +178,8 @@ fn names_that_select_nothing_are_refused() {
     assert!(matches!(&e, KmError::NotFound(m) if m.contains("has no token 'elsewhere'")), "{e}");
     let e = Target::new(&cfg, "nope", "t").err().unwrap();
     assert!(matches!(&e, KmError::NotFound(m) if m.contains("'nope'")), "{e}");
-    // A spec whose object keys.toml does not define is refused at load (17). A spec that is
-    // realised on a token that `[tokens]` does not define is also refused at load
-    // (`what_loads_is_usable`), and the plan still refuses it, for a config that was built in
-    // another way.
+    // A spec whose object keys.toml does not define is refused at load (17). So is a spec that is
+    // realised on a token that `[tokens]` does not define (`what_loads_is_usable`).
     let e = load(&keys(EC, SIGN, "").replace("object = \"o\"", "object = \"gone\"")).unwrap_err();
     assert!(e.exit_code() == 17 && e.to_string().contains("'gone'"), "{e}");
     // The address returns an object's one (spec, token) pair, or the reason why there is not
@@ -294,10 +292,10 @@ fn schemes_and_assurance_names_follow_the_class() {
     assert_eq!(names, ["proof", "fingerprint", "public"]);
     // An object's type prints in the form that keys.toml uses.
     let cfg = load(&keys(EC, SIGN, "")).unwrap();
-    let shown = cfg.objects["o"].to_string();
+    let shown = cfg.object("o").unwrap().cfg().to_string();
     assert_eq!(shown, "{ class = \"CKO_PRIVATE_KEY\", keyType = \"CKK_EC\", curve = \"secp256r1\" }");
     let located = load(&keys(EC, SIGN, "").replace("CKA_LABEL = \"o\"", "CKA_LABEL = \"o\", CKA_ID = \"0a\"")).unwrap();
-    assert!(located.specs["s"].tokens["t"].locator.to_string().contains("CKA_ID = \"0a\""));
+    assert!(located.specs()["s"].tokens["t"].locator.to_string().contains("CKA_ID = \"0a\""));
 }
 
 #[test]
@@ -319,12 +317,12 @@ fn locks_that_contradict_themselves_are_invalid() {
         format!(
             "version = 1\n[observations.\"{sri}\"]\nmechanisms = []\nmodule = {{ path = \"/m.so\", hash = \"md5-x\", description = \"\", manufacturer = \"\", version = \"\", cryptoki = \"\" }}\n"
         ),
-        "module hash",
+        "\"md5-x\" is not a sha256 SRI digest",
     );
     // The load checks the module hash of every observation, not only of the first one with a
     // hash. Before, a valid hash that sorted first allowed an invalid hash after it to load.
     let (first, second) = {
-        let (a, b) = (cakeys_core::id::sri(b"a"), cakeys_core::id::sri(b"b"));
+        let (a, b) = (cakeys_core::id::sri(b"a").to_string(), cakeys_core::id::sri(b"b").to_string());
         if a < b { (a, b) } else { (b, a) }
     };
     let observation = |key: &str, hash: &str| {
@@ -333,8 +331,8 @@ fn locks_that_contradict_themselves_are_invalid() {
         )
     };
     refused(
-        format!("version = 1\n{}{}", observation(&first, &sri), observation(&second, "md5-x")),
-        "module hash \"md5-x\"",
+        format!("version = 1\n{}{}", observation(&first, sri.as_str()), observation(&second, "md5-x")),
+        "\"md5-x\" is not a sha256 SRI digest",
     );
     refused("version = 1\n[observations.short]\nmechanisms = []\n".into(), "is not a sha256 SRI digest");
     // A directory is not a lock file, so the load fails with an I/O error and does not return an
@@ -599,7 +597,7 @@ const AES_TYPE: &str = "type = { class = \"CKO_SECRET_KEY\", keyType = \"CKK_AES
 #[test]
 fn lock_objects_keep_their_invariants() {
     use base64::Engine as _;
-    let (a, b, c) = (cakeys_core::id::sri(b"a"), cakeys_core::id::sri(b"b"), cakeys_core::id::sri(b"c"));
+    let [a, b, c] = [b"a", b"b", b"c"].map(|m| cakeys_core::id::sri(m).to_string());
     let lock = |objects: &[String]| format!("version = 1\n{}", objects.concat());
     let loaded = |objects: &[String]| {
         let text = lock(objects);
@@ -668,7 +666,7 @@ fn lock_objects_keep_their_invariants() {
 fn views_and_picks_say_what_is_there() {
     use cakeys_core::config::{Immutables, TokenObservation};
     let alias = load(&keys(EC, SIGN, "").replace("secp256r1", "P-256")).unwrap();
-    assert_eq!(alias.objects["o"].curve.as_deref(), Some("secp256r1"));
+    assert_eq!(alias.object("o").unwrap().cfg().curve.as_deref(), Some("secp256r1"));
 
     let more = keys(EC, SIGN, "")
         + "\n[specs.s2]\nobject = \"o\"\nattributes = { CKA_SIGN = true }\ntokens.t = { locator = { CKA_LABEL = \"o2\" }, origin = \"adopt\" }\n\
@@ -776,7 +774,7 @@ fn a_certificate_names_its_key_and_an_ed25519_proof_its_signer() {
 fn the_value_length_bound_is_inclusive() {
     let secret = |len: u64| format!("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_GENERIC_SECRET\"\nvalueLen = {len}");
     let most = u64::from(u32::MAX);
-    assert_eq!(load(&keys(&secret(most), SIGN, "")).unwrap().objects["o"].value_len, Some(most));
+    assert_eq!(load(&keys(&secret(most), SIGN, "")).unwrap().object("o").unwrap().cfg().value_len, Some(most));
     let e = load(&keys(&secret(most + 1), SIGN, "")).unwrap_err();
     assert_eq!(e.exit_code(), 17, "{e}");
     assert!(e.to_string().contains("is out of range"), "{e}");

@@ -88,8 +88,18 @@ pub struct ProbeCfg {
     /// mark the whole token. Each generation by the probe replaces the slot's key, and the key that
     /// the last generation made stays there (PIV cannot erase a key). The probe refuses a slot that
     /// holds anything other than its own certificate (`CN=cakeys-probe`, which each run leaves
-    /// there) or nothing.
-    pub scratch_id: Option<String>,
+    /// there) or nothing. It is not empty.
+    #[serde(default, deserialize_with = "scratch_id")]
+    pub scratch_id: Option<super::CkaId>,
+}
+
+/// Reads `probe.scratchId`: the hex of a `CKA_ID` of at least one byte.
+fn scratch_id<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<super::CkaId>, D::Error> {
+    let text = String::deserialize(d)?;
+    match crate::hex::decode(&text) {
+        Some(id) if !id.is_empty() => Ok(Some(super::CkaId::new(id))),
+        _ => Err(serde::de::Error::custom(format!("probe.scratchId {text:?} is not a hex CKA_ID"))),
+    }
 }
 
 /// A token's settings for camigrate (`[tokens.<t>.migrate]`, docs/CAMIGRATE.md).

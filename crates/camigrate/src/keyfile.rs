@@ -160,7 +160,7 @@ pub(crate) fn pem_text(bytes: &[u8]) -> Option<&str> {
 /// object: the `rfc7093m4` of a key, the `certhash` of a certificate, or the `valuehash` of a data
 /// object. The list is empty for a secret key, because only the token computes its commitments
 /// (docs/FILE.md F3).
-pub(crate) fn host_ids(object: &ObjectCfg, m: &Material) -> Vec<(Scheme, String)> {
+pub(crate) fn host_ids(object: &ObjectCfg, m: &Material) -> Vec<(Scheme, id::Sri)> {
     match object.class {
         Class::PrivateKey => m.spki.iter().map(|s| (Scheme::Rfc7093m4, id::sri(s))).collect(),
         Class::PublicKey => vec![(Scheme::Rfc7093m4, id::sri(&m.bytes))],

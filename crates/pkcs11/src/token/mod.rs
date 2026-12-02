@@ -484,11 +484,10 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// `Validation` when the locator names neither `CKA_LABEL` nor `CKA_ID`, or when its `CKA_ID`
-    /// is not hex. `Unavailable` when `C_FindObjects` fails.
+    /// `Unavailable` when `C_FindObjects` fails.
     pub fn find(&self, class: ObjectClass, loc: &Locator) -> Result<Vec<ObjectHandle>> {
         let mut template = vec![Attribute::Class(class)];
-        template.extend(locator_attrs(loc)?);
+        template.extend(locator_attrs(loc));
         self.session.find_objects(&template).map_err(ck("C_FindObjects"))
     }
 
@@ -498,10 +497,9 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// `Validation` for a locator that names neither `CKA_LABEL` nor `CKA_ID`, or that has a
-    /// `CKA_ID` that is not hex. `Unavailable` when `C_FindObjects` fails.
+    /// `Unavailable` when `C_FindObjects` fails.
     pub fn find_any(&self, loc: &Locator) -> Result<Vec<ObjectHandle>> {
-        self.session.find_objects(&locator_attrs(loc)?).map_err(ck("C_FindObjects"))
+        self.session.find_objects(&locator_attrs(loc)).map_err(ck("C_FindObjects"))
     }
 
     /// Looks up the objects that the SO marked `CKA_TRUSTED` on this token (docs/CAMIGRATE.md D2,
@@ -571,8 +569,7 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// `Validation` for a locator that names neither `CKA_LABEL` nor `CKA_ID`, or that has a
-    /// `CKA_ID` that is not hex. `Unavailable` when `C_FindObjects` fails.
+    /// `Unavailable` when `C_FindObjects` fails.
     pub fn occupied(&self, object: &ObjectCfg, loc: &Locator, spki: Option<&[u8]>) -> Result<Occupied> {
         let class = class_of(object);
         let mut out = Occupied::default();

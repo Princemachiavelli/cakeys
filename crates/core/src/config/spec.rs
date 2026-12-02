@@ -180,38 +180,122 @@ impl KeyOrigin {
     }
 }
 
-/// The values, chosen by the user, that name the object on one token. They are not part of the
-/// spec digest.
+/// A `CKA_ID`: bytes, which keys.toml and the lock write as hex. Hex in upper or lower case reads,
+/// and the lock writes lower case, so `0A` and `0a` name one object. An empty `CKA_ID` is the ID
+/// of a real object.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CkaId(Vec<u8>);
+
+impl CkaId {
+    /// Returns the `CKA_ID` of the bytes `id`.
+    #[must_use]
+    pub fn new(id: Vec<u8>) -> CkaId {
+        CkaId(id)
+    }
+
+    /// The bytes of the `CKA_ID`.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl std::str::FromStr for CkaId {
+    type Err = String;
+
+    /// Reads a `CKA_ID` from its hex, and refuses text that is not the hex of whole bytes.
+    fn from_str(s: &str) -> std::result::Result<CkaId, String> {
+        crate::hex::decode(s).map(CkaId).ok_or_else(|| format!("CKA_ID '{s}' is not hex"))
+    }
+}
+
+/// Formats the `CKA_ID` as lower-case hex.
+impl std::fmt::Display for CkaId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&crate::hex::encode(&self.0))
+    }
+}
+
+impl Serialize for CkaId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for CkaId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<CkaId, D::Error> {
+        String::deserialize(deserializer)?.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// The values, chosen by the user, that name the object on one token: its `CKA_LABEL`, its
+/// `CKA_ID`, or both. keys.toml and the lock write it as `{ CKA_LABEL = "k", CKA_ID = "01" }`,
+/// and a locator with neither does not read. It is not part of the spec digest.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Locator {
+#[serde(try_from = "LocatorFields", into = "LocatorFields")]
+pub enum Locator {
     /// The object's `CKA_LABEL`.
-    #[serde(rename = "CKA_LABEL", skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    /// The object's `CKA_ID`, encoded as hex.
-    #[serde(rename = "CKA_ID", skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    Label(String),
+    /// The object's `CKA_ID`.
+    Id(CkaId),
+    /// Both.
+    Both {
+        /// The object's `CKA_LABEL`.
+        label: String,
+        /// The object's `CKA_ID`.
+        id: CkaId,
+    },
 }
 
 impl Locator {
-    /// Refuses a locator that no search can use, and writes its `CKA_ID` in lower case so that
-    /// `0A` and `0a` name one object. An empty `CKA_ID` is the ID of a real object, and it is
-    /// kept.
-    ///
-    /// # Errors
-    ///
-    /// Returns the reason when the locator names neither `CKA_LABEL` nor `CKA_ID`, or when its
-    /// `CKA_ID` is not hex.
-    pub fn canonicalize(&mut self) -> std::result::Result<(), String> {
-        if self.label.is_none() && self.id.is_none() {
-            return Err("locator needs CKA_LABEL and/or CKA_ID".into());
+    /// The object's `CKA_LABEL`, if the locator names one.
+    #[must_use]
+    pub fn label(&self) -> Option<&str> {
+        match self {
+            Locator::Label(label) | Locator::Both { label, .. } => Some(label),
+            Locator::Id(_) => None,
         }
-        if let Some(id) = &mut self.id {
-            if crate::hex::decode(id).is_none() {
-                return Err(format!("CKA_ID '{id}' is not hex"));
-            }
-            id.make_ascii_lowercase();
+    }
+
+    /// The object's `CKA_ID`, if the locator names one.
+    #[must_use]
+    pub fn id(&self) -> Option<&CkaId> {
+        match self {
+            Locator::Id(id) | Locator::Both { id, .. } => Some(id),
+            Locator::Label(_) => None,
         }
-        Ok(())
+    }
+}
+
+/// A locator as keys.toml and the lock write it.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct LocatorFields {
+    #[serde(rename = "CKA_LABEL", default, skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(rename = "CKA_ID", default, skip_serializing_if = "Option::is_none")]
+    id: Option<CkaId>,
+}
+
+impl TryFrom<LocatorFields> for Locator {
+    type Error = &'static str;
+
+    fn try_from(f: LocatorFields) -> std::result::Result<Locator, &'static str> {
+        match (f.label, f.id) {
+            (Some(label), Some(id)) => Ok(Locator::Both { label, id }),
+            (Some(label), None) => Ok(Locator::Label(label)),
+            (None, Some(id)) => Ok(Locator::Id(id)),
+            (None, None) => Err("locator needs CKA_LABEL and/or CKA_ID"),
+        }
+    }
+}
+
+impl From<Locator> for LocatorFields {
+    fn from(l: Locator) -> LocatorFields {
+        match l {
+            Locator::Label(label) => LocatorFields { label: Some(label), id: None },
+            Locator::Id(id) => LocatorFields { label: None, id: Some(id) },
+            Locator::Both { label, id } => LocatorFields { label: Some(label), id: Some(id) },
+        }
     }
 }

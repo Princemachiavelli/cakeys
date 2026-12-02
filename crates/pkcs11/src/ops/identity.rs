@@ -87,15 +87,15 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
     let pinned = |scheme: Scheme| lock.objects.get(t.object_name).and_then(|o| o.ids.get(scheme.name()));
     let mismatch = |scheme: Scheme, got: String| KmError::HashMismatch {
         what: format!("{t}: the key on the host"),
-        expected: pinned(scheme).cloned().unwrap_or_else(|| format!("a locked {}", scheme.name())),
+        expected: pinned(scheme).map_or_else(|| format!("a locked {}", scheme.name()), ToString::to_string),
         got,
         check: Check::IdentityMaterial,
     };
-    match t.object.class {
+    match t.object.class() {
         Class::PrivateKey => {
             let got = id::sri(&id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(&key.0)?)?);
             if pinned(Scheme::Rfc7093m4) != Some(&got) {
-                return Err(mismatch(Scheme::Rfc7093m4, got));
+                return Err(mismatch(Scheme::Rfc7093m4, got.to_string()));
             }
         }
         Class::SecretKey => {
@@ -104,8 +104,8 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
             for c in commits_of(t) {
                 let Some(want) = pinned(c.scheme()) else { continue };
                 let got = host_commit(c, &key.0, &c.input(&label, t.object.cfg()))
-                    .map_or_else(|| format!("a {}-byte key", key.0.len()), |out| id::sri(&out));
-                if &got != want {
+                    .map_or_else(|| format!("a {}-byte key", key.0.len()), |out| id::sri(&out).to_string());
+                if *want != got {
                     return Err(mismatch(c.scheme(), got));
                 }
                 checked += 1;
@@ -113,7 +113,7 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
             let commitments = lock
                 .objects
                 .get(t.object_name)
-                .map(|o| o.ids.keys().filter(|s| Scheme::from_name(s).is_some_and(Scheme::is_commitment)).count());
+                .map(|o| o.ids.keys().filter(|s| s.scheme().is_some_and(Scheme::is_commitment)).count());
             if checked == 0 && commitments.unwrap_or_default() > 0 {
                 return Err(KmError::Unsupported(
                     format!("{t}: the lock pins the key by commitments this process does not compute").into(),
@@ -127,7 +127,7 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
 
 /// Returns every commitment by which the lock may record a secret key of the key type of `t`.
 fn commits_of(t: &Target) -> Vec<Commit> {
-    let Some(kt) = t.object.key_type else { return vec![] };
+    let Some(kt) = t.object.key_type() else { return vec![] };
     block_commits(kt).map_or_else(|| HmacHash::for_key_type(kt).map(Commit::Hmac).into_iter().collect(), <[_]>::to_vec)
 }
 
@@ -203,12 +203,14 @@ mod tests {
     use super::*;
     use cakeys_core::config::Config;
 
+    /// Returns keys.toml with the secret key `object`, which is extractable, so that every
+    /// commitment of its key type identifies it.
     fn config(object: &str) -> Config {
-        toml::from_str(&format!(
+        cakeys_core::testing::config(&format!(
             "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.k]\n{object}\n\n\
-             [specs.s]\nobject = \"k\"\ntokens.t = {{ locator = {{ CKA_LABEL = \"k\" }} }}\n"
+             [specs.s]\nobject = \"k\"\nattributes = {{ CKA_EXTRACTABLE = true }}\n\
+             tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n"
         ))
-        .unwrap()
     }
 
     fn pinning(t: &Target, ids: &[(Commit, &[u8])]) -> Lock {
@@ -246,7 +248,7 @@ mod tests {
         assert!(matches!(checked(&t, &both, &key), Err(KmError::HashMismatch { .. })), "one of two");
         assert!(checked(&t, &Lock::default(), &other).is_ok(), "a first use");
         let mut unknown = Lock::default();
-        unknown.objects.entry("k".into()).or_default().ids.insert("commitment".into(), "sha256-x".into());
+        unknown.objects.entry("k".into()).or_default().ids.insert("commitment".into(), id::sri(b"x"));
         assert!(matches!(checked(&t, &unknown, &key), Err(KmError::Unsupported(_))), "pinned by no AES commitment");
         // The input of `kcv-ecb` for this key is the first 16 bytes of the SHA-256 of the
         // scheme's own label, as the AES oracle computes it.

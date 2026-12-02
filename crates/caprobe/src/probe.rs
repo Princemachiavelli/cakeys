@@ -15,7 +15,7 @@
 //! module in order to measure the module (a bare key pair, a derive without a default, the keys
 //! of a wrap probe), and the probe sends them without the provider's adjustment.
 
-use cakeys_core::config::{AttrValue, Binding, Locator, Object, ObjectCfg, SpecCfg, TokenCfg};
+use cakeys_core::config::{AttrValue, Binding, CkaId, Locator, Object, ObjectCfg, SpecCfg, TokenCfg};
 use cakeys_core::id::Curve;
 use cakeys_core::migrate::OaepHash;
 use cakeys_core::pop::{self, RsaPadding};
@@ -106,7 +106,7 @@ enum Target {
     /// Security Officer, into device slots that it selects by `CKA_ID` (ykcs11). Each generation
     /// replaces the slot's key in an SO session. The probe destroys nothing, because PIV cannot
     /// erase a key, so the last key generated stays in the slot.
-    Slot(Vec<u8>),
+    Slot(CkaId),
 }
 
 /// Probes `tok`. The read-only probes always run. When `write` is set, the write probes also run
@@ -182,7 +182,7 @@ pub(crate) fn probe(tok: &Token, cfg: &TokenCfg, write: Option<u32>) -> Result<P
         ));
     }
     if let Target::Slot(id) = &target {
-        check_slot(tok, id)?;
+        check_slot(tok, id.as_bytes())?;
     }
     let mut made = Made {
         tok,
@@ -226,10 +226,7 @@ fn target(tok: &Token, cfg: &TokenCfg) -> Result<Target> {
                 .into(),
             ));
         }
-        // The config loader has already validated it.
-        let id = cakeys_core::hex::decode(id)
-            .ok_or_else(|| KmError::Validation(format!("probe.scratchId {id:?} is not hex").into()))?;
-        return Ok(Target::Slot(id));
+        return Ok(Target::Slot(id.clone()));
     }
     if cfg.probe.scratch_id.is_some() {
         return Err(KmError::Validation(
@@ -898,7 +895,7 @@ impl Made<'_> {
         let session = self.session;
         let locator = match &self.scratch.target {
             Target::Labels => None,
-            Target::Slot(id) => Some(Attribute::Id(id.clone())),
+            Target::Slot(id) => Some(Attribute::Id(id.as_bytes().to_vec())),
         };
         let Some(id) = locator else {
             let label = self.scratch.label();
@@ -968,16 +965,16 @@ impl Made<'_> {
     fn create(&mut self, object: &ObjectCfg, spec: &SpecCfg) -> Result<Created> {
         // The probe does not ask the module for a type that cakeys cannot parse (a curve that no
         // crate encodes). That case is undecided, like any refusal without a `CKR_*` value.
-        let object = match Object::new(object) {
+        let object = match Object::parse(object) {
             Ok(o) => o,
             Err(e) => return Ok(Created::Undecided(e)),
         };
         let (loc, label) = match &self.scratch.target {
             Target::Labels => {
                 let label = self.scratch.label();
-                (Locator { label: Some(label.clone()), id: None }, Some(label))
+                (Locator::Label(label.clone()), Some(label))
             }
-            Target::Slot(id) => (Locator { label: None, id: Some(cakeys_core::hex::encode(id)) }, None),
+            Target::Slot(id) => (Locator::Id(id.clone()), None),
         };
         let note = match self.tok.create(object, spec, &loc, None) {
             Ok(note) => note,
@@ -1012,12 +1009,12 @@ impl Made<'_> {
         object: &ObjectCfg,
         spec: &SpecCfg,
     ) -> Result<std::result::Result<ObjectHandle, KmError>> {
-        let object = match Object::new(object) {
+        let object = match Object::parse(object) {
             Ok(o) => o,
             Err(e) => return Ok(Err(e)),
         };
         let label = self.scratch.label();
-        let loc = Locator { label: Some(label.clone()), id: None };
+        let loc = Locator::Label(label.clone());
         match self.tok.create(object, spec, &loc, None) {
             Ok(_) => {}
             Err(e) if so_login(&e) => return Err(e),
@@ -1231,8 +1228,8 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
 /// Returns the provider's refusal.
 fn secret_template(tok: &Token, key_type: Kt, label: &str, template: Vec<Attribute>) -> Result<Vec<Attribute>> {
     let object = ObjectCfg { value_len: Some(32u32.into()), ..ObjectCfg::new(Class::SecretKey, Some(key_type)) };
-    let locator = Locator { label: Some(label.to_owned()), id: None };
-    let declared = Declared { object: Object::new(&object)?, spec: &spec(&[], &[]), locator: &locator };
+    let locator = Locator::Label(label.to_owned());
+    let declared = Declared { object: Object::parse(&object)?, spec: &spec(&[], &[]), locator: &locator };
     tok.provider.adjusted(&Template::Generate(declared, Half::Key), template)
 }
 

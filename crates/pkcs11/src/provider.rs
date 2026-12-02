@@ -754,7 +754,7 @@ pub struct Commitment {
     /// The bytes on which the token operated (`Commit::input`, with the run's commitment label).
     pub input: Vec<u8>,
     /// The commitment's ID, which is the SRI digest of the token's output.
-    pub id: String,
+    pub id: cakeys_core::id::Sri,
 }
 
 impl AttestCtx<'_> {
@@ -783,9 +783,9 @@ pub struct Attested {
     /// The attestation scheme.
     pub scheme: Scheme,
     /// The per-device attestation ID.
-    pub id: String,
+    pub id: cakeys_core::id::Sri,
     /// The SRI digest of the anchor against which the attestation was verified.
-    pub root: String,
+    pub root: cakeys_core::id::Sri,
     /// The reason why the chain would fail `check` although it was verified: its dates, under
     /// [`ChainTime::Warn`].
     pub warning: Option<String>,

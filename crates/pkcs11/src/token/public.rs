@@ -23,7 +23,7 @@ use x509_cert::der::{Decode as _, Encode as _};
 /// `Conflict` when `bytes` is not the kind of value that the class holds. `Validation` for a
 /// class that is not a public object.
 pub fn public_object_attrs(object: Object<'_>, bytes: &[u8]) -> Result<Vec<Attribute>> {
-    match object.class {
+    match object.class() {
         Class::Certificate => {
             let cert = x509_cert::Certificate::from_der(bytes).map_err(|e| {
                 KmError::Conflict(Reason::check(
@@ -134,11 +134,11 @@ mod tests {
         let rsa = id::rsa_spki(&[0xc5; 256], &[1, 0, 1]).unwrap();
         let mut rsa_object = ObjectCfg::new(Class::PublicKey, Some(Kt::Rsa));
         rsa_object.modulus_bits = Some(2048);
-        assert!(public_key_attrs(Object::new(&rsa_object).unwrap(), &rsa).is_ok());
+        assert!(public_key_attrs(Object::parse(&rsa_object).unwrap(), &rsa).is_ok());
         for declared in Curve::ALL {
             let object = key_on(declared);
             for held in Curve::ALL {
-                let made = public_key_attrs(Object::new(&object).unwrap(), &spki_on(held));
+                let made = public_key_attrs(Object::parse(&object).unwrap(), &spki_on(held));
                 if held == declared {
                     assert!(made.unwrap().contains(&Attribute::EcParams(declared.params().to_vec())));
                     continue;
@@ -149,12 +149,12 @@ mod tests {
                     "{declared:?} given {held:?}: {e}"
                 );
             }
-            let e = public_key_attrs(Object::new(&object).unwrap(), &rsa).unwrap_err();
+            let e = public_key_attrs(Object::parse(&object).unwrap(), &rsa).unwrap_err();
             assert!(matches!(&e, KmError::Conflict(m) if m.contains("an RSA key")), "{e}");
-            let e = public_key_attrs(Object::new(&rsa_object).unwrap(), &spki_on(declared)).unwrap_err();
+            let e = public_key_attrs(Object::parse(&rsa_object).unwrap(), &spki_on(declared)).unwrap_err();
             assert!(matches!(&e, KmError::Conflict(m) if m.contains(declared.display())), "{e}");
         }
-        let e = public_key_attrs(Object::new(&key_on(Curve::P256)).unwrap(), b"no SPKI").unwrap_err();
+        let e = public_key_attrs(Object::parse(&key_on(Curve::P256)).unwrap(), b"no SPKI").unwrap_err();
         assert!(matches!(e, KmError::Conflict(_)), "{e}");
     }
 }

@@ -30,7 +30,7 @@ impl Run<'_> {
         let source = self.source(from, source, notes)?;
         cakeys_pkcs11::ops::verify(&src, &source, &self.lock, notes)?;
         let h = source
-            .find_key(&src.object, &src.on_token.locator, false)?
+            .find_key(src.object.cfg(), &src.on_token.locator, false)?
             .ok_or_else(|| KmError::NotFound(src.to_string().into()))?;
         let kwp = sealed::rfc5649(&source).ok_or_else(|| {
             source.unsupported_for(
@@ -289,12 +289,12 @@ impl Run<'_> {
     ) -> anyhow::Result<()> {
         let cfg = &self.opener.cfg;
         let from_file = |o: &str| {
-            cfg.specs
+            cfg.specs()
                 .values()
                 .any(|s| s.object == o && s.tokens.get(token).is_some_and(|t| t.key_origin() == KeyOrigin::File))
         };
         for o in objects {
-            if !cfg.objects.contains_key(o) {
+            if cfg.object(o).is_none() {
                 return Err(KmError::Validation(format!("unknown object '{o}'").into()).into());
             }
             if !from_file(o) {
@@ -305,9 +305,8 @@ impl Run<'_> {
             }
         }
         let mut wanted: Vec<&str> = cfg
-            .objects
-            .keys()
-            .map(String::as_str)
+            .objects()
+            .map(|(name, _)| name)
             .filter(|o| from_file(o) && (objects.is_empty() || objects.iter().any(|n| n == o)))
             .collect();
         if wanted.is_empty() {
@@ -315,7 +314,7 @@ impl Run<'_> {
         }
         // Private and secret keys come first, so that a public key object finds the public half
         // that the import of its private key created.
-        wanted.sort_by_key(|o| !cfg.objects[*o].class.is_key() || cfg.objects[*o].class == Class::PublicKey);
+        wanted.sort_by_key(|o| cfg.object(o).is_none_or(|o| !o.class().is_key() || o.class() == Class::PublicKey));
         // A refusal before the first object still prints a row for each object.
         let access = if how.dry_run { Access::DryWrite } else { Access::Write };
         let target = specs_select(cfg, specs, wanted.iter().copied(), token, FROM_FILE)
@@ -362,7 +361,7 @@ impl Run<'_> {
 /// `PreconditionFailed` (14) when the lock pins no `rfc7093m4` for `object`.
 fn local_key_id(lock: &Lock, object: &str) -> cakeys_core::Result<String> {
     let scheme = cakeys_core::id::Scheme::Rfc7093m4.name();
-    lock.objects.get(object).and_then(|o| o.ids.get(scheme)).cloned().ok_or_else(|| {
+    lock.objects.get(object).and_then(|o| o.ids.get(scheme)).map(ToString::to_string).ok_or_else(|| {
         KmError::PreconditionFailed(Reason::check(
             Check::ImportLocked,
             format!("the lock pins no {scheme} for '{object}', which a PKCS#12 pairs its key and certificate by"),
@@ -406,7 +405,7 @@ fn file_passphrase(cfg: &Config, object: &str, over: Option<&Path>) -> cakeys_co
     if let Some(path) = over {
         return read_passphrase(path).map(Some);
     }
-    if let Some(var) = cfg.object_migrate.get(object).and_then(|m| m.passphrase_env.as_deref()) {
+    if let Some(var) = cfg.object_migrate().get(object).and_then(|m| m.passphrase_env.as_deref()) {
         let pass = cakeys_core::secret::read(&format!("object '{object}': the passphrase"), Some(var), None)?;
         return pass.map(|p| non_empty(p, &format_args!("object '{object}': env var {var}"))).transpose();
     }
@@ -431,7 +430,7 @@ fn from_its_file(
     if public::already_there(dst, to, lock, notes)? {
         return Ok(Filed::Moved(public::Moved::AlreadyThere, String::new()));
     }
-    let class = dst.object.class;
+    let class = dst.object.class();
     // A data object is private unless the spec says that it is public (`Target::needs_login`). The
     // lock records nothing about the object here yet.
     let private_data = class == Class::Data && dst.needs_login(lock);
@@ -462,16 +461,14 @@ fn from_its_file(
         ));
     }
     let pass = file_passphrase(cfg, dst.object_name, how.pass)?;
-    let encoding = cfg.object_migrate.get(dst.object_name).and_then(|m| m.encoding);
-    let m =
-        keyfile::read(&bytes, &dst.object, private_data, pass.as_ref().map(|p| p.as_str()), encoding).map_err(|e| {
-            match e {
-                KmError::Validation(why) => KmError::Validation(format!("{}: {why}", path.display()).into()),
-                other => other,
-            }
+    let encoding = cfg.object_migrate().get(dst.object_name).and_then(|m| m.encoding);
+    let m = keyfile::read(&bytes, dst.object.cfg(), private_data, pass.as_ref().map(|p| p.as_str()), encoding)
+        .map_err(|e| match e {
+            KmError::Validation(why) => KmError::Validation(format!("{}: {why}", path.display()).into()),
+            other => other,
         })?;
     drop(bytes);
-    let ids = keyfile::host_ids(&dst.object, &m);
+    let ids = keyfile::host_ids(dst.object.cfg(), &m);
     let locked = lock.objects.get(dst.object_name).map(|o| &o.ids);
     for (scheme, got) in &ids {
         if let Some(want) = locked.and_then(|l| l.get(scheme.name()))
@@ -479,8 +476,8 @@ fn from_its_file(
         {
             return Err(KmError::HashMismatch {
                 what: format!("{dst}: the material in {}", path.display()),
-                expected: want.clone(),
-                got: got.clone(),
+                expected: want.to_string(),
+                got: got.to_string(),
                 check: Check::IdentityMaterial,
             });
         }
@@ -516,7 +513,7 @@ fn from_its_file(
     if first_use && !ids.is_empty() {
         let entry = lock.objects.entry(dst.object_name.to_owned()).or_default();
         entry.object_type = Some(dst.object.cfg().clone());
-        entry.ids.extend(ids.iter().map(|(s, v)| (s.name().to_owned(), v.clone())));
+        entry.ids.extend(ids.iter().map(|(s, v)| ((*s).into(), v.clone())));
     }
     let method = m.method.name();
     let origin = Origin { from: "file".into(), method: method.clone(), exposure: m.exposure, declared: false };
@@ -553,7 +550,7 @@ mod tests {
         let mut object = cakeys_core::config::LockObject::default();
         object.ids.insert("rfc7093m4".into(), id.clone());
         lock.objects.insert("k".into(), object);
-        assert_eq!(local_key_id(&lock, "k").unwrap(), id);
+        assert_eq!(local_key_id(&lock, "k").unwrap(), id.as_str());
         lock.objects.insert("bare".into(), cakeys_core::config::LockObject::default());
         for unpinned in ["bare", "absent"] {
             let e = local_key_id(&lock, unpinned).unwrap_err();

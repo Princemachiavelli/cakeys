@@ -3,9 +3,13 @@
 //! recorded or `create` made ([`Realisation`]), or the plan of a `create --dry-run` pair
 //! ([`DryPlan`]).
 
+use cakeys_core::config::{AttestationRecord, AttrValue, Binding, Immutables, Mode};
+use cakeys_core::id::{SchemeKey, Sri};
+use cakeys_core::plan::Assurance;
 use cakeys_core::reconcile::Resolved;
 use cakeys_core::{Check, KmError, Rule};
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The row of one pair, with the verb's own fields `X` after the row's fields. The process exit
 /// code follows from the rows. It is 22 if the lock was written, even if a pair failed after the
@@ -67,22 +71,73 @@ pub struct DeferredRow {
 }
 
 /// The fields of the row of a pair that `lock` recorded or that `create` made: the realisation,
-/// as `resolve` prints it, without its `object`, `spec` and `token`, which the row already holds.
-/// The fields are in the order of a `serde_json::Map`, sorted by name at every depth, where
-/// `resolve` prints them in the order of [`Resolved`].
-#[derive(Debug)]
-pub struct Realisation(pub Resolved);
+/// as `resolve` prints it ([`Resolved`]), without its `object`, `spec` and `token`, which the row
+/// already holds. The fields are declared in the order in which the row prints them, which is the
+/// order of [`Resolved`]. Each field means what the field of the same name in [`Resolved`] means.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Realisation {
+    /// The RFC 7512 URI of the object that the run found.
+    pub uri: String,
+    /// The identity mode in which the run computed the IDs.
+    pub mode: Mode,
+    /// True when the run adopted the object through its public key object only.
+    pub public_only: bool,
+    /// The SRI digest of the spec.
+    pub spec_digest: Sri,
+    /// The IDs that the run computed, by scheme.
+    pub ids: BTreeMap<SchemeKey, Sri>,
+    /// For a private key: how the run bound the private object to `ids`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Binding>,
+    /// What the check establishes when the token may return false data.
+    pub assurance: Assurance,
+    /// The policy attributes that the run observed on the object.
+    pub policy: BTreeMap<String, AttrValue>,
+    /// The attributes that were fixed when the object was created.
+    #[serde(default, skip_serializing_if = "Immutables::is_empty")]
+    pub immutables: Immutables,
+    /// The label with which the run computed the commitment schemes in `ids`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commitment_label: Option<String>,
+    /// The attestation that the run computed for this realisation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attestation: Option<AttestationRecord>,
+}
 
-impl Serialize for Realisation {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::Error as _;
-        let serde_json::Value::Object(mut fields) = serde_json::to_value(&self.0).map_err(S::Error::custom)? else {
-            return Err(S::Error::custom("a realisation serializes as an object"));
-        };
-        for own in ["object", "spec", "token"] {
-            fields.remove(own);
+impl From<Resolved> for Realisation {
+    fn from(r: Resolved) -> Realisation {
+        // Every field is named, so that a field added to `Resolved` must be placed here too.
+        let Resolved {
+            object: _,
+            spec: _,
+            token: _,
+            uri,
+            mode,
+            public_only,
+            spec_digest,
+            ids,
+            binding,
+            assurance,
+            policy,
+            immutables,
+            commitment_label,
+            attestation,
+            public_key: _,
+        } = r;
+        Realisation {
+            uri,
+            mode,
+            public_only,
+            spec_digest,
+            ids,
+            binding,
+            assurance,
+            policy,
+            immutables,
+            commitment_label,
+            attestation,
         }
-        fields.serialize(serializer)
     }
 }
 
@@ -185,9 +240,7 @@ pub fn refused(mut errors: Vec<KmError>, what: &str) -> Option<KmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cakeys_core::config::{AttestationRecord, AttrValue, Binding, Immutables, Mode};
     use cakeys_core::{Check, Reason};
-    use std::collections::BTreeMap;
 
     /// A refusal by a check names the check in its row's `rule`, as a refusal by a plan's rule
     /// names the rule (docs/CAKEYS.md, "Rules and checks"). A mismatch of the material is
@@ -226,6 +279,9 @@ mod tests {
         assert!(!Outcome::failed("o", "s", "t", &anyhow::Error::from(wrong_pin)).device);
     }
 
+    const SRI_A: &str = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+    const SRI_B: &str = "sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=";
+
     fn resolved() -> Resolved {
         Resolved {
             object: "o".into(),
@@ -234,10 +290,13 @@ mod tests {
             uri: "pkcs11:object=o".into(),
             mode: Mode::WrapRebind,
             public_only: false,
-            spec_digest: "sha256-d".into(),
-            ids: BTreeMap::from([("spki-sha256".into(), "sha256-a".into()), ("cert".into(), "sha256-b".into())]),
+            spec_digest: SRI_A.parse().unwrap(),
+            ids: BTreeMap::from([
+                ("rfc7093m4".into(), SRI_A.parse().unwrap()),
+                ("certhash".into(), SRI_B.parse().unwrap()),
+            ]),
             binding: Some(Binding::PopSign),
-            assurance: cakeys_core::plan::Assurance::Proof,
+            assurance: Assurance::Proof,
             policy: BTreeMap::from([
                 ("CKA_SIGN".into(), AttrValue::Bool(true)),
                 ("CKA_ALLOWED_MECHANISMS".into(), AttrValue::Mechanisms(vec!["CKM_ECDSA".into()])),
@@ -251,34 +310,50 @@ mod tests {
             commitment_label: Some("lbl".into()),
             attestation: Some(AttestationRecord {
                 kind: "yubico-piv".into(),
-                root: "sha256-r".into(),
-                id: "sha256-i".into(),
+                root: SRI_B.parse().unwrap(),
+                id: SRI_A.parse().unwrap(),
             }),
             public_key: None,
         }
     }
 
-    /// A `lock` or `create` row holds the realisation's fields after the row's own, sorted by
-    /// name at every depth, and names its object, spec and token once. A row read as `Outcome`
-    /// keeps the row's own fields and ignores the realisation's.
+    /// A `lock` or `create` row holds the realisation's fields after the row's own, in the order
+    /// of `Resolved` at every depth, and names its object, spec and token once. It reads back as
+    /// the same row, and a row read as `Outcome` keeps the row's own fields and ignores the
+    /// realisation's.
     #[test]
-    fn a_realisation_row_prints_its_fields_sorted_after_the_rows() {
-        let row = Outcome::passed("o", "s", "t", "locked").with(Some(Realisation(resolved())));
+    fn a_realisation_row_prints_its_fields_after_the_rows() {
+        let row = Outcome::passed("o", "s", "t", "locked").with(Some(Realisation::from(resolved())));
         let text = serde_json::to_string(&row).unwrap();
         let want = concat!(
             r#"{"object":"o","spec":"s","token":"t","outcome":"locked","exit":0,"device":false,"#,
-            r#""assurance":"proof","attestation":{"id":"sha256-i","kind":"yubico-piv","root":"sha256-r"},"#,
-            r#""binding":"pop-sign","commitmentLabel":"lbl","ids":{"cert":"sha256-b","spki-sha256":"sha256-a"},"#,
-            r#""immutables":{"CKA_ALWAYS_SENSITIVE":false,"CKA_KEY_GEN_MECHANISM":"CKM_EC_KEY_PAIR_GEN","#,
-            r#""CKA_LOCAL":true,"CKA_NEVER_EXTRACTABLE":true},"mode":"wrap-rebind","#,
-            r#""policy":{"CKA_ALLOWED_MECHANISMS":["CKM_ECDSA"],"CKA_SIGN":true},"publicOnly":false,"#,
-            r#""specDigest":"sha256-d","uri":"pkcs11:object=o"}"#,
+            r#""uri":"pkcs11:object=o","mode":"wrap-rebind","publicOnly":false,"#,
+            r#""specDigest":"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=","#,
+            r#""ids":{"certhash":"sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=","#,
+            r#""rfc7093m4":"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="},"#,
+            r#""binding":"pop-sign","assurance":"proof","#,
+            r#""policy":{"CKA_ALLOWED_MECHANISMS":["CKM_ECDSA"],"CKA_SIGN":true},"#,
+            r#""immutables":{"CKA_LOCAL":true,"CKA_NEVER_EXTRACTABLE":true,"CKA_ALWAYS_SENSITIVE":false,"#,
+            r#""CKA_KEY_GEN_MECHANISM":"CKM_EC_KEY_PAIR_GEN"},"commitmentLabel":"lbl","#,
+            r#""attestation":{"kind":"yubico-piv","root":"sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=","#,
+            r#""id":"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="}}"#,
         );
         assert_eq!(text, want);
+        assert_eq!(serde_json::from_str::<Outcome<Option<Realisation>>>(&text).unwrap(), row);
         assert_eq!(serde_json::from_str::<Outcome>(&text).unwrap(), Outcome::passed("o", "s", "t", "locked"));
         let failed = Outcome::passed("o", "s", "t", "failed").refused_by(None).with(None::<Realisation>);
-        let want = r#"{"object":"o","spec":"s","token":"t","outcome":"failed","exit":1,"device":false}"#;
-        assert_eq!(serde_json::to_string(&failed).unwrap(), want);
+        let failed_text = r#"{"object":"o","spec":"s","token":"t","outcome":"failed","exit":1,"device":false}"#;
+        assert_eq!(serde_json::to_string(&failed).unwrap(), failed_text);
+        assert_eq!(serde_json::from_str::<Outcome<Option<Realisation>>>(failed_text).unwrap(), failed);
+    }
+
+    /// The realisation's fields are the fields that `resolve` prints, in the same order, without
+    /// the `object`, `spec` and `token` with which `resolve` starts.
+    #[test]
+    fn a_realisation_row_holds_what_resolve_prints() {
+        let resolve = serde_json::to_string(&resolved()).unwrap();
+        let rest = resolve.strip_prefix(r#"{"object":"o","spec":"s","token":"t","#).unwrap();
+        assert_eq!(serde_json::to_string(&Realisation::from(resolved())).unwrap(), format!("{{{rest}"));
     }
 
     /// A `create --dry-run` row holds its plan's `action`, `reasons` and `refusals` after the

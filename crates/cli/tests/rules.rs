@@ -99,21 +99,21 @@ static TOKEN: Mutex<()> = Mutex::new(());
 /// provider `provider` and its SO PIN as `soCredentialFile`, the same token again as `plain` with
 /// the generic provider, and `body`. Returns `None` (the test is skipped) without the module. The
 /// guard holds the token for the test.
-fn suite(name: &str, provider: &str, body: &str) -> Option<(Workdir, Config, std::sync::MutexGuard<'static, ()>)> {
+fn suite(name: &str, settings: &str, body: &str) -> Option<(Workdir, Config, std::sync::MutexGuard<'static, ()>)> {
     let module = suite_var(SOFTHSM.module_var, SOFTHSM.require_var, name)?;
     let guard = TOKEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let w = Workdir::new(name);
     let (pin, so) = (w.dir.join("pin"), w.dir.join("so-pin"));
     std::fs::write(&so, "5678\n").unwrap();
-    let token = |name: &str, provider: &str| {
+    let token = |name: &str, settings: &str| {
         format!(
             "[tokens.{name}]\nmodule = \"{module}\"\ntokenLabel = \"kmtest\"\npinFile = \"{}\"\n\
-             soCredentialFile = \"{}\"\nprovider = \"{provider}\"\n\n",
+             soCredentialFile = \"{}\"\n{settings}\n\n",
             pin.display(),
             so.display()
         )
     };
-    w.write_config(&(token("t", provider) + &token("plain", "generic") + body));
+    w.write_config(&(token("t", settings) + &token("plain", "provider = \"generic\"") + body));
     let cfg = cakeys_core::config::load_config(&w.dir.join("keys.toml")).unwrap();
     PROFILES.call_once(|| cakeys_cli_common::activate_profiles(&cfg, None, &mut Notes::default()).unwrap());
     Some((w, cfg, guard))
@@ -121,7 +121,7 @@ fn suite(name: &str, provider: &str, body: &str) -> Option<(Workdir, Config, std
 
 /// Opens the token `name` of `cfg` read-write with `registry`.
 fn open(cfg: &Config, name: &str, registry: &Registry) -> Token {
-    Token::open(name, &cfg.tokens[name], None, registry, Access::Write, ChainTime::Unchecked).unwrap()
+    Token::open(name, &cfg.tokens()[name], None, registry, Access::Write, ChainTime::Unchecked).unwrap()
 }
 
 /// Returns what a refused path reported: its exit code and the rule that it named.
@@ -147,7 +147,7 @@ fn ec_key(label: &str) -> String {
 #[test]
 fn placement_holds_on_every_path() {
     let label = "rules-placement";
-    let Some((_w, cfg, _token)) = suite("placement", "places-nothing", &ec_key(label)) else { return };
+    let Some((_w, cfg, _token)) = suite("placement", "provider = \"places-nothing\"", &ec_key(label)) else { return };
     let registry = Registry::new().with(PlacesNothing);
     let t = Target::new(&cfg, "s", "t").unwrap();
     let mode = ops::plan_mode(&t).unwrap();
@@ -155,13 +155,13 @@ fn placement_holds_on_every_path() {
     let want = (17, Some(Rule::Placement));
 
     // The static gate, in the way that `validate` and `create`'s plan ask it.
-    let stack = cakeys_pkcs11::gate::stack("t", &cfg.tokens["t"], &lock).unwrap();
+    let stack = cakeys_pkcs11::gate::stack("t", &cfg.tokens()["t"], &lock).unwrap();
     let v = cakeys_pkcs11::gate::check(&t, mode, &stack, &registry, ops::Verb::Create).unwrap();
     let rules: Vec<(u8, Rule)> = v.refusals.iter().map(|r| (r.error.exit_code(), r.rule)).collect();
     assert_eq!(rules, [(17, Rule::Placement)], "the gate");
 
     let tok = open(&cfg, "t", &registry);
-    tok.destroy(&t.object, &t.on_token.locator).unwrap();
+    tok.destroy(t.object.cfg(), &t.on_token.locator).unwrap();
     let mut notes = Notes::default();
     assert_eq!(refused("create", ops::create(&t, &tok, &mut lock.clone(), LockWrite::Record, &mut notes)), want);
     assert!(tok.find_any(&t.on_token.locator).unwrap().is_empty(), "create made a key it may not place");
@@ -180,7 +180,7 @@ fn placement_holds_on_every_path() {
 #[test]
 fn a_provider_override_runs_as_so_where_the_module_needs_it() {
     let label = "rules-so";
-    let Some((_w, cfg, _token)) = suite("so", "so-only", &ec_key(label)) else { return };
+    let Some((_w, cfg, _token)) = suite("so", "provider = \"so-only\"", &ec_key(label)) else { return };
     let seen = Arc::new(Mutex::new(Vec::new()));
     let registry = Registry::new().with(SoOnly(seen.clone()));
     let t = Target::new(&cfg, "s", "t").unwrap();
@@ -196,10 +196,10 @@ fn a_provider_override_runs_as_so_where_the_module_needs_it() {
     generic.create(t.object, t.spec, &t.on_token.locator, None).unwrap();
     let handles = generic.find_any(&t.on_token.locator).unwrap();
     // The override destroys nothing, and the search after it reports that.
-    let kept = tok.destroy_handles(&cfg.objects["k"], &t.on_token.locator, &handles).err();
+    let kept = tok.destroy_handles(t.object.cfg(), &t.on_token.locator, &handles).err();
     assert_eq!(kept.map(|e| e.rule()), Some(Some(Rule::DeleteKept)));
     assert_eq!(user(), SessionState::RwUser, "the user's session is back after the destroy");
-    generic.destroy(&cfg.objects["k"], &t.on_token.locator).unwrap();
+    generic.destroy(t.object.cfg(), &t.on_token.locator).unwrap();
 
     assert_eq!(*seen.lock().unwrap(), [SessionState::RwSecurityOfficer; 2], "create, then destroy");
 }
@@ -209,11 +209,11 @@ fn a_provider_override_runs_as_so_where_the_module_needs_it() {
 /// its realisation. A dry run claims nothing either way.
 #[test]
 fn a_delete_the_module_did_not_do_keeps_the_lock() {
-    let Some((_w, cfg, _token)) = suite("kept", "keeps-all", &ec_key("rules-kept")) else { return };
+    let Some((_w, cfg, _token)) = suite("kept", "provider = \"keeps-all\"", &ec_key("rules-kept")) else { return };
     let registry = Registry::new().with(KeepsAll);
     let t = Target::new(&cfg, "s", "t").unwrap();
     let tok = open(&cfg, "t", &registry);
-    tok.destroy(&t.object, &t.on_token.locator).unwrap_or_default();
+    tok.destroy(t.object.cfg(), &t.on_token.locator).unwrap_or_default();
     let mut lock = Lock { version: cakeys_core::config::LOCK_VERSION, ..Lock::default() };
     let mut notes = Notes::default();
     ops::create(&t, &tok, &mut lock, LockWrite::Record, &mut notes).unwrap();
@@ -225,7 +225,7 @@ fn a_delete_the_module_did_not_do_keeps_the_lock() {
     assert!(lock.realisation("s", "t").is_some(), "the lock keeps the realisation");
     assert_eq!(toml::to_string(&lock).unwrap(), recorded, "and is as it was");
     assert_eq!(tok.find_any(&t.on_token.locator).unwrap().len(), 2, "the key and its public half are there");
-    open(&cfg, "plain", &Registry::new()).destroy(&t.object, &t.on_token.locator).unwrap();
+    open(&cfg, "plain", &Registry::new()).destroy(t.object.cfg(), &t.on_token.locator).unwrap();
 }
 
 /// A module profile that measured that `C_DestroyObject` leaves private keys behind
@@ -236,10 +236,10 @@ fn a_delete_the_module_did_not_do_keeps_the_lock() {
 #[test]
 fn a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete() {
     use cakeys_profile::{Answer, By, Capability, Row};
-    let Some((_w, mut cfg, _token)) = suite("row", "generic", &ec_key("rules-row")) else { return };
     // Use the module's own profile, as a token without a named provider resolves it.
-    let tc = cfg.tokens.get_mut("t").unwrap();
-    (tc.provider, tc.module_profile) = (None, Some("softhsm/2.7".into()));
+    let Some((_w, cfg, _token)) = suite("row", "moduleProfile = \"softhsm/2.7\"", &ec_key("rules-row")) else {
+        return;
+    };
     let t = Target::new(&cfg, "s", "t").unwrap();
     let mut tok = open(&cfg, "t", &Registry::new());
     let row = Capability::Delete("CKO_PRIVATE_KEY".into());
@@ -259,7 +259,7 @@ fn a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete() {
     }
     assert_eq!(toml::to_string(&lock).unwrap(), recorded, "the lock is as it was");
     assert_eq!(tok.find_any(&t.on_token.locator).unwrap().len(), 2, "the key pair is there");
-    open(&cfg, "plain", &Registry::new()).destroy(&t.object, &t.on_token.locator).unwrap();
+    open(&cfg, "plain", &Registry::new()).destroy(t.object.cfg(), &t.on_token.locator).unwrap();
 }
 
 /// Returns the tests that check each rule on the entry paths that meet it, as `<file> <test>`. It

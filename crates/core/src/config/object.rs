@@ -262,24 +262,28 @@ impl ObjectKind {
 }
 
 /// A parsed object: the form in keys.toml ([`ObjectCfg`], which is the type that the lock pins and
-/// that the spec digest hashes) together with what the object is ([`ObjectKind`]). It is made once,
-/// where a target or a probe names the object, so that code that later reads the key type or the
-/// curve cannot fail on them. Before, every reader parsed the strings again, with error branches
-/// that the load made unreachable. Its fields are read through to the [`ObjectCfg`].
+/// that the spec digest hashes) together with what the object is ([`ObjectKind`]). The load parses
+/// every object of keys.toml once, and [`Config::object`](super::Config::object) returns it, so
+/// code that reads the key type or the curve cannot fail on them. An object that code builds
+/// itself (a probe's scratch key) is parsed with [`Object::parse`].
 #[derive(Debug, Clone, Copy)]
 pub struct Object<'a> {
-    pub(super) cfg: &'a ObjectCfg,
+    cfg: &'a ObjectCfg,
     kind: ObjectKind,
 }
 
 impl<'a> Object<'a> {
-    /// Returns `cfg` parsed.
+    /// Returns the object of type `cfg`, which the load parsed into `kind`.
+    pub(super) fn of(cfg: &'a ObjectCfg, kind: ObjectKind) -> Object<'a> {
+        Object { cfg, kind }
+    }
+
+    /// Returns `cfg` parsed, for an object that is not in keys.toml.
     ///
     /// # Errors
     ///
-    /// Returns every error of [`ObjectCfg::kind`]. It never fails for an object of a keys.toml
-    /// that loaded.
-    pub fn new(cfg: &'a ObjectCfg) -> Result<Object<'a>> {
+    /// Returns every error of [`ObjectCfg::kind`].
+    pub fn parse(cfg: &'a ObjectCfg) -> Result<Object<'a>> {
         Ok(Object { cfg, kind: cfg.kind()? })
     }
 
@@ -293,6 +297,12 @@ impl<'a> Object<'a> {
     #[must_use]
     pub fn kind(self) -> ObjectKind {
         self.kind
+    }
+
+    /// The object class.
+    #[must_use]
+    pub fn class(self) -> ObjectClass {
+        self.cfg.class
     }
 
     /// The key type, for keys.

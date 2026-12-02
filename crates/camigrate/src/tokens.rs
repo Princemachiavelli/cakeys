@@ -276,8 +276,8 @@ pub(crate) fn target_refusal(
          templates only when it moves"
     ));
     let on = Declared::from(dst);
-    let private = dst.object.class == ObjectClass::PrivateKey;
-    let key = private || dst.object.class == ObjectClass::SecretKey;
+    let private = dst.object.class() == ObjectClass::PrivateKey;
+    let key = private || dst.object.class() == ObjectClass::SecretKey;
     let (Some(policy), Some(public_policy)) = (known(&dst.spec.attributes)?, known(&dst.spec.public_attributes)?)
     else {
         return Ok(unknown);
@@ -936,13 +936,12 @@ mod tests {
     #[test]
     fn a_plan_asks_the_providers_what_the_move_sends() {
         cakeys_profile::Set::activate_embedded().unwrap();
-        let cfg: cakeys_core::config::Config = toml::from_str(
+        let cfg = cakeys_core::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_DERIVE = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"import\", binding = \"pop-ecdh\" }\n",
-        )
-        .unwrap();
+        );
         let dst = Target::new(&cfg, "s", "t").unwrap();
         let side = |mechs: &[&str]| Side::pkcs11("t", "asked", mechs.iter().map(|m| (*m).to_owned()));
         let ask = |method: Method, source: &Side, target: &Side, refuse: &'static str| {

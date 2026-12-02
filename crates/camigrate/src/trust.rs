@@ -72,7 +72,7 @@ pub(crate) struct BoundTransport {
     token: String,
     spec: String,
     object: String,
-    rfc7093m4: String,
+    rfc7093m4: cakeys_core::id::Sri,
     spki: Option<Vec<u8>>,
 }
 
@@ -93,7 +93,7 @@ impl BoundTransport {
     /// the locked identity.
     pub(crate) fn from_lock(cfg: &Config, lock: &Lock, to: &str, spec: Option<&str>) -> Result<BoundTransport> {
         let precondition = |check, msg: String| KmError::PreconditionFailed(Reason::check(check, msg));
-        let named = spec.or_else(|| cfg.tokens.get(to).and_then(|t| t.migrate.transport_with.as_deref()));
+        let named = spec.or_else(|| cfg.tokens().get(to).and_then(|t| t.migrate.transport_with.as_deref()));
         let Some(chosen) = named else {
             return Err(precondition(
                 Check::ImportTransport,
@@ -112,18 +112,18 @@ impl BoundTransport {
                 format!("transport key '{chosen}' is not realised on '{to}' in the lock: lock it there first"),
             ));
         };
-        let Some(declared) = cfg.specs.get(spec) else {
+        let Some(declared) = cfg.specs().get(spec) else {
             return Err(precondition(
                 Check::ImportTransport,
                 format!("the transport key's spec '{spec}' is gone from keys.toml"),
             ));
         };
         let rsa = |class, key_type| class == ObjectClass::PrivateKey && key_type == Some(KeyType::Rsa);
-        if let Some(o) = cfg.objects.get(&declared.object).filter(|o| !rsa(o.class, o.key_type)) {
+        if let Some(o) = cfg.object(&declared.object).filter(|o| !rsa(o.class(), o.key_type())) {
             return Err(KmError::Validation(
                 format!(
                     "'{spec}' on '{to}': a transport key is an RSA private key (docs/CAMIGRATE.md D3), not a {}",
-                    o.class
+                    o.class()
                 )
                 .into(),
             ));
@@ -209,7 +209,7 @@ impl BoundTransport {
                 ),
             )));
         }
-        if t.rfc7093m4 != bound.rfc7093m4 {
+        if bound.rfc7093m4 != t.rfc7093m4 {
             return Err(KmError::PreconditionFailed(Reason::check(
                 Check::ImportTransport,
                 format!(
@@ -233,7 +233,7 @@ impl BoundTransport {
         let t = self.target(cfg)?;
         ops::verify(&t, tok, lock, notes)?;
         let h = tok
-            .find_key(&t.object, &t.on_token.locator, false)?
+            .find_key(t.object.cfg(), &t.on_token.locator, false)?
             .ok_or_else(|| KmError::NotFound(format!("{t}: the transport key").into()))?;
         let spki = cakeys_core::id::spki_canonical(&tok.spki(h, &t.on_token.locator)?)?;
         self.with_key(spki)
@@ -247,8 +247,8 @@ impl BoundTransport {
         if got != self.rfc7093m4 {
             return Err(KmError::HashMismatch {
                 what: format!("transport key '{}' on '{}'", self.spec, self.token),
-                expected: self.rfc7093m4,
-                got,
+                expected: self.rfc7093m4.to_string(),
+                got: got.to_string(),
                 check: Check::ImportTransport,
             });
         }
@@ -267,7 +267,7 @@ impl BoundTransport {
     }
 
     /// The key's locked identity.
-    pub(crate) fn rfc7093m4(&self) -> &str {
+    pub(crate) fn rfc7093m4(&self) -> &cakeys_core::id::Sri {
         &self.rfc7093m4
     }
 
@@ -290,8 +290,8 @@ impl BoundTransport {
                 format!("the transport key's spec '{}' is gone", self.spec),
             ))
         };
-        let (spec, _) = cfg.specs.get_key_value(&self.spec).ok_or_else(gone)?;
-        let (token, _) = cfg.tokens.get_key_value(&self.token).ok_or_else(gone)?;
+        let (spec, _) = cfg.specs().get_key_value(&self.spec).ok_or_else(gone)?;
+        let (token, _) = cfg.tokens().get_key_value(&self.token).ok_or_else(gone)?;
         Target::new(cfg, spec, token)
     }
 
@@ -439,8 +439,8 @@ impl<'a> BoundBundle<'a> {
             Some(named) if named.object == bound.object && named.rfc7093m4 == bound.rfc7093m4 => bound.target(cfg),
             Some(named) if named.object == bound.object => Err(KmError::HashMismatch {
                 what: format!("the bundle's transport key '{}' on '{}'", named.object, bound.token),
-                expected: bound.rfc7093m4.clone(),
-                got: named.rfc7093m4.clone(),
+                expected: bound.rfc7093m4.to_string(),
+                got: named.rfc7093m4.to_string(),
                 check: Check::ImportTransport,
             }),
             Some(named) => Err(KmError::PreconditionFailed(Reason::check(
@@ -501,7 +501,7 @@ mod tests {
         toml::from_str(&format!(
             "version = 1\n[objects.t]\npublicKey = \"{key}\"\nids = {{ rfc7093m4 = \"{id}\" }}\n\
              type = {{ class = \"CKO_PRIVATE_KEY\", keyType = \"CKK_RSA\" }}\n\
-             [realisations.tr.tok]\nobject = \"t\"\nspecDigest = \"sha256-x\"\nmode = \"direct\"\n\
+             [realisations.tr.tok]\nobject = \"t\"\nspecDigest = \"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"\nmode = \"direct\"\n\
              schemes = []\nlocator = {{ CKA_LABEL = \"t\" }}\npolicy = {{ {policy} }}\n"
         ))
         .unwrap()
@@ -609,10 +609,10 @@ mod tests {
         let sealed = |target: Option<&str>, object: &str, id: &str| {
             let mut b = crate::bundle::tests::sample();
             b.target = target.map(str::to_owned);
-            b.transport = Some(crate::bundle::TransportRef { object: object.into(), rfc7093m4: id.into() });
+            b.transport = Some(crate::bundle::TransportRef { object: object.into(), rfc7093m4: id.parse().unwrap() });
             Claimed::new(b)
         };
-        let id = cakeys_core::id::sri(&key);
+        let id = cakeys_core::id::sri(&key).to_string();
         let bind = |c: Claimed<Bundle>, notes: &mut Notes| {
             BoundBundle::from_file(c, &cfg, &l, "tok", Some("tr"), notes).map(|b| b.transport().map(|t| t.spec_name))
         };
@@ -623,7 +623,7 @@ mod tests {
         assert!(e.exit_code() == 14 && e.to_string().contains("the bundle is for 'softhsm', not 'tok'"), "{e}");
         let e = bind(sealed(Some("tok"), "u", &id), &mut notes).unwrap_err();
         assert!(e.exit_code() == 14 && e.to_string().contains("sealed to 'u'"), "{e}");
-        let e = bind(sealed(Some("tok"), "t", &cakeys_core::id::sri(b"another")), &mut notes).unwrap_err();
+        let e = bind(sealed(Some("tok"), "t", &cakeys_core::id::sri(b"another").to_string()), &mut notes).unwrap_err();
         assert!(e.exit_code() == 10 && e.to_string().contains("the bundle's transport key 't'"), "{e}");
         assert_eq!(bind(sealed(None, "t", &id), &mut notes).unwrap(), Some("tr"));
         assert!(notes.lines().iter().any(|w| w.contains("a version-1 bundle names no target")), "{:?}", notes.lines());
