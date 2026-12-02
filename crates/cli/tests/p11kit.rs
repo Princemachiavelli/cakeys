@@ -12,6 +12,7 @@ mod common;
 use common::*;
 use cryptoki::object::{Attribute, KeyType, ObjectClass};
 use hmac::{Hmac, KeyInit, Mac};
+use std::fmt::Write as _;
 use std::process::Output;
 
 /// Returns the suite for test `name` ([`p11kit_tokens`], whose module is the p11-kit client) and
@@ -174,13 +175,22 @@ attributes = { CKA_WRAP = true, CKA_EXTRACTABLE = false }
 tokens.fwd = { locator = { CKA_LABEL = "fwd-refused-kek" }, origin = "create" }
 "#,
     );
+    let mut said = String::new();
     for (spec, label) in [("ed", "fwd-refused-ed"), ("aes-x", "fwd-refused-aes-x"), ("aes-kek", "fwd-refused-kek")] {
         let o = e.run(&["create", "--spec", spec, "--token", "fwd", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{spec}");
-        assert!(stderr(&o).contains("forwarded by p11-kit"), "{spec}: hint");
+        let _ = write!(said, "{spec}: {}", stderr(&o));
         let left = session(&direct).find_objects(&[Attribute::Label(label.as_bytes().to_vec())]).unwrap();
         assert!(left.is_empty(), "{spec}: nothing created");
     }
+    assert_said!(said, @"
+    ed: note: create: 'ed' (spec 'ed') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    error: unsupported: token 'fwd' lacks CKM_EC_EDWARDS_KEY_PAIR_GEN needed for mode 'direct' of 'ed' (spec 'ed') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
+    aes-x: note: create: 'aes-x' (spec 'aes-x') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    error: unsupported: token 'fwd' implements none of CKM_AES_KEY_WRAP_PAD, CKM_AES_KEY_WRAP needed for mode 'wrap-rebind' of 'aes-x' (spec 'aes-x') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
+    aes-kek: note: create: 'aes-kek' (spec 'aes-kek') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+    error: unsupported: token 'fwd' lacks CKM_AES_KEY_WRAP needed for mode 'commitment' of 'aes-kek' (spec 'aes-kek') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
+    ");
 }
 
 #[test]
@@ -199,7 +209,7 @@ fn p11kit_login_is_per_client() {
     // `needs-login`; it once reported the key as not found, 11). The public half works.
     let o = e.run(&["lock", "--spec", "k", "--token", "fwd-anon", "--dry-run"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("a session without login cannot see private objects"), "{}", stderr(&o));
+    assert_said!(stderr(&o), @"error: unavailable: 'k' (spec 'k') on token 'fwd-anon': a session without login cannot see private objects, so it cannot tell it is not there; configure pinFile or pinEnv for token 'fwd-anon'");
     assert_eq!(e.code(&["lock", "--spec", "k-pub", "--token", "fwd-anon"]), 22);
     drop(held);
 }

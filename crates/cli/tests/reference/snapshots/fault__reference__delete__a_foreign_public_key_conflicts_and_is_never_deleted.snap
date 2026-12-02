@@ -1,0 +1,9 @@
+---
+source: crates/cli/tests/reference/delete.rs
+expression: said
+---
+check:
+error: conflict: a public key object under locator { CKA_LABEL = "del-rsa" } on token 'ref' holds another key ([SRI]) than the private key ([SRI]); a consumer selecting the public half by the locator would get it
+
+resolve:
+error: conflict: a public key object under locator { CKA_LABEL = "del-rsa" } on token 'ref' holds another key ([SRI]) than the private key ([SRI]); a consumer selecting the public half by the locator would get it

@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: ambiguous: 2 attestation certificates share the key's CKA_ID

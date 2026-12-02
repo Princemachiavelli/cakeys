@@ -1,0 +1,7 @@
+---
+source: crates/cli/tests/reference/check.rs
+expression: said
+---
+["--uri-pin", "source"]:
+
+["--uri-pin", "value", "--uri-module"]:

@@ -276,6 +276,9 @@
                 # The unit tier of the mutation gate, run here: `cargo mutants -p <crate> --in-diff
                 # <(git diff …)` (scripts/mutants-diff.sh runs both tiers on the Linux builder).
                 cargo-mutants
+                # The review of the tests' snapshots: `cargo insta review` (docs/DEVELOPMENT.md,
+                # "Snapshots").
+                cargo-insta
               ]
               # The TPM stack the tpm2 tests and probes run on (nix/tpm2-test-env.sh).
               ++ lib.optionals isLinux [

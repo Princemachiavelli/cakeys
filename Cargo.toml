@@ -109,6 +109,13 @@ zeroize = "1"
 libc = "0.2"
 rustix = { version = "1", features = ["fs"] }
 tempfile = "3"
+# Snapshot tests (docs/DEVELOPMENT.md, "Snapshots"). insta holds what a tool said: its pending
+# snapshots wait beside the test for `cargo insta review`, which works when cargo-nextest runs each
+# test in a process of its own. `filters` redacts what varies from run to run.
+insta = { version = "1.49", features = ["filters"] }
+# A committed file that a test regenerates and that stays a plain file (a profile, the baseline):
+# `expect_file!`, rewritten by a run with UPDATE_EXPECT=1.
+expect-test = "1"
 
 # Inherited by every member with `[lints] workspace = true`. `cargo clippy` (checks.clippy)
 # runs with `-D warnings`, so everything here is clean at the stated level.

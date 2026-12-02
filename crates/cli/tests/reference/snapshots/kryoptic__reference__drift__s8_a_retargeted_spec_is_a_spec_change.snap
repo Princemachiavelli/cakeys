@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&verify)
+---
+error: precondition failed: spec 'sa' changed in keys.toml since it was realised on 'ref' (object 'a' -> 'b'); review the change, then `lock`

@@ -92,7 +92,7 @@ with pkcs11-check, but is an early beta.
 
 1. **Extend the baseline generator** (`profile::baseline`, `Baseline::from_headers`) to emit
    `CKR_*`, `CKF_*`, `CKU_*`, `CKS_*`, `CKC_*`, `CKG_*`, `CKD_*` and `CKZ_*` from the vendored
-   headers. Regenerate with `CAKEYS_UPDATE_BASELINE=1`; the pinned test keeps it honest.
+   headers. Regenerate with `UPDATE_EXPECT=1`; the pinned test keeps it honest.
 2. **Trace what cakeys really calls.** Run the token suites under OpenSC's `pkcs11-spy.so`
    (in nixpkgs' `opensc`) in the check phase, and reduce the log to the set of
    (function, mechanism, attribute, return value) tuples seen per reference token. If the spy's

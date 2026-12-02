@@ -80,8 +80,8 @@ When the build does not contain that code, a token of that family is refused (17
 
 **The baseline** (`profiles/baselines/pkcs11-3.2.toml`) is generated from the OASIS 3.2 headers.
 The headers are vendored unmodified at `profiles/baselines/headers/pkcs11-3.2/`, and a test pins
-the baseline (`CAKEYS_UPDATE_BASELINE=1` regenerates it beside the committed file, and
-`CAKEYS_ACCEPT=1` replaces the committed file). The baseline is the vocabulary of one revision of
+the baseline (`UPDATE_EXPECT=1` rewrites the committed file, which git then shows as a diff:
+DEVELOPMENT.md, "Snapshots"). The baseline is the vocabulary of one revision of
 the specification. It maps each name to its ID for every mechanism, key type, attribute (including
 the array attributes), object class, curve, function and parameter set, and for the other
 constant families: return values, flags, user types, session states, certificate and
@@ -524,7 +524,7 @@ cover that:
 
 - **Algebra and the baseline**: tests cover the modes, the intersection and the queries by class.
   A test checks that the baseline that the vendored headers generate equals the committed one,
-  and it compares the parsed files (`CAKEYS_UPDATE_BASELINE=1` regenerates it). Tests pin the
+  and it compares the parsed files (`UPDATE_EXPECT=1` regenerates it). Tests pin the
   spellings that must not change. `checks.profiles` runs the pinned `supports` cases against the
   built binary, including an unpatched binding that the tests model through `--profiles`.
 - **Conformance** tests run in the check phase of every Nix build. A fresh probe of SoftHSM, of

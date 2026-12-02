@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/identity.rs
+expression: stderr(&o)
+---
+error: unsupported: data object is CKA_PRIVATE (Some(Private(true))): its value hash would let anyone with the lock guess the value offline; declare CKA_PRIVATE = true in the spec to identify it anyway, for a value nobody can guess (a random secret, never a password or PIN)

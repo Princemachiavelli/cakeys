@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+updated [TESTS]/cakeys-softhsm-lock-default/keys.lock

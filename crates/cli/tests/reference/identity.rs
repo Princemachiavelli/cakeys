@@ -111,7 +111,7 @@ tokens.ref = {{ locator = {{ CKA_LABEL = "locked" }}, origin = "create"{extra} }
     e.config(&spec(false, ""));
     let v = e.run(&["validate"]);
     assert_eq!(code(&v), 17);
-    assert!(stderr(&v).contains("declare a usage bit"), "{}", stderr(&v));
+    assert_said!(stderr(&v));
     assert_eq!(e.code(&["lock", "--spec", "locked-down", "--token", "ref", "--dry-run"]), 17);
     assert_eq!(e.session().labelled("locked"), []);
     // keys.toml has no per-token opt-in to weaker modes (docs/DESIGN.md §3.4). On a spec that is
@@ -121,7 +121,7 @@ tokens.ref = {{ locator = {{ CKA_LABEL = "locked" }}, origin = "create"{extra} }
     e.config(&spec(true, r#", identity.allow = ["host-at-import"]"#));
     let v = e.run(&["validate"]);
     assert_eq!(code(&v), 17);
-    assert!(stderr(&v).contains("identity"), "{}", stderr(&v));
+    assert_said!(stderr(&v));
 }
 
 /// A known AES-256 value, planted several times with different usage bits. The host knows the
@@ -413,7 +413,7 @@ fn hmac_key_types_commit_with_their_own_hash() {
     } else {
         let o = e.run(&["create", "--spec", "gen384", "--token", "ref", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{}", stderr(&o));
-        assert!(stderr(&o).contains("CKM_SHA384_KEY_GEN"), "{}", stderr(&o));
+        assert_said!(stderr(&o));
         assert_eq!(s.labelled("hmac-gen384"), []);
     }
 }
@@ -499,11 +499,7 @@ fn des3_check_values_match_host_oracles() {
     e.config(&body);
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
-    assert!(
-        stderr(&o).contains("no usage bit that commits a CKK_DES3 key: CKA_ENCRYPT, CKA_DECRYPT"),
-        "{}",
-        stderr(&o)
-    );
+    assert_said!(stderr(&o));
     body = body.replace(&spec("des3-mac", "des3", &format!("CKA_SIGN = true, {fixed}"), "des3-mac"), "");
 
     if !REF.des3 {
@@ -512,7 +508,7 @@ fn des3_check_values_match_host_oracles() {
         e.config(&body);
         let o = e.run(&["create", "--spec", "des3-gen", "--token", "ref", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{}", stderr(&o));
-        assert!(stderr(&o).contains("CKM_DES3_ECB"), "{}", stderr(&o));
+        assert_said!(stderr(&o));
         assert_eq!(e.session().labelled("des3-gen"), []);
         return;
     }
@@ -608,7 +604,7 @@ fn a_new_scheme_missing_from_the_lock_is_a_note_unless_requested() {
     std::fs::write(e.dir.join("keys.lock"), toml::to_string(&old).unwrap()).unwrap();
     let v = e.run(&["check", "--spec", "u", "--token", "ref"]);
     assert_eq!(code(&v), 0);
-    assert!(stderr(&v).contains("kcv-ecb identity the lock does not record"));
+    assert_said!(stderr(&v));
     assert_eq!(e.code(&["check", "u"]), 0);
     assert_eq!(e.code(&["check", "u.id.cmac"]), 0);
     // A request for the scheme by name requires that the lock records the scheme.
@@ -659,7 +655,7 @@ fn standalone_public_key_objects() {
     // Public keys are adopted, not created.
     let o = e.run(&["create", "--spec", "anchor", "--token", "ref", "--no-update-lock"]);
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("origin = \"adopt\": it is found there, never created"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 }
 
 #[test]
@@ -699,7 +695,7 @@ fn data_objects_are_identified_by_their_public_value() {
     // lock is refused (15), and nothing is recorded.
     let o = e.run(&["lock", "--spec", "secret-blob", "--token", "ref"]);
     assert_eq!(code(&o), 15);
-    assert!(stderr(&o).contains("CKA_PRIVATE"));
+    assert_said!(stderr(&o));
     let lock = std::fs::read_to_string(e.dir.join("keys.lock")).unwrap();
     assert!(!lock.contains("secret-blob"), "{lock}");
     // Data objects are adopted, not created.
@@ -760,7 +756,7 @@ fn private_data_objects_are_identified_when_declared() {
     // checked (13).
     let o = e.run(&["lock", "--spec", "open-as-private", "--token", "ref", "--dry-run"]);
     assert_eq!(code(&o), 13);
-    assert!(stderr(&o).contains("CKA_PRIVATE is false"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // Without a login the token shows no private object, so it is never reported absent (16).
     assert_eq!(e.code(&["check", "--spec", "secret", "--token", "ref-anon"]), 16);
     // It is not deleted as absent either, and the realisation stays in the lock.

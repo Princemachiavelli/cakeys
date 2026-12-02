@@ -37,11 +37,12 @@ fn check_pem_is_a_key_file_for_pkcs11_provider() {
     std::fs::write(&data, b"signed through a cakeys key file").unwrap();
     let (public, data) = (e.dir.join("public.der"), data.to_str().unwrap());
 
+    let mut said = String::new();
     for (i, extra) in [&["--uri-pin", "source"][..], &["--uri-pin", "value", "--uri-module"]].into_iter().enumerate() {
         let out = e.run(&[&["check", "signing.id.rfc7093m4", "--format", "pkcs11-provider-pem"][..], extra].concat());
         assert_eq!(code(&out), 0);
         assert!(stdout(&out).starts_with("-----BEGIN PKCS#11 PROVIDER URI-----"), "{}", stdout(&out));
-        assert!(!stderr(&out).contains("CKA_ID"), "{}", stderr(&out));
+        writeln!(said, "{extra:?}:\n{}", stderr(&out)).unwrap();
         let (pem, sig) = (e.dir.join(format!("key-{i}.pem")), e.dir.join(format!("sig-{i}")));
         std::fs::write(&pem, &out.stdout).unwrap();
         let (pem, sig) = (pem.to_str().unwrap(), sig.to_str().unwrap());
@@ -52,6 +53,8 @@ fn check_pem_is_a_key_file_for_pkcs11_provider() {
         openssl(&[&["dgst", "-sha256"][..], &via_provider, &["-sign", pem, "-out", sig, data]].concat());
         openssl(&["dgst", "-sha256", "-verify", public, "-keyform", "DER", "-signature", sig, data]);
     }
+    // A key with a CKA_ID gets its key file without a warning.
+    assert_said!(said);
     // The URI holds what was asked for, and the plain check still prints the bare locator.
     let value = stdout(&e.run(&["check", "signing", "--uri-pin", "value", "--uri-module"]));
     assert!(value.ends_with(&format!("?module-path={}&pin-value=1234", e.module)), "{value}");
@@ -65,7 +68,7 @@ fn check_pem_is_a_key_file_for_pkcs11_provider() {
     let noid = e.run(&["check", "signing-noid", "--format", "pkcs11-provider-pem"]);
     assert_eq!(code(&noid), 0, "{}", stderr(&noid));
     assert!(stdout(&noid).starts_with("-----BEGIN PKCS#11 PROVIDER URI-----"), "{}", stdout(&noid));
-    assert!(stderr(&noid).contains("'signing-noid' on 'ref' has no CKA_ID"), "{}", stderr(&noid));
+    assert_said!(stderr(&noid));
 
     // A key file names a private key, and a PIN needs a token that has a PIN. These requests are
     // refused before the token is opened, so the anonymous public key here is never realised.
@@ -166,7 +169,7 @@ tokens.ref = { locator = { CKA_LABEL = "no-cmac" }, origin = "create" }
     ));
     let o = e.run_env(&["check", "--spec", "k-sign", "--token", "ref"], &env);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert!(stderr(&o).contains("CKM_AES_CMAC"), "names what the token lacks: {}", stderr(&o));
+    assert_said!(stderr(&o));
 }
 
 /// The objects of [`check_token_checks_every_object_on_it`]: two keys on `ref`, and a third key
@@ -236,10 +239,7 @@ fn check_token_checks_every_object_on_it() {
     let failed = e.run(&["check", "--token", "ref"]);
     assert_eq!(code(&failed), 20, "{}", stderr(&failed));
     assert!(stdout(&failed).is_empty(), "{}", stdout(&failed));
-    let err = stderr(&failed);
-    assert!(err.contains("exit 11: 'tok-b' (spec 'tok-b-ref')"), "{err}");
-    assert!(err.contains("exit 18: 'tok-c' (spec 'tok-c-ref')"), "{err}");
-    assert!(!err.contains("'tok-a'"), "{err}");
+    assert_said!(stderr(&failed));
 
     for args in [
         &["check", "--token", "ref", "--uri-module"][..],
@@ -265,10 +265,10 @@ fn check_judges_attestation_dates_at_the_time_asked() {
     assert_eq!(e.code(&["check", "signing", "--at", "2030-01-01T00:00:00Z"]), 0);
     let o = e.run(&["check", "signing", "--ignore-validity"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert!(stderr(&o).contains("certificate dates are not checked"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     let o = e.run(&["check", "signing", "--at", "2030-01-01"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert!(stderr(&o).contains("not an RFC 3339 time in UTC"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // The test asserts a usage error (2), whatever clap's wording is.
     let o = e.run(&["check", "signing", "--at", "2030-01-01T00:00:00Z", "--ignore-validity"]);
     assert_eq!(code(&o), 2, "{}", stderr(&o));

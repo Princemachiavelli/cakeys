@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/reference/tokens.rs
+expression: stderr(&o)
+---
+note: create: 'signing' (spec 'signing-soft') on token 'ref': token 'ref': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
+error: unavailable: token 'ref': the user PIN is locked (CKF_USER_PIN_LOCKED); unlock it with the vendor's tools

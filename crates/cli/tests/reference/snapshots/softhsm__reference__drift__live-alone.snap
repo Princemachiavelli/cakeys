@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: not found: the private key exposes no public key, and no public key object, CKA_PUBLIC_KEY_INFO or certificate under the locator holds it; write its public key object or certificate beside it

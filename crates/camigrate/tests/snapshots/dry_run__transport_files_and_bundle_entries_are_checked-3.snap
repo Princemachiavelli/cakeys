@@ -1,0 +1,16 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: stdout(&o) + &stderr(&o)
+---
+[
+  {
+    "object": "crt",
+    "spec": "",
+    "token": "kryoptic-der",
+    "outcome": "failed",
+    "exit": 17,
+    "device": false,
+    "error": "invalid: keys.toml has no spec of object 'crt' on token 'kryoptic-der' to import it under"
+  }
+]crt: not imported: invalid: keys.toml has no spec of object 'crt' on token 'kryoptic-der' to import it under
+error: invalid: keys.toml has no spec of object 'crt' on token 'kryoptic-der' to import it under

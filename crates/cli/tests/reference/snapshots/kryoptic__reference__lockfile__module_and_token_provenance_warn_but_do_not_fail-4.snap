@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+warning: 'signing' (spec 'signing-soft') on token 'ref' was realised with module file [STORE]/lib/libkryoptic_pkcs11.so of hash [SRI], now [SRI]

@@ -42,7 +42,7 @@ fn tokens_that_cannot_be_opened_as_named_are_refused() {
     ));
     let o = e.run(&["lock", "--spec", "signing-soft", "--token", "env-pin", "--dry-run"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("env var CAKEYS_TEST_UNSET_PIN not set"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 
     // A second token with the same label as the first, in a free slot that the module provides
     // (SoftHSM always keeps one free; kryoptic has only the slots that its configuration lists).
@@ -66,9 +66,11 @@ fn tokens_that_cannot_be_opened_as_named_are_refused() {
         drop(ctx);
         let o = e.run(&["lock", "--spec", "signing-soft", "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), 12, "{}", stderr(&o));
-        let said = stderr(&o);
-        assert!(said.contains("several tokens labelled 'kmtest'") && said.contains("tokenSerial"), "{said}");
-        assert!(said.contains(&format!("'{first}'")) && said.contains(&format!("'{second}'")), "{said}");
+        // The message names both tokens by serial, and tokenSerial as the way to choose.
+        let mut serials = insta::Settings::clone_current();
+        serials.add_filter(&format!("'{first}'"), "'[SERIAL]'");
+        serials.add_filter(&format!("'{second}'"), "'[SERIAL]'");
+        serials.bind(|| assert_said!(stderr(&o)));
         // tokenSerial names one of them, so the key is searched for on that token, where it is
         // absent (11).
         let config = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap();
@@ -101,7 +103,7 @@ fn pin_file_path_can_come_from_the_environment() {
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let o = e.run(&["create", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("KM_E2E_PIN"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     // Set: the pin file loads, the login works, and the private key is created and realised.
     let pin = e.dir.join("pin");
     let o = e.run_env(&["create", "--spec", "signing-soft", "--token", "ref"], &[("KM_E2E_PIN", &pin)]);
@@ -147,7 +149,7 @@ fn admin_credential_is_read_only_by_security_officer_steps() {
     std::fs::write(e.dir.join("keys.toml"), toml(&format!("soCredentialFile = \"{}\"", missing.display()))).unwrap();
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
-    assert!(stderr(&o).contains("needs a user PIN"));
+    assert_said!(stderr(&o));
 }
 
 /// Resets the user PIN as the SO when it is dropped (`C_InitPIN` clears the counters and unlocks
@@ -230,7 +232,7 @@ fn pin_counters_stop_cakeys_before_it_spends_a_try() {
     assert!(fail_until(&|t| t.user_pin_count_low()));
     let o = e.run(&r);
     assert_eq!(code(&o), 18, "{}", stderr(&o));
-    assert!(stderr(&o).contains("a user PIN login failed since the last success"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     if REF.provider != "kryoptic" {
         eprintln!("{}: reports only the first counter; kryoptic's suite checks the others", REF.provider);
         return;
@@ -238,10 +240,10 @@ fn pin_counters_stop_cakeys_before_it_spends_a_try() {
     assert!(fail_until(&|t| t.user_pin_final_try()));
     let o = e.run(&r);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("one user PIN try is left"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
     assert!(ctx.get_token_info(slot).unwrap().user_pin_final_try(), "cakeys spent the last try");
     assert!(fail_until(&|t| t.user_pin_locked()));
     let o = e.run(&r);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert!(stderr(&o).contains("the user PIN is locked"), "{}", stderr(&o));
+    assert_said!(stderr(&o));
 }

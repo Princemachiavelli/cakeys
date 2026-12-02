@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: unsupported: generating a key on 'yk' needs a Security Officer session: set tokens.yk.soCredentialFile or soCredentialEnv

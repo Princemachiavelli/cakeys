@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: stderr(&o)
+---
+error: unavailable: the private key on token 'ref' is CKA_ALWAYS_AUTHENTICATE; only binding = "pop-sign" proves possession with its per-use PIN; adopt it publicOnly, or opt in with binding = "token-asserted"

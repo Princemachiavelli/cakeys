@@ -1,0 +1,30 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: transcript
+---
+a transport key is an RSA private key:
+
+error: invalid: 'moves' on 'softhsm': a transport key is an RSA private key (docs/CAMIGRATE.md D3), not a CKO_PRIVATE_KEY
+a transport key must allow CKA_UNWRAP:
+
+error: precondition failed: 'signs' on 'kryoptic' is no transport key: a transport key must allow CKA_UNWRAP, as the lock records it
+a transport key must never leave the token:
+
+error: precondition failed: 'leaves' on 'kryoptic' is no transport key: a transport key must never leave the token (CKA_EXTRACTABLE = false), as the lock records it
+'signs' on 'kryoptic' is no transport key:
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  moves                    rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 'signs' on 'kryoptic' is no transport key: a transport key must allow CKA_UNWRAP, as the lock records it
+      note: imported, so CKA_LOCAL is false on the target
+error: unsupported: 1 of 1 objects cannot move as invoked (moves: 'signs' on 'kryoptic' is no transport key: a transport key must allow CKA_UNWRAP, as the lock records it)
+'leaves' on 'kryoptic' is no transport key:
+softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  moves                    rsa-oaep-sha1+aes-kwp      sealed    blocked
+      - 'leaves' on 'kryoptic' is no transport key: a transport key must never leave the token (CKA_EXTRACTABLE = false), as the lock records it
+      note: imported, so CKA_LOCAL is false on the target
+error: unsupported: 1 of 1 objects cannot move as invoked (moves: 'leaves' on 'kryoptic' is no transport key: a transport key must never leave the token (CKA_EXTRACTABLE = false), as the lock records it)
+moves: left out of the bundle:
+
+warning: moves: left out of the bundle: no transport key is named for 'kryoptic' (docs/CAMIGRATE.md D3): set transportWith in [tokens.kryoptic.migrate] to the spec of an RSA key there that may unwrap and never leaves the token, lock it, or pass --transport-spec
+warning: stays: left out of the bundle: not extractable: exportability is fixed when a key is created (CKA_EXTRACTABLE = false; docs/CAMIGRATE.md D1)
+error: unsupported: nothing on 'softhsm' can go into a bundle
