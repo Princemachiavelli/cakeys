@@ -1,0 +1,100 @@
+# nixpkgs PR fact sheet: kani
+
+<!--
+DRAFT NOTE (delete before posting): nixpkgs CONTRIBUTING.md "Use of LLM output in prose" says PR
+descriptions must not contain LLM output, and PR summaries must disclose automation separately
+from commits. The text below was drafted by Claude. Treat it as a fact sheet: rewrite the
+summary in your own words, keep or adjust the disclosure line, and tick only boxes you have
+verified yourself. The commit carries `Assisted-by: Claude Code (Claude Opus 5.5)`.
+-->
+
+Title: kani: init at 0.68.0
+
+Kani is a bit-precise model checker for Rust, backed by CBMC: <https://github.com/model-checking/kani>
+
+Facts for the summary:
+
+- Built from source against nixpkgs' stable rustc 1.99.1, no nightly toolchain. kani-compiler is a
+  rustc driver (`rustc_private`), so the build uses `RUSTC_BOOTSTRAP=1` (as clippy and
+  cuda-oxide do). Kani's own `.cargo/config.toml` already sets `RUSTC_BOOTSTRAP = "1"`.
+- Kani 0.68.0 pins nightly-2026-08-21 (1.100.0-nightly, 8925ea358). rustc 1.99 branched from
+  master on 2026-08-15 (merge base 0844f35a), six days earlier. kani-compiler 0.68.0 compiles
+  against 1.99.1 without source patches.
+- Kani rebuilds std with `-Z build-std`. Std's sources come from `rustPlatform.rustLibSrc` and its
+  dependencies from `rustPlatform.rustVendorSrc`, joined into the cargo vendor dir as
+  vodozemac-wasm does, so there is no IFD.
+- One `substituteInPlace` in Kani's build tool: it adds `--sysroot` to the host rustflags of the
+  sysroot build. Without it, cargo looks for the library sources in rustc.unwrapped, which does
+  not have them.
+- Version coupling: kani-compiler uses rustc's internal APIs, so it must be bumped in lockstep
+  with nixpkgs' rustc. A rustc bump (1.100) may break this package. 0.68.0 is the latest Kani
+  release, and 0.67.0 pins nightly-2025-11-21. Kani main currently pins nightly-2026-11-23, so
+  until a new release ships, no Kani release targets a later rustc than 0.68.0 does. No
+  `updateScript`, because nix-update would not respect this coupling.
+- Runtime layout matches Kani's release bundle (`libexec/kani-<v>/{bin,lib,playback,no_core,
+  library,toolchain}`). `bin/kani` and `bin/cargo-kani` wrap kani-driver with the toolchain,
+  CBMC, Kissat and the C compiler on PATH.
+- CBMC 6.11.0 is what Kani 0.68.0 pins. Kani pins Kissat 4.0.1 and nixpkgs has 4.0.4. Kissat is
+  only used with `--solver kissat`.
+- Not included: kani-cov, cbmc-viewer (`--visualize`), and the LLBC/Aeneas backend (the `llbc`
+  feature is off; the charon submodule is fetched only because cargo reads its manifest).
+- x86_64-linux only: that is the only platform built and tested. Upstream also supports
+  aarch64-linux and darwin.
+- Closure size is about 2.7 GiB (rustc, LLVM, gcc, CBMC).
+
+## Things done
+
+- [ ] Fits [CONTRIBUTING.md], [pkgs/README.md], [maintainers/README.md] and other READMEs.
+- [ ] Follows the [automation/AI policy].
+- Built on platform:
+  - [x] x86_64-linux
+  - [ ] aarch64-linux
+  - [ ] aarch64-darwin
+- Tested, as applicable:
+  - [x] Basic functionality of all binary files, usually in `./result/bin/`.
+  - [ ] Ran `nixpkgs-review` on this PR. See [nixpkgs-review usage].
+  - [x] [Package tests] at `passthru.tests`.
+  - [ ] [NixOS tests] in [nixos/tests].
+  - [ ] Tests in [lib/tests] or [pkgs/test] for functions and "core" functionality.
+- [Nixpkgs Release Notes]
+  - [ ] Package update: when the change is major or breaking.
+- [NixOS Release Notes]
+  - [ ] Module addition: when adding a new NixOS module.
+  - [ ] Module update: when the change is significant.
+
+Testing done (facts):
+
+- `nix-build -A kani -A kani.passthru.tests.proofs` on upstream/master 35fb3ea7289d (rustc
+  1.99.1). versionCheckHook passes (`Kani Rust Verifier 0.68.0`, `CBMC 6.11.0`).
+- `passthru.tests.proofs` runs `cargo kani` on a small crate with three harnesses: an arithmetic
+  property and a `Vec` push/pop with symbolic length (both must verify), and an
+  `Option::unwrap` on overflowing `checked_add` (must fail). Result: "2 successfully verified
+  harnesses, 1 failures, 3 total".
+- A deterministic sample (every 4th file) of 153 of the 610 non-fixme files in Kani 0.68.0's
+  `tests/kani`, run with `kani <file>` and the file's `kani-flags` with this build and with a
+  reference build of the same Kani on its pinned nightly-2026-08-21: every exit status matched.
+  127 verified, 18 `kani-verify-fail` tests exited 1 (17 confirmed as `VERIFICATION:- FAILED`),
+  and 8 failed identically in both for runner reasons: the runner copied single files, so
+  sibling helper files and the edition flag were missing. The verification lines (harness
+  results, `Complete -` summaries, failed checks, unsupported constructs) matched in 152 of
+  153 logs. The exception is `LayoutRandomization/should_fail.rs` (53 vs 50 of 210 checks
+  failed), which randomizes struct layout on each run.
+- For the `passthru.tests` crate, the stable and nightly builds produced the same set of 392
+  property checks and the same unsupported-construct warnings.
+- `ldd` on kani-compiler resolves librustc_driver from the toolchain and libLLVM from
+  `rustc.llvm`.
+
+Disclosure: drafted with Claude Code (Claude Opus 5.5). <!-- adjust -->
+
+[CONTRIBUTING.md]: https://github.com/NixOS/nixpkgs/blob/master/CONTRIBUTING.md
+[automation/AI policy]: https://github.com/NixOS/nixpkgs/blob/master/CONTRIBUTING.md#automationai-policy
+[lib/tests]: https://github.com/NixOS/nixpkgs/blob/master/lib/tests
+[maintainers/README.md]: https://github.com/NixOS/nixpkgs/blob/master/maintainers/README.md
+[nixos/tests]: https://github.com/NixOS/nixpkgs/blob/master/nixos/tests
+[pkgs/README.md]: https://github.com/NixOS/nixpkgs/blob/master/pkgs/README.md
+[pkgs/test]: https://github.com/NixOS/nixpkgs/blob/master/pkgs/test
+[Package tests]: https://github.com/NixOS/nixpkgs/blob/master/pkgs/README.md#package-tests
+[NixOS tests]: https://nixos.org/manual/nixos/unstable/index.html#sec-nixos-tests
+[nixpkgs-review usage]: https://github.com/Mic92/nixpkgs-review#usage
+[Nixpkgs Release Notes]: https://github.com/NixOS/nixpkgs/blob/master/doc/release-notes
+[NixOS Release Notes]: https://github.com/NixOS/nixpkgs/blob/master/nixos/doc/manual/release-notes
