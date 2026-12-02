@@ -586,12 +586,20 @@ impl MoveCtx<'_> {
 /// failure. The run exits with the code of the first failure, unless it changed the lock. In that
 /// case, it exits with 22, and the failure's code appears only in that object's row. A row is
 /// cakeys' row ([`cakeys_cli_common::Outcome`]: its exit code, the rule that refused it and whether
-/// the device failed), with the method by which the object moved added to it.
+/// the device failed), with the method by which the object moved added to it ([`Moved`]), except
+/// in a failed row.
 #[derive(Default)]
 struct Tally {
     changed: bool,
     failed: Option<KmError>,
-    results: Vec<cakeys_cli_common::Outcome>,
+    results: Vec<cakeys_cli_common::Outcome<Option<Moved>>>,
+}
+
+/// The field that a row of an object that moved, or is ready to move, adds to cakeys' row: the
+/// method by which it moved, which is `null` when the object moved by no method.
+#[derive(Debug, serde::Serialize)]
+struct Moved {
+    method: Option<String>,
 }
 
 /// The object that an outcome belongs to: its name, the spec under which it is realised on the
@@ -625,9 +633,7 @@ impl Tally {
     /// Records the outcome of `of` (`imported`, `moved`, `already-there` or `ready`), and the
     /// method by which it moved, if it moved.
     fn done(&mut self, of: Of<'_>, outcome: &str, method: Option<&str>) {
-        let mut row = of.row(outcome);
-        row.more.insert("method".into(), method.into());
-        self.results.push(row);
+        self.results.push(of.row(outcome).with(Some(Moved { method: method.map(str::to_owned) })));
     }
 
     /// Records that `of` is ready to move by `method`, except for the checks in `deferred`, which
@@ -658,7 +664,7 @@ impl Tally {
         // real run.
         let err = if err.check() == Some(Check::IdentityMaterial) { err.with_check(sealed::IDENTITY) } else { err };
         let row = of.row("failed").refused_by(Some(&err));
-        self.results.push(cakeys_cli_common::Outcome { error: Some(err.to_string()), ..row });
+        self.results.push(cakeys_cli_common::Outcome { error: Some(err.to_string()), ..row }.with(None));
         self.failed.get_or_insert(err);
     }
 
@@ -737,7 +743,7 @@ fn refused_plans(moves: &tokens::Moves, token: &str, e: KmError) -> anyhow::Resu
         } else {
             let refusal = p.refusal(format!("{}: {}", p.object, p.reasons.join("; ")));
             let row = of.row("failed").refused_by(Some(&refusal));
-            tally.results.push(cakeys_cli_common::Outcome { error: Some(refusal.to_string()), ..row });
+            tally.results.push(cakeys_cli_common::Outcome { error: Some(refusal.to_string()), ..row }.with(None));
         }
     }
     print(&tally.results)?;

@@ -58,8 +58,8 @@ fn a_dry_run_refuses_what_the_run_refuses_on_the_token() {
         ("anon", "ref-anon", 16, "needs-login"),
     ] {
         let args = ["create", "--spec", spec, "--token", token];
-        let plan = e.refused(&[&args[..], &["--dry-run"]].concat(), exit, rule);
-        assert_eq!(plan[0].more["action"].as_str(), Some("refuse"), "{spec}: {plan:?}");
+        let plan = e.refused_plan(&[&args[..], &["--dry-run"]].concat(), exit, rule);
+        assert_eq!(plan[0].more.action, "refuse", "{spec}: {plan:?}");
         e.refused(&args, exit, rule);
     }
 }
@@ -275,9 +275,9 @@ fn create_checks_the_profiles_before_it_makes_anything() {
     let nothing_made =
         || !made("gate-p256") && !made("gate-k1") && std::fs::read_to_string(&lock).unwrap() == EMPTY_LOCK;
 
-    let plan = e.refused(&["create", "--dry-run"], 15, "capability");
+    let plan = e.refused_plan(&["create", "--dry-run"], 15, "capability");
     let row = |spec: &str| plan.iter().find(|p| p.spec == spec).unwrap();
-    let action = |spec: &str| row(spec).more["action"].as_str().unwrap_or_default().to_owned();
+    let action = |spec: &str| row(spec).more.action.clone();
     assert_eq!((action("p256"), action("k1")), ("create".into(), "refuse".into()), "{plan:?}");
     // The test checks the profile that decided, not the sentence around it.
     assert!(row("k1").error.as_deref().is_some_and(|e| e.contains("kryoptic/1.5")), "{plan:?}");
