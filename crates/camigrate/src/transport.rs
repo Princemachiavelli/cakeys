@@ -76,7 +76,7 @@ impl Transport {
         // A small key is refused when the file is read, as `new` and `BoundTransport::with_key`
         // refuse it, so that a dry run reports it too, not only the export.
         crate::sealed::check_transport_size(&spki)
-            .map_err(|e| KmError::Validation(format!("{}: {}", path.display(), msg_of(e)).into()))?;
+            .map_err(|e| KmError::Validation(format!("{}: {}", path.display(), crate::trust::reason(e)).into()))?;
         let computed = cakeys_core::id::sri(&spki);
         if computed != t.rfc7093m4 {
             return Err(KmError::Validation(
@@ -113,11 +113,6 @@ impl Transport {
             .map_err(|e| KmError::Validation(format!("transport key: {e}").into()))?;
         cakeys_core::id::spki_canonical(&der)
     }
-}
-
-/// Returns the text of an error's message without its error class.
-fn msg_of(e: KmError) -> String {
-    e.into_msg().map_or_else(String::new, cakeys_core::Msg::into_text)
 }
 
 #[cfg(test)]

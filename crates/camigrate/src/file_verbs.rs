@@ -103,7 +103,7 @@ impl Run<'_> {
     ) -> anyhow::Result<()> {
         let pass = pass.map(read_passphrase).transpose()?;
         let bytes = Zeroizing::new(std::fs::read(input).with_context(|| format!("reading {}", input.display()))?);
-        let (pkcs8, certificates, method) =
+        let keyfile::PrivateKey { pkcs8, certificates, format: method } =
             keyfile::private_key(&bytes, pass.as_ref().map(|p| p.as_str())).map_err(|e| e.prefixed(input.display()))?;
         drop(pass);
         drop(bytes);
