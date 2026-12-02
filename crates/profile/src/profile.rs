@@ -5,7 +5,7 @@
 
 use crate::capability::{Answer, By, Capability, DECRYPT_OAEP, Move, On, Row, Rows, UNWRAP_TEMPLATE, WRAP_OAEP};
 use crate::names::KeyKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Whether the profile is a module's observed set or a layer's subtraction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
@@ -47,7 +47,7 @@ pub struct MatchInfo {
 pub struct Subtract {
     /// Mechanisms, by `CKM_*` name.
     #[serde(default)]
-    pub mechanisms: Vec<String>,
+    pub mechanisms: BTreeSet<String>,
     /// Key types, by `CKK_*` name (`key-types`).
     #[serde(default, rename = "key-types")]
     pub key_types: Vec<String>,
@@ -225,27 +225,27 @@ pub struct Reported {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GenerateRow {
     /// The curves or parameter sets that the module generates.
-    pub can: Vec<String>,
+    pub can: BTreeSet<String>,
     /// The curves or parameter sets that the module does not generate, although it may list
     /// them.
-    pub cannot: Vec<String>,
+    pub cannot: BTreeSet<String>,
     /// The smallest RSA modulus that the module reports, in bits.
     pub min_bits: Option<u32>,
     /// The largest RSA modulus that the module reports, in bits.
     pub max_bits: Option<u32>,
     /// RSA modulus sizes that generated.
-    pub can_bits: Vec<u32>,
+    pub can_bits: BTreeSet<u32>,
     /// RSA modulus sizes that the module refused.
-    pub cannot_bits: Vec<u32>,
+    pub cannot_bits: BTreeSet<u32>,
     /// Secret-key lengths that generated, in bytes. `CKA_VALUE_LEN` gives the length of a key
     /// type with a length in bytes, never in the bits of an RSA modulus.
-    pub can_bytes: Vec<u32>,
+    pub can_bytes: BTreeSet<u32>,
     /// Secret-key lengths that the module refused, in bytes.
-    pub cannot_bytes: Vec<u32>,
+    pub cannot_bytes: BTreeSet<u32>,
     /// The curves in `can` that generate only when `CKA_EC_PARAMS` names them (the
     /// `PrintableString` form of PKCS#11 3.0), and never by OID. ykcs11's Edwards and Montgomery
     /// curves behave this way \[src\].
-    pub by_name: Vec<String>,
+    pub by_name: BTreeSet<String>,
 }
 
 /// A layer's numeric restriction, which applies together with every other layer's restriction
@@ -379,7 +379,7 @@ pub struct Profile {
     pub subtract: Subtract,
     /// Mechanisms that are usable although the module does not list them.
     #[serde(default)]
-    pub add: Vec<String>,
+    pub add: BTreeSet<String>,
     /// Whether the module can perform each of cakeys' operations (`[capabilities]`). One row
     /// type covers generation, wrapping, decryption, unwrap templates, ECDH and moves.
     #[serde(default, deserialize_with = "crate::capability::deserialize")]
@@ -425,7 +425,7 @@ impl Profile {
             advertise: Vec::new(),
             untested: UntestedTable::default(),
             subtract: Subtract::default(),
-            add: Vec::new(),
+            add: BTreeSet::new(),
             capabilities: BTreeMap::new(),
             reported: BTreeMap::new(),
             mechanism_info: BTreeMap::new(),
@@ -458,7 +458,7 @@ impl Profile {
     /// mechanism that the table does not list.
     #[must_use]
     pub fn untested_problems(&self) -> Vec<String> {
-        let measured: std::collections::BTreeSet<String> =
+        let measured: BTreeSet<String> =
             self.capabilities.iter().flat_map(|(c, r)| c.mechanisms(r.via.as_deref())).collect();
         let mut out = Vec::new();
         // An entry for a capability: the probe tried it and could not decide.
@@ -631,7 +631,7 @@ impl Profile {
     /// Returns the key types for which the profile records anything about generation. These are
     /// the key types for which [`Self::generation`] returns `Some`.
     #[must_use]
-    pub fn generation_key_types(&self) -> std::collections::BTreeSet<&str> {
+    pub fn generation_key_types(&self) -> BTreeSet<&str> {
         fn generated(c: &Capability) -> Option<&str> {
             match c {
                 Capability::Generate { key_type, .. } => Some(key_type.name()),
@@ -664,19 +664,19 @@ impl Profile {
             // as an unknown answer does.
             match (on, r.answer) {
                 (On::Item(i), Answer::Yes) => {
-                    row.can.push(i.clone());
                     if r.via.as_deref() == Some("by-name") {
-                        row.by_name.push(i.clone());
+                        row.by_name.insert(i.clone());
                     }
+                    row.can.insert(i.clone())
                 }
-                (On::Item(i), Answer::No) => row.cannot.push(i.clone()),
-                (On::Bits(b), Answer::Yes) => row.can_bits.push(*b),
-                (On::Bits(b), Answer::No) => row.cannot_bits.push(*b),
+                (On::Item(i), Answer::No) => row.cannot.insert(i.clone()),
+                (On::Bits(b), Answer::Yes) => row.can_bits.insert(*b),
+                (On::Bits(b), Answer::No) => row.cannot_bits.insert(*b),
                 // A secret key's length is in bytes, and it is kept separate from the bits of an
                 // RSA modulus.
-                (On::Bytes(b), Answer::Yes) => row.can_bytes.push(*b),
-                (On::Bytes(b), Answer::No) => row.cannot_bytes.push(*b),
-            }
+                (On::Bytes(b), Answer::Yes) => row.can_bytes.insert(*b),
+                (On::Bytes(b), Answer::No) => row.cannot_bytes.insert(*b),
+            };
         }
         // A size that the probe could not decide also causes a refusal, and interpolation does
         // not cross it. If an undecided size lies between two sizes that generated, there is no
@@ -688,10 +688,10 @@ impl Profile {
             }
             any = true;
             match on {
-                On::Item(i) => row.cannot.push(i.clone()),
-                On::Bits(b) => row.cannot_bits.push(*b),
-                On::Bytes(b) => row.cannot_bytes.push(*b),
-            }
+                On::Item(i) => row.cannot.insert(i.clone()),
+                On::Bits(b) => row.cannot_bits.insert(*b),
+                On::Bytes(b) => row.cannot_bytes.insert(*b),
+            };
         }
         any.then_some(row)
     }
@@ -756,9 +756,9 @@ mod tests {
              \"generate.CKK_EC.secp256r1\" = { answer = \"no\" }\n",
         );
         let aes = p.generation("CKK_AES").unwrap();
-        assert_eq!((aes.can_bytes, aes.cannot_bytes), (vec![32], vec![8]));
+        assert_eq!((aes.can_bytes, aes.cannot_bytes), (BTreeSet::from([32]), BTreeSet::from([8])));
         assert!(aes.can_bits.is_empty() && aes.cannot_bits.is_empty());
-        assert_eq!(p.generation("CKK_EC").map(|r| r.cannot), Some(vec!["secp256r1".to_owned()]));
+        assert_eq!(p.generation("CKK_EC").map(|r| r.cannot), Some(BTreeSet::from(["secp256r1".to_owned()])));
         assert_eq!(p.generation("CKK_DES3"), None);
         assert_eq!(p.generation_key_types().into_iter().collect::<Vec<_>>(), ["CKK_AES", "CKK_EC"]);
         // In every committed profile, `generation` and `generation_key_types` agree.
@@ -897,11 +897,11 @@ mod tests {
     #[test]
     fn written_generation_rows_read_back() {
         let row = GenerateRow {
-            can: vec!["a".into()],
-            cannot: vec!["b".into()],
-            can_bits: vec![2048],
-            cannot_bits: vec![1536],
-            by_name: vec!["a".into()],
+            can: ["a".into()].into(),
+            cannot: ["b".into()].into(),
+            can_bits: [2048].into(),
+            cannot_bits: [1536].into(),
+            by_name: ["a".into()].into(),
             ..GenerateRow::default()
         };
         for kt in ["CKK_RSA", "CKK_AES", "CKK_EC", "CKK_ML_DSA"] {
@@ -917,7 +917,7 @@ mod tests {
         assert_eq!(rsa.generation("CKK_RSA"), Some(row));
         // For each secret key type, a secret key's lengths are written as rows in bytes (never
         // read as the bits of an RSA modulus), and they are read back as bytes.
-        let secret = GenerateRow { can_bytes: vec![16, 32], cannot_bytes: vec![8], ..GenerateRow::default() };
+        let secret = GenerateRow { can_bytes: [16, 32].into(), cannot_bytes: [8].into(), ..GenerateRow::default() };
         for kt in ["CKK_AES", "CKK_GENERIC_SECRET", "CKK_DES3", "CKK_SHA256_HMAC"] {
             let mut p = profile("");
             p.set_generation(kt, &secret);

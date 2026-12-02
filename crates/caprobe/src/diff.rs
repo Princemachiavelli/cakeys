@@ -87,9 +87,14 @@ pub(crate) fn read_only(generated: &Profile, claimed: &Profile) -> Vec<String> {
 }
 
 /// Adds one line for each name that is in only one of the two lists, in sorted order.
-fn sets(what: &str, generated: &[String], claimed: &[String], out: &mut Vec<String>) {
+fn sets<'a>(
+    what: &str,
+    generated: impl IntoIterator<Item = &'a String>,
+    claimed: impl IntoIterator<Item = &'a String>,
+    out: &mut Vec<String>,
+) {
     let (generated, claimed): (BTreeSet<&String>, BTreeSet<&String>) =
-        (generated.iter().collect(), claimed.iter().collect());
+        (generated.into_iter().collect(), claimed.into_iter().collect());
     for x in generated.difference(&claimed) {
         out.push(format!("{what}: only observed: {x}"));
     }

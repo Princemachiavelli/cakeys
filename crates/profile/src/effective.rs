@@ -108,19 +108,19 @@ impl<'a> Effective<'a> {
             return Verdict::Unknown { why: format!("not a mechanism of baseline {}", self.baseline.baseline) };
         }
         for l in self.layers {
-            if l.subtract.mechanisms.iter().any(|m| m == name) {
+            if l.subtract.mechanisms.contains(name) {
                 return Verdict::no(&l.profile, l.notes.get(name).cloned().or(l.subtract.note.clone()));
             }
         }
         let Some(m) = self.module else {
             return Verdict::Unknown { why: "no module profile selected".into() };
         };
-        if m.subtract.mechanisms.iter().any(|x| x == name) {
+        if m.subtract.mechanisms.contains(name) {
             return Verdict::no(&m.profile, m.notes.get(name).cloned());
         }
         // A mechanism that the profile records as usable (`add`) is yes, whether or not the
         // module advertises it, and also in a profile that records no advertised list.
-        if m.add.iter().any(|x| x == name) {
+        if m.add.contains(name) {
             return Verdict::yes(&m.profile, m.notes.get(name));
         }
         if m.advertise.is_empty() {
@@ -162,7 +162,7 @@ impl<'a> Effective<'a> {
                 return Some(Verdict::no(&l.profile, l.notes.get(key_type).cloned().or(l.subtract.note.clone())));
             }
             if let Some(item) = item
-                && l.generation(key_type).is_some_and(|row| row.cannot.iter().any(|c| c == item))
+                && l.generation(key_type).is_some_and(|row| row.cannot.contains(item))
             {
                 return Some(Verdict::no(&l.profile, l.evidence(&generate(key_type, On::Item(item.to_owned())), item)));
             }
@@ -328,13 +328,13 @@ impl<'a> Effective<'a> {
             }
         }
         if let Some(item) = item {
-            if row.can.iter().any(|c| c == item) {
+            if row.can.contains(item) {
                 return Verdict::yes(
                     &m.profile,
                     m.evidence(&generate(key_type, On::Item(item.to_owned())), item).as_ref(),
                 );
             }
-            if row.cannot.iter().any(|c| c == item) {
+            if row.cannot.contains(item) {
                 return Verdict::no(&m.profile, m.evidence(&generate(key_type, On::Item(item.to_owned())), item));
             }
             return Verdict::Unknown {

@@ -70,7 +70,7 @@ mod tests {
         assert_eq!(layer.profile, "cryptoki/0.12");
         // The mechanisms that no build of the binding names are subtracted in both cases.
         for m in ["CKM_AES_CFB128", "CKM_XEDDSA"] {
-            assert!(layer.subtract.mechanisms.iter().any(|x| x == m), "{m}");
+            assert!(layer.subtract.mechanisms.contains(m), "{m}");
         }
         if patched() {
             assert!(layer.subtract.mechanisms.len() == 2 && layer.subtract.key_types.is_empty());

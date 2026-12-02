@@ -30,8 +30,8 @@ fn toml_str(s: &str) -> String {
 /// (taplo in treefmt.nix, at 120 columns) lays it out, so that `nix fmt` leaves a generated
 /// profile unchanged byte for byte. The array is on one line when it fits, and otherwise it has
 /// one item on each line with a trailing comma.
-fn toml_array(key: &str, items: &[String]) -> String {
-    let items: Vec<String> = items.iter().map(|x| format!("\"{}\"", toml_str(x))).collect();
+fn toml_array<'a>(key: &str, items: impl IntoIterator<Item = &'a String>) -> String {
+    let items: Vec<String> = items.into_iter().map(|x| format!("\"{}\"", toml_str(x))).collect();
     let line = format!("{key} = [{}]", items.join(", "));
     if line.chars().count() <= 120 {
         return line;
@@ -394,9 +394,9 @@ mod tests {
         assert_eq!(profile.answer(&Capability::DeriveSealed), Some(false));
         assert_eq!(profile.answer(&Capability::DeriveReadOnly), Some(true));
         let ed = profile.generation("CKK_EC_EDWARDS").unwrap();
-        assert_eq!((ed.can, ed.by_name), (vec!["edwards25519".to_owned()], vec!["edwards25519".to_owned()]));
+        assert_eq!((ed.can, ed.by_name), (["edwards25519".to_owned()].into(), ["edwards25519".to_owned()].into()));
         let rsa = profile.generation("CKK_RSA").unwrap();
-        assert_eq!((rsa.can_bits, rsa.min_bits, rsa.max_bits), (vec![2048], Some(1024), Some(4096)));
+        assert_eq!((rsa.can_bits, rsa.min_bits, rsa.max_bits), ([2048].into(), Some(1024), Some(4096)));
         assert_eq!(profile.moves(cakeys_profile::Move::TrustedWrap), Some(false));
         assert_eq!(profile.manual["fips"].evidence, "[run] ykman piv info");
         let emitted = super::profile(&profile);
