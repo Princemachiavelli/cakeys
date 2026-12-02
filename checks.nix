@@ -78,6 +78,7 @@
           ./Cargo.toml
           ./crates
           ./fuzz
+          ./nix/rust-lexer.py
           ./nix/doc-references.py
           ./nix/claims.py
           ./nix/claims-test.py
@@ -150,7 +151,7 @@
       touch $out
     '';
   # No test binary has fewer tests in its source than nix/test-count.toml says (nix/test-count.py,
-  # its own tests first): a test that goes fails here, on every system, unless the diff lowers
+  # its own tests and those of nix/rust-lexer.py, which the nix/ scripts read Rust with, first): a test that goes fails here, on every system, unless the diff lowers
   # the manifest (8aaba2e lost 8 tests and no check saw it).
   test-count =
     let
@@ -159,6 +160,8 @@
         fileset = pkgs.lib.fileset.unions [
           ./Cargo.toml
           ./crates
+          ./nix/rust-lexer.py
+          ./nix/rust-lexer-tests.py
           ./nix/test-count.py
           ./nix/test-count-tests.py
           ./nix/test-count.toml
@@ -166,6 +169,7 @@
       };
     in
     pkgs.runCommand "cakeys-test-count" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      python3 -I ${src}/nix/rust-lexer-tests.py
       python3 -I ${src}/nix/test-count-tests.py
       python3 -I ${src}/nix/test-count.py ${src} | tee $out
     '';
@@ -178,6 +182,7 @@
         root = ./.;
         fileset = pkgs.lib.fileset.unions [
           ./crates
+          ./nix/rust-lexer.py
           ./nix/test-count.py
           ./nix/oracle-count.py
           ./nix/oracle-count-tests.py
@@ -202,6 +207,7 @@
           ./Cargo.toml
           ./crates
           ./nix/mutants-scopes.toml
+          ./nix/rust-lexer.py
           ./nix/mutants-scopes.py
           ./nix/mutants-scopes-tests.py
         ];

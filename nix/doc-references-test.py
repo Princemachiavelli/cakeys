@@ -2,7 +2,7 @@
 them first).
 
 Usage: python3 -I nix/doc-references-test.py [SCRIPT]. SCRIPT, nix/doc-references.py by default,
-is the script under test: a changed copy shows which test holds which rule.
+is the script under test (with nix/rust-lexer.py beside it): a changed copy shows which test holds which rule.
 """
 
 import importlib.util

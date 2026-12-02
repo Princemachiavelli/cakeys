@@ -2,8 +2,8 @@
 them first).
 
 Usage: python3 -I nix/oracle-count-tests.py [SCRIPT]. SCRIPT, nix/oracle-count.py by default, is
-the script under test (with nix/test-count.py beside it, whose lexer it reads): a changed copy
-shows which test holds which rule.
+the script under test (with nix/test-count.py, whose tokens it reads, and nix/rust-lexer.py
+beside it): a changed copy shows which test holds which rule.
 """
 
 import pathlib

@@ -42,6 +42,7 @@ Exits 0 when the gate passes, 1 when it fails, 2 on bad input.
 
 import argparse
 import datetime
+import importlib.util
 import json
 import pathlib
 import re
@@ -55,6 +56,11 @@ ORIGINAL_MAX = 120
 # (cargo-mutants' span of a function starts at its doc comment). `Rule::ALL` is the list of all
 # rules, not one rule.
 DECISION = re.compile(r"\b(?:Check|Rule)::(?!ALL\b)[A-Z]\w*")
+# Read-only in the Nix sandbox, and no file to leave in a checkout.
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("rust_lexer", pathlib.Path(__file__).with_name("rust-lexer.py"))
+rust_lexer = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rust_lexer)
 # What a mutant's outcome is when several reports examined it: caught (or unviable, the same
 # code) wins, then a timeout, then missed.
 RANK = {"CaughtMutant": 3, "Unviable": 3, "Timeout": 2, "MissedMutant": 1}
@@ -249,7 +255,7 @@ def missed_markdown(survivors, key, known, entries, source, summary):
         named = []
         if function:
             span = known[names[0]]["function"]["span"]
-            code = re.sub(r"//.*", "", source.lines(file, span["start"]["line"], span["end"]["line"]))
+            code = rust_lexer.without_comments(source.lines(file, span["start"]["line"], span["end"]["line"]))
             named = sorted(set(DECISION.findall(code)))
         out += ["", f"### `{function}`, line {start}" if function else "### Outside any function", ""]
         if named:

@@ -139,14 +139,25 @@
           # `nix run .#mutants-gate -- --mode diff <report>...`. Its own tests run as it builds, and
           # two of them read the committed baseline: it loads within its `max`, and a copy of it
           # in report mode, once seeded, passes and then fails on one new survivor.
-          mutants-gate = pkgs.runCommand "cakeys-mutants-gate" { meta.mainProgram = "mutants-gate"; } ''
-            ${pkgs.python3}/bin/python3 -I ${./nix/mutants-baseline-tests.py} ${./nix/mutants-baseline.py} \
-              ${./nix/mutants-baseline.toml}
-            mkdir -p $out/bin
-            printf '#!%s\nexec %s -I %s "$@"\n' ${pkgs.runtimeShell} ${pkgs.python3}/bin/python3 \
-              ${./nix/mutants-baseline.py} >$out/bin/mutants-gate
-            chmod +x $out/bin/mutants-gate
-          '';
+          mutants-gate =
+            let
+              # The script with the lexer it loads beside it (nix/rust-lexer.py).
+              gate = pkgs.lib.fileset.toSource {
+                root = ./nix;
+                fileset = pkgs.lib.fileset.unions [
+                  ./nix/mutants-baseline.py
+                  ./nix/rust-lexer.py
+                ];
+              };
+            in
+            pkgs.runCommand "cakeys-mutants-gate" { meta.mainProgram = "mutants-gate"; } ''
+              ${pkgs.python3}/bin/python3 -I ${./nix/mutants-baseline-tests.py} ${gate}/mutants-baseline.py \
+                ${./nix/mutants-baseline.toml}
+              mkdir -p $out/bin
+              printf '#!%s\nexec %s -I %s "$@"\n' ${pkgs.runtimeShell} ${pkgs.python3}/bin/python3 \
+                ${gate}/mutants-baseline.py >$out/bin/mutants-gate
+              chmod +x $out/bin/mutants-gate
+            '';
           # Every check but the fuzz smoke run and the Kani proofs, whose builds cannot reuse
           # crane's dependencies: the gate while working (`nix build .#checks-crane-only`);
           # `nix flake check` adds those two.

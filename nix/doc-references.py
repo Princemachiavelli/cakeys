@@ -14,8 +14,8 @@
 - A script does not compare an exit status with 22, the code that says the lock was written. It
   reads that code from the tool's `--help` table, as scripts/xversion.sh does.
 
-The index is a regex reading of the Rust sources' code (comments and strings left out), not a
-parser. It holds what the code defines: an item (`fn`, `struct`, `enum`, `trait`, `type`,
+The index is a reading of the Rust sources' tokens (nix/rust-lexer.py; comments and strings left
+out), not a parser. It holds what the code defines: an item (`fn`, `struct`, `enum`, `trait`, `type`,
 `const`, `static`, `mod`, `union`, `macro_rules!`), a field, a variant, a function's parameter,
 a source file or crate (a module), and a shell function of nix/ and scripts/. And what the code
 uses as only an item can be used: a name after `.` or `::`, before `::` or `!`, in a `use` or an
@@ -32,6 +32,7 @@ Usage: python3 doc-references.py ROOT. Prints every miss and exits 1 if there is
 are nix/doc-references-test.py.
 """
 
+import importlib.util
 import pathlib
 import re
 import sys
@@ -73,12 +74,13 @@ FOREIGN_PATHS = {
     ("docs/PLAN.md", "docs/rv-trace-design.md"): "pkcs11-check's design note, in its repository",
 }
 
-# Comments, strings and character literals: what the index does not read.
-NOT_CODE = re.compile(
-    r"""//[^\n]*|/\*.*?\*/|(?:b|c)?r(?P<h>\#*)".*?"(?P=h)|(?:b|c)?"(?:[^"\\]|\\.)*"|'(?:\\.|[^\\'\n])'""",
-    re.S | re.X,
-)
-TOKEN = re.compile(r"[A-Za-z_]\w*|\d\w*|::|\S")
+# Read-only in the Nix sandbox, and no file to leave in a checkout.
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("rust_lexer", pathlib.Path(__file__).with_name("rust-lexer.py"))
+rust_lexer = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rust_lexer)
+# Strings and character literals: what the index does not read, besides comments.
+NOT_CODE = {"str", "raw_str", "char"}
 ITEM = {"fn", "struct", "enum", "trait", "type", "const", "static", "mod", "union"}
 SNAKE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 # A path's segment that names no item.
@@ -106,10 +108,16 @@ def rust_sources(root):
     return sorted(p for d in ("crates", "fuzz") for p in (root / d).rglob("*.rs") if "target" not in p.parts)
 
 
-def scan(code, names, fns):
-    """Adds what one source's code (comments and strings removed) defines or uses as an item to
-    `names`, and its functions to `fns`."""
-    toks = TOKEN.findall(code)
+def code(text):
+    """The tokens of a Rust source's code, as text: comments, strings and character literals
+    left out, `::` one token, a raw identifier without its `r#`, a lifetime with its `'`."""
+    toks = [t for t in rust_lexer.code_tokens(text) if t.kind not in NOT_CODE]
+    return [t.text.removeprefix("r#") for t in rust_lexer.glue(toks, ["::"])]
+
+
+def scan(toks, names, fns):
+    """Adds what one source's code (`code`) defines or uses as an item to `names`, and its
+    functions to `fns`."""
     bodies = []  # the struct, enum and union bodies open: (keyword, brace depth)
     braces = parens = brackets = 0
     pending = None  # the keyword of a struct, enum or union whose body may come next
@@ -151,7 +159,7 @@ def scan(code, names, fns):
             continue
         use = use or t == "use"
         defined = (
-            (prev in ITEM and prev2 != "'")
+            prev in ITEM
             or (prev == "!" and prev2 == "macro_rules")
             or (signature is not None and parens == signature and nxt == ":")
             or (bodies and nxt == ":" and braces >= bodies[-1][1])
@@ -195,7 +203,7 @@ def index(root):
     functions, and the crates not ours that a path may start at."""
     names, fns = set(), set()
     for p in rust_sources(root):
-        scan(NOT_CODE.sub(" ", p.read_text(errors="replace")), names, fns)
+        scan(code(p.read_text(errors="replace")), names, fns)
         if p.stem in ("mod", "main"):
             names.add(p.parent.name)
         elif p.stem != "lib":
