@@ -1,20 +1,16 @@
 # What holds each universal claim of the documents that say what the tools guarantee (CAKEYS,
-# CAMIGRATE, CAPROBE and DESIGN.md): checks.claims, nix/claims.py. A line that speaks for every
-# case (every, never, always, the one way, …) about a security subject (a PIN, the lock, a slot,
-# plaintext, …) is registered here, or counted against max-unregistered.
-#
-# max-unregistered only goes down: the check fails above the count and below it, so a claim
-# registered or softened lowers it in the same diff, and nix/claims-test.py keeps it at or below
-# its seed. A new claim is registered with its tests, or softened in its document.
+# CAMIGRATE, CAPROBE and DESIGN.md): checks.claims, `cargo xtask claims`. A line that speaks for
+# every case (every, never, always, the one way, …) about a security subject (a PIN, the lock, a
+# slot, plaintext, …) is registered here, or the check fails. A new claim is registered with its
+# tests, or softened in its document.
 #
 # Each [[claim]] names its document (`doc`) and a phrase found there once (`says`), and is
-# - kind = "enforced": `tests`, the fns that fail when the claim is false (each one must exist;
-#   a Nix check of checks.nix as "checks.<name>"), and optionally the entry `paths` they cover; or
+# - kind = "enforced": `tests`, the tests that fail when the claim is false (each one a test of
+#   cargo-nextest's list, by its name, or a Nix check of checks.nix as "checks.<name>"), and
+#   optionally the entry `paths` they cover; or
 # - kind = "descriptive": `why` it is no guarantee a test can hold.
 # An entry registers the whole line its phrase is on, so an enforced entry's tests hold every
 # universal claim of that line; a line with one claim no test holds stays unregistered.
-
-max-unregistered = 0
 
 # CAMIGRATE.md D5: a bundle's transport key is the target's own.
 
@@ -25,7 +21,7 @@ kind = "enforced"
 tests = ["bundles_are_bound_to_the_targets_transport_key", "a_bundle_binds_only_to_its_targets_transport_key"]
 paths = ["import --in", "import --in --dry-run"]
 
-# DESIGN.md §8.1, "Enforced (with tests)": each bullet names its tests (claims.py's ENFORCED),
+# DESIGN.md §8.1, "Enforced (with tests)": each bullet names its tests (`cargo xtask claims`),
 # and its universal lines are registered with them.
 
 [[claim]]

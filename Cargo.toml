@@ -15,6 +15,7 @@ members = [
   "crates/camigrate",
   "crates/p11-fault",
   "crates/p11-names",
+  "crates/xtask",
 ]
 default-members = ["crates/cli", "crates/caprobe", "crates/camigrate", "crates/p11-fault"]
 exclude = ["fuzz"]

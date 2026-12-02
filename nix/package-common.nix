@@ -113,6 +113,13 @@ in
         ../Cargo.toml
         ../Cargo.lock
         ../crates
+        # Clippy's configuration (checks.clippy): the methods only some modules may call.
+        ../clippy.toml
+        # The mutation gate's configuration: cargo-mutants' own (the files no tier mutates), the
+        # tiers, and the baseline, which the xtask crate's tests read as committed.
+        ../.cargo/mutants.toml
+        ./mutants-scopes.toml
+        ./mutants-baseline.toml
         # The capability profiles (docs/CAPROBE.md): embedded in the binary, and the vendored
         # OASIS headers the pinned baseline-regeneration test reads.
         ../profiles
@@ -149,8 +156,9 @@ in
       moveToOutput bin/caprobe "$caprobe"
       moveToOutput bin/camigrate "$camigrate"
       moveToOutput lib/libp11_fault${sharedLibrary} "$p11fault"
-      # The rlib half of the crate (its unit tests) is no output.
-      rm -rf "$out/lib"
+      # The rlib half of the crate (its unit tests) is no output, nor the repository's checks
+      # (crates/xtask), which the build makes as a workspace member.
+      rm -rf "$out/lib" "$out/bin/xtask"
 
       # Tab completion, each tool's own (`COMPLETE=<shell> tool`, clap_complete), in the output
       # that holds the tool. Written from the output's final place: fish's script names the binary.

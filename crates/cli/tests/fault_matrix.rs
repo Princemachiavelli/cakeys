@@ -17,8 +17,7 @@ use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use common::fault_matrix::{Fixture, Table, run_class};
 use common::*;
 
-// There is one test per fault class, written out by hand, because nix/test-count.py does not
-// count a test that a macro makes. nextest runs the tests in parallel, each on a token of its
+// There is one test per fault class. nextest runs the tests in parallel, each on a token of its
 // own, and the name of a failing test names its class.
 
 /// Class OK ([`run_class`]): a call returns `CKR_OK`, but the module does nothing.

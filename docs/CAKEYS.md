@@ -123,7 +123,7 @@ check is a comparison that a run makes of what a token, the lock, an attestation
 says. A first use (18) names no check, because nothing was compared. A refusal whose input does
 not parse as the structure it should be (a certificate that is not DER, a TPM structure that
 does not unmarshal, a damaged store row) names neither, and its row has no `rule`.
-Every other refusal of 10, 12, 13 or 14 names a rule or a check (`checks.source-lint`).
+Every other refusal of 10, 12, 13 or 14 names a rule or a check (`checks.clippy`: only the parsers may call `Reason::malformed`).
 Scripts may match on these names: they are stable, and
 `check_names_are_stable_and_disjoint_from_rules` holds the two tables below to the code, in
 order. The exit code is the refusing error's own; the tables give the usual one.

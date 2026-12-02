@@ -1,6 +1,6 @@
 //! The one way a test skips. Every test that cannot run here calls [`skip`] and returns: the skip
 //! is said on stderr and appended to `$CAKEYS_SKIP_LOG`, where the runners count it per binary
-//! (nix/test-count.py), and it is a failure instead when the run requires it ([`required`]).
+//! (`cargo xtask test-count`), and it is a failure instead when the run requires it ([`required`]).
 //! Included by each crate whose tests can skip: the three tools' harness
 //! (crates/cli/tests/common/), crates/cli/tests/cloud.rs, crates/pkcs11/tests/ and core's unit
 //! tests; cakeys' harness tests hold every other skip to it.
