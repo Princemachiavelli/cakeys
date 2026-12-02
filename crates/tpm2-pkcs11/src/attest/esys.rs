@@ -15,6 +15,10 @@
 //! and compares the key material in that blob (never the unauthenticated copy from
 //! `TPM2_ReadPublic`) with the object's SPKI. The qualifying data is a new random nonce, so the
 //! response proves that the object is *currently loaded in that TPM*.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a parser of TPM structures (the store's blobs and wrapped auth values, a public area, the AK's signature): what does not unmarshal is malformed, not a failed check"
+)]
 
 use super::credential;
 use super::store::{Parent, Store, TObject};

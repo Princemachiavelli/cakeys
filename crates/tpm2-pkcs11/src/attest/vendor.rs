@@ -14,6 +14,10 @@
 //! detects a mislabeled key, but not a module that reports false values). Every run with such a
 //! key prints a warning about this (an earlier version of this header said that the module was
 //! trusted no more than on the store path).
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a parser of CKM_TPM2_CERTIFY's output (a TPM2B_ATTEST and a TPMT_SIGNATURE): what does not unmarshal is malformed, not a failed check"
+)]
 
 use super::{Tpm2Options, esys};
 use cakeys_core::{Check, KmError, Reason, Result};

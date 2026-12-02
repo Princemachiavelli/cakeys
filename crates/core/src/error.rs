@@ -111,7 +111,7 @@ impl PartialEq<&str> for Msg {
 /// [`Reason::malformed`], and there is no `From<String>`, so every place that creates one of
 /// these three errors must say which check refused. The JSON rows print that name
 /// ([`KmError::check`]), and a malformed input names none. `Reason::malformed` is allowed only in
-/// the modules that parse a structure (checks.source-lint, nix/source-lint.py). A `Reason`
+/// the modules that parse a structure (clippy.toml's `disallowed-methods`). A `Reason`
 /// dereferences to its [`Msg`], so `m.contains(…)` reads its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reason(Msg);

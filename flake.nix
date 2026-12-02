@@ -134,30 +134,15 @@
           # What the tests reach, and what they would not notice changing (nix/package-crane.nix):
           # reports, not checks.
           inherit (local.cakeys-crane) coverage mutants spec-coverage;
-          # The mutation gate over reports of cakeys-crane.mutantsTier (nix/mutants-baseline.py,
-          # .github/workflows/mutants.yml), from the checkout the reports were built from:
-          # `nix run .#mutants-gate -- --mode diff <report>...`. Its own tests run as it builds, and
-          # two of them read the committed baseline: it loads within its `max`, and a copy of it
-          # in report mode, once seeded, passes and then fails on one new survivor.
-          mutants-gate =
-            let
-              # The script with the lexer it loads beside it (nix/rust-lexer.py).
-              gate = pkgs.lib.fileset.toSource {
-                root = ./nix;
-                fileset = pkgs.lib.fileset.unions [
-                  ./nix/mutants-baseline.py
-                  ./nix/rust-lexer.py
-                ];
-              };
-            in
-            pkgs.runCommand "cakeys-mutants-gate" { meta.mainProgram = "mutants-gate"; } ''
-              ${pkgs.python3}/bin/python3 -I ${./nix/mutants-baseline-tests.py} ${gate}/mutants-baseline.py \
-                ${./nix/mutants-baseline.toml}
-              mkdir -p $out/bin
-              printf '#!%s\nexec %s -I %s "$@"\n' ${pkgs.runtimeShell} ${pkgs.python3}/bin/python3 \
-                ${gate}/mutants-baseline.py >$out/bin/mutants-gate
-              chmod +x $out/bin/mutants-gate
-            '';
+          # The mutation gate over reports of cakeys-crane.mutantsTier (`cargo xtask
+          # mutants-baseline`, .github/workflows/mutants.yml), run in the checkout the reports were
+          # built from: `nix run .#mutants-gate -- --mode diff <report>...`. Its tests are the
+          # xtask crate's, in the crane build's check phase; two of them read the committed
+          # baseline: it loads within its `max`, and a copy of it in report mode, once seeded,
+          # passes and then fails on one new survivor.
+          mutants-gate = pkgs.writeShellScriptBin "mutants-gate" ''
+            exec ${local.cakeys-crane.xtask}/bin/xtask mutants-baseline "$@"
+          '';
           # Every check but the fuzz smoke run and the Kani proofs, whose builds cannot reuse
           # crane's dependencies: the gate while working (`nix build .#checks-crane-only`);
           # `nix flake check` adds those two.

@@ -75,23 +75,37 @@ let
     "cargo nextest run \${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs}"
     + " --no-fail-fast --no-tests=fail --show-progress none -E ${lib.escapeShellArg filter}";
 
-  # What a nextest run ran and skipped, per test binary (nix/test-count.py): it fails when a
-  # binary the cargo arguments build ran other tests than its source has (one lost, or a whole
-  # binary). `partial` for a run a filter narrows: the counts alone.
-  # The script with the lexer it loads beside it (nix/rust-lexer.py).
-  testCountScript = "${
-    lib.fileset.toSource {
-      root = ./.;
-      fileset = lib.fileset.unions [
-        ./test-count.py
-        ./rust-lexer.py
-      ];
-    }
-  }/test-count.py";
-  testCount =
-    partial:
-    "${python3}/bin/python3 -I ${testCountScript} . --junit \${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml"
-    + " --skips $CAKEYS_SKIP_LOG ${lib.optionalString partial "--partial"} -- ${base.cargoExtraArgs}";
+  # The repository's checks (crates/xtask, `cargo xtask`), built alone with its own few
+  # dependencies: what the checks of checks.nix and the mutation gate run.
+  xtask =
+    let
+      args = base // {
+        pname = "cakeys-xtask";
+        buildInputs = [ ];
+        cargoExtraArgs = "--locked --package xtask";
+        # Its tests run with every crate's, in the check phase below.
+        doCheck = false;
+      };
+    in
+    craneLib.buildPackage (args // { cargoArtifacts = craneLib.buildDepsOnly args; });
+
+  # What a nextest run ran and skipped, per test binary, against cargo-nextest's list of the tests
+  # the run's cargo arguments build, every test a macro makes included (`cargo xtask test-count
+  # --junit`): it fails when a binary ran other tests than its list has. The list is written to
+  # `list`. `filter` narrows a run (or null): the counts alone.
+  testCount = filter: list: ''
+    cargo nextest list ''${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs} \
+      --message-format json ${
+        lib.optionalString (filter != null) "-E ${lib.escapeShellArg filter}"
+      } >${list}
+    ${xtask}/bin/xtask test-count --root . --list ${list} \
+      --junit ''${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml --skips "$CAKEYS_SKIP_LOG" \
+      ${lib.optionalString (filter != null) "--partial"}
+  '';
+  # Whether this build has every feature (tpm2): the test list that checks.test-count and
+  # checks.claims hold to the manifest and the register is the full build's; a build without
+  # tpm2 (darwin) lists fewer tests, and those checks report it instead.
+  fullFeatures = !common.noDefaultFeatures;
 
   # Without the `tpm2` and `ykcs11` features: the tools build without tpm2-tss and sqlite (their
   # own dependency set).
@@ -119,7 +133,7 @@ let
   # They run in place, so each scope after the first starts from the last one's build, not from
   # nothing (a copy of the tree builds every dependency again).
   #
-  # For the gate (nix/mutants-baseline.py; .github/workflows/mutants.yml):
+  # For the gate (`cargo xtask mutants-baseline`; .github/workflows/mutants.yml):
   # - `inDiff`, a diff (a path): only the mutants in the lines it touches (`--in-diff`).
   # - `shard`, "k/n" with k from 0: the k-th of n parts of the mutants (`--shard`), one per job.
   # - `iterate`, earlier reports of the same scopes (a path or a list): the mutants they caught
@@ -249,8 +263,8 @@ let
 
   # The gate's two tiers, `unit` and `tokens`, as nix/mutants-scopes.toml lists them. A `unit`
   # scope's mutants meet only their own package's tests. A `tokens` scope holds code that only the
-  # token suites reach. The file's `left-out` table, the files that no tier mutates, is for
-  # checks.mutants-scopes only. A scope whose package this build leaves out is dropped here, because
+  # token suites reach. The files that no tier mutates are .cargo/mutants.toml's `exclude_globs`,
+  # which checks.mutants-scopes reads. A scope whose package this build leaves out is dropped here, because
   # cargo cannot build it: `common.cargoScope` excludes cakeys-tpm2-pkcs11 where the tpm2 feature is
   # off, as on darwin.
   mutantsScopes =
@@ -318,11 +332,38 @@ craneLib.buildPackage (
     # test fails (it is nextest's default, said here).
     cargoTestExtraArgs = "--no-fail-fast --no-tests=fail --show-progress none";
     # Each test binary's run and skipped counts in the log, and a failure where a binary ran
-    # other tests than its source has (docs/DEVELOPMENT.md, "Testing").
-    postCheck = lib.optionalString common.canCheck (testCount false);
+    # other tests than its list has (docs/DEVELOPMENT.md, "Testing"). The list is an output of its
+    # own, `testlist`, which checks.test-count and checks.claims read.
+    outputs = common.args.outputs ++ lib.optional common.canCheck "testlist";
+    postCheck = lib.optionalString common.canCheck ''
+      mkdir -p $testlist
+      ${testCount null "$testlist/nextest-list.json"}
+    '';
     # The check phase holds spec-coverage/cakeys.toml to the baseline and manual.toml from its
     # own `used` rows; regenerating them from a traced run is the spec-coverage report below.
     passthru = {
+      inherit xtask fullFeatures;
+      # Every source file that cargo-mutants mutates is in one scope of nix/mutants-scopes.toml
+      # or excluded in .cargo/mutants.toml, and every pattern and every part of a scope's `re`
+      # matches (`cargo xtask mutants-scopes`, docs/DEVELOPMENT.md "Mutation testing"). It reads
+      # cargo-mutants' own listing (`--list-files`, `--list`), which builds nothing.
+      mutants-scopes = craneLib.mkCargoDerivation (
+        base
+        // {
+          pnameSuffix = "-mutants-scopes";
+          cargoArtifacts = null;
+          doInstallCargoArtifacts = false;
+          nativeBuildInputs = base.nativeBuildInputs ++ [ cargo-mutants ];
+          buildPhaseCargoCommand = ''
+            export HOME=$TMPDIR
+            mkdir -p nix
+            cp ${./mutants-scopes.toml} nix/mutants-scopes.toml
+            set -o pipefail
+            ${xtask}/bin/xtask mutants-scopes --root . | tee $TMPDIR/report.txt
+          '';
+          installPhaseCommand = "cp $TMPDIR/report.txt $out";
+        }
+      );
       # What packages.cakeys ships (pkgs.nix; the NixOS module's default and the apps too): this
       # build without its check phase, on the same dependency artifacts, so what users run is what
       # every check and CI job builds, and its first use runs no token suite (it was once a second,
@@ -448,7 +489,7 @@ craneLib.buildPackage (
           buildPhaseCargoCommand = ''
             export CAKEYS_TRACE_DIR=$TMPDIR/coverage-trace
             ${cargoTestCommandFor "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))"}
-            ${testCount true}
+            ${testCount "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))" "$TMPDIR/nextest-list.json"}
             unset CAKEYS_TRACE_DIR
             CAKEYS_COVERAGE_TRACE=$TMPDIR/coverage-trace CAKEYS_UPDATE_COVERAGE=1 CAKEYS_ACCEPT=1 \
               ${cargoTestCommandFor "test(committed_coverage_is_generated_from_the_trace)"}

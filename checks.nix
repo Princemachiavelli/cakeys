@@ -36,8 +36,9 @@
   # job's.
   inherit kani-library-lock;
   # Every test and function the docs name is a `fn`, every name and path a doc or a Rust comment
-  # cites is in the sources, and every docs/*.md cited exists (nix/doc-references.py, its fixture
-  # tests first). Its own fileset, so a docs edit does not rebuild crane.
+  # cites is in the sources, and every docs/*.md cited exists (`cargo xtask doc-references`). Its
+  # own fileset, so a docs edit does not rebuild crane. rustdoc's broken intra-doc links are
+  # checks.doc's (`-D warnings`).
   doc-references =
     let
       src = pkgs.lib.fileset.toSource {
@@ -58,41 +59,32 @@
         ];
       };
     in
-    pkgs.runCommand "cakeys-doc-references" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-      python3 -I ${src}/nix/doc-references-test.py
-      python3 -I ${src}/nix/doc-references.py ${src}
-      touch $out
+    pkgs.runCommand "cakeys-doc-references" { } ''
+      set -o pipefail
+      ${cakeys.xtask}/bin/xtask doc-references --root ${src} | tee $out
     '';
   # A universal claim of the documents that say what the tools guarantee (every, never, always,
-  # … about a PIN, the lock, a slot, …) names the tests that hold it in docs/claims.toml, or is
-  # counted against its max-unregistered, which only goes down (nix/claims.py, its fixture tests
-  # first); each bullet of docs/DESIGN.md §8.1 names a test that holds it. Its own fileset, like
-  # doc-references: the docs and the sources the tests are in. A bullet may also name a check, so
-  # the names of the checks go in as JSON: x86_64-linux's, the system with every check (the Linux
-  # VM tests and Kani). Only the names are read, so this check is not among its own inputs.
+  # … about a PIN, the lock, a slot, …) names the tests that hold it in docs/claims.toml (`cargo
+  # xtask claims`); each bullet of docs/DESIGN.md §8.1 names a test that holds it. The tests are
+  # the crane build's nextest list (its `testlist` output); a bullet may also name a check, so the
+  # names of the checks go in as JSON: x86_64-linux's, the system with every check (the Linux VM
+  # tests and Kani). Only the names are read, so this check is not among its own inputs. Its own
+  # fileset, the docs: a docs edit does not rebuild crane. A build without every feature (darwin)
+  # lists fewer tests, and a name it lacks is said, not refused.
   claims =
     let
       src = pkgs.lib.fileset.toSource {
         root = ./.;
-        fileset = pkgs.lib.fileset.unions [
-          ./docs
-          ./Cargo.toml
-          ./crates
-          ./fuzz
-          ./nix/rust-lexer.py
-          ./nix/doc-references.py
-          ./nix/claims.py
-          ./nix/claims-test.py
-        ];
+        fileset = ./docs;
       };
       names = pkgs.writeText "cakeys-check-names.json" (
         builtins.toJSON (builtins.attrNames self.checks.x86_64-linux)
       );
     in
-    pkgs.runCommand "cakeys-claims" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+    pkgs.runCommand "cakeys-claims" { } ''
       set -o pipefail
-      python3 -I ${src}/nix/claims-test.py
-      python3 -I ${src}/nix/claims.py ${src} --checks ${names} | tee $out
+      ${cakeys.xtask}/bin/xtask claims --root ${src} --list ${cakeys.testlist}/nextest-list.json \
+        --checks ${names} ${pkgs.lib.optionalString (!cakeys.fullFeatures) "--partial-list"} | tee $out
     '';
   # What was measured on hardware or a cloud and no build repeats (profiles/LEDGER.toml,
   # nix/ledger.py): a file changed, or the code on its path changed since its run, fails until
@@ -153,29 +145,19 @@
       fi
       touch $out
     '';
-  # No test binary has fewer tests in its source than nix/test-count.toml says (nix/test-count.py,
-  # its own tests and those of nix/rust-lexer.py, which the nix/ scripts read Rust with, first): a test that goes fails here, on every system, unless the diff lowers
-  # the manifest (8aaba2e lost 8 tests and no check saw it).
-  test-count =
-    let
-      src = pkgs.lib.fileset.toSource {
-        root = ./.;
-        fileset = pkgs.lib.fileset.unions [
-          ./Cargo.toml
-          ./crates
-          ./nix/rust-lexer.py
-          ./nix/rust-lexer-tests.py
-          ./nix/test-count.py
-          ./nix/test-count-tests.py
-          ./nix/test-count.toml
-        ];
-      };
-    in
-    pkgs.runCommand "cakeys-test-count" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-      python3 -I ${src}/nix/rust-lexer-tests.py
-      python3 -I ${src}/nix/test-count-tests.py
-      python3 -I ${src}/nix/test-count.py ${src} | tee $out
-    '';
+  # No test binary has fewer tests than nix/test-count.toml says (`cargo xtask test-count`): a test
+  # that goes fails here unless the diff lowers the manifest (8aaba2e lost 8 tests and no check
+  # saw it). The tests are cargo-nextest's list from the crane build's check phase (its `testlist`
+  # output), macro-made tests included. The manifest is the full build's: a build without every
+  # feature (darwin, without tpm2) lists fewer, and only reports its counts.
+  test-count = pkgs.runCommand "cakeys-test-count" { } ''
+    set -o pipefail
+    ${cakeys.xtask}/bin/xtask test-count --list ${cakeys.testlist}/nextest-list.json \
+      --manifest ${./nix/test-count.toml} ${
+        pkgs.lib.optionalString (!cakeys.fullFeatures) "--report-only"
+      } \
+      | tee $out
+  '';
   # No integration test file asserts on what a tool said more often than nix/oracle-count.toml
   # allows, a number that only goes down (nix/oracle-count.py, its fixture tests first): a
   # refusal's oracle is its exit, the rule its row names and the state it left, not its prose.
@@ -198,52 +180,31 @@
       python3 -I ${src}/nix/oracle-count-tests.py
       python3 -I ${src}/nix/oracle-count.py ${src} | tee $out
     '';
-  # The policies over the Rust sources that no type, visibility or clippy lint holds, read by
-  # token (nix/source-lint.py, its fixture tests first): one skip helper, the harness helpers
-  # written once, the fault-shim tests untraced, the tests that the fault tables' unit rows and the
-  # rule tables name, `Reason::malformed` only in parsers, reconcile's lock checks, the fuzzing
-  # gate, and the documented exit codes.
+  # The policies over the Rust sources that no type, visibility or clippy lint holds (`cargo xtask
+  # tidy`, the sources parsed by `syn`): one skip helper, the harness helpers written once, the
+  # fault-shim tests untraced, the tests that the fault tables' unit rows and the rule tables
+  # name, reconcile's lock checks, the fuzzing gate, and the documented exit codes. That only the
+  # parsers call `Reason::malformed` is clippy.toml's (checks.clippy).
   source-lint =
     let
       src = pkgs.lib.fileset.toSource {
         root = ./.;
         fileset = pkgs.lib.fileset.unions [
           ./crates
-          ./nix/rust-lexer.py
-          ./nix/source-lint.py
-          ./nix/source-lint-tests.py
           ./nix/test-tokens.sh
         ];
       };
     in
-    pkgs.runCommand "cakeys-source-lint" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+    pkgs.runCommand "cakeys-source-lint" { } ''
       set -o pipefail
-      python3 -I ${src}/nix/source-lint-tests.py
-      python3 -I ${src}/nix/source-lint.py ${src} | tee $out
+      ${cakeys.xtask}/bin/xtask tidy --root ${src} | tee $out
     '';
-  # Every source file of a workspace crate is in a scope of the mutation gate's tiers or is left
-  # out with a reason, every pattern in nix/mutants-scopes.toml matches a file, and every part of
-  # a scope's `re` matches a function (nix/mutants-scopes.py, its fixture tests first). So a new
-  # crate or file, and a renamed file or function, fail here until the scopes decide them.
-  mutants-scopes =
-    let
-      src = pkgs.lib.fileset.toSource {
-        root = ./.;
-        fileset = pkgs.lib.fileset.unions [
-          ./Cargo.toml
-          ./crates
-          ./nix/mutants-scopes.toml
-          ./nix/rust-lexer.py
-          ./nix/mutants-scopes.py
-          ./nix/mutants-scopes-tests.py
-        ];
-      };
-    in
-    pkgs.runCommand "cakeys-mutants-scopes" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-      set -o pipefail
-      python3 -I ${src}/nix/mutants-scopes-tests.py
-      python3 -I ${src}/nix/mutants-scopes.py ${src} | tee $out
-    '';
+  # Every source file that cargo-mutants mutates is in a scope of the mutation gate's tiers
+  # (nix/mutants-scopes.toml) or excluded with its reason (.cargo/mutants.toml), every pattern
+  # matches a file, and every part of a scope's `re` matches a mutant (`cargo xtask
+  # mutants-scopes`, from cargo-mutants' own listing; nix/package-crane.nix). So a new crate or
+  # file, and a renamed file or function, fail here until the scopes decide them.
+  inherit (cakeys) mutants-scopes;
   # CI builds the three parts flake.nix splits the checks into, each once, and the checks that
   # need no VM once more on darwin (.github/workflows/checks.yml): a part the workflow stops
   # naming is never built there.

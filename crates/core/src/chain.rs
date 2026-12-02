@@ -3,6 +3,10 @@
 //! pinned anchors. It checks every signature over the bytes that the issuer signed. The `YubiKey`
 //! PIV attestation (ykcs11) and the TPM's EK certificate (tpm2-pkcs11) both use this module, and
 //! each of them decides what its chain must assert.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a parser of X.509 DER: a certificate that does not parse is malformed, not a failed check"
+)]
 
 use crate::{Check, KmError, Reason, Result, id};
 use x509_cert::certificate::Certificate;
