@@ -785,7 +785,9 @@ module that gives each kind of false answer about each kind of object.
   realisation (`a_delete_the_module_did_not_do_keeps_the_lock`,
   `a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete`,
   `k5_a_destroy_the_module_did_not_do_keeps_the_lock`,
-  `k6_a_profile_no_refuses_the_delete_before_any_destroy`).
+  `k6_a_profile_no_refuses_the_delete_before_any_destroy`,
+  `a_delete_the_module_does_not_do_keeps_the_lock`,
+  `tpm2_delete_is_refused_where_the_module_keeps_keys`).
 - **A provider adjusts templates and repairs reads only where it may.**
   A template comes back from `Provider::template` with its security attributes as cakeys
   built them or tightened (a restriction set to true, or a permission set to false). Any other

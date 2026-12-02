@@ -63,9 +63,9 @@
       set -o pipefail
       ${cakeys.xtask}/bin/xtask doc-references --root ${src} | tee $out
     '';
-  # A universal claim of the documents that say what the tools guarantee (every, never, always,
-  # … about a PIN, the lock, a slot, …) names the tests that hold it in docs/claims.toml (`cargo
-  # xtask claims`); each bullet of docs/DESIGN.md §8.1 names a test that holds it. The tests are
+  # Each security promise of the documents that say what the tools guarantee (a line with never,
+  # always, … about a PIN, the lock, a slot, …) names the tests that hold it in the test plan
+  # docs/claims.toml (`cargo xtask claims`); each bullet of docs/DESIGN.md §8.1 names a test that holds it. The tests are
   # the crane build's nextest list (its `testlist` output); a bullet may also name a check, so the
   # names of the checks go in as JSON: x86_64-linux's, the system with every check (the Linux VM
   # tests and Kani). Only the names are read, so this check is not among its own inputs. Its own

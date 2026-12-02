@@ -61,4 +61,4 @@ caprobe = 48
 "caprobe::yubikey" = 2
 p11-fault = 24
 p11-names = 2
-"xtask::bin/xtask" = 86
+"xtask::bin/xtask" = 88
