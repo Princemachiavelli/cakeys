@@ -288,32 +288,24 @@ mod tests {
     /// Tests every access on a write-protected token and on a token that is not. A dry run of a
     /// write refuses exactly what the write refuses (exit 15), and it never opens a read-write
     /// session. Only a write and scratch work open read-write sessions, and scratch work never
-    /// does so on a write-protected token. A read refuses nothing (`create --dry-run` and
-    /// `delete --dry-run` used to pass on a write-protected token).
+    /// does so on a write-protected token. A read refuses nothing, and neither does
+    /// `create --dry-run` or `delete --dry-run` on a token that is not write-protected.
     #[test]
     fn a_dry_run_refuses_the_token_its_write_refuses() {
-        for access in [Access::Read, Access::Write, Access::Scratch, Access::DryWrite] {
-            let writes = match access {
-                Access::Write | Access::DryWrite => true,
-                Access::Read | Access::Scratch => false,
-            };
-            for protected in [false, true] {
-                let got = read_write(access, protected, "t").map_err(|e| e.exit_code());
-                let want = match access {
-                    _ if writes && protected => Err(15),
-                    Access::Write => Ok(true),
-                    Access::Scratch => Ok(!protected),
-                    Access::Read | Access::DryWrite => Ok(false),
-                };
-                assert_eq!(got, want, "{access:?}, write-protected {protected}");
-            }
-        }
-        for protected in [false, true] {
-            assert_eq!(
-                read_write(Access::DryWrite, protected, "t").is_err(),
-                read_write(Access::Write, protected, "t").is_err(),
-                "write-protected {protected}"
-            );
+        // (access, write-protected) => read-write session, or the exit code of the refusal.
+        let table = [
+            (Access::Read, false, Ok(false)),
+            (Access::Read, true, Ok(false)),
+            (Access::Write, false, Ok(true)),
+            (Access::Write, true, Err(15)),
+            (Access::Scratch, false, Ok(true)),
+            (Access::Scratch, true, Ok(false)),
+            (Access::DryWrite, false, Ok(false)),
+            (Access::DryWrite, true, Err(15)),
+        ];
+        for (access, protected, want) in table {
+            let got = read_write(access, protected, "t").map_err(|e| e.exit_code());
+            assert_eq!(got, want, "{access:?}, write-protected {protected}");
         }
     }
 
