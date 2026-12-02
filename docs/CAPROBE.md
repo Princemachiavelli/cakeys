@@ -400,8 +400,8 @@ A test pins it in the same way as the baseline:
 - **Read-only probes** read `C_GetInfo`, `C_GetTokenInfo` (the profile never records the serial
   number, so a profile regenerates identically), `C_GetMechanismList` and `C_GetMechanismInfo`
   for the RSA sizes. A provider may require an RW session for these nonmutating calls; that
-  provider cannot probe a write-protected token. The ECDH read-only check always opens an RO
-  session, regardless of provider policy.
+  provider cannot probe a write-protected token. The ECDH read-only check opens a read-only
+  session of its own (`Token::probe_ro_session`), not the one that the provider chooses.
 - **Write probes** run only with `--write-probes`, only on a token that keys.toml marks
   `probe.scratch = true`, and only when logged in; otherwise caprobe refuses with 17. They generate
   a key pair per baseline curve, and per RSA size from 512 to 16384 bits (512, 1024, 1536, 2048,
