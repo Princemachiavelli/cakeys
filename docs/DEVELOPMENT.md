@@ -350,9 +350,12 @@ with that reason instead, and raise `max` by one in the same commit.
    the job limit of 355 minutes, after a build of about 30 minutes. A shard's time is about 1,900
    mutants, less those that the first pass catches, divided by 32, times the time per mutant. If
    that is more than about 300 minutes, raise the third number in the `sweep` case of the `plan`
-   job (`set -- 4 4 32`) before step 2. The sweep of 2026-11-27 (run 45925263162) left about
-   1,250 mutants to the second pass at about 4 minutes each, and 10 of its then 16 shards ran out
-   of time.
+   job (`set -- 4 4 32`) before step 2. Add about 10 minutes for each scope a shard touches (its
+   unmutated run). The sweep of 2026-11-27 (run 45925263162) ran out of time in 10 of its then
+   16 shards. The one of 2026-12-02 (run 46890926532) took about 10 minutes per second-pass
+   mutant, and its 32 shards took 2.3 to over 5.9 hours (one ran out) while cargo-mutants dealt
+   them in slices of consecutive mutants; the shards are now dealt round-robin, which evens them
+   out.
 2. Run `gh workflow run mutants.yml --ref main -f run=sweep`. The sweep's gate passes in report
    mode, and the job `sweep` uploads two artifacts: `mutants-baseline-seeded` (the baseline with
    every survivor listed as `{ why = "seeded <date>", reviewed = false }` and `max` set to their
