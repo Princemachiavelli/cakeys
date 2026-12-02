@@ -4,32 +4,23 @@
 
 use super::*;
 
-/// The keys that every row holds, whether the row passed or failed.
-const ROW: [&str; 6] = ["object", "spec", "token", "outcome", "exit", "device"];
-
-/// Returns each row of `o`'s JSON array as (spec, outcome, exit, rule), after it checks that the
-/// row holds every key of [`ROW`].
+/// Returns each row of `o`'s JSON array as (spec, outcome, exit, rule). Each row must read as a
+/// [`state::Row`], whose fields every row holds, whether it passed or failed.
 fn rows(o: &Output) -> Vec<(String, String, u64, Option<String>)> {
-    let rows: Vec<serde_json::Value> =
-        serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout(o)));
-    rows.iter()
+    state::rows(o)
+        .into_iter()
         .map(|r| {
-            for key in ROW {
-                assert!(r.get(key).is_some(), "no {key:?} in {r}");
-            }
-            assert_eq!(r["device"].as_bool(), Some(false), "{r}");
-            assert_eq!(r["exit"].as_u64() == Some(0), r.get("error").is_none(), "a failure says why: {r}");
-            let s = |k: &str| r[k].as_str().map(str::to_owned);
-            (s("spec").unwrap(), s("outcome").unwrap(), r["exit"].as_u64().unwrap(), s("rule"))
+            assert!(!r.device, "{r:?}");
+            assert_eq!(r.exit == 0, r.error.is_none(), "a failure says why: {r:?}");
+            (r.spec, r.outcome, u64::from(r.exit), r.rule)
         })
         .collect()
 }
 
 /// `lock`, `create` and `delete` each run once with a passing pair and once with a failing pair,
-/// and so do their dry runs. Every pair has its row, and the failing pair's row holds its exit code
-/// and the rule that refused it. The run exits with that code. Earlier, `lock` and `delete` rows
-/// lacked `exit`, a passing `lock` row also lacked `outcome`, and `create` printed no row for a
-/// failure.
+/// and so do their dry runs. Every pair has its row, including a passing `lock` row and a failing
+/// `create` pair, and the failing pair's row holds its exit code and the rule that refused it. The
+/// run exits with that code.
 #[test]
 fn every_pair_has_a_row_of_one_shape() {
     let Some(e) = env("rows") else { return };
@@ -84,8 +75,8 @@ fn every_pair_has_a_row_of_one_shape() {
 /// created and recorded, a key is locked, a realisation is removed), and the token refuses the
 /// second pair. Each run must exit 22 and print both rows, the refused row with its own exit code
 /// and rule, and the lock must hold the first pair's change and nothing for the second pair. Each
-/// dry run must write nothing and exit with the refusal's code. Such a run once exited with the
-/// refusal's code, so a script that reviews the lock on exit 22 missed the change
+/// dry run must write nothing and exit with the refusal's code. A run that wrote the lock and exited
+/// with the refusal's code would hide the change from a script that reviews the lock on exit 22
 /// (docs/CAKEYS.md, "Exit codes").
 #[test]
 fn a_run_that_wrote_the_lock_exits_22_whatever_failed_after() {
