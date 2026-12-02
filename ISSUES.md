@@ -278,7 +278,8 @@ Still open. Each says why it was not done with the rest.
   `CK_RV` by running the table's values through cryptoki's `Rv::from`, and `rv_name` names it
   from the table; every named value converts back and keeps the name the variant gave
   (`token::tests::names_agree`), so no profile changes. The upstream PR (`RvError` to
-  `CK_RV`, and `RvError::name`) is drafted, not filed: `upstream/rust-cryptoki/PR-RV-VALUE.md`.
+  `CK_RV`, and `RvError::name`) is filed as the draft parallaxsecond/rust-cryptoki#380:
+  `upstream/rust-cryptoki/PR-RV-VALUE.md`.
   **Since 2026-11-24** `rv_value` finds the value by the derived name in
   `p11-names`' table, in every build, and `rv_name` names a value cryptoki has no variant for
   from it too: the `rv-value` feature is gone, and `every_variant_has_its_value` holds the table

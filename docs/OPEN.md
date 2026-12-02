@@ -344,8 +344,8 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   `CKM_EDDSA` or an RSA mechanism and an EC key) would make it an upstream report.
 - **SoftHSM**: `C_UnwrapKey` stores an unwrapped secret key's `CKA_VALUE` but never its
   `CKA_VALUE_LEN` (which reads 0), and it refuses `CKA_VALUE_LEN` in the template
-  (`CKR_ATTRIBUTE_READ_ONLY`; SoftHSMv2 #628). This is filed as SoftHSMv2 #925 with tests
-  (`upstream/softhsm/PR.md`; the older #650 has the same core change), and
+  (`CKR_ATTRIBUTE_READ_ONLY`; SoftHSMv2 #628). The fix, with tests, is merged on SoftHSM's main
+  as #925 (2026-11-25; `upstream/softhsm/PR.md`) but in no release yet (2.7.0 is the latest), and
   `checks.softhsm-unwrap-value-len` tests it on a patched SoftHSM. A fixed release will get its
   own profile without the `move.secret-unwrap` "no".
 - **SoftHSM under pkcs11-provider** (which reads `check --format pkcs11-provider-pem`): SoftHSM
@@ -360,9 +360,10 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   phase and `scripts/local-tests.sh` test on SoftHSM with all four patches, and
   `checks.softhsm-pkcs11-provider` runs the reproduction. A deployment on stock 2.7.0 must list
   `default` before `pkcs11`, and it cannot sign a stream through the provider.
-- **rust-cryptoki**: the PRs for the HMAC key-type fix (#373), `CKM_AES_KEY_WRAP_KWP` (#376),
-  `CKM_RSA_AES_KEY_WRAP` (draft #377) and an `RvError` back to its `CK_RV` (draft #380) are
-  filed (`upstream/rust-cryptoki/`). The single-part sign after `C_SignInit` needs no PR,
+- **rust-cryptoki**: the PRs for the HMAC key-type fix (#373, approved), `CKM_AES_KEY_WRAP_KWP`
+  (#376), `CKM_RSA_AES_KEY_WRAP` (#377, approved) and an `RvError` back to its `CK_RV` (draft
+  #380) are filed (`upstream/rust-cryptoki/`). Their red CI jobs are the breakage that #388
+  fixed on main (merged 2026-11), so each needs a rebase. The single-part sign after `C_SignInit` needs no PR,
   because upstream main has `Session::sign_single` (d1b283e). Later: array attributes and
   `CKM_DES3_CMAC` (a DES3 `cmac`, above).
 - **rust-cryptoki, untouched attributes read as zero** [src]: `get_attributes` (in 0.12, and in
