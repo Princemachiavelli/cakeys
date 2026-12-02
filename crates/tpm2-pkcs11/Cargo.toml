@@ -36,8 +36,8 @@ getrandom.workspace = true
 zeroize.workspace = true
 rustix.workspace = true
 base64.workspace = true
-# Only the EC point oracle (`fuzzing::ec_point_fix`) reads DER with it. It is not optional,
-# because the Kani proof builds without features; cakeys-core links it anyway.
+# Only the EC point oracle (`fuzzing::ec_point_fix`) reads DER with it; cakeys-core links it
+# anyway.
 der.workspace = true
 
 [dev-dependencies]
