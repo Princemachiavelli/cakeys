@@ -278,7 +278,7 @@ oracle=sha256-$(openssl dgst -sha256 -binary shared.pub.der | base64)
 echo "The host computes the identity from the key file alone: ${bold}$oracle${reset}"
 limit=13 expect 22 cakeys lock shared --token soft
 limit=13 expect 22 cakeys lock shared --token kryo
-locked=$(sed -n '/^\[objects.shared.ids\]/,/^\[/s/^rfc7093m4 = "\(.*\)"/\1/p' keys.lock)
+locked=$(tomlq -r '.objects.shared.ids.rfc7093m4' keys.lock)
 echo "keys.lock holds one identity for the object and one realisation per token, each naming"
 echo "what it saw of its module:"
 show awk '/^\[objects.shared.ids\]/ { n = 2 } /^\[realisations.shared.[a-z]+\]$/ { print; r = 1 } r && /^observation = / { print; r = 0 } n-- > 0' keys.lock
