@@ -2,7 +2,7 @@
 (checks.mutants-scopes runs them first).
 
 Usage: python3 -I nix/mutants-scopes-tests.py [SCRIPT]. SCRIPT, nix/mutants-scopes.py by
-default, is the script under test. Running the tests against a changed copy of the script shows
+default, is the script under test (with nix/rust-lexer.py beside it). Running the tests against a changed copy of the script shows
 which test fails when a rule is removed.
 """
 
@@ -149,6 +149,26 @@ class Scopes(Case):
         self.write("crates/b/src/lib.rs", nested + SOURCES["crates/b/src/lib.rs"])
         self.scopes(SCOPES.replace('re = "check_slot|Draft::|finish"', 're = "check_slot|nested_test"'))
         self.assertFails("re part 'nested_test' matches no function")
+
+    def test_a_brace_in_a_test_modules_string_ends_nothing(self):
+        # The `}` in the string does not close the module: its test stays out
+        # (crates/tpm2-pkcs11/src/attest/store.rs has this shape).
+        tests = '#[cfg(test)]\nmod t {\n    fn braces() { let _ = "}"; }\n    fn string_test() {}\n}\n'
+        self.write("crates/b/src/lib.rs", SOURCES["crates/b/src/lib.rs"] + tests)
+        self.scopes(SCOPES.replace('re = "check_slot|Draft::|finish"', 're = "check_slot|string_test"'))
+        self.assertFails("re part 'string_test' matches no function")
+
+    def test_a_fn_in_a_comment_or_a_string_matches_nothing(self):
+        text = SOURCES["crates/b/src/lib.rs"] + '/// Calls fn in_a_comment.\nconst S: &str = "fn in_a_string";\n'
+        self.write("crates/b/src/lib.rs", text)
+        self.scopes(SCOPES.replace('re = "check_slot|Draft::|finish"', 're = "check_slot|in_a_comment|in_a_string"'))
+        self.assertFails("re part 'in_a_comment' matches no function", "re part 'in_a_string' matches no function")
+
+    def test_an_impl_in_a_type_names_no_type(self):
+        text = SOURCES["crates/b/src/lib.rs"] + "pub fn each(\n    f: impl Fn(),\n) -> impl Iterator<Item = u8> {\n    f();\n    None.into_iter()\n}\n"
+        self.write("crates/b/src/lib.rs", text)
+        self.scopes(SCOPES.replace('re = "check_slot|Draft::|finish"', 're = "each|Fn::|Iterator::"'))
+        self.assertFails("re part 'Fn::' matches no function", "re part 'Iterator::' matches no function")
 
     def test_a_file_taken_twice_fails(self):
         self.scopes(SCOPES + '\n[[tokens]]\npackage = "crate-a"\nname = "again"\nfiles = ["crates/a/src/plan.rs"]\n')

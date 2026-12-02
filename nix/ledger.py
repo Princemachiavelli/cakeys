@@ -55,6 +55,7 @@ failure.
 """
 
 import hashlib
+import importlib.util
 import json
 import pathlib
 import re
@@ -62,6 +63,13 @@ import sys
 import tomllib
 
 LEDGER = "profiles/LEDGER.toml"
+
+# Read-only in the Nix sandbox, and no file to leave in a checkout.
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("rust_lexer", pathlib.Path(__file__).with_name("rust-lexer.py"))
+rust_lexer = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rust_lexer)
+
 # The RSA size `caprobe regenerate` states, in the file `[regen] verb` names.
 VERB_BITS = re.compile(r"\bREGENERATE_RSA_MAX_BITS: u32 = (\d+);")
 # A call of the verb, as a shell line (`regenerate "$name"`) or a Rust argument list writes it.
@@ -74,19 +82,10 @@ COMMENT = re.compile(r"^\s*(?:#|//)")
 REPO_PATH = re.compile(r"\b(?:crates|examples|nix|profiles|scripts)/[\w.+/-]*\w")
 # A lock entry in `code`: a lock file and the name of the entry in it.
 LOCK_ENTRY = re.compile(r"(?P<file>(?:[\w.+-]+/)*(?P<kind>Cargo|flake)\.lock)#(?P<name>[\w.+-]+)")
-# A Rust token, as rustc splits one from the next. Strings, raw strings and block comments are
-# read on by `rust_tokens`; a punctuation run is read longest first, so `&&` and `& &` differ.
-RUST_TOKEN = re.compile(
-    r"""(?P<space>\s+)
-    | (?P<line>//[^\n]*)
-    | (?P<block>/\*)
-    | (?P<raw>[bc]?r(?P<hashes>\#*)")
-    | (?P<string>[bc]?")
-    | (?P<char>b?'(?:\\(?:u\{[0-9a-fA-F_]*\}|.)|[^\\'\n])')
-    | (?P<word>\w+)
-    | (?P<punct><<=|>>=|\.\.\.|\.\.=|::|->|=>|==|!=|<=|>=|&&|\|\||[-+*/%^&|]=|<<|>>|\.\.|.)""",
-    re.X | re.S,
-)
+# The punctuation a Rust token may be (nix/rust-lexer.py `glue`), read longest first, so `&&` and
+# `& &` differ.
+RUST_PUNCT = ("<<=", ">>=", "...", "..=", "::", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "..")
+RUST_PUNCT += tuple(op + "=" for op in "-+*/%^&|")
 
 # The golden files besides the `verified-by` profiles: each needs a [golden."<path>"] entry.
 GOLDEN = ("spec-coverage/objects/*.toml", "spec-coverage/cakeys.toml", "profiles/baselines/*.toml")
@@ -113,28 +112,17 @@ def file_hash(path):
 
 
 def rust_tokens(text):
-    """`text`'s tokens without its comments (doc comments too) and the whitespace between them."""
-    tokens, i = [], 0
-    while i < len(text):
-        m = RUST_TOKEN.match(text, i)
-        start, i = i, m.end()
-        if m["line"] or m["space"]:
-            continue
-        if m["block"]:  # Rust's block comments nest
-            depth = 1
-            while depth and i < len(text):
-                step = text[i : i + 2]
-                depth += {"/*": 1, "*/": -1}.get(step, 0)
-                i += 2 if step in ("/*", "*/") else 1
-            continue
-        if m["raw"]:
-            end = text.find('"' + m["hashes"], i)
-            i = len(text) if end < 0 else end + 1 + len(m["hashes"])
-        elif m["string"]:
-            while i < len(text) and text[i] != '"':
-                i += 2 if text[i] == "\\" else 1
-            i += 1
-        tokens.append(text[start:i])
+    """`text`'s tokens without its comments (doc comments too) and the whitespace between them.
+    A lifetime counts as its `'` and its name, and a raw identifier as `r`, `#` and its name:
+    the code hashes the ledger records are of tokens split so."""
+    tokens = []
+    for t in rust_lexer.glue(rust_lexer.code_tokens(text), RUST_PUNCT):
+        if t.kind == "lifetime":
+            tokens += ["'", t.text[1:]]
+        elif t.kind == "ident" and t.text.startswith("r#"):
+            tokens += ["r", "#", t.text[2:]]
+        else:
+            tokens.append(t.text)
     return tokens
 
 
