@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 pub mod outcome;
-pub use outcome::{DeferredRow, Outcome, refused};
+pub use outcome::{DeferredRow, DryPlan, NoFields, Outcome, Realisation, RefusalRow, refused};
 
 /// Returns the providers that this build links, in the order of detection. The registry is built
 /// through the same public API that a third party uses. `tpm2` and `ykcs11` are cargo features

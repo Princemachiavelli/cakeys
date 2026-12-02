@@ -2,7 +2,9 @@
 //! PKCS#11 objects. It is built as a library, so that a downstream binary can link extra provider
 //! crates: `cakeys::main(&cakeys::default_registry().with(MyProvider))`.
 
-use cakeys_cli_common::{DeferredRow, Opener, Outcome, print, read_lock, refused, save_changed, token_cfg};
+use cakeys_cli_common::{
+    DeferredRow, DryPlan, Opener, Outcome, Realisation, RefusalRow, print, read_lock, refused, save_changed, token_cfg,
+};
 use cakeys_core::KmError;
 use cakeys_core::config::{Config, Lock, gc, save_lock};
 use cakeys_core::types::ObjectClass;
@@ -392,7 +394,8 @@ impl Run<'_> {
                     let tok = opener.open(t.token_name, Access::Scratch, notes)?;
                     let (r, changed) = ops::lock(t, &tok, lock, write, notes)?;
                     let word = if *dry_run { "compared" } else { "locked" };
-                    Ok((Outcome::passed(t.object_name, t.spec_name, t.token_name, word).with(&r)?, changed))
+                    let row = Outcome::passed(t.object_name, t.spec_name, t.token_name, word);
+                    Ok((row.with(Some(Realisation(r))), changed))
                 });
                 print(&locked)?;
                 result
@@ -549,13 +552,13 @@ impl Run<'_> {
     /// row is pushed too ([`Outcome::failed`]). The caller therefore prints every pair's outcome in
     /// the same form, whatever ended the run. If an earlier pair wrote the lock and a later pair
     /// fails, the run exits 22, and the failed pair's row holds the failure's code
-    /// (`cakeys_cli_common::main`).
-    fn each(
+    /// (`cakeys_cli_common::main`). A failed row holds the default of the verb's own fields `X`.
+    fn each<X: Default>(
         &mut self,
         at: &Addresses,
-        out: &mut Vec<Outcome>,
+        out: &mut Vec<Outcome<X>>,
         notes: &mut Notes,
-        mut verb: impl FnMut(&Opener<'_>, &mut Lock, &Target, &mut Notes) -> anyhow::Result<(Outcome, bool)>,
+        mut verb: impl FnMut(&Opener<'_>, &mut Lock, &Target, &mut Notes) -> anyhow::Result<(Outcome<X>, bool)>,
     ) -> anyhow::Result<()> {
         let Run { opener, lock, lock_path, .. } = self;
         for (spec, token) in at.pairs(&opener.cfg)? {
@@ -567,7 +570,7 @@ impl Run<'_> {
             match done {
                 Ok(v) => out.push(v),
                 Err(e) => {
-                    out.push(Outcome::failed(t.object_name, &spec, &token, &e));
+                    out.push(Outcome::failed(t.object_name, &spec, &token, &e).with(X::default()));
                     return Err(e);
                 }
             }
@@ -686,7 +689,7 @@ impl Run<'_> {
                 let open = |name: &str, notes: &mut Notes| opener.open(name, Access::DryWrite, notes);
                 ops::plan_on_tokens(cfg, &mut planned, &open, &self.lock, notes);
             }
-            let rows: Vec<Outcome> = planned.iter().map(dry_row).collect::<anyhow::Result<_>>()?;
+            let rows: Vec<Outcome<DryPlan>> = planned.iter().map(dry_row).collect();
             print(&rows)?;
             if let Some(e) = planned.iter_mut().find_map(|p| p.failed.take()) {
                 return Err(e.into());
@@ -728,14 +731,15 @@ impl Run<'_> {
         let (mut rows, mut failure) = (Vec::new(), None);
         for r in done.reached {
             let object = Target::new(cfg, r.spec, r.token)?.object_name;
-            let mut row = match &r.made {
-                Some(ops::Made::Created(res, _)) => Outcome::passed(object, r.spec, r.token, "created").with(res)?,
-                Some(ops::Made::Verified(res)) => Outcome::passed(object, r.spec, r.token, "verified").with(res)?,
-                None => Outcome::passed(object, r.spec, r.token, "failed"),
+            let (word, made) = match r.made {
+                Some(ops::Made::Created(res, _)) => ("created", Some(Realisation(res))),
+                Some(ops::Made::Verified(res)) => ("verified", Some(Realisation(res))),
+                None => ("failed", None),
             };
+            let mut row = Outcome::passed(object, r.spec, r.token, word).with(made);
             if let Some(e) = r.failed {
                 let e = anyhow::Error::from(e);
-                row = Outcome { more: row.more, ..Outcome::failed(object, r.spec, r.token, &e) };
+                row = Outcome::failed(object, r.spec, r.token, &e).with(row.more);
                 failure = Some(e);
             }
             rows.push(row);
@@ -749,7 +753,7 @@ impl Run<'_> {
 /// refusal applies, it holds the first refusal's exit code, rule and message. When the pair's
 /// token failed, it holds `failed` with the failure's exit code, rule and device bit, as the
 /// run's row would. It also holds the rules that only the run decides.
-fn dry_row(p: &ops::Planned<'_>) -> anyhow::Result<Outcome> {
+fn dry_row(p: &ops::Planned<'_>) -> Outcome<DryPlan> {
     let mut row = Outcome::passed(p.object, p.spec, p.token, p.action.name());
     if let Some(r) = p.refusals.first() {
         row = Outcome { error: Some(r.error.to_string()), ..row.refused_by(Some(&r.error)) };
@@ -759,12 +763,12 @@ fn dry_row(p: &ops::Planned<'_>) -> anyhow::Result<Outcome> {
     }
     row.deferred =
         p.deferred.iter().map(|d| DeferredRow { rule: d.rule.name().to_owned(), why: d.why.clone() }).collect();
-    let refusals: Vec<serde_json::Value> = p
+    let refusals = p
         .refusals
         .iter()
-        .map(|r| serde_json::json!({"rule": r.rule.name(), "exit": r.error.exit_code(), "error": r.error.to_string()}))
+        .map(|r| RefusalRow { error: r.error.to_string(), exit: r.error.exit_code(), rule: r.rule.name().to_owned() })
         .collect();
-    row.with(&serde_json::json!({"action": p.action.name(), "reasons": p.reasons(), "refusals": refusals}))
+    row.with(DryPlan { action: p.action.name().to_owned(), reasons: p.reasons(), refusals })
 }
 
 /// How `create` runs: its flags.
