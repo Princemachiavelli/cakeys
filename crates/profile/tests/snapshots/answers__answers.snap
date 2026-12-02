@@ -1,3 +1,7 @@
+---
+source: crates/profile/tests/answers.rs
+expression: "answers(&Set::embedded().unwrap())"
+---
 # swtpm
   wrap.oaep None
   decrypt.oaep None

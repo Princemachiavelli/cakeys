@@ -1,15 +1,12 @@
 //! This test pins what every committed profile answers, beyond its mechanism list. For every
 //! embedded profile, it records the generation, curve and OAEP verdicts that `Effective` gives
 //! over the whole baseline (with their notes), and each row that a consumer reads directly. The
-//! pinned text is `tests/answers.txt`. A change of the profile format must leave this text
-//! unchanged. After a change of what a profile says, regenerate the text with
-//! `CAKEYS_WRITE_ANSWERS=1 cargo test -p cakeys-profile --test answers`. That run writes
-//! `answers.txt.new` (`cakeys_profile::regenerate`) and then fails, so a regenerating run never
-//! passes. Review the new file, run the test again with `CAKEYS_ACCEPT=1` as well, and then run
-//! it once more without either variable.
+//! pinned text is the insta snapshot `answers`, in tests/snapshots/. A change of the
+//! profile format must leave it unchanged. A change of what a profile says changes it, reviewed
+//! with `cargo insta review` (docs/DEVELOPMENT.md, "Snapshots").
 
 use cakeys_profile::profile::Mode;
-use cakeys_profile::{By, Capability, Effective, Move, Profile, Set, Verdict, regenerate};
+use cakeys_profile::{By, Capability, Effective, Move, Profile, Set, Verdict};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -160,76 +157,9 @@ fn answers(set: &Set) -> String {
     out
 }
 
-/// Describes where `got` and `pinned` first differ, in a form that shows the extra lines of
-/// either side: the line number, both versions of the line, and both line counts. Returns `None`
-/// when the texts are the same.
-fn first_difference(got: &str, pinned: &str) -> Option<String> {
-    if got == pinned {
-        return None;
-    }
-    let (now, was): (Vec<&str>, Vec<&str>) = (got.lines().collect(), pinned.lines().collect());
-    let Some(n) = (0..now.len().max(was.len())).find(|&i| now.get(i) != was.get(i)) else {
-        return Some("profile answers differ in their line endings only".into());
-    };
-    let at = |lines: &[&str]| lines.get(n).map_or_else(|| "<end>".to_owned(), |l| format!("{l:?}"));
-    Some(format!(
-        "profile answers changed at line {} ({} lines now, {} pinned):\n  now:    {}\n  pinned: {}",
-        n + 1,
-        now.len(),
-        was.len(),
-        at(&now),
-        at(&was)
-    ))
-}
-
-/// Compares `got` with the pinned text at `path`. When `write` is true, it instead writes `got`
-/// there through [`regenerate::write`], which replaces the file only when `accept` is true.
-/// Writing always returns an error, so a regenerating run never passes (a shell that still had the
-/// variable set once accepted every change silently).
-fn pinned_or_written(got: &str, path: &Path, write: bool, accept: bool) -> Result<(), String> {
-    if write {
-        let written = regenerate::write(path, got, accept).map_err(|e| format!("{}: {e}", path.display()))?;
-        return Err(format!("{written} (CAKEYS_WRITE_ANSWERS): review its diff, then run again without the variable"));
-    }
-    let pinned = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    first_difference(got, &pinned).map_or(Ok(()), Err)
-}
-
 #[test]
 fn every_profile_answers_as_pinned() {
-    let got = answers(&Set::embedded().unwrap());
-    let path = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/answers.txt"));
-    let write = std::env::var_os("CAKEYS_WRITE_ANSWERS").is_some();
-    if let Err(e) = pinned_or_written(&got, path, write, regenerate::accepted()) {
-        panic!("{e}");
-    }
-}
-
-/// Writing the answers fails the run after it writes them. When one text is a prefix of the
-/// other, the message names the side with more lines and its first extra line, and it never
-/// shows `<end>` against `<end>`.
-#[test]
-fn regenerating_fails_and_a_difference_says_where() {
-    let path = std::env::temp_dir().join(format!("cakeys-answers-{}.txt", std::process::id()));
-    let e = pinned_or_written("a\nb\n", &path, true, false).unwrap_err();
-    assert!(e.contains("wrote"), "{e}");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\n");
-    assert_eq!(pinned_or_written("a\nb\n", &path, false, false), Ok(()));
-    // When a pinned file exists, the regeneration is written next to it and stays there until it
-    // is accepted.
-    let new = regenerate::pending(&path);
-    let e = pinned_or_written("a\nB\n", &path, true, false).unwrap_err();
-    assert!(e.contains(&new.display().to_string()), "{e}");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\n");
-    assert_eq!(std::fs::read_to_string(&new).unwrap(), "a\nB\n");
-    let e = pinned_or_written("a\nb\n", &path, true, true).unwrap_err();
-    assert!(e.contains("unchanged"), "{e}");
-    assert!(!new.exists());
-    let e = pinned_or_written("a\nb\nc\n", &path, false, false).unwrap_err();
-    assert!(e.contains("line 3 (3 lines now, 2 pinned)") && e.contains("now:    \"c\"\n  pinned: <end>"), "{e}");
-    let e = pinned_or_written("a\n", &path, false, false).unwrap_err();
-    assert!(e.contains("line 2 (1 lines now, 2 pinned)") && e.contains("now:    <end>\n  pinned: \"b\""), "{e}");
-    std::fs::remove_file(&path).unwrap();
+    insta::assert_snapshot!("answers", answers(&Set::embedded().unwrap()));
 }
 
 /// Returns two lists of profiles from profiles/LEDGER.toml: the profiles that every build
