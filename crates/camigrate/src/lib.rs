@@ -9,9 +9,9 @@ mod file;
 mod file_verbs;
 mod host;
 mod keyfile;
-mod landing;
 mod plan;
 mod public;
+mod rules;
 mod sealed;
 mod side;
 mod tokens;
@@ -32,10 +32,10 @@ use cakeys_pkcs11::token::Access;
 use cakeys_pkcs11::{Registry, Token};
 use clap::{Parser, Subcommand};
 use file_verbs::FileImport;
-use landing::{
+use plan::FileFormat;
+use rules::{
     FROM_FILE, KEY_FILE, MOVE, import_checks, import_target, source_target, spec_for, specs_import, specs_select,
 };
-use plan::FileFormat;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -858,7 +858,7 @@ impl Run<'_> {
         // Named objects export all or nothing. Without names, every object that can move is
         // exported, and each object that cannot move (for example, a key made non-extractable) is
         // left out with a warning. An object that is meant never to leave its token is removed
-        // from the plans without a warning (`landing::block`).
+        // from the plans without a warning (`rules::block`).
         let take = ctx.take();
         if take == tokens::Take::WhatCanGo {
             for p in moves.plans.iter().filter(|p| !p.is_ready()) {
@@ -1179,12 +1179,12 @@ impl Run<'_> {
     }
 
     /// Plans the move of each object, blocks each move that the run would refuse
-    /// ([`landing::block`]), and shows the plans where `show` says. A real export shows no plan,
+    /// ([`rules::block`]), and shows the plans where `show` says. A real export shows no plan,
     /// because it may write the bundle to stdout. The target token is opened with `target` access.
     /// When it opens, it is returned together with the source, so a `migrate` that writes there
     /// opens it only once, read-write. The target was once opened read-only for the plan and then
     /// again for the run. A dry run also reads the object of each ready plan on the source, as the
-    /// run reads it ([`landing::search`]). When the planning fails before the plans exist, the plan
+    /// run reads it ([`rules::search`]). When the planning fails before the plans exist, the plan
     /// of each object is shown as blocked, with the failure as its reason, and the failure is
     /// returned. Such a dry run once printed no plan.
     fn plan(
@@ -1215,7 +1215,7 @@ impl Run<'_> {
         // search, so whether every plan is ready is computed here, before the search.
         let all_ready = moves.plans.iter().all(plan::Plan::is_ready);
         let searched = match (&source, ctx.how.dry_run) {
-            (Some(tok), true) => landing::search(self, ctx, &mut moves, tok, notes),
+            (Some(tok), true) => rules::search(self, ctx, &mut moves, tok, notes),
             _ => Ok(()),
         };
         Shown::of(ctx.from, &moves).show(show, ctx.how.json, notes)?;
@@ -1232,7 +1232,7 @@ impl Run<'_> {
 
     /// Returns the plans of [`Self::plan`] before they are shown. It plans the move of each
     /// object ([`tokens::plan_moves`]) and blocks each move that the run would refuse
-    /// ([`landing::block`]).
+    /// ([`rules::block`]).
     fn plans(
         &self,
         ctx: &MoveCtx,
@@ -1257,7 +1257,7 @@ impl Run<'_> {
             trusted_transport,
         };
         let (mut moves, source, target) = tokens::plan_moves(&self.lock, opener.registry, &req, source, &open, notes)?;
-        landing::block(self, ctx, &mut moves, target.as_ref());
+        rules::block(self, ctx, &mut moves, target.as_ref());
         Ok((moves, source, target))
     }
 

@@ -87,7 +87,7 @@ pub(crate) fn ptool_free(dst: &Target, occupied: &Occupied) -> Result<()> {
 
 /// Returns the key that `src` names on `from`, after it verifies the key against the lock: the
 /// key's handle, and a private key's canonical SPKI. A dry run also reads the source with this
-/// function ([`crate::landing::search`]).
+/// function ([`crate::rules::search`]).
 pub(crate) fn source_key(
     src: &Target,
     from: &Token,
