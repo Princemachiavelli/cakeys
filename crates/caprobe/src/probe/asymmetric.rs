@@ -3,11 +3,11 @@
 //! derivations that each key's usage allows.
 
 use super::{
-    Attribute, AttributeType, Binding, Capability, Checked, CkError, Created, Curve, Digest, Draft, EcKdf,
-    Ecdh1DeriveParams, EddsaParams, EddsaSignatureScheme, Encoding, GenerateRow, HashAlg, KeyKind, KeyType, KmError,
-    Kt, MSG, Made, Mechanism, MechanismType, Msg, Object, ObjectCfg, ObjectClass, ObjectHandle, On, PkcsMgfType,
-    PkcsPssParams, Refusal, Result, RsaPadding, Session, Sha224, Sha256, Sha384, Sha512, Target, ck_refusal, ck_said,
-    ckr, derive_any, evidence, extras, pop, refused, show, sig, spec, token,
+    Attribute, AttributeType, Binding, Capability, Checked, Created, Curve, Digest, Draft, EcKdf, Ecdh1DeriveParams,
+    EddsaParams, EddsaSignatureScheme, Encoding, GenerateRow, HashAlg, KeyKind, KeyType, KmError, Kt, MSG, Made,
+    Mechanism, MechanismType, Msg, Object, ObjectCfg, ObjectClass, ObjectHandle, On, PkcsMgfType, PkcsPssParams,
+    Refusal, Result, RsaPadding, Session, Sha224, Sha256, Sha384, Sha512, Target, ck_refusal, ck_said, ckr, derive_any,
+    evidence, extras, pop, refused, show, sig, spec, token,
 };
 
 /// The RSA key sizes, in bits, that the write probes generate, whatever sizes the module reports
@@ -593,10 +593,11 @@ pub(super) fn try_sealed(
     template: &mut Vec<Attribute>,
 ) -> SealedPath {
     let s = made.session;
-    let (h, used, changed) = match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
-        Ok(derived) => derived,
-        Err(e) => return SealedPath::Fallback(ck_said("a sealed (non-extractable) derived secret is refused", &e)),
-    };
+    let token::Derived { handle: h, template: used, fallback } =
+        match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
+            Ok(derived) => derived,
+            Err(e) => return SealedPath::Fallback(ck_said("a sealed (non-extractable) derived secret is refused", &e)),
+        };
     let reads = s.get_attributes(h, &[AttributeType::Sensitive, AttributeType::Extractable]).unwrap_or_default();
     let reported = reads.iter().map(show).collect::<Vec<_>>().join(", ");
     let is_sealed = reads.contains(&Attribute::Sensitive(true)) && reads.contains(&Attribute::Extractable(false));
@@ -605,7 +606,7 @@ pub(super) fn try_sealed(
     }
     let mac = made.advertises(MechanismType::SHA256_HMAC).then(|| s.sign(&Mechanism::Sha256Hmac, h, MSG));
     destroy_derived(s, h, "sealed", d.on, profile);
-    note_template(profile, d.on, changed);
+    note_template(profile, d.on, fallback);
     *template = used;
     match mac {
         Some(Ok(tag)) if pop::ct_eq(&d.ch.mac, &tag) => SealedPath::Derives,
@@ -633,13 +634,16 @@ pub(super) fn try_extractable(
     template: &mut Vec<Attribute>,
     why: Msg,
 ) -> std::result::Result<(), Msg> {
-    let (h, used, changed) = match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
-        Ok(derived) => derived,
-        Err(e) => {
-            return Err(Msg::from(format!("{why}; extractable: {}", ckr(&e))).with_rv(token::rv_of(&e).or(why.rv())));
-        }
-    };
-    note_template(profile, d.on, changed);
+    let token::Derived { handle: h, template: used, fallback } =
+        match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
+            Ok(derived) => derived,
+            Err(e) => {
+                return Err(
+                    Msg::from(format!("{why}; extractable: {}", ckr(&e))).with_rv(token::rv_of(&e).or(why.rv()))
+                );
+            }
+        };
+    note_template(profile, d.on, fallback);
     *template = used;
     let value = s.get_attributes(h, &[AttributeType::Value]).ok().and_then(|v| v.into_iter().next());
     destroy_derived(s, h, "extractable", d.on, profile);
@@ -666,11 +670,11 @@ pub(super) fn try_extractable(
 
 /// Records a note for a derivation that the module accepted only with a changed template: what
 /// changed, and the first refusal.
-pub(super) fn note_template(profile: &mut Draft, on: &str, changed: Option<(String, CkError)>) {
-    if let Some((changed, first)) = changed {
+pub(super) fn note_template(profile: &mut Draft, on: &str, fallback: Option<token::Fallback>) {
+    if let Some(token::Fallback { change, refusal }) = fallback {
         profile.note(
             "derive.template".into(),
-            format!("{on}: the template as asked is refused ({}); derived with {changed}", ckr(&first)),
+            format!("{on}: the template as asked is refused ({}); derived with {change}", ckr(&refusal)),
         );
     }
 }

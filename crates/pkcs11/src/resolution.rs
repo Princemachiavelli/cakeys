@@ -634,10 +634,12 @@ mod tests {
     /// and `commit.*` kinds are among the kinds walked, so the walk covers them.
     #[test]
     fn other_hardware_keeps_no_measured_row_of_any_kind() {
+        /// Whether a row is of one kind.
+        type Is = fn(&Capability) -> bool;
         let mut walked = BTreeSet::new();
         for (path, text) in cakeys_profile::embedded::PROFILE_FILES {
             let mut p = Profile::from_toml(text).unwrap_or_else(|e| panic!("{path}: {e}"));
-            walked.extend(p.capabilities.keys().map(|c| c.to_string().split('.').next().unwrap_or("").to_owned()));
+            walked.extend(p.capabilities.keys().cloned());
             let claims: Vec<String> = p.capabilities.keys().filter(|c| !c.probed()).map(ToString::to_string).collect();
             clear_hardware_rows(&mut p);
             let kept: Vec<String> = p.capabilities.keys().map(ToString::to_string).collect();
@@ -646,8 +648,26 @@ mod tests {
             assert!(undecided.is_empty(), "{path} keeps [untested] {undecided:?}");
             assert!(p.reported.is_empty(), "{path}");
         }
-        for kind in ["generate", "prove", "commit", "move", "derive", "crypt", "delete", "attr"] {
-            assert!(walked.contains(kind), "no committed row of {kind}: {walked:?}");
+        let kinds: [(&str, Is); 8] = [
+            ("generate", |c| matches!(c, Capability::Generate { .. })),
+            ("prove", |c| matches!(c, Capability::Prove { .. })),
+            ("commit", |c| matches!(c, Capability::Commit { .. })),
+            ("move", |c| matches!(c, Capability::Move(_))),
+            ("derive", |c| {
+                matches!(
+                    c,
+                    Capability::DeriveSealed
+                        | Capability::DeriveReadOnly
+                        | Capability::Kdf { .. }
+                        | Capability::DeriveEcdh { .. }
+                )
+            }),
+            ("crypt", |c| matches!(c, Capability::Crypt { .. })),
+            ("delete", |c| matches!(c, Capability::Delete(_))),
+            ("attr", |c| matches!(c, Capability::Attr { .. })),
+        ];
+        for (kind, is) in kinds {
+            assert!(walked.iter().any(is), "no committed row of {kind}");
         }
     }
 

@@ -7,7 +7,7 @@
 
 use super::{Checked, Draft, Made, ck_said, ckr};
 use cakeys_pkcs11::token::{self, Token};
-use cakeys_profile::{Capability, KeyKind, MechanismInfo, On};
+use cakeys_profile::{Capability, KeyKind, On};
 use cryptoki::mechanism::dsa::{HedgeType, SignAdditionalContext};
 use cryptoki::mechanism::elliptic_curve::{EcKdf, Ecdh1DeriveParams};
 use cryptoki::mechanism::{Mechanism, MechanismType};
@@ -25,16 +25,7 @@ const MSG: &[u8] = b"cakeys probe: post-quantum";
 /// and are never compared here. [`check_reported_ranges`] later compares the range that a module
 /// reports for a key generation with what the generation probes found.
 pub(super) fn record_claims(tok: &Token, profile: &mut Draft) {
-    for (name, min, max, flags) in tok.mechanism_infos() {
-        profile.out.mechanism_info.insert(
-            name,
-            MechanismInfo {
-                min: u64::try_from(min).unwrap_or(u64::MAX),
-                max: u64::try_from(max).unwrap_or(u64::MAX),
-                flags: flags.into_iter().map(str::to_owned).collect(),
-            },
-        );
-    }
+    profile.out.mechanism_info.extend(tok.mechanism_infos());
     for (k, v) in tok.token_claims() {
         profile.out.claims.insert(k, v);
     }
