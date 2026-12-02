@@ -75,31 +75,68 @@ pub(crate) struct Allow {
     pub trusted_transport: bool,
 }
 
-/// The decision for one object.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The decision for one object. It serializes as the dry run prints it ([`Wire`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Plan {
     pub object: String,
-    /// The method that would be used, also when a flag is missing. `None` when no method fits.
-    #[serde(serialize_with = "method_name")]
-    pub method: Option<Method>,
-    pub exposure: Option<Exposure>,
-    /// Whether the move can run as invoked.
-    pub ready: bool,
-    /// The reasons why the move cannot run (or what is missing), when it is not ready.
-    pub reasons: Vec<String>,
+    /// Whether the move can run as invoked, and by which method. [`Self::block`] and
+    /// [`Self::refuse`] block it.
+    pub status: Status,
     /// What changes during the move (for example, attestation or a declared vendor level).
     pub notes: Vec<String>,
     /// The names of the rules that only the run decides (`ops::Deferred`). When the plan was ready,
     /// the run may end with one of these rules, and with no other refusal (docs/CAMIGRATE.md,
     /// "Command line"). The notes give the reasons.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deferred: Vec<&'static str>,
-    /// The refusal that blocked the plan, when a rule that the write asks blocked it (for example,
-    /// a placement with 17, or an occupied locator with 13). The run would end with this refusal,
-    /// so the plan ends with it too ([`Refused::error`]). `None` when the plan is ready, or when it
-    /// was blocked for a reason of its own (15).
-    #[serde(skip)]
-    pub refused: Option<Refused>,
+}
+
+/// Whether a plan can run as invoked. A ready plan always has its method and exposure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// The move can run as invoked, by `method` at `exposure`.
+    Ready { method: Method, exposure: Exposure },
+    /// The move cannot run as invoked.
+    Blocked {
+        /// The method that would be used and its exposure, also when a flag is missing. `None`
+        /// when no method fits.
+        way: Option<(Method, Exposure)>,
+        /// The reasons why the move cannot run (or what is missing).
+        reasons: Vec<String>,
+        /// The refusal that blocked the plan, when a rule that the write asks blocked it (for
+        /// example, a placement with 17, or an occupied locator with 13). The run would end with
+        /// this refusal, so the plan ends with it too ([`Refused::error`]). `None` when the plan
+        /// was blocked for a reason of its own (15).
+        refused: Option<Refused>,
+    },
+}
+
+/// A plan as the dry run prints it (docs/CAMIGRATE.md D9). A ready plan has no reasons, and a
+/// plan names its `deferred` rules only when there are some.
+#[derive(Serialize)]
+struct Wire<'a> {
+    object: &'a str,
+    method: Option<String>,
+    exposure: Option<Exposure>,
+    ready: bool,
+    reasons: &'a [String],
+    notes: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    deferred: &'a [&'static str],
+}
+
+impl Serialize for Plan {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Wire {
+            object: &self.object,
+            method: self.method().map(Method::name),
+            exposure: self.exposure(),
+            ready: self.is_ready(),
+            reasons: self.reasons(),
+            notes: &self.notes,
+            deferred: &self.deferred,
+        }
+        .serialize(s)
+    }
 }
 
 /// The refusal that blocked a plan ([`Plan::refuse`]).
@@ -137,38 +174,89 @@ impl Refused {
     }
 }
 
-#[expect(clippy::ref_option, reason = "serde's serialize_with hands the field by reference")]
-fn method_name<S: serde::Serializer>(m: &Option<Method>, s: S) -> Result<S::Ok, S::Error> {
-    match m {
-        Some(m) => s.serialize_str(&m.name()),
-        None => s.serialize_none(),
-    }
-}
-
 impl Plan {
-    /// Blocks the plan, because the run would refuse it for the reason `why`. Each rule once
-    /// cleared `ready` and added its reason itself.
+    /// Returns whether the move can run as invoked.
+    pub(crate) fn is_ready(&self) -> bool {
+        matches!(self.status, Status::Ready { .. })
+    }
+
+    /// Returns the method and the exposure of a ready plan, or `None` when the plan is blocked.
+    pub(crate) fn ready(&self) -> Option<(&Method, Exposure)> {
+        match &self.status {
+            Status::Ready { method, exposure } => Some((method, *exposure)),
+            Status::Blocked { .. } => None,
+        }
+    }
+
+    /// Returns the method that would be used and its exposure, also when a flag is missing.
+    /// `None` when no method fits.
+    pub(crate) fn way(&self) -> Option<(&Method, Exposure)> {
+        match &self.status {
+            Status::Ready { method, exposure } | Status::Blocked { way: Some((method, exposure)), .. } => {
+                Some((method, *exposure))
+            }
+            Status::Blocked { way: None, .. } => None,
+        }
+    }
+
+    /// Returns the method that would be used ([`Self::way`]).
+    pub(crate) fn method(&self) -> Option<&Method> {
+        self.way().map(|(method, _)| method)
+    }
+
+    /// Returns the exposure of the method that would be used ([`Self::way`]).
+    pub(crate) fn exposure(&self) -> Option<Exposure> {
+        self.way().map(|(_, exposure)| exposure)
+    }
+
+    /// Returns the reasons why the move cannot run (or what is missing). A ready plan has none.
+    pub(crate) fn reasons(&self) -> &[String] {
+        match &self.status {
+            Status::Ready { .. } => &[],
+            Status::Blocked { reasons, .. } => reasons,
+        }
+    }
+
+    /// Blocks the plan, because the run would refuse it for the reason `why`.
     pub(crate) fn block(&mut self, why: impl Into<String>) {
-        self.ready = false;
-        self.reasons.push(why.into());
+        self.blocked(why.into(), false, None);
     }
 
     /// Blocks the plan ([`Self::block`]) for the refusal `e` of a rule that the write asks. If the
-    /// plan was ready, it then ends with `e`'s exit code and rule ([`Self::refused`]).
+    /// plan was ready, it then ends with `e`'s exit code and rule ([`Status::Blocked`]'s
+    /// `refused`).
     pub(crate) fn refuse(&mut self, e: KmError) {
-        if self.ready {
-            self.refused = Some(Refused(e.clone()));
+        let refused = self.is_ready().then(|| Refused(e.clone()));
+        self.blocked(crate::trust::reason(e), false, refused);
+    }
+
+    /// Blocks the plan as [`Self::block`] does, but puts `why` first among the reasons. A reason
+    /// that keeps the object on its token matters more than the reasons about how it would move.
+    pub(crate) fn block_first(&mut self, why: impl Into<String>) {
+        self.blocked(why.into(), true, None);
+    }
+
+    /// Blocks the plan for the reason `why`, first among the reasons when `first` is set. A ready
+    /// plan keeps its method and exposure, and it takes `refused` as its refusal. A blocked plan
+    /// keeps the refusal that it has.
+    fn blocked(&mut self, why: String, first: bool, refused: Option<Refused>) {
+        match &mut self.status {
+            Status::Blocked { reasons, .. } if first => reasons.insert(0, why),
+            Status::Blocked { reasons, .. } => reasons.push(why),
+            Status::Ready { method, exposure } => {
+                let way = Some((method.clone(), *exposure));
+                self.status = Status::Blocked { way, reasons: vec![why], refused };
+            }
         }
-        self.block(crate::trust::reason(e));
     }
 
     /// Returns `text` as the error that a run ends with for this blocked plan. It is the error of
     /// the plan's refusal ([`Refused::error`]), or `Unsupported` (15) when the plan was blocked for
     /// a reason of its own.
     pub(crate) fn refusal(&self, text: String) -> KmError {
-        match self.refused.clone() {
-            Some(r) => r.error(text),
-            None => KmError::Unsupported(text.into()),
+        match &self.status {
+            Status::Blocked { refused: Some(r), .. } => r.clone().error(text),
+            _ => KmError::Unsupported(text.into()),
         }
     }
 
@@ -178,53 +266,30 @@ impl Plan {
     pub(crate) fn unplanned(object: &str, why: String) -> Plan {
         Plan {
             object: object.into(),
-            method: None,
-            exposure: None,
-            ready: false,
-            reasons: vec![why],
+            status: Status::Blocked { way: None, reasons: vec![why], refused: None },
             notes: vec![],
             deferred: vec![],
-            refused: None,
         }
     }
 
-    /// Blocks the plan as [`Self::block`] does, but puts `why` first among the reasons. A reason
-    /// that keeps the object on its token matters more than the reasons about how it would move.
-    pub(crate) fn block_first(&mut self, why: impl Into<String>) {
-        self.ready = false;
-        self.reasons.insert(0, why.into());
-    }
-
-    fn ready(m: &Material, method: Method, exposure: Exposure) -> Plan {
-        Plan {
-            object: m.object.into(),
-            method: Some(method),
-            exposure: Some(exposure),
-            ready: true,
-            reasons: vec![],
-            notes: vec![],
-            deferred: vec![],
-            refused: None,
-        }
+    /// Returns the ready plan of `m` by `method` at `exposure`.
+    fn planned(m: &Material, method: Method, exposure: Exposure) -> Plan {
+        Plan { object: m.object.into(), status: Status::Ready { method, exposure }, notes: vec![], deferred: vec![] }
     }
 
     fn impossible(m: &Material, reasons: Vec<String>) -> Plan {
         Plan {
             object: m.object.into(),
-            method: None,
-            exposure: None,
-            ready: false,
-            reasons,
+            status: Status::Blocked { way: None, reasons, refused: None },
             notes: vec![],
             deferred: vec![],
-            refused: None,
         }
     }
 }
 
 /// Decides how `m` moves from `from` to `to`. The candidate methods are sorted by exposure, and
 /// the method with the strongest exposure is taken. A method that needs a flag that the caller did
-/// not give is still named, with `ready = false` and the flag in `reasons`.
+/// not give is still named, in a blocked plan with the flag among its reasons.
 #[must_use]
 pub(crate) fn plan(m: &Material, from: &Side, to: &To, allow: Allow) -> Plan {
     let ty = m.ty;
@@ -305,7 +370,7 @@ pub(crate) fn plan(m: &Material, from: &Side, to: &To, allow: Allow) -> Plan {
     let Some(Candidate { method, exposure, deferred }) = candidates.into_iter().next() else {
         return Plan::impossible(m, blocked);
     };
-    let mut plan = Plan::ready(m, method, exposure);
+    let mut plan = Plan::planned(m, method, exposure);
     plan.deferred.extend(deferred);
     if matches!(exposure, Exposure::Host | Exposure::File) {
         // Add the reasons why the move could not stay sealed, because the fix may be a profile or
@@ -361,11 +426,13 @@ fn public(m: &Material, to: &To) -> Plan {
     let ty = m.ty;
     match to {
         To::Token(dst) => match ProbedWays::of(&dst.probed.create, ty) {
-            Some(r) if r.yes => Plan::ready(m, Method::Public, Exposure::Public),
+            Some(r) if r.yes => Plan::planned(m, Method::Public, Exposure::Public),
             Some(r) => {
                 Plan::impossible(m, vec![format!("{} creates no {} ({})", dst.token, describe(ty), r.said("create.*"))])
             }
-            None if dst.public_import.iter().any(|a| a.covers(ty)) => Plan::ready(m, Method::Public, Exposure::Public),
+            None if dst.public_import.iter().any(|a| a.covers(ty)) => {
+                Plan::planned(m, Method::Public, Exposure::Public)
+            }
             None => Plan::impossible(m, vec![format!("{} accepts no {} by import", dst.token, describe(ty))]),
         },
         To::File(_) => Plan::impossible(m, vec!["files carry private keys; a public object needs no export".into()]),
@@ -570,7 +637,7 @@ fn host(m: &Material, from: &Side, dst: &Side, ways: &mut Ways) {
 
 /// Returns notes on what the target changes about the object, whichever method moves it.
 fn target_notes(dst: &Side, plan: &Plan) -> Vec<String> {
-    match plan.method {
+    match plan.method() {
         Some(Method::PivImport) => {
             vec!["an imported PIV key is never attested; `attestation = true` is refused there".into()]
         }
@@ -680,19 +747,19 @@ mod tests {
         let ext = [("CKA_EXTRACTABLE", true)];
         let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&kryoptic()), Allow::default());
         assert_eq!(
-            (p.method, p.exposure, p.ready),
+            (p.method().cloned(), p.exposure(), p.is_ready()),
             (Some(Method::RsaOaepAesKwp(OaepHash::Sha1)), Some(Exposure::Sealed), true)
         );
         let p = plan_of(&p256(), &ext, &kryoptic(), &To::Token(&kryoptic()), Allow::default());
-        assert_eq!(p.method, Some(Method::RsaOaepAesKwp(OaepHash::Sha256)));
+        assert_eq!(p.method().cloned(), Some(Method::RsaOaepAesKwp(OaepHash::Sha256)));
     }
 
     #[test]
     fn exportability_is_fixed_at_creation() {
         for flags in [&[("CKA_EXTRACTABLE", false)][..], &[]] {
             let p = plan_of(&p256(), flags, &softhsm(), &To::Token(&kryoptic()), Allow::default());
-            assert!(!p.ready && p.method.is_none(), "{p:?}");
-            assert!(p.reasons[0].contains("not extractable"), "{p:?}");
+            assert!(!p.is_ready() && p.method().is_none(), "{p:?}");
+            assert!(p.reasons()[0].contains("not extractable"), "{p:?}");
         }
         let policy = policy(&[("CKA_EXTRACTABLE", true)]);
         let immutables = Immutables { never_extractable: Some(true), ..Immutables::default() };
@@ -703,7 +770,7 @@ mod tests {
             &To::Token(&kryoptic()),
             Allow::default(),
         );
-        assert!(!p.ready && p.reasons[0].contains("not extractable"));
+        assert!(!p.is_ready() && p.reasons()[0].contains("not extractable"));
     }
 
     /// Checks that an attribute that the source's lock does not record counts as a restriction. A
@@ -717,39 +784,42 @@ mod tests {
         let data = obj(ObjectClass::Data, None);
         for to in [To::Token(&kryoptic()), To::File(FileFormat::Pkcs8)] {
             let p = plan_exact(&data, &[], &softhsm(), &to, everything);
-            assert!(!p.ready && p.method != Some(Method::Public), "{p:?}");
-            assert!(p.reasons[0].contains("CKA_PRIVATE"), "{p:?}");
+            assert!(!p.is_ready() && p.method().cloned() != Some(Method::Public), "{p:?}");
+            assert!(p.reasons()[0].contains("CKA_PRIVATE"), "{p:?}");
         }
         let p = plan_exact(&data, &[("CKA_PRIVATE", false)], &softhsm(), &To::Token(&kryoptic()), everything);
-        assert_eq!((p.method.clone(), p.ready), (Some(Method::Public), true), "{p:?}");
+        assert_eq!((p.method().cloned(), p.is_ready()), (Some(Method::Public), true), "{p:?}");
         for to in [To::Token(&kryoptic()), To::File(FileFormat::Pkcs8)] {
             let p = plan_exact(&p256(), &[("CKA_EXTRACTABLE", true)], &softhsm(), &to, everything);
-            assert!(!p.ready, "{p:?}");
-            assert!(p.reasons.iter().all(|r| r.contains("CKA_WRAP_WITH_TRUSTED")), "{p:?}");
+            assert!(!p.is_ready(), "{p:?}");
+            assert!(p.reasons().iter().all(|r| r.contains("CKA_WRAP_WITH_TRUSTED")), "{p:?}");
         }
         let recorded = [("CKA_EXTRACTABLE", true), ("CKA_WRAP_WITH_TRUSTED", false)];
         let p = plan_exact(&p256(), &recorded, &softhsm(), &To::Token(&kryoptic()), everything);
-        assert!(p.ready, "{p:?}");
+        assert!(p.is_ready(), "{p:?}");
     }
 
     #[test]
     fn public_objects_move_as_they_are() {
         let cert = obj(ObjectClass::Certificate, None);
         let p = plan_of(&cert, &[], &softhsm(), &To::Token(&kryoptic()), Allow::default());
-        assert_eq!((p.method, p.exposure, p.ready), (Some(Method::Public), Some(Exposure::Public), true));
+        assert_eq!(
+            (p.method().cloned(), p.exposure(), p.is_ready()),
+            (Some(Method::Public), Some(Exposure::Public), true)
+        );
         // A target like PIV accepts only certificates.
         let piv = Side { public_import: vec![Accept::class(ObjectClass::Certificate)], ..kryoptic() };
         let data = obj(ObjectClass::Data, None);
-        assert!(!plan_of(&data, &[], &softhsm(), &To::Token(&piv), Allow::default()).ready);
+        assert!(!plan_of(&data, &[], &softhsm(), &To::Token(&piv), Allow::default()).is_ready());
         let p = plan_of(&data, &[("CKA_PRIVATE", false)], &softhsm(), &To::Token(&kryoptic()), Allow::default());
-        assert_eq!((p.method, p.ready), (Some(Method::Public), true));
+        assert_eq!((p.method().cloned(), p.is_ready()), (Some(Method::Public), true));
         // A private data object's value is a secret, so the object gets no method, whatever is
         // allowed.
         let everything = Allow { host_plaintext: true, trusted_transport: true };
         for to in [To::Token(&kryoptic()), To::File(FileFormat::Pkcs8)] {
             let p = plan_of(&data, &[("CKA_PRIVATE", true)], &softhsm(), &to, everything);
-            assert!(!p.ready && p.method.is_none(), "{p:?}");
-            assert!(p.reasons[0].contains("private data object"), "{p:?}");
+            assert!(!p.is_ready() && p.method().is_none(), "{p:?}");
+            assert!(p.reasons()[0].contains("private data object"), "{p:?}");
         }
     }
 
@@ -763,7 +833,7 @@ mod tests {
         aes.value_len = Some(32);
         let ext = [("CKA_EXTRACTABLE", true)];
         let p = plan_of(&aes, &ext, &p11kit, &To::Token(&kryoptic()), Allow::default());
-        assert_eq!(p.method, Some(Method::RsaOaep(OaepHash::Sha256)));
+        assert_eq!(p.method().cloned(), Some(Method::RsaOaep(OaepHash::Sha256)));
         let p = plan_of(
             &p256(),
             &ext,
@@ -771,8 +841,8 @@ mod tests {
             &To::Token(&kryoptic()),
             Allow { host_plaintext: true, ..Allow::default() },
         );
-        assert!(!p.ready && p.method.is_none(), "{p:?}");
-        assert!(p.reasons.iter().any(|r| r.contains("RFC 5649")), "{p:?}");
+        assert!(!p.is_ready() && p.method().is_none(), "{p:?}");
+        assert!(p.reasons().iter().any(|r| r.contains("RFC 5649")), "{p:?}");
     }
 
     /// Checks a target that imports only plaintext. The plan names the host path even without the
@@ -790,18 +860,21 @@ mod tests {
         };
         let ext = [("CKA_EXTRACTABLE", true)];
         let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&piv), Allow::default());
-        assert_eq!((p.method.clone(), p.exposure, p.ready), (Some(Method::PivImport), Some(Exposure::Host), false));
-        assert!(p.reasons[0].contains("--allow-host-plaintext"));
+        assert_eq!(
+            (p.method().cloned(), p.exposure(), p.is_ready()),
+            (Some(Method::PivImport), Some(Exposure::Host), false)
+        );
+        assert!(p.reasons()[0].contains("--allow-host-plaintext"));
         assert!(p.notes.iter().any(|n| n.contains("never attested")));
         let allowed = Allow { host_plaintext: true, ..Allow::default() };
-        assert!(plan_of(&p256(), &ext, &softhsm(), &To::Token(&piv), allowed).ready);
+        assert!(plan_of(&p256(), &ext, &softhsm(), &To::Token(&piv), allowed).is_ready());
         let mut k1 = p256();
         k1.curve = Some("secp256k1".into());
         let p = plan_of(&k1, &ext, &softhsm(), &To::Token(&piv), allowed);
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("cannot import")), "{p:?}");
+        assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("cannot import")), "{p:?}");
         // Such a token also never exports.
         let p = plan_of(&p256(), &ext, &piv, &To::Token(&kryoptic()), allowed);
-        assert!(p.reasons[0].contains("never lets a key leave"), "{p:?}");
+        assert!(p.reasons()[0].contains("never lets a key leave"), "{p:?}");
     }
 
     /// Checks what `enforced` needs (docs/CAMIGRATE.md D2). The source must be able to trust a
@@ -813,8 +886,8 @@ mod tests {
         let flags = [("CKA_EXTRACTABLE", true), ("CKA_WRAP_WITH_TRUSTED", true)];
         let allowed = Allow { host_plaintext: true, ..Allow::default() };
         let p = plan_of(&p256(), &flags, &softhsm(), &To::Token(&kryoptic()), allowed);
-        assert!(!p.ready && p.method.is_none(), "{p:?}");
-        let why = p.reasons.iter().find(|r| r.contains("holds no trusted copy")).unwrap_or_else(|| panic!("{p:?}"));
+        assert!(!p.is_ready() && p.method().is_none(), "{p:?}");
+        let why = p.reasons().iter().find(|r| r.contains("holds no trusted copy")).unwrap_or_else(|| panic!("{p:?}"));
         let named = suggested(why);
         let (verb, args) = named.subcommand().unwrap_or_else(|| panic!("{why}"));
         assert_eq!(
@@ -827,11 +900,11 @@ mod tests {
         assert_eq!(named.subcommand().map(|(_, a)| a.get_one::<String>("object").cloned()), Some(Some("tk".into())));
         let trusted = Allow { trusted_transport: true, ..allowed };
         let p = plan_of(&p256(), &flags, &softhsm(), &To::Token(&kryoptic()), trusted);
-        assert_eq!(p.ready, cfg!(feature = "kwp"), "{p:?}");
-        if p.ready {
-            assert_eq!(p.exposure, Some(Exposure::Enforced));
+        assert_eq!(p.is_ready(), cfg!(feature = "kwp"), "{p:?}");
+        if p.is_ready() {
+            assert_eq!(p.exposure(), Some(Exposure::Enforced));
         } else {
-            assert!(p.reasons[0].contains("CKM_RSA_AES_KEY_WRAP"), "{p:?}");
+            assert!(p.reasons()[0].contains("CKM_RSA_AES_KEY_WRAP"), "{p:?}");
         }
         let mut aes = obj(ObjectClass::SecretKey, Some(KeyType::Aes));
         aes.value_len = Some(32);
@@ -840,12 +913,12 @@ mod tests {
         // names that mechanism, and directly under OAEP otherwise.
         let method =
             if cfg!(feature = "kwp") { Method::RsaOaepAesKwp(OaepHash::Sha1) } else { Method::RsaOaep(OaepHash::Sha1) };
-        assert_eq!((p.method, p.exposure, p.ready), (Some(method), Some(Exposure::Enforced), true));
-        assert!(!plan_of(&p256(), &flags, &softhsm(), &To::File(FileFormat::Pkcs8), trusted).ready);
+        assert_eq!((p.method().cloned(), p.exposure(), p.is_ready()), (Some(method), Some(Exposure::Enforced), true));
+        assert!(!plan_of(&p256(), &flags, &softhsm(), &To::File(FileFormat::Pkcs8), trusted).is_ready());
         // A source that cannot trust an RSA key (kryoptic) never moves the key, whatever is
         // trusted.
         let p = plan_of(&p256(), &flags, &kryoptic(), &To::Token(&softhsm()), trusted);
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("move.trusted-wrap row says no")), "{p:?}");
+        assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("move.trusted-wrap row says no")), "{p:?}");
     }
 
     /// Checks that a side whose only RFC 5649 is inside `CKM_RSA_AES_KEY_WRAP` (`CloudHSM`) uses
@@ -859,12 +932,12 @@ mod tests {
         for (from, to) in [(softhsm(), cloudhsm()), (cloudhsm(), softhsm()), (cloudhsm(), kryoptic())] {
             let p = plan_of(&p256(), &ext, &from, &To::Token(&to), Allow::default());
             let pair = format!("{} -> {}", from.token, to.token);
-            assert_eq!(p.ready, cfg!(feature = "kwp"), "{pair}: {p:?}");
-            assert_eq!(matches!(p.method, Some(Method::RsaOaepAesKwp(_))), p.ready, "{pair}: {p:?}");
-            if !p.ready && from.kwp() {
-                assert_eq!(p.method, Some(Method::HostPkcs8), "{pair}: {p:?}");
-            } else if !p.ready {
-                assert!(p.reasons.iter().any(|r| r.contains("CKM_RSA_AES_KEY_WRAP")), "{pair}: {p:?}");
+            assert_eq!(p.is_ready(), cfg!(feature = "kwp"), "{pair}: {p:?}");
+            assert_eq!(matches!(p.method(), Some(Method::RsaOaepAesKwp(_))), p.is_ready(), "{pair}: {p:?}");
+            if !p.is_ready() && from.kwp() {
+                assert_eq!(p.method().cloned(), Some(Method::HostPkcs8), "{pair}: {p:?}");
+            } else if !p.is_ready() {
+                assert!(p.reasons().iter().any(|r| r.contains("CKM_RSA_AES_KEY_WRAP")), "{pair}: {p:?}");
             }
         }
     }
@@ -883,27 +956,30 @@ mod tests {
         };
         let p =
             plan_of(&ed, &ext, &kryoptic(), &To::Token(&refusing), Allow { host_plaintext: true, ..Allow::default() });
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("migration.refuses")), "{p:?}");
-        assert!(plan_of(&p256(), &ext, &kryoptic(), &To::Token(&refusing), Allow::default()).ready);
+        assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("migration.refuses")), "{p:?}");
+        assert!(plan_of(&p256(), &ext, &kryoptic(), &To::Token(&refusing), Allow::default()).is_ready());
         // As a source, the same token still exports that key kind.
-        assert!(plan_of(&ed, &ext, &refusing, &To::Token(&kryoptic()), Allow::default()).ready);
+        assert!(plan_of(&ed, &ext, &refusing, &To::Token(&kryoptic()), Allow::default()).is_ready());
     }
 
     #[test]
     fn files_carry_private_keys_behind_the_flag() {
         let ext = [("CKA_EXTRACTABLE", true)];
         let p = plan_of(&p256(), &ext, &softhsm(), &To::File(FileFormat::Pkcs12), Allow::default());
-        assert_eq!((p.method, p.exposure, p.ready), (Some(Method::Pkcs12), Some(Exposure::File), false));
+        assert_eq!(
+            (p.method().cloned(), p.exposure(), p.is_ready()),
+            (Some(Method::Pkcs12), Some(Exposure::File), false)
+        );
         let allowed = Allow { host_plaintext: true, ..Allow::default() };
-        assert!(plan_of(&p256(), &ext, &softhsm(), &To::File(FileFormat::Pkcs8), allowed).ready);
+        assert!(plan_of(&p256(), &ext, &softhsm(), &To::File(FileFormat::Pkcs8), allowed).is_ready());
         // A public object needs no file, and a source with no RFC 5649 key wrap cannot hand a key
         // to the host at all.
         let cert = obj(ObjectClass::Certificate, None);
         let p = plan_of(&cert, &[], &softhsm(), &To::File(FileFormat::Pkcs8), allowed);
-        assert!(!p.ready && p.reasons[0].contains("a public object needs no export"), "{p:?}");
+        assert!(!p.is_ready() && p.reasons()[0].contains("a public object needs no export"), "{p:?}");
         let bare = Side::pkcs11("bare", "generic", ["CKM_RSA_PKCS_OAEP".to_owned()]);
         let p = plan_of(&p256(), &ext, &bare, &To::File(FileFormat::Pkcs8), allowed);
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("offers no RFC 5649 key wrap")), "{p:?}");
+        assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("offers no RFC 5649 key wrap")), "{p:?}");
     }
 
     /// Checks that each fact that the planner names decides on its own, which closes gaps that the
@@ -925,12 +1001,12 @@ mod tests {
         let sealed_to =
             |ty: &ObjectCfg, from: &Side, to: &Side| plan_of(ty, &ext, from, &To::Token(to), Allow::default());
         let composed = Some(Method::RsaOaepAesKwp(OaepHash::Sha256));
-        assert_eq!(sealed_to(&p256(), &both, &both).method, composed);
+        assert_eq!(sealed_to(&p256(), &both, &both).method().cloned(), composed);
         // A target that reports no length for an unwrapped secret key takes only private keys.
         let lengthless = Side { secret_unwraps: false, plaintext_import: None, ..both.clone() };
-        assert_eq!(sealed_to(&p256(), &both, &lengthless).method, composed);
+        assert_eq!(sealed_to(&p256(), &both, &lengthless).method().cloned(), composed);
         let p = sealed_to(&aes, &both, &lengthless);
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("without its length")), "{p:?}");
+        assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("without its length")), "{p:?}");
         // The composed method needs RFC 5649 on the source and on the target, and a KEK that the
         // source can generate.
         let no_import = |s: Side| Side { plaintext_import: None, ..s };
@@ -941,32 +1017,38 @@ mod tests {
         ] {
             let to = no_import(to);
             let p = sealed_to(&p256(), &from, &to);
-            assert!(!p.ready && p.reasons.iter().any(|r| r.contains("share no RFC 5649")), "{p:?}");
-            assert!(p.reasons.iter().any(|r| r.contains("CKO_PRIVATE_KEY CKK_EC secp256r1")), "{p:?}");
+            assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("share no RFC 5649")), "{p:?}");
+            assert!(p.reasons().iter().any(|r| r.contains("CKO_PRIVATE_KEY CKK_EC secp256r1")), "{p:?}");
             // A small secret key moves directly under OAEP, but a large one never does.
-            assert_eq!(sealed_to(&aes, &from, &to).method, Some(Method::RsaOaep(OaepHash::Sha256)));
+            assert_eq!(sealed_to(&aes, &from, &to).method().cloned(), Some(Method::RsaOaep(OaepHash::Sha256)));
             let p = sealed_to(&big, &from, &to);
-            assert!(!p.ready && p.reasons.iter().any(|r| r.contains("CKO_SECRET_KEY CKK_GENERIC_SECRET")), "{p:?}");
+            assert!(
+                !p.is_ready() && p.reasons().iter().any(|r| r.contains("CKO_SECRET_KEY CKK_GENERIC_SECRET")),
+                "{p:?}"
+            );
         }
         // The host path, into a target that unwraps nothing.
         let allowed = Allow { host_plaintext: true, ..Allow::default() };
         let host_to = |ty: &ObjectCfg, to: &Side| plan_of(ty, &ext, &both, &To::Token(to), allowed);
         let creates = Side { unwraps: false, ..both.clone() };
-        assert_eq!(host_to(&p256(), &creates).method, Some(Method::HostPkcs8));
-        assert_eq!(host_to(&aes, &creates).method, Some(Method::HostRaw));
+        assert_eq!(host_to(&p256(), &creates).method().cloned(), Some(Method::HostPkcs8));
+        assert_eq!(host_to(&aes, &creates).method().cloned(), Some(Method::HostRaw));
         let tool = |accepts: Vec<Accept>| Side {
             unwraps: false,
             plaintext_import: Some(PlaintextImport::Tpm2Ptool(accepts)),
             ..both.clone()
         };
         let takes_ec = tool(vec![Accept::key(ObjectClass::PrivateKey, &[KeyType::Ec])]);
-        assert_eq!(host_to(&p256(), &takes_ec).method, Some(Method::Tpm2Ptool));
+        assert_eq!(host_to(&p256(), &takes_ec).method().cloned(), Some(Method::Tpm2Ptool));
         let p = host_to(&aes, &takes_ec);
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("cannot import a CKO_SECRET_KEY CKK_AES")), "{p:?}");
+        assert!(
+            !p.is_ready() && p.reasons().iter().any(|r| r.contains("cannot import a CKO_SECRET_KEY CKK_AES")),
+            "{p:?}"
+        );
         // A file in either format carries only private keys.
         for format in [FileFormat::Pkcs8, FileFormat::Pkcs12] {
             let p = plan_of(&aes, &ext, &both, &To::File(format), allowed);
-            assert!(!p.ready && p.reasons.iter().any(|r| r.contains("carry private keys")), "{p:?}");
+            assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("carry private keys")), "{p:?}");
         }
     }
 
@@ -982,10 +1064,10 @@ mod tests {
         for (from, to) in [(side(&source), side(&["CKM_RSA_PKCS_OAEP"])), (side(&["CKM_RSA_PKCS_OAEP"]), side(&target))]
         {
             let p = plan_of(&p256(), &flags, &from, &To::Token(&to), trusted);
-            assert!(!p.ready && p.reasons.iter().any(|r| r.contains("CKM_RSA_AES_KEY_WRAP")), "{p:?}");
+            assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("CKM_RSA_AES_KEY_WRAP")), "{p:?}");
         }
         let p = plan_of(&p256(), &flags, &side(&source), &To::Token(&side(&target)), trusted);
-        assert_eq!(p.ready, cfg!(feature = "kwp"), "{p:?}");
+        assert_eq!(p.is_ready(), cfg!(feature = "kwp"), "{p:?}");
     }
 
     /// Checks that the plan of a key on the host path says why no sealed way would carry it,
@@ -1001,8 +1083,8 @@ mod tests {
             ..Side::pkcs11("plain", "plain", ["CKM_AES_KEY_WRAP_PAD".to_owned()])
         };
         let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&plain_only), Allow::default());
-        assert_eq!((p.exposure, p.ready), (Some(Exposure::Host), false), "{p:?}");
-        assert!(p.reasons.iter().any(|r| r.contains("--allow-host-plaintext")), "{p:?}");
+        assert_eq!((p.exposure(), p.is_ready()), (Some(Exposure::Host), false), "{p:?}");
+        assert!(p.reasons().iter().any(|r| r.contains("--allow-host-plaintext")), "{p:?}");
         assert!(p.notes.iter().any(|n| n.starts_with("not sealed: ")), "{p:?}");
         let allowed = plan_of(
             &p256(),
@@ -1011,7 +1093,7 @@ mod tests {
             &To::Token(&plain_only),
             Allow { host_plaintext: true, ..Allow::default() },
         );
-        assert!(allowed.ready && allowed.notes.iter().any(|n| n.starts_with("not sealed: ")), "{allowed:?}");
+        assert!(allowed.is_ready() && allowed.notes.iter().any(|n| n.starts_with("not sealed: ")), "{allowed:?}");
     }
 
     /// Checks that a probed row decides for the type that it covers, before the module's claims
@@ -1038,10 +1120,10 @@ mod tests {
             ..softhsm()
         };
         let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&no_import), host);
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("its import.* row says no")), "{p:?}");
+        assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("its import.* row says no")), "{p:?}");
         let p384 = ObjectCfg { curve: Some("secp384r1".into()), ..p256() };
         let p = plan_of(&p384, &ext, &softhsm(), &To::Token(&no_import), host);
-        assert_eq!((p.method, p.ready), (Some(Method::HostPkcs8), true), "{:?}", p.reasons);
+        assert_eq!((p.method().cloned(), p.is_ready()), (Some(Method::HostPkcs8), true), "{:?}", p.reasons());
         // The target claims to unwrap nothing, but its unwrap row for P-256 says yes, so the move
         // is sealed.
         let unwraps = Side {
@@ -1050,7 +1132,7 @@ mod tests {
             ..softhsm()
         };
         let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&unwraps), Allow::default());
-        assert_eq!((p.exposure, p.ready), (Some(Exposure::Sealed), true), "{:?}", p.reasons);
+        assert_eq!((p.exposure(), p.is_ready()), (Some(Exposure::Sealed), true), "{:?}", p.reasons());
         // An import row's path decides the method, even for a module whose claim is `tpm2_ptool`
         // for no type at all.
         let ptool = Side {
@@ -1060,7 +1142,7 @@ mod tests {
             ..softhsm()
         };
         let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&ptool), host);
-        assert_eq!(p.method, Some(Method::Tpm2Ptool), "{:?}", p.reasons);
+        assert_eq!(p.method().cloned(), Some(Method::Tpm2Ptool), "{:?}", p.reasons());
         // The source claims to export, but both of its export rows for P-256 say no, so the key
         // stays.
         let keeps = Side {
@@ -1073,8 +1155,8 @@ mod tests {
         };
         let p = plan_of(&p256(), &ext, &keeps, &To::Token(&kryoptic()), host);
         assert!(
-            !p.ready
-                && p.reasons
+            !p.is_ready()
+                && p.reasons()
                     .iter()
                     .any(|r| r.contains("its export.host.* row says no; its export.sealed.* row says no")),
             "{p:?}"
@@ -1095,13 +1177,66 @@ mod tests {
             ..softhsm()
         };
         let p = plan_of(&cert, &[], &softhsm(), &To::Token(&no_certs), host);
-        assert!(!p.ready && p.reasons.iter().any(|r| r.contains("its create.* row says no")), "{p:?}");
+        assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("its create.* row says no")), "{p:?}");
     }
 
     /// Checks that a way that depends on a probed yes that only the module reported (`by =
     /// "unverified"`) plans as ready and defers the capability to the run. This applies to the
     /// sealed export of the source, the unwrap of the target, and the target's import on the host
     /// path. A yes that the host checked defers nothing.
+    /// Checks the JSON of a plan (`--dry-run --json`, docs/CAMIGRATE.md D9): its fields, their
+    /// order, and that `deferred` appears only when it names a rule.
+    #[test]
+    fn plans_serialize_as_the_dry_run_prints_them() {
+        let ext = [("CKA_EXTRACTABLE", true)];
+        let json = |p: &Plan| serde_json::to_string(p).unwrap();
+        let local = r#""notes":["imported, so CKA_LOCAL is false on the target"]"#;
+        let mut p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&softhsm()), Allow::default());
+        let sealed = r#"{"object":"k","method":"rsa-oaep-sha1+aes-kwp","exposure":"sealed""#;
+        assert_eq!(json(&p), format!(r#"{sealed},"ready":true,"reasons":[],{local}}}"#));
+        p.deferred.push(Rule::Capability.name());
+        assert_eq!(json(&p), format!(r#"{sealed},"ready":true,"reasons":[],{local},"deferred":["capability"]}}"#));
+        p.block("blocked");
+        assert_eq!(
+            json(&p),
+            format!(r#"{sealed},"ready":false,"reasons":["blocked"],{local},"deferred":["capability"]}}"#)
+        );
+        let piv = Side {
+            exports: false,
+            unwraps: false,
+            plaintext_import: Some(PlaintextImport::PivImport(vec![Accept::key(
+                ObjectClass::PrivateKey,
+                &[KeyType::Ec],
+            )])),
+            ..Side::pkcs11("yubikey", "ykcs11", Vec::new())
+        };
+        let flagless = plan_of(&p256(), &ext, &softhsm(), &To::Token(&piv), Allow::default());
+        assert_eq!(
+            json(&flagless),
+            r#"{"object":"k","method":"piv-import","exposure":"host","ready":false,"reasons":["the host path needs --allow-host-plaintext (docs/CAMIGRATE.md D2)"],"notes":["not sealed: yubikey (ykcs11) unwraps nothing","an imported PIV key is never attested; `attestation = true` is refused there"]}"#
+        );
+        assert_eq!(
+            json(&Plan::unplanned("k", "unplanned".into())),
+            r#"{"object":"k","method":null,"exposure":null,"ready":false,"reasons":["unplanned"],"notes":[]}"#
+        );
+    }
+
+    /// Checks that a plan ends with the refusal of the rule that blocked it while it was ready, and
+    /// with `Unsupported` (15) when it was already blocked for a reason of its own.
+    #[test]
+    fn a_plan_ends_with_the_refusal_that_blocked_it_while_ready() {
+        let ext = [("CKA_EXTRACTABLE", true)];
+        let invalid = || KmError::Validation("placement".into());
+        let mut p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&softhsm()), Allow::default());
+        p.refuse(invalid());
+        p.refuse(KmError::Unavailable("later".into()));
+        assert_eq!(p.refusal("t".into()).exit_code(), invalid().exit_code(), "{p:?}");
+        assert_eq!(p.reasons().len(), 2, "{p:?}");
+        let mut p = Plan::unplanned("k", "unplanned".into());
+        p.refuse(invalid());
+        assert_eq!(p.refusal("t".into()).exit_code(), KmError::Unsupported("t".into()).exit_code(), "{p:?}");
+    }
+
     #[test]
     fn an_unverified_probed_yes_defers_the_capability() {
         use crate::side::{Probed, ProbedWays};
@@ -1122,7 +1257,7 @@ mod tests {
                 Side { probed: ProbedWays { export_sealed: rows(unverified), ..ProbedWays::default() }, ..kryoptic() };
             for (from, to) in [(&kryoptic(), &to), (&from, &kryoptic())] {
                 let p = plan_of(&p256(), &ext, from, &To::Token(to), Allow::default());
-                assert_eq!((p.exposure, p.ready), (Some(Exposure::Sealed), true), "{p:?}");
+                assert_eq!((p.exposure(), p.is_ready()), (Some(Exposure::Sealed), true), "{p:?}");
                 assert_eq!(p.deferred.contains(&capability), unverified, "{p:?}");
             }
             let to = Side {
@@ -1132,7 +1267,7 @@ mod tests {
             };
             let host = Allow { host_plaintext: true, ..Allow::default() };
             let p = plan_of(&p256(), &ext, &kryoptic(), &To::Token(&to), host);
-            assert_eq!((p.exposure, p.ready), (Some(Exposure::Host), true), "{p:?}");
+            assert_eq!((p.exposure(), p.is_ready()), (Some(Exposure::Host), true), "{p:?}");
             assert_eq!(p.deferred.contains(&capability), unverified, "{p:?}");
         }
     }

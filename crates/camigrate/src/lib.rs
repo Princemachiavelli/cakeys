@@ -732,10 +732,10 @@ fn refused_plans(moves: &tokens::Moves, token: &str, e: KmError) -> anyhow::Resu
     let mut tally = Tally::default();
     for p in &moves.plans {
         let of = Of::object(&p.object, token);
-        if p.ready {
-            tally.done(of, "ready", p.method.as_ref().map(Method::name).as_deref());
+        if let Some((method, _)) = p.ready() {
+            tally.done(of, "ready", Some(&method.name()));
         } else {
-            let refusal = p.refusal(format!("{}: {}", p.object, p.reasons.join("; ")));
+            let refusal = p.refusal(format!("{}: {}", p.object, p.reasons().join("; ")));
             let row = of.row("failed").refused_by(Some(&refusal));
             tally.results.push(cakeys_cli_common::Outcome { error: Some(refusal.to_string()), ..row });
         }
@@ -788,22 +788,22 @@ impl Run<'_> {
         // from the plans without a warning (`landing::block`).
         let take = ctx.take();
         if take == tokens::Take::WhatCanGo {
-            for p in moves.plans.iter().filter(|p| !p.ready) {
-                notes.warn(format_args!("{}: left out of the bundle: {}", p.object, p.reasons.join("; ")));
+            for p in moves.plans.iter().filter(|p| !p.is_ready()) {
+                notes.warn(format_args!("{}: left out of the bundle: {}", p.object, p.reasons().join("; ")));
             }
         }
         moves.verdict(take, from)?;
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
         let mut items = Vec::new();
-        for p in moves.plans.iter().filter(|p| p.ready) {
-            // A ready plan always has a method that a bundle can carry (`limit_bundle_plans`).
-            let Some(method) = p.method.clone().filter(in_bundle) else {
+        for (p, (method, exposure)) in moves.plans.iter().filter_map(|p| p.ready().map(|way| (p, way))) {
+            // A ready plan's method is one that a bundle can carry (`limit_bundle_plans`).
+            if !in_bundle(method) {
                 unreachable!("{}: the plan blocks what a bundle cannot carry", p.object)
-            };
+            }
             items.push(sealed::Item {
                 src: source_target(cfg, &self.lock, &p.object, from)?,
-                method,
-                exposure: p.exposure.unwrap_or(Exposure::Sealed),
+                method: method.clone(),
+                exposure,
             });
         }
         let source = self.source(from, source, notes)?;
@@ -1038,14 +1038,14 @@ impl Run<'_> {
             let target = &mut target;
             let sealing = &mut sealing;
             let outcome = pair.and_then(|(src, dst)| {
-                if p.method == Some(Method::Tpm2Ptool) {
+                if p.method() == Some(&Method::Tpm2Ptool) {
                     return host::import_ptool(&src, &source, &dst, target, &reopen, lock, notes);
                 }
                 let target = target
                     .as_ref()
                     .ok_or_else(|| KmError::Unavailable(format!("the target token '{to}' is not open").into()))?;
-                match &p.method {
-                    Some(method @ (Method::RsaOaepAesKwp(_) | Method::RsaOaep(_))) => {
+                match p.way() {
+                    Some((method @ (Method::RsaOaepAesKwp(_) | Method::RsaOaep(_)), exposure)) => {
                         if sealing.is_none() {
                             let bound = BoundTransport::from_lock(cfg, lock, to, how.transport_spec.as_deref())?;
                             let bound = bound.read(cfg, target, lock, notes)?;
@@ -1053,19 +1053,18 @@ impl Run<'_> {
                             *sealing = Some(bound);
                         }
                         let Some(bound) = sealing.as_ref() else { unreachable!("set just above") };
-                        let exposure = p.exposure.unwrap_or(Exposure::Sealed);
                         let item = sealed::Item { src, method: method.clone(), exposure };
                         let bundle = sealed::export(&[item], &source, lock, to, Some(bound), notes)?;
                         let bundle = BoundBundle::made(bundle, bound, cfg)?;
                         sealed::import(&bundle, &bundle.bundle().keys[0], &dst, target, lock, notes)
                     }
-                    Some(method @ (Method::HostPkcs8 | Method::HostRaw | Method::PivImport)) => {
+                    Some((method @ (Method::HostPkcs8 | Method::HostRaw | Method::PivImport), _)) => {
                         host::import(&src, &source, &dst, target, lock, method, notes)
                     }
                     _ => public::import(&src, &source, &dst, target, lock, notes),
                 }
             });
-            let method = p.method.as_ref().map(Method::name);
+            let method = p.method().map(Method::name);
             match outcome {
                 Ok(public::Moved::Imported) => {
                     if !tally.record(self, of, ("moved", method.as_deref()), &hint, notes) {
@@ -1149,7 +1148,7 @@ impl Run<'_> {
         };
         // Whether the run refuses a --spec is decided from the plans as they were before the
         // search, so whether every plan is ready is computed here, before the search.
-        let all_ready = moves.plans.iter().all(|p| p.ready);
+        let all_ready = moves.plans.iter().all(plan::Plan::is_ready);
         let searched = match (&source, ctx.how.dry_run) {
             (Some(tok), true) => landing::search(self, ctx, &mut moves, tok, notes),
             _ => Ok(()),
@@ -1276,11 +1275,11 @@ impl<'a> Shown<'a> {
             "{from} -> {to_name} (capabilities: {from} from the {source_from}, {to_name} from the {target_from})"
         )];
         for p in self.plans {
-            let method = p.method.as_ref().map_or_else(|| "-".to_owned(), Method::name);
-            let exposure = p.exposure.map_or("-", Exposure::name);
-            let status = if p.ready { "ready" } else { "blocked" };
+            let method = p.method().map_or_else(|| "-".to_owned(), Method::name);
+            let exposure = p.exposure().map_or("-", Exposure::name);
+            let status = if p.is_ready() { "ready" } else { "blocked" };
             lines.push(format!("  {:<24} {method:<26} {exposure:<9} {status}", p.object));
-            lines.extend(p.reasons.iter().map(|r| format!("      - {r}")));
+            lines.extend(p.reasons().iter().map(|r| format!("      - {r}")));
             lines.extend(p.notes.iter().map(|n| format!("      note: {n}")));
         }
         lines
