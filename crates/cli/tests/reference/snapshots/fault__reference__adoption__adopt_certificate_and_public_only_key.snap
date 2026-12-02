@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/adoption.rs
+expression: stderr(&o)
+---
+note: {"adopted-cert"} share the public key of 'adopted' but are not listed as its pairs; `lock` records them

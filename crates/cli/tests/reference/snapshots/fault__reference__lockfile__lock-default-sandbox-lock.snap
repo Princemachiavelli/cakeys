@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(o)
+---
+error: lock cannot be written: cannot write the lock [TESTS]/cakeys-fault-lock-default/keys.lock: this run is inside a Nix build sandbox, where a lock write would be lost (CAKEYS_ALLOW_NIX_STORE_KEYS=1 runs it as outside, for throwaway keys only); pass --dry-run to compare without writing

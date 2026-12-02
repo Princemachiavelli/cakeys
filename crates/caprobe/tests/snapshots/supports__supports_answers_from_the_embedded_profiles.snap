@@ -1,0 +1,20 @@
+---
+source: crates/caprobe/tests/supports.rs
+expression: said
+---
+["--profile", "softhsm/2.7", "CKM_NOT_A_MECHANISM"]:
+CKM_NOT_A_MECHANISM: unknown — not a mechanism of baseline pkcs11-3.2
+note: profiles: module softhsm/2.7, layers [cryptoki/0.12] (docs/CAPROBE.md)
+error: unavailable: the profiles do not decide this: run the probe (docs/CAPROBE.md) or a fuller profile
+["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "1280", "CKK_RSA"]:
+CKK_RSA: unknown — module profile tpm2-pkcs11/1.10+swtpm probed 512, 1024, 1536, 2048, 3072, 4096 bits only
+note: profiles: module tpm2-pkcs11/1.10+swtpm, layers [cryptoki/0.12] (docs/CAPROBE.md)
+error: unavailable: the profiles do not decide this: run the probe (docs/CAPROBE.md) or a fuller profile
+["--profile", "softhsm/2.7", "CKP_PKCS5_PBKD2_HMAC_SHA1"]:
+CKP_PKCS5_PBKD2_HMAC_SHA1: unknown — not a curve of baseline pkcs11-3.2
+note: profiles: module softhsm/2.7, layers [cryptoki/0.12] (docs/CAPROBE.md)
+error: unavailable: the profiles do not decide this: run the probe (docs/CAPROBE.md) or a fuller profile
+["CKM_SHA512_HMAC"]:
+CKM_SHA512_HMAC: unknown — no module profile selected
+note: profiles: module (none), layers [cryptoki/0.12] (docs/CAPROBE.md)
+error: unavailable: the profiles do not decide this: run the probe (docs/CAPROBE.md) or a fuller profile

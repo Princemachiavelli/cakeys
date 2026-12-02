@@ -14,5 +14,7 @@ result*
 # A regeneration waiting beside the golden file it would replace (docs/DEVELOPMENT.md, "Golden
 # files"): reviewed and accepted, never committed.
 *.new
+# insta's pending inline snapshots, for `cargo insta review` (docs/DEVELOPMENT.md, "Snapshots").
+*.pending-snap
 # Python bytecode of the nix/ scripts that load each other (nix/golden-rows.py, nix/claims.py).
 __pycache__/

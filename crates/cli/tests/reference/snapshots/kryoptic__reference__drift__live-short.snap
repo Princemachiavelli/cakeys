@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: conflict: CKA_VALUE_LEN is 32, spec says 16

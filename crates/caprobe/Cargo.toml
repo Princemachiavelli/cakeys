@@ -57,6 +57,8 @@ p256.workspace = true
 # The integration tests include crates/cli/tests/common (one harness for both tools), and with
 # it its dependencies.
 [dev-dependencies]
+insta.workspace = true
+expect-test.workspace = true
 # The coverage test (src/coverage.rs) reads manual.toml.
 serde.workspace = true
 # tests/fault.rs loads its cdylib: as a dependency, every build of the tests makes it.

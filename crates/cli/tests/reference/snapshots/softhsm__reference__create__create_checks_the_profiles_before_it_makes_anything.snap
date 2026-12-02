@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: "row(\"k1\").error.as_deref().unwrap_or_default()"
+---
+unsupported: 'k1' (spec 'k1') on token 'ref': token 'ref' cannot generate it: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (profiles/LEDGER.toml names the command)

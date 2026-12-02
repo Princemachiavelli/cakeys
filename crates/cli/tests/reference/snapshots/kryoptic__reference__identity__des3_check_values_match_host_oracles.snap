@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/identity.rs
+expression: stderr(&o)
+---
+error: invalid: [TESTS]/cakeys-kryoptic-des3/keys.toml: 'des3' (spec 'des3-mac') on token 'ref' has no re-verifiable identity (non-extractable, and no usage bit that commits a CKK_DES3 key: CKA_ENCRYPT, CKA_DECRYPT): declare a usage bit that allows a commitment, or CKA_EXTRACTABLE = true

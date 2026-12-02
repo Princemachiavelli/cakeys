@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: ambiguous: 2 private keys on token 'ref' share CKA_ID %77; a consumer selecting by ID may use another key

@@ -5,6 +5,7 @@
 mod common;
 
 use common::*;
+use std::fmt::Write as _;
 use std::process::Output;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
@@ -29,18 +30,22 @@ fn stdout_lines(o: &Output) -> Vec<String> {
 fn an_override_that_cannot_apply_is_invalid() {
     let w = Workdir::new("module-override-invalid");
     w.write_config("[tokens.ref]\ntokenLabel = \"ref\"\nmodule = \"/nonexistent/libref.so\"\n");
-    for (args, why) in [
-        (&["ref"][..], "expects TOKEN=PATH"),
-        (&["=/lib/x.so"][..], "neither of them empty"),
-        (&["ref="][..], "neither of them empty"),
-        (&["rfe=/lib/x.so"][..], "keys.toml names no token 'rfe'"),
-        (&["ref=/lib/one.so", "ref=/lib/two.so"][..], "given a module twice"),
-    ] {
+    let mut said = String::new();
+    for args in [&["ref"][..], &["=/lib/x.so"], &["ref="], &["rfe=/lib/x.so"], &["ref=/lib/one.so", "ref=/lib/two.so"]]
+    {
         let mut cmd: Vec<&str> = args.iter().flat_map(|a| ["--module", a]).collect();
         cmd.push("validate");
         let o = w.run(&cmd);
-        assert!(code(&o) == 17 && stderr(&o).contains(why), "{args:?}: {}", stderr(&o));
+        assert_eq!(code(&o), 17, "{args:?}: {}", stderr(&o));
+        let _ = write!(said, "{args:?}: {}", stderr(&o));
     }
+    assert_said!(said, @r#"
+    ["ref"]: error: invalid: --module "ref": expects TOKEN=PATH
+    ["=/lib/x.so"]: error: invalid: --module "=/lib/x.so": expects TOKEN=PATH, neither of them empty
+    ["ref="]: error: invalid: --module "ref=": expects TOKEN=PATH, neither of them empty
+    ["rfe=/lib/x.so"]: error: invalid: --module "rfe=/lib/x.so": keys.toml names no token 'rfe'
+    ["ref=/lib/one.so", "ref=/lib/two.so"]: error: invalid: --module "ref=/lib/two.so": the token 'ref' is given a module twice
+    "#);
 }
 
 /// A `validate` run that passes prints one `<spec> on <token>: mode <mode>` line per pair on
@@ -52,11 +57,12 @@ fn validate_prints_the_modes_only_when_it_passes() {
     let passed = run("keys.toml");
     assert_eq!(code(&passed), 0, "{}", stderr(&passed));
     let lines = stdout_lines(&passed);
-    assert_ne!(lines, Vec::<String>::new());
-    for l in &lines {
-        let (pair, mode) = l.split_once(": mode ").unwrap_or_else(|| panic!("not a mode line: {l:?}"));
-        assert!(pair.contains(" on ") && !mode.is_empty(), "{l:?}");
-    }
+    assert_said!(lines.join("\n"), @"
+    shared-nosign on softhsm: mode wrap-rebind
+    shared-sign on softhsm: mode commitment
+    signing-cert on softhsm: mode direct
+    signing-soft on softhsm: mode direct
+    ");
     let json = Run::new(BIN, std::path::Path::new(&format!("{FIXTURES}/keys.toml"))).output(&["--json", "validate"]);
     assert_eq!(code(&json), 0, "{}", stderr(&json));
     let rows: Vec<Planned> = serde_json::from_slice(&json.stdout).unwrap();
@@ -66,7 +72,14 @@ fn validate_prints_the_modes_only_when_it_passes() {
     // refusal's code, or 20 for several).
     let refused = run("gate.toml");
     assert_eq!(code(&refused), 20, "{}", stderr(&refused));
-    assert!(stderr(&refused).lines().any(|l| l.starts_with("exit 15: ")), "{}", stderr(&refused));
+    assert_said!(stderr(&refused), @"
+    note: validate: 'p256' (spec 'p256-kry') on token 'unknown': token 'unknown': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: templates, capability)
+    note: validate: token 'fwd' (keys.toml's provider): module profile softhsm/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: validate: token 'kry' (keys.toml's provider): module profile kryoptic/1.5 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    exit 15: unsupported: 'aes' (spec 'aes-kw') on token 'fwd': token 'fwd' cannot do what mode 'commitment' needs (CKM_AES_KEY_WRAP: no — p11-kit/0.26: the RPC does not marshal these mechanisms [run])
+    exit 15: unsupported: 'k1' (spec 'k1-kry') on token 'kry': token 'kry' cannot generate it: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (profiles/LEDGER.toml names the command)
+    error: objects failed: 2 refusals by the static gate, each listed above with its exit code
+    ");
     assert_eq!(stdout_lines(&refused), Vec::<String>::new());
 }
 

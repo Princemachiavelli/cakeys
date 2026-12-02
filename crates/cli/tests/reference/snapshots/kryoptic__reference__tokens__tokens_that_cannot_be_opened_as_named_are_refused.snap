@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/tokens.rs
+expression: stderr(&o)
+---
+error: unavailable: PIN env var CAKEYS_TEST_UNSET_PIN not set

@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: conflict: RSA modulus is Some(2048) bits, spec says 3072

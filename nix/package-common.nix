@@ -212,6 +212,9 @@ in
         ${pkcs11-provider}/lib/ossl-modules ${lib.optionalString tpm2 "${lib.getLib tpm2-pkcs11}/lib/libtpm2_pkcs11.so ${lib.getLib tpm2VendorModule}/lib/libtpm2_pkcs11.so"}
 
       export HOME=$TMPDIR
+      # The tests' snapshots (docs/DEVELOPMENT.md, "Snapshots"): insta finds them in this source
+      # tree, without running `cargo metadata` in each test, and a failing one is only reported.
+      export INSTA_WORKSPACE_ROOT=$PWD INSTA_UPDATE=no
     '';
 
     meta = {

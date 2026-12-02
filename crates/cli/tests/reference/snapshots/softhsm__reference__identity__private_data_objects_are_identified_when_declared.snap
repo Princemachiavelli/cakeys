@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/identity.rs
+expression: stderr(&o)
+---
+error: conflict: CKA_PRIVATE is false on token 'ref', spec wants true

@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/lockfile.rs
+expression: stderr(&o)
+---
+error: invalid: [TESTS]/cakeys-softhsm-pins/keys.lock: object 'signing' records 'pubkeyhash', which is an input alias; the lock uses 'rfc7093m4'

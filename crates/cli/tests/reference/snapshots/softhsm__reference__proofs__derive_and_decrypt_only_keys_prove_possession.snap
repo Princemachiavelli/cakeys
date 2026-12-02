@@ -1,0 +1,24 @@
+---
+source: crates/cli/tests/reference/proofs.rs
+expression: said
+---
+binding = "pop-decrypt":
+error: invalid: [TESTS]/cakeys-softhsm-pop-ecdh/keys.toml: 'k' (spec 'k') on token 'ref': binding = "pop-decrypt" proves possession by decrypting: it applies to RSA private keys only
+
+binding = "pop-ecdh":
+error: invalid: [TESTS]/cakeys-softhsm-pop-ecdh/keys.toml: 'k' (spec 'k') on token 'ref': proving possession by deriving needs CKA_DERIVE = true in the spec attributes; or opt in with binding = "token-asserted" on this token
+
+binding = "pop-ecdh":
+error: invalid: [TESTS]/cakeys-softhsm-pop-ecdh/keys.toml: 'r' (spec 'r') on token 'ref': binding = "pop-ecdh" proves possession by deriving: it applies to EC private keys only
+
+binding = "pop-decrypt":
+error: invalid: [TESTS]/cakeys-softhsm-pop-ecdh/keys.toml: 'r' (spec 'r') on token 'ref': proving possession by decrypting needs CKA_DECRYPT = true in the spec attributes; or opt in with binding = "token-asserted" on this token
+
+binding = "pop-unwrap":
+error: invalid: [TESTS]/cakeys-softhsm-pop-ecdh/keys.toml: 'k' (spec 'k') on token 'ref': binding = "pop-unwrap" proves possession by unwrapping: it applies to RSA private keys only
+
+binding = "pop-unwrap":
+error: invalid: [TESTS]/cakeys-softhsm-pop-ecdh/keys.toml: 'u' (spec 'u') on token 'ref': proving possession by unwrapping needs CKA_UNWRAP = true in the spec attributes; or opt in with binding = "token-asserted" on this token
+
+pop-sign:
+error: invalid: [TESTS]/cakeys-softhsm-pop-ecdh/keys.toml: 'k' (spec 'k') on token 'ref': proving possession of the private key needs CKA_SIGN = true in the spec attributes; or opt in with binding = "token-asserted" on this token

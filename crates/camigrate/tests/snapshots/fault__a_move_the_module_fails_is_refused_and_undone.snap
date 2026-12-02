@@ -1,0 +1,101 @@
+---
+source: crates/camigrate/tests/fault.rs
+expression: transcript
+---
+kek: softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  ek                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+ek: not moved: unavailable: making the KEK on 'softhsm': Function::GenerateKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+error: unavailable: making the KEK on 'softhsm': Function::GenerateKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+
+kek-refused: softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  ek                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+ek: not moved: unsupported: making the KEK on 'softhsm': Function::GenerateKey: PKCS11 error: An invalid mechanism was specified to the cryptographic operation.  This error code is an appropriate return value if an unknown mechanism was specified or if the mechanism specified cannot be used in the selected token with the selected function.
+error: unsupported: making the KEK on 'softhsm': Function::GenerateKey: PKCS11 error: An invalid mechanism was specified to the cryptographic operation.  This error code is an appropriate return value if an unknown mechanism was specified or if the mechanism specified cannot be used in the selected token with the selected function.
+
+transport: softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  ek                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+ek: not moved: unavailable: loading the transport key on 'softhsm': Function::CreateObject: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+error: unavailable: loading the transport key on 'softhsm': Function::CreateObject: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+
+wrap-kek: softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  ek                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+ek: not moved: unavailable: wrapping the KEK on 'softhsm': Function::WrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+error: unavailable: wrapping the KEK on 'softhsm': Function::WrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+
+wrap-key: softhsm -> kryoptic (capabilities: softhsm from the token, kryoptic from the token)
+  ek                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+ek: not moved: unavailable: 'ek' (spec 'ek-src') on token 'softhsm': wrapping the key on 'softhsm': Function::WrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+error: unavailable: 'ek' (spec 'ek-src') on token 'softhsm': wrapping the key on 'softhsm': Function::WrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+
+unwrap-kek: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  kk                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+warning: transport key 'tk-softhsm' on 'softhsm' also decrypts (CKA_DECRYPT true): whoever holds the target's PIN can decrypt what is sealed to it out of the token; a transport key that only unwraps proves possession with binding = "pop-unwrap"
+removed 1 object(s) just imported for 'kk' (spec 'kk-dst') on token 'softhsm': unavailable: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the KEK on 'softhsm': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
+kk: not moved: unavailable: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the KEK on 'softhsm': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
+error: unavailable: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the KEK on 'softhsm': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
+
+unwrap-key: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  kk                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+warning: transport key 'tk-softhsm' on 'softhsm' also decrypts (CKA_DECRYPT true): whoever holds the target's PIN can decrypt what is sealed to it out of the token; a transport key that only unwraps proves possession with binding = "pop-unwrap"
+removed 1 object(s) just imported for 'kk' (spec 'kk-dst') on token 'softhsm': unavailable: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the key on 'softhsm': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
+kk: not moved: unavailable: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the key on 'softhsm': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
+error: unavailable: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the key on 'softhsm': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
+
+unwrap-bad: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  kk                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+warning: transport key 'tk-softhsm' on 'softhsm' also decrypts (CKA_DECRYPT true): whoever holds the target's PIN can decrypt what is sealed to it out of the token; a transport key that only unwraps proves possession with binding = "pop-unwrap"
+removed 1 object(s) just imported for 'kk' (spec 'kk-dst') on token 'softhsm': conflict: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the key on 'softhsm': Function::UnwrapKey: PKCS11 error: This value can only be returned by C_UnwrapKey.  It indicates that the provided wrapped key is not valid.  If a call is made to C_UnwrapKey to unwrap a particular type of key (i.e., some particular key type is specified in the template provided to C_UnwrapKey), and the wrapped key provided to C_UnwrapKey is recognizably not a wrapped key of the proper type, then C_UnwrapKey should return CKR_WRAPPED_KEY_INVALID.  This return value has lower priority than CKR_WRAPPED_KEY_LEN_RANGE. (the bundle was tampered with, or wrapped to another key)
+kk: not moved: conflict: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the key on 'softhsm': Function::UnwrapKey: PKCS11 error: This value can only be returned by C_UnwrapKey.  It indicates that the provided wrapped key is not valid.  If a call is made to C_UnwrapKey to unwrap a particular type of key (i.e., some particular key type is specified in the template provided to C_UnwrapKey), and the wrapped key provided to C_UnwrapKey is recognizably not a wrapped key of the proper type, then C_UnwrapKey should return CKR_WRAPPED_KEY_INVALID.  This return value has lower priority than CKR_WRAPPED_KEY_LEN_RANGE. (the bundle was tampered with, or wrapped to another key)
+error: conflict: 'kk' (spec 'kk-dst') on token 'softhsm': unwrapping the key on 'softhsm': Function::UnwrapKey: PKCS11 error: This value can only be returned by C_UnwrapKey.  It indicates that the provided wrapped key is not valid.  If a call is made to C_UnwrapKey to unwrap a particular type of key (i.e., some particular key type is specified in the template provided to C_UnwrapKey), and the wrapped key provided to C_UnwrapKey is recognizably not a wrapped key of the proper type, then C_UnwrapKey should return CKR_WRAPPED_KEY_INVALID.  This return value has lower priority than CKR_WRAPPED_KEY_LEN_RANGE. (the bundle was tampered with, or wrapped to another key)
+
+proof: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  kk                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+warning: transport key 'tk-softhsm' on 'softhsm' also decrypts (CKA_DECRYPT true): whoever holds the target's PIN can decrypt what is sealed to it out of the token; a transport key that only unwraps proves possession with binding = "pop-unwrap"
+removed 2 object(s) just imported for 'kk' (spec 'kk-dst') on token 'softhsm': unavailable: C_Sign (proof of possession) on token 'softhsm': CKR_DEVICE_ERROR: Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+kk: not moved: unavailable: C_Sign (proof of possession) on token 'softhsm': CKR_DEVICE_ERROR: Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+error: unavailable: C_Sign (proof of possession) on token 'softhsm': CKR_DEVICE_ERROR: Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+
+create: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  ks                       host-raw                   host      ready
+      note: not sealed: softhsm (softhsm) unwraps a secret key without its length (CKA_VALUE_LEN), so its type cannot be checked there
+      note: imported, so CKA_LOCAL is false on the target
+ks: not moved: unavailable: creating the key on 'softhsm': C_CreateObject: CKR_DEVICE_ERROR (Function::CreateObject: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.)
+error: unavailable: creating the key on 'softhsm': C_CreateObject: CKR_DEVICE_ERROR (Function::CreateObject: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.)
+
+create-refused: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  ks                       host-raw                   host      ready
+      note: not sealed: softhsm (softhsm) unwraps a secret key without its length (CKA_VALUE_LEN), so its type cannot be checked there
+      note: imported, so CKA_LOCAL is false on the target
+ks: not moved: unsupported: creating the key on 'softhsm': C_CreateObject: CKR_MECHANISM_INVALID (Function::CreateObject: PKCS11 error: An invalid mechanism was specified to the cryptographic operation.  This error code is an appropriate return value if an unknown mechanism was specified or if the mechanism specified cannot be used in the selected token with the selected function.)
+error: unsupported: creating the key on 'softhsm': C_CreateObject: CKR_MECHANISM_INVALID (Function::CreateObject: PKCS11 error: An invalid mechanism was specified to the cryptographic operation.  This error code is an appropriate return value if an unknown mechanism was specified or if the mechanism specified cannot be used in the selected token with the selected function.)
+
+commit: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  ks                       host-raw                   host      ready
+      note: not sealed: softhsm (softhsm) unwraps a secret key without its length (CKA_VALUE_LEN), so its type cannot be checked there
+      note: imported, so CKA_LOCAL is false on the target
+removed 1 object(s) just imported for 'ks' (spec 'ks-dst') on token 'softhsm': unavailable: cmac commitment (CKM_AES_CMAC): Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+ks: not moved: unavailable: cmac commitment (CKM_AES_CMAC): Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+error: unavailable: cmac commitment (CKM_AES_CMAC): Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+
+cert-type: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  crt                      public                     public    ready
+removed 1 object(s) just imported for 'crt' (spec 'crt-dst') on token 'softhsm': conflict: CKA_CERTIFICATE_TYPE is Some(CertificateType(CertificateType { val: 1 })), not CKC_X_509
+crt: not moved: conflict: CKA_CERTIFICATE_TYPE is Some(CertificateType(CertificateType { val: 1 })), not CKC_X_509
+error: conflict: CKA_CERTIFICATE_TYPE is Some(CertificateType(CertificateType { val: 1 })), not CKC_X_509
+
+kept: kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
+  kk                       rsa-oaep-sha1+aes-kwp      sealed    ready
+      note: imported, so CKA_LOCAL is false on the target
+warning: transport key 'tk-softhsm' on 'softhsm' also decrypts (CKA_DECRYPT true): whoever holds the target's PIN can decrypt what is sealed to it out of the token; a transport key that only unwraps proves possession with binding = "pop-unwrap"
+what was just imported for 'kk' (spec 'kk-dst') on token 'softhsm' is still on the token (unavailable: C_DestroyObject: Function::DestroyObject: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.)
+kk: not moved: unavailable: C_Sign (proof of possession) on token 'softhsm': CKR_DEVICE_ERROR: Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.
+error: unavailable: C_Sign (proof of possession) on token 'softhsm': CKR_DEVICE_ERROR: Function::Sign: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR.

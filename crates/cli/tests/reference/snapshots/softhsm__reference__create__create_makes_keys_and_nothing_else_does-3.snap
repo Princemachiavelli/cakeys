@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/create.rs
+expression: stderr(&o)
+---
+error: invalid: 'cert' (spec 'cert') on token 'ref': origin = "adopt": it is found there, never created

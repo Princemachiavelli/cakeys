@@ -59,6 +59,8 @@ hmac.workspace = true
 # The integration tests include crates/cli/tests/common (one harness for every tool), and with
 # it its dependencies.
 [dev-dependencies]
+insta.workspace = true
+expect-test.workspace = true
 proptest.workspace = true
 aes.workspace = true
 aes-kw.workspace = true

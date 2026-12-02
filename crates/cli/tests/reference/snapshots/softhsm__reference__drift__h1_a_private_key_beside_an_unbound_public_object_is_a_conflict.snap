@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/reference/drift.rs
+expression: stderr(&o)
+---
+error: conflict: proof of possession failed: the private key did not sign for the public key [SRI] (signature error)

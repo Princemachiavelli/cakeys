@@ -1,0 +1,26 @@
+---
+source: crates/camigrate/tests/dry_run.rs
+expression: stdout(&o)
+---
+{
+  "capabilities": {
+    "from": "token",
+    "to": "transport file"
+  },
+  "from": "softhsm",
+  "plans": [
+    {
+      "exposure": "sealed",
+      "method": "rsa-oaep-sha1+aes-kwp",
+      "notes": [
+        "imported, so CKA_LOCAL is false on the target"
+      ],
+      "object": "mv",
+      "ready": false,
+      "reasons": [
+        "[TESTS]/camigrate-dry_run-xref-transport/kryoptic.transport.toml: no transport key is named for 'kryoptic' (docs/CAMIGRATE.md D3): set transportWith in [tokens.kryoptic.migrate] to the spec of an RSA key there that may unwrap and never leaves the token, lock it, or pass --transport-spec"
+      ]
+    }
+  ],
+  "to": "kryoptic"
+}
