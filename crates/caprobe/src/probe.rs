@@ -953,7 +953,7 @@ impl Made<'_> {
     fn create(&mut self, object: &ObjectCfg, spec: &SpecCfg) -> Result<Created> {
         // The probe does not ask the module for a type that cakeys cannot parse (a curve that no
         // crate encodes). That case is undecided, like any refusal without a `CKR_*` value.
-        let object = match Object::new(object) {
+        let object = match Object::parse(object) {
             Ok(o) => o,
             Err(e) => return Ok(Created::Undecided(e)),
         };
@@ -997,7 +997,7 @@ impl Made<'_> {
         object: &ObjectCfg,
         spec: &SpecCfg,
     ) -> Result<std::result::Result<ObjectHandle, KmError>> {
-        let object = match Object::new(object) {
+        let object = match Object::parse(object) {
             Ok(o) => o,
             Err(e) => return Ok(Err(e)),
         };
@@ -1217,7 +1217,7 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
 fn secret_template(tok: &Token, key_type: Kt, label: &str, template: Vec<Attribute>) -> Result<Vec<Attribute>> {
     let object = ObjectCfg { value_len: Some(32u32.into()), ..ObjectCfg::new(Class::SecretKey, Some(key_type)) };
     let locator = Locator { label: Some(label.to_owned()), id: None };
-    let declared = Declared { object: Object::new(&object)?, spec: &spec(&[], &[]), locator: &locator };
+    let declared = Declared { object: Object::parse(&object)?, spec: &spec(&[], &[]), locator: &locator };
     tok.provider.adjusted(&Template::Generate(declared, Half::Key), template)
 }
 

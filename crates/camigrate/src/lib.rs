@@ -509,7 +509,7 @@ fn transport_named(cfg: &Config, object: Option<&str>, spec: Option<&str>, token
     if object.is_some() || spec.is_some() {
         return Ok(cfg.address(object, spec, Some(token))?.0);
     }
-    let t = cfg.tokens.get(token).ok_or_else(|| KmError::Validation(format!("unknown token '{token}'").into()))?;
+    let t = cfg.tokens().get(token).ok_or_else(|| KmError::Validation(format!("unknown token '{token}'").into()))?;
     t.migrate.transport_with.clone().ok_or_else(|| {
         KmError::Validation(
             format!(
@@ -1326,7 +1326,7 @@ impl Run<'_> {
 /// object under the target locator, and only a logged-in session sees them all (docs/CAMIGRATE.md
 /// D6). The refusal comes before any plan, in the dry run as in the real run.
 fn needs_login(cfg: &Config, token: &str) -> cakeys_core::Result<()> {
-    match cfg.tokens.get(token) {
+    match cfg.tokens().get(token) {
         Some(t) if t.pin_file.is_none() && t.pin_env.is_none() => Err(KmError::Unavailable(
             format!(
                 "token '{token}' has no user PIN, and a session without login cannot tell a target locator is free; \

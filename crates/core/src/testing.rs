@@ -43,3 +43,24 @@ pub fn assert_fires(result: &impl Refused, check: Check) {
         Err(passed) => panic!("no refusal by {check}: the call returned {passed}"),
     }
 }
+
+/// Loads the keys.toml `text` as a run loads a file named `keys.toml` in which no `$NAME`
+/// reference resolves ([`parse_config_with`](crate::config::parse_config_with)).
+///
+/// # Errors
+///
+/// Returns every error of the load.
+pub fn load_config(text: &str) -> crate::Result<crate::config::Config> {
+    crate::config::parse_config_with(text, std::path::Path::new("keys.toml"), &|_| None)
+}
+
+/// Works as [`load_config`], for a test whose keys.toml must load.
+///
+/// # Panics
+///
+/// Panics when the load refuses `text`.
+#[must_use]
+#[track_caller]
+pub fn config(text: &str) -> crate::config::Config {
+    load_config(text).unwrap_or_else(|e| panic!("keys.toml does not load: {e}\n{text}"))
+}

@@ -47,19 +47,19 @@ pub fn default_registry() -> Registry {
 /// directory may not add.
 pub fn activate_profiles(cfg: &Config, replacing: Option<&Path>, notes: &mut Notes) -> Result<(), KmError> {
     let activate = || {
-        cakeys_profile::Set::activate_replacing(&cfg.profile_dirs, replacing).map_err(|e| {
+        cakeys_profile::Set::activate_replacing(cfg.profile_dirs(), replacing).map_err(|e| {
             let from = replacing.map(|d| format!(" (or --profiles {})", d.display())).unwrap_or_default();
             KmError::Validation(format!("profileDirs{from}: {e}").into())
         })
     };
     let set = activate()?;
-    if cfg.profile_dirs.is_empty() {
+    if cfg.profile_dirs().is_empty() {
         return Ok(());
     }
     let added: Vec<&str> = set.all().iter().skip(embedded_count()).map(|p| p.profile.as_str()).collect();
     notes.say(format!(
         "profiles added from profileDirs ({}): {}",
-        cfg.profile_dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", "),
+        cfg.profile_dirs().iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", "),
         if added.is_empty() { "none".to_owned() } else { added.join(", ") }
     ));
     Ok(())
@@ -134,7 +134,7 @@ pub fn module_overrides(args: &[String], cfg: &Config) -> Result<BTreeMap<String
         if token.is_empty() || path.is_empty() {
             return Err(invalid(m, "expects TOKEN=PATH, neither of them empty"));
         }
-        if !cfg.tokens.contains_key(token) {
+        if !cfg.tokens().contains_key(token) {
             return Err(invalid(m, &format!("keys.toml names no token '{token}'")));
         }
         if modules.insert(token.to_owned(), path.to_owned()).is_some() {
@@ -150,7 +150,7 @@ pub fn module_overrides(args: &[String], cfg: &Config) -> Result<BTreeMap<String
 ///
 /// Returns `Validation` (17) when keys.toml has no such token.
 pub fn token_cfg<'a>(cfg: &'a Config, name: &str) -> Result<&'a TokenCfg, KmError> {
-    cfg.tokens.get(name).ok_or_else(|| KmError::Validation(format!("unknown token '{name}'").into()))
+    cfg.tokens().get(name).ok_or_else(|| KmError::Validation(format!("unknown token '{name}'").into()))
 }
 
 /// Opens the token `name` for a verb. A PIN counter that reports an earlier failed login causes a
@@ -235,7 +235,7 @@ impl<'a> Opener<'a> {
     pub fn recall(&mut self, lock: &Lock) {
         self.recorded = self
             .cfg
-            .tokens
+            .tokens()
             .keys()
             .filter_map(|name| match lock.token_observation(name) {
                 TokenObservation::One(o) => Some((name.clone(), o.clone())),

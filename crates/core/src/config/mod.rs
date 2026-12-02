@@ -31,32 +31,85 @@ pub use spec::*;
 pub use token::*;
 
 /// A parsed `keys.toml` (docs/CONFIG.md): the tokens, the objects, and the specs that realise
-/// objects on tokens.
-#[derive(Debug, Default, Deserialize)]
-#[serde(from = "RawConfig")]
+/// objects on tokens. Only the load ([`parse_config_with`]) makes one, and it checks every rule
+/// that needs keys.toml alone. So every spec names an object that keys.toml defines and tokens
+/// that it defines, and every object's type is parsed ([`Object`]). The default is the
+/// configuration of an empty keys.toml.
+#[derive(Debug, Default)]
 pub struct Config {
+    tokens: BTreeMap<String, TokenCfg>,
+    objects: BTreeMap<String, Parsed>,
+    object_migrate: BTreeMap<String, ObjectMigrateCfg>,
+    specs: BTreeMap<String, SpecCfg>,
+    profile_dirs: Vec<PathBuf>,
+}
+
+/// An object of keys.toml: its form in the file and what it is.
+#[derive(Debug)]
+struct Parsed {
+    cfg: ObjectCfg,
+    kind: ObjectKind,
+}
+
+impl Config {
     /// The PKCS#11 tokens, by name (`[tokens.<name>]`).
-    pub tokens: BTreeMap<String, TokenCfg>,
-    /// The objects, by name (`[objects.<name>]`), with the intrinsic type of each object.
-    pub objects: BTreeMap<String, ObjectCfg>,
+    #[must_use]
+    pub fn tokens(&self) -> &BTreeMap<String, TokenCfg> {
+        &self.tokens
+    }
+
+    /// Returns the object named `name` (`[objects.<name>]`), if keys.toml defines one.
+    #[must_use]
+    pub fn object(&self, name: &str) -> Option<Object<'_>> {
+        self.objects.get(name).map(|p| Object::of(&p.cfg, p.kind))
+    }
+
+    /// The objects, by name, in the order of their names.
+    pub fn objects(&self) -> impl Iterator<Item = (&str, Object<'_>)> {
+        self.objects.iter().map(|(n, p)| (n.as_str(), Object::of(&p.cfg, p.kind)))
+    }
+
     /// The settings of an object that only camigrate reads (`[objects.<o>.migrate]`), by object
-    /// name. They are kept separate from [`ObjectCfg`], which is the type that the lock pins, so
-    /// that a path that differs between machines is never part of that type. An object without
-    /// the table has no entry.
-    pub object_migrate: BTreeMap<String, ObjectMigrateCfg>,
+    /// name. They are kept apart from [`ObjectCfg`], which is the type that the lock pins, so that
+    /// a path that differs between machines is never part of that type. An object without the
+    /// table has no entry.
+    #[must_use]
+    pub fn object_migrate(&self) -> &BTreeMap<String, ObjectMigrateCfg> {
+        &self.object_migrate
+    }
+
     /// The specs, by name (`[specs.<name>]`): an object's policy and the tokens on which it is
     /// realised.
-    pub specs: BTreeMap<String, SpecCfg>,
+    #[must_use]
+    pub fn specs(&self) -> &BTreeMap<String, SpecCfg> {
+        &self.specs
+    }
+
     /// Directories of module profiles to load in addition to the profiles that this build
-    /// embeds (docs/CAPROBE.md). They add a new vendor's profile, and with it the vendor's
-    /// provider by family name, without a rebuild. They can only add profiles: a profile in them
-    /// may not replace an embedded profile, a layer or the baseline. A `$NAME` reference reads the
-    /// environment, as for `pinFile`.
-    pub profile_dirs: Vec<PathBuf>,
+    /// embeds (docs/CAPROBE.md), with each `$NAME` reference resolved. They add a new vendor's
+    /// profile, and with it the vendor's provider by family name, without a rebuild. They can only
+    /// add profiles: a profile in them may not replace an embedded profile, a layer or the
+    /// baseline.
+    #[must_use]
+    pub fn profile_dirs(&self) -> &[PathBuf] {
+        &self.profile_dirs
+    }
+
+    /// Returns the object that `spec` realises, with its name.
+    ///
+    /// # Panics
+    ///
+    /// Never for a spec of this `Config`: the load refuses a spec whose object keys.toml does not
+    /// define.
+    #[must_use]
+    pub(crate) fn object_of<'a>(&'a self, spec: &SpecCfg) -> (&'a str, Object<'a>) {
+        let (name, p) = self.objects.get_key_value(&spec.object).expect("the load refuses a spec of an unknown object");
+        (name, Object::of(&p.cfg, p.kind))
+    }
 }
 
 /// keys.toml as written: the [`Config`] before each object's `migrate` table is separated from
-/// its type.
+/// its type, and before any rule is checked.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
@@ -91,21 +144,6 @@ struct ObjectEntry {
     migrate: Option<ObjectMigrateCfg>,
 }
 
-impl From<RawConfig> for Config {
-    fn from(raw: RawConfig) -> Config {
-        let mut objects = BTreeMap::new();
-        let mut object_migrate = BTreeMap::new();
-        for (name, o) in raw.objects {
-            if let Some(m) = o.migrate {
-                object_migrate.insert(name.clone(), m);
-            }
-            let ObjectEntry { class, key_type, certificate_type, curve, value_len, modulus_bits, .. } = o;
-            objects.insert(name, ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits });
-        }
-        Config { tokens: raw.tokens, objects, object_migrate, specs: raw.specs, profile_dirs: raw.profile_dirs }
-    }
-}
-
 impl std::fmt::Display for Encoding {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
@@ -125,14 +163,6 @@ fn secret_path(path: Option<&Path>, what: &str, env: &dyn Fn(&str) -> Option<Str
     match secret_in_store(&what, &path) {
         Some(why) => Err(KmError::Validation(why.into())),
         None => Ok(Some(path)),
-    }
-}
-
-impl std::ops::Deref for Object<'_> {
-    type Target = ObjectCfg;
-
-    fn deref(&self) -> &ObjectCfg {
-        self.cfg
     }
 }
 
@@ -198,8 +228,8 @@ pub fn load_config(path: &Path) -> Result<Config> {
 ///
 /// Returns `Io` if the file cannot be read. Returns `Validation` for a schema violation, a
 /// malformed `$NAME` path reference (or an unset one that the load resolves), an admin credential
-/// without a user PIN with which to log in again, or a spec that refers to an object that
-/// keys.toml does not define.
+/// without a user PIN with which to log in again, or a spec that refers to an object or a token
+/// that keys.toml does not define.
 pub fn load_config_with(path: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<Config> {
     let text = std::fs::read_to_string(path).map_err(KmError::io(format_args!("reading {}", path.display())))?;
     parse_config_with(&text, path, env)
@@ -225,21 +255,28 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
             .prefixed(path.display())
         })
     };
-    let mut cfg: Config = toml::from_str(text).map_err(|e| invalid(&e))?;
-    check_names(&cfg).map_err(|e| invalid(&e))?;
+    let mut raw: RawConfig = toml::from_str(text).map_err(|e| invalid(&e))?;
+    check_names(&raw).map_err(|e| invalid(&e))?;
     // These paths were TOML strings, so they are valid UTF-8, and `to_string_lossy` replaces no
     // characters.
-    for dir in &mut cfg.profile_dirs {
+    for dir in &mut raw.profile_dirs {
         *dir = PathBuf::from(env_ref(&dir.to_string_lossy(), "profileDirs", env)?);
     }
-    for (name, o) in &mut cfg.objects {
-        o.canonicalize();
-        // The type of every object is checked, whether a spec uses the object or not. A plan reads
-        // the type again.
-        o.kind().map_err(|e| e.prefixed(format_args!("{}: object '{name}'", path.display())))?;
-        check_value_len(o).map_err(|e| invalid(&format_args!("object '{name}': {e}")))?;
+    // The type of every object is parsed, whether a spec uses the object or not.
+    let mut objects = BTreeMap::new();
+    let mut object_migrate = BTreeMap::new();
+    for (name, o) in raw.objects {
+        let ObjectEntry { class, key_type, certificate_type, curve, value_len, modulus_bits, migrate } = o;
+        let mut cfg = ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits };
+        cfg.canonicalize();
+        let kind = cfg.kind().map_err(|e| e.prefixed(format_args!("{}: object '{name}'", path.display())))?;
+        check_value_len(&cfg).map_err(|e| invalid(&format_args!("object '{name}': {e}")))?;
+        if let Some(m) = migrate {
+            object_migrate.insert(name.clone(), m);
+        }
+        objects.insert(name, Parsed { cfg, kind });
     }
-    for (name, t) in &mut cfg.tokens {
+    for (name, t) in &raw.tokens {
         // The module path resolves when the token is opened ([`TokenCfg::module_path`]), because
         // `--module` may replace it and a run never needs the module of another token. Only the
         // form of the reference is checked here.
@@ -258,38 +295,40 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     }
     // An object's file resolves when camigrate reads it ([`Config::object_file`]). Only the form
     // of the reference is checked here, as for a module path.
-    for (name, m) in &cfg.object_migrate {
+    for (name, m) in &object_migrate {
         for (what, value) in [("file", &m.file), ("passphraseFile", &m.passphrase_file)] {
             if let Some(v) = value {
                 env_ref(v, &format!("object '{name}': migrate.{what}"), &|_| Some(String::new()))?;
             }
         }
     }
-    check_secret_files(&cfg).map_err(|e| invalid(&e))?;
-    // The object to which a spec refers must exist, even when no token uses the spec.
-    for (spec, s) in &cfg.specs {
-        if !cfg.objects.contains_key(&s.object) {
+    // The object to which a spec refers must exist, even when no token uses the spec, and so
+    // must every token on which a spec realises it.
+    for (spec, s) in &raw.specs {
+        if !objects.contains_key(&s.object) {
             return Err(invalid(&format_args!("spec '{spec}' references unknown object '{}'", s.object)));
         }
+        if let Some(token) = s.tokens.keys().find(|t| !raw.tokens.contains_key(*t)) {
+            return Err(invalid(&format_args!("spec '{spec}' is realised on unknown token '{token}'")));
+        }
     }
-    for s in cfg.specs.values_mut() {
+    for (spec, s) in &mut raw.specs {
         for v in s.attributes.values_mut().chain(s.public_attributes.values_mut()) {
             if let AttrValue::Mechanisms(m) = v {
                 *v = AttrValue::mechanisms(std::mem::take(m));
             }
         }
-    }
-    for (spec, s) in &mut cfg.specs {
         for (token, on) in &mut s.tokens {
             on.locator.canonicalize().map_err(|e| invalid(&format_args!("spec '{spec}' on token '{token}': {e}")))?;
         }
     }
+    let cfg = Config { tokens: raw.tokens, objects, object_migrate, specs: raw.specs, profile_dirs: raw.profile_dirs };
+    check_secret_files(&cfg).map_err(|e| invalid(&e))?;
     check_origins(&cfg).map_err(|e| invalid(&e))?;
     check_transport_keys(&cfg).map_err(|e| invalid(&e))?;
     check_scratch_slots(&cfg).map_err(|e| invalid(&e))?;
-    // A configuration that loads must be usable. Every pair must name a token that keys.toml
-    // defines and must pass the plan (`plan_mode`), so that no verb meets a spec that loaded but is
-    // refused at every use.
+    // A configuration that loads must be usable. Every pair must pass the plan (`plan_mode`), so
+    // that no verb meets a spec that loaded but is refused at every use.
     for (spec, s) in &cfg.specs {
         for token in s.tokens.keys() {
             crate::plan::Target::new(&cfg, spec, token).and_then(|t| crate::plan::plan_mode(&t)).map_err(
@@ -355,7 +394,7 @@ impl Config {
     /// declaration is private, and so is a data object that no spec names.
     #[must_use]
     pub fn secret_material(&self, object: &str) -> bool {
-        match self.objects.get(object).map(|o| o.class) {
+        match self.objects.get(object).map(|o| o.cfg.class) {
             Some(ObjectClass::PrivateKey | ObjectClass::SecretKey) => true,
             Some(ObjectClass::Data) => {
                 let mut specs = self.specs.values().filter(|s| s.object == object).peekable();

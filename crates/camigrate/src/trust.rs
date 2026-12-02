@@ -93,7 +93,7 @@ impl BoundTransport {
     /// the locked identity.
     pub(crate) fn from_lock(cfg: &Config, lock: &Lock, to: &str, spec: Option<&str>) -> Result<BoundTransport> {
         let precondition = |check, msg: String| KmError::PreconditionFailed(Reason::check(check, msg));
-        let named = spec.or_else(|| cfg.tokens.get(to).and_then(|t| t.migrate.transport_with.as_deref()));
+        let named = spec.or_else(|| cfg.tokens().get(to).and_then(|t| t.migrate.transport_with.as_deref()));
         let Some(chosen) = named else {
             return Err(precondition(
                 Check::ImportTransport,
@@ -112,18 +112,18 @@ impl BoundTransport {
                 format!("transport key '{chosen}' is not realised on '{to}' in the lock: lock it there first"),
             ));
         };
-        let Some(declared) = cfg.specs.get(spec) else {
+        let Some(declared) = cfg.specs().get(spec) else {
             return Err(precondition(
                 Check::ImportTransport,
                 format!("the transport key's spec '{spec}' is gone from keys.toml"),
             ));
         };
         let rsa = |class, key_type| class == ObjectClass::PrivateKey && key_type == Some(KeyType::Rsa);
-        if let Some(o) = cfg.objects.get(&declared.object).filter(|o| !rsa(o.class, o.key_type)) {
+        if let Some(o) = cfg.object(&declared.object).filter(|o| !rsa(o.class(), o.key_type())) {
             return Err(KmError::Validation(
                 format!(
                     "'{spec}' on '{to}': a transport key is an RSA private key (docs/CAMIGRATE.md D3), not a {}",
-                    o.class
+                    o.class()
                 )
                 .into(),
             ));
@@ -233,7 +233,7 @@ impl BoundTransport {
         let t = self.target(cfg)?;
         ops::verify(&t, tok, lock, notes)?;
         let h = tok
-            .find_key(&t.object, &t.on_token.locator, false)?
+            .find_key(t.object.cfg(), &t.on_token.locator, false)?
             .ok_or_else(|| KmError::NotFound(format!("{t}: the transport key").into()))?;
         let spki = cakeys_core::id::spki_canonical(&tok.spki(h, &t.on_token.locator)?)?;
         self.with_key(spki)
@@ -290,8 +290,8 @@ impl BoundTransport {
                 format!("the transport key's spec '{}' is gone", self.spec),
             ))
         };
-        let (spec, _) = cfg.specs.get_key_value(&self.spec).ok_or_else(gone)?;
-        let (token, _) = cfg.tokens.get_key_value(&self.token).ok_or_else(gone)?;
+        let (spec, _) = cfg.specs().get_key_value(&self.spec).ok_or_else(gone)?;
+        let (token, _) = cfg.tokens().get_key_value(&self.token).ok_or_else(gone)?;
         Target::new(cfg, spec, token)
     }
 

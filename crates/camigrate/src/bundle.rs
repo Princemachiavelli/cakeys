@@ -261,7 +261,7 @@ impl Bundle {
     ///
     /// `Validation` (17) for a source token that `cfg` does not name.
     pub(crate) fn check_source(&self, cfg: &Config) -> Result<()> {
-        if cfg.tokens.contains_key(&self.source.token) {
+        if cfg.tokens().contains_key(&self.source.token) {
             return Ok(());
         }
         Err(KmError::Validation(
