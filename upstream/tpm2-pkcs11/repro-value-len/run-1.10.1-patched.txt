@@ -1,0 +1,11 @@
+WARNING: Listing FAPI token objects failed: "fapi:IO failure"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+ERROR: CKA_VALUE_LEN (16) disagrees with the length of CKA_VALUE (32)
+ERROR: Error creating object, CKA_CLASS(4), CKA_KEY_TYPE(31) rv: 209
+module: /nix/store/pi0ksp3dvaprpbq7x6r31adz484iv08y-tpm2-pkcs11-1.10.1/lib/libtpm2_pkcs11.so (tpm2-software.github.io TPM2.0 Cryptoki (1, 10))
+CKK_AES: C_CreateObject CKR_OK; CKA_VALUE_LEN -> 32 ok
+CKK_GENERIC_SECRET: C_CreateObject CKR_OK; CKA_VALUE_LEN -> 32 ok
+CKK_GENERIC_SECRET, CKA_EXTRACTABLE=true CKA_SENSITIVE=false: C_CreateObject CKR_OK; CKA_VALUE_LEN -> 32 ok
+CKK_AES with CKA_VALUE_LEN=16 and a 32-byte CKA_VALUE: refused, TemplateInconsistent
+control control-aes (tpm2_ptool addkey, AES): CKA_VALUE_LEN -> 32

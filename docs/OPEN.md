@@ -339,12 +339,14 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
 
 ## Upstream
 
-- **SoftHSM, to reproduce**: the probe's process died in SoftHSM's `C_Sign` after the shim
-  ([FAULT_SHIM.md](FAULT_SHIM.md)) gave every `C_SignInit` a P-256 private key, whatever the mechanism was. One
-  of those initializations accepted a key of a type other than its mechanism's, and the
-  signature crashed. This was seen once (2026-11-14), through `use_label` without `call`, and
-  the mechanism that caused it is not isolated yet. A direct reproduction (`C_SignInit` with
-  `CKM_EDDSA` or an RSA mechanism and an EC key) would make it an upstream report.
+- **SoftHSM, a key of the wrong type in `C_SignInit`**: the probe's process died in SoftHSM's
+  `C_Sign` after the shim ([FAULT_SHIM.md](FAULT_SHIM.md)) gave every `C_SignInit` a P-256
+  private key, whatever the mechanism was (seen once, 2026-11-14). A direct reproduction
+  (`upstream/softhsm/SIGN-MISMATCH.md`, 2026-12-02) shows 2.7.0 accepts the EC key for every
+  DSA, RSA and EdDSA mechanism; `C_Sign` then segfaults for `CKM_DSA*` and `CKM_RSA_PKCS_PSS`
+  (which caprobe uses, so the likely cause) and calls `exit(5)` for `CKM_RSA_X_509`, ten times
+  in ten. Main fixed it after 2.7.0 (#854, `CKR_KEY_TYPE_INCONSISTENT`), so there is nothing to
+  file; a release with it is pending.
 - **SoftHSM**: `C_UnwrapKey` stores an unwrapped secret key's `CKA_VALUE` but never its
   `CKA_VALUE_LEN` (which reads 0), and it refuses `CKA_VALUE_LEN` in the template
   (`CKR_ATTRIBUTE_READ_ONLY`; SoftHSMv2 #628). The fix, with tests, is merged on SoftHSM's main
@@ -378,13 +380,19 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   `CKA_WRAP_WITH_TRUSTED` as false in the observed policy, and `CKA_KEY_GEN_MECHANISM` as
   `CKM_RSA_PKCS_KEY_PAIR_GEN` (0) in the immutables, on an EC key too. A first pass that asks
   only for the length of every attribute would make the untouched entry a zero-length value,
-  which fails to convert, instead of a false value. Reproduce it under the shim first
-  ([FAULT_SHIM.md](FAULT_SHIM.md), "untouched"), and then report it.
+  which fails to convert, instead of a false value. Reproduced on 0.12.1, 2e4ff5d and main
+  065d17d over SoftHSM behind a stand-in C interposer (2026-12-02), since p11-fault has no
+  "untouched" rule yet ([FAULT_SHIM.md](FAULT_SHIM.md)); the issue is drafted, not filed
+  (`upstream/rust-cryptoki/ISSUE-GET-ATTRIBUTES-ZEROS.md`). Run it again under the shim once the
+  rule exists.
 - **tpm2-pkcs11**: the P-521 `CKA_EC_POINT` fix is filed as #957 (`upstream/tpm2-pkcs11/PR.md`),
-  waiting on #962 for a green CI. Another defect is not
-  filed yet: a secret key made by `C_CreateObject` is stored without `CKA_VALUE_LEN`, which
-  PKCS#11 requires of AES and generic secret keys (the object matrix shows it; it is the same
-  class of defect as SoftHSM's unwrap above), so cakeys cannot check the key's length (15).
+  waiting on #962 for a green CI. Another defect is drafted, not filed
+  (`upstream/tpm2-pkcs11/ISSUE-VALUE-LEN.md`, with the patch `0005-…`): a secret key made by
+  `C_CreateObject` is stored without `CKA_VALUE_LEN` (`CKR_ATTRIBUTE_TYPE_INVALID` on 1.10.1;
+  `handle_secret_object()` on master never sets it), which PKCS#11 requires of AES and generic
+  secret keys (the object matrix shows it; it is the same class of defect as SoftHSM's unwrap
+  above), so cakeys cannot check the key's length (15). The open #956 is the same function for
+  `CKA_ALLOWED_MECHANISMS`, and #953 covers AES keys and unreadable generic secrets only.
 
 ## Engineering
 

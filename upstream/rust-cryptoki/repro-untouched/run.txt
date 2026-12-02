@@ -1,0 +1,120 @@
+### cryptoki ae5285f
+1. SoftHSM 2.7.0 directly:
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(true)
+  Copyable(true)
+  Destroyable(true)
+  KeyGenMechanism(MechanismType { val: 4160 })
+  WrapWithTrusted(false)
+  Label([101, 99])
+  missing (reported unavailable): []
+2. untouched (CKA_MODIFIABLE,CKA_COPYABLE,CKA_DESTROYABLE,CKA_KEY_GEN_MECHANISM,CKA_WRAP_WITH_TRUSTED left as passed, CKR_ATTRIBUTE_TYPE_INVALID):
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(false)
+  Copyable(false)
+  Destroyable(false)
+  KeyGenMechanism(MechanismType { val: 0 })
+  WrapWithTrusted(false)
+  Label([101, 99])
+  missing (reported unavailable): []
+2b. untouched CKA_LABEL only (a variable-size attribute):
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(true)
+  Copyable(true)
+  Destroyable(true)
+  KeyGenMechanism(MechanismType { val: 4160 })
+  WrapWithTrusted(false)
+  Label([])
+  missing (reported unavailable): []
+3. p11-fault drop = true (ulValueLen = CK_UNAVAILABLE_INFORMATION) on the same types:
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Label([101, 99])
+  missing (reported unavailable): [Modifiable, Copyable, Destroyable, KeyGenMechanism, WrapWithTrusted]
+### cryptoki 2e4ff5d
+1. SoftHSM 2.7.0 directly:
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(true)
+  Copyable(true)
+  Destroyable(true)
+  KeyGenMechanism(MechanismType { val: 4160 })
+  WrapWithTrusted(false)
+  Label([101, 99])
+  missing (reported unavailable): []
+2. untouched (CKA_MODIFIABLE,CKA_COPYABLE,CKA_DESTROYABLE,CKA_KEY_GEN_MECHANISM,CKA_WRAP_WITH_TRUSTED left as passed, CKR_ATTRIBUTE_TYPE_INVALID):
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(false)
+  Copyable(false)
+  Destroyable(false)
+  KeyGenMechanism(MechanismType { val: 0 })
+  WrapWithTrusted(false)
+  Label([101, 99])
+  missing (reported unavailable): []
+2b. untouched CKA_LABEL only (a variable-size attribute):
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(true)
+  Copyable(true)
+  Destroyable(true)
+  KeyGenMechanism(MechanismType { val: 4160 })
+  WrapWithTrusted(false)
+  Label([])
+  missing (reported unavailable): []
+3. p11-fault drop = true (ulValueLen = CK_UNAVAILABLE_INFORMATION) on the same types:
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Label([101, 99])
+  missing (reported unavailable): [Modifiable, Copyable, Destroyable, KeyGenMechanism, WrapWithTrusted]
+### cryptoki 065d17d
+1. SoftHSM 2.7.0 directly:
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(true)
+  Copyable(true)
+  Destroyable(true)
+  KeyGenMechanism(MechanismType { val: 4160 })
+  WrapWithTrusted(false)
+  Label([101, 99])
+  missing (reported unavailable): []
+2. untouched (CKA_MODIFIABLE,CKA_COPYABLE,CKA_DESTROYABLE,CKA_KEY_GEN_MECHANISM,CKA_WRAP_WITH_TRUSTED left as passed, CKR_ATTRIBUTE_TYPE_INVALID):
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(false)
+  Copyable(false)
+  Destroyable(false)
+  KeyGenMechanism(MechanismType { val: 0 })
+  WrapWithTrusted(false)
+  Label([101, 99])
+  missing (reported unavailable): []
+2b. untouched CKA_LABEL only (a variable-size attribute):
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Modifiable(true)
+  Copyable(true)
+  Destroyable(true)
+  KeyGenMechanism(MechanismType { val: 4160 })
+  WrapWithTrusted(false)
+  Label([])
+  missing (reported unavailable): []
+3. p11-fault drop = true (ulValueLen = CK_UNAVAILABLE_INFORMATION) on the same types:
+  Class(ObjectClass { val: 3 })
+  KeyType(KeyType { val: 3 })
+  Sign(true)
+  Label([101, 99])
+  missing (reported unavailable): [Modifiable, Copyable, Destroyable, KeyGenMechanism, WrapWithTrusted]
