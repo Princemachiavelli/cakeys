@@ -94,11 +94,10 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
     }
     profile.decrypt_oaep = oaep;
     // A size that generated under one binding but not under another counts as `can`, and the
-    // refusal stays a note.
+    // refusal stays a note. A size or curve refused under two bindings is listed twice, and
+    // `Profile::set_generation` writes it as one row.
     rsa.cannot_bits.retain(|b| !rsa.can_bits.contains(b));
-    rsa.cannot_bits.dedup();
     ec.cannot.retain(|c| !ec.can.contains(c));
-    ec.cannot.dedup();
     probe_unbound(made, profile, &mut ec, &mut rsa);
     rsa.can_bits.sort_unstable();
     rsa.cannot_bits.sort_unstable();
