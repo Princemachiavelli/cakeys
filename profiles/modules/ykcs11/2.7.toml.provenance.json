@@ -4,15 +4,15 @@
     {
       "name": "profiles/modules/ykcs11/2.7.toml",
       "digest": {
-        "sha256": "75989217a2a61a6f0bb7f70635f175db41c2716ee1afc44a98ed3b6b2f433a9e"
+        "sha256": "bbecd7d921471bed0cd9b83ff69c3ab6231addf966a52191d3d9d8fcdf3d5a63"
       }
     }
   ],
   "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
   "predicate": {
-    "command": "caprobe regenerate ykcs11/2.7 --token <t> --out profiles/modules/ykcs11/2.7.toml (probe.scratchId = \"17\")",
-    "commit": "12d491cd70c1aa91a7b4f4d5ceb99b004ca5b79a",
-    "date": "2026-11-30",
+    "command": "caprobe regenerate ykcs11/2.7 --token yubikey --accept (probe.scratchId = \"17\"), by crates/caprobe/tests/yubikey.rs under UPDATE_EXPECT=1 through scripts/local-tests.sh",
+    "commit": "ef19b935ce675f2808dc7f7bc2651fbcbc027c54",
+    "date": "2026-12-02",
     "tool": {
       "caprobe": "0.1.0",
       "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",
@@ -21,9 +21,10 @@
         "cryptoki-aes-key-wrap-kwp.patch",
         "cryptoki-rsa-aes-key-wrap.patch",
         "cryptoki-allowed-mechanisms-unnamed.patch",
-        "0003-Add-RvError-to-CK_RV-and-its-name.patch"
+        "0003-Add-RvError-to-CK_RV-and-its-name.patch",
+        "cryptoki-nonzero-info-flags.patch"
       ]
     },
-    "device": "YubiKey 5C NFC FIPS, firmware 5.7.4, through ykcs11 2.7, scratch slot 94"
+    "device": "YubiKey 5C NFC FIPS, firmware 5.7.4, through ykcs11 2.7.3, scratch slot 94"
   }
 }
