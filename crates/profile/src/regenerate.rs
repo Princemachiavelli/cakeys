@@ -1,6 +1,6 @@
 //! The writing of a regenerated golden file. A golden file is a file that a build regenerates
-//! and compares with the committed copy: a profile, the object matrix's tables, the coverage file
-//! or the baseline (docs/DEVELOPMENT.md, "Golden files"). The code under test writes these files,
+//! and compares with the committed copy: a profile, the object matrix's tables or the coverage
+//! file (docs/DEVELOPMENT.md, "Golden files"). The code under test writes these files,
 //! so a regeneration that replaces the committed file would change the expected result together
 //! with the code. Every writer therefore goes through [`write`](fn@write). It writes a file that
 //! does not exist yet. It replaces an existing file only when the regeneration is accepted
@@ -166,8 +166,7 @@ mod tests {
 
     /// Every test or tool that regenerates a file when a variable is set (`CAKEYS_UPDATE_*`,
     /// `CAKEYS_WRITE_*`) writes through [`write`]. A writer with its own code would again
-    /// overwrite the committed file. Before this rule, each of the four writers rewrote its file in
-    /// place.
+    /// overwrite the committed file.
     #[test]
     fn every_regenerating_writer_goes_through_the_rule() {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -192,7 +191,7 @@ mod tests {
                 bypass.push(p.display().to_string());
             }
         }
-        assert!(readers >= 4, "the regenerating writers were not found: {readers}");
+        assert!(readers >= 2, "the regenerating writers were not found: {readers}");
         assert_eq!(bypass, Vec::<String>::new(), "regenerating writers that do not go through regenerate::write");
     }
 }

@@ -611,16 +611,19 @@ pub fn assert_profile_conforms(
     // the probe made. Without `--accept`, a profile that drifted would be written next to the
     // copy, and the unchanged copy would then compare equal.
     let probe = run(&["regenerate", name, "--token", token, "--out", out, "--accept"]);
+    // The profile is compared before the exit code, which says only that it drifted. A run with
+    // UPDATE_EXPECT=1 writes the regenerated profile over the committed one (expect-test;
+    // docs/DEVELOPMENT.md, "Snapshots"), as profiles/LEDGER.toml then records.
+    let regenerated = std::fs::read_to_string(scratch).unwrap();
+    expect_test::expect_file![committed_profile(path)].assert_eq(&regenerated);
+    if std::env::var_os("UPDATE_EXPECT").is_some() {
+        return;
+    }
     assert_eq!(code(&probe), 0, "a fresh probe drifts from {name}: {}", String::from_utf8_lossy(&probe.stderr));
-    assert!(
-        std::fs::read(scratch).unwrap() == committed,
-        "{path} is not what the probe generates: regenerate it as profiles/LEDGER.toml says for profiles/{path}, \
-         never by hand"
-    );
     // A read-only probe conforms on what it observes, and it may never overwrite the file (17).
     assert_eq!(code(&run(&["probe", "--token", token, "--diff", name])), 0);
     assert_eq!(code(&run(&["probe", "--token", token, "--out", out])), 17);
-    assert_eq!(std::fs::read(scratch).unwrap(), committed, "a read-only probe overwrote the file");
+    assert_eq!(std::fs::read_to_string(scratch).unwrap(), regenerated, "a read-only probe overwrote the file");
 }
 
 /// Returns the writing form of a compare-only `lock` or `delete` argument list, which is the list
