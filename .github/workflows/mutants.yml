@@ -86,11 +86,15 @@ jobs:
             base=$(git rev-list -1 --before='7 days ago' HEAD)
             git diff "${base:-$(git hash-object -t tree /dev/null)}" HEAD -- 'crates/**/*.rs' >"$RUNNER_TEMP/diff/changes.diff"
             echo "mode=touched" >>"$GITHUB_OUTPUT"
-            set -- 1 1 8
+            # A week of changes can be most of the tree: the week to 2026-11-30's unsharded first
+            # pass ran out of time (run 46403204948).
+            set -- 4 4 16
             ;;
           sweep)
             echo "mode=sweep" >>"$GITHUB_OUTPUT"
-            set -- 4 4 16
+            # About 1,250 mutants reach the second pass, about 4 minutes each: in 16 shards, 10
+            # ran out of time (run 45925263162); in 32, a shard is about 3 hours.
+            set -- 4 4 32
             ;;
           calibrate)
             { git diff --no-index /dev/null crates/pkcs11/src/token/policy.rs || [ $? = 1 ]; } >"$RUNNER_TEMP/diff/changes.diff"
@@ -203,7 +207,8 @@ jobs:
           path: ${{ runner.temp }}/reports/${{ env.ARTIFACT }}
           if-no-files-found: error
           retention-days: 30
-      # A pull request's or a week's unit tier is one job: its gate is here. A sweep's is below.
+      # A pull request's or a week's unit tier gates here, each shard on its own report (its
+      # survivors and caught mutants are its own). A sweep's is below.
       # The gate's verdict and missed.md go into the log and the job's summary; the gate's exit
       # code is the step's.
       - &gate
