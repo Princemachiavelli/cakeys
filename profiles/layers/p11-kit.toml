@@ -5,7 +5,7 @@
 # exactly these mechanisms vanish from C_GetMechanismList (the client filters the list).
 profile = "p11-kit/0.26"
 mode = "delta"
-requires-provider = true
+requires-provider = "p11-kit is a passthrough with limits of its own (the mechanisms its RPC drops); the module behind it is hidden, so none of that module's quirks apply until keys.toml names its `provider`"
 
 [match]
 manufacturer = "PKCS#11 Kit"
@@ -24,6 +24,3 @@ mechanisms = [
   "CKM_RSA_AES_KEY_WRAP",
 ]
 note = "the RPC does not marshal these mechanisms [run]"
-
-[notes]
-requires-provider = "p11-kit is a passthrough with limits of its own (the mechanisms its RPC drops); the module behind it is hidden, so none of that module's quirks apply until keys.toml names its `provider`"

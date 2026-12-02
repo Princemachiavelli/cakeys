@@ -224,8 +224,8 @@ lists what is built and what is still open.
 except what they subtract:
 
 - `p11-kit/0.26`: its RPC protocol drops AES key wrap, `CKM_RSA_AES_KEY_WRAP`, Edwards generation
-  and `CKM_EDDSA`, among other mechanisms [run]. The layer is marked `requires-provider = true`,
-  because it hides the module behind it. No profile of that module applies until keys.toml names
+  and `CKM_EDDSA`, among other mechanisms [run]. Its `requires-provider` says that it hides
+  the module behind it, and why. No profile of that module applies until keys.toml names
   the module's `provider`, and plans print a warning until it does.
 - `cryptoki/0.12` is the layer of the Rust binding, and every stack includes it. What it
   subtracts is decided at run time. A binding with the fix for the HMAC key types (the Nix
