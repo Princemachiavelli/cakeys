@@ -1,4 +1,4 @@
-//! The test harness's own tests (crates/cli/tests/common): the dry-run twin, the `YubiKey` latch,
+//! The test harness's own tests (crates/cli/tests/common): the dry-run check, the `YubiKey` latch,
 //! the scrubbed environment, the opt-in variables, bounded runs, and the refusal check. They need
 //! no token, module or environment. What the harness requires of every crate's test sources (one
 //! skip helper, its helpers written once, opt-ins through `opted_in`, the fault-shim tests
@@ -11,13 +11,13 @@ use common::test_skip::{HARDWARE, TPM};
 use common::*;
 use std::process::Output;
 
-/// The check of the dry-run twin: a real run keeps its dry run's promise when it has the same exit
+/// What the dry-run check holds: a real run keeps its dry run's promise when it has the same exit
 /// code (0 and 22 count as the same), when a device fails, or when it is refused by a rule that the
 /// dry run named as deferred. It never keeps the promise with another refusal, and the text that
 /// the run prints never decides. A run that wrote the lock and then failed exits 22, so the check
 /// judges it by the exit code of its failed row and never treats the 22 as a success.
 #[test]
-fn the_twin_holds_a_run_to_its_dry_runs_exit_and_deferred_rules() {
+fn the_dry_run_check_holds_a_run_to_its_dry_runs_exit_and_deferred_rules() {
     use common::xref::Dry;
     let row = |exit: u8, rule: Option<&str>, device: bool| Row {
         exit,

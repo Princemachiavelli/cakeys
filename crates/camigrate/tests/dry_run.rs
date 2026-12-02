@@ -28,13 +28,13 @@ use x509_cert::der::{Decode as _, Encode as _};
 const CREATE: &str = ", origin = \"create\"";
 const IMPORT: &str = ", origin = \"import\"";
 
-/// Checks that the dry-run twin compares every token that a move names. `kryoptic-der` reads
+/// Checks that the dry-run check compares every token that a move names. `kryoptic-der` reads
 /// kryoptic's token through another configuration, and a move that names it compares that token
-/// once. A twin that compared no token there would pass a dry run that wrote to that target.
+/// once. A check that compared no token there would pass a dry run that wrote to that target.
 #[test]
-fn the_dry_run_twin_compares_every_token_a_move_names() {
-    let Some(e) = env("twin-tokens") else { return };
-    if e.needs("twin-tokens", ["kryoptic-der"]).is_none() {
+fn the_dry_run_check_compares_every_token_a_move_names() {
+    let Some(e) = env("dry-run-tokens") else { return };
+    if e.needs("dry-run-tokens", ["kryoptic-der"]).is_none() {
         return;
     }
     let names = |args: &[&str]| e.compared(args).iter().map(|r| r.name).collect::<Vec<_>>();
@@ -1921,7 +1921,7 @@ fn placement_is_planned_where_a_move_lands() {
     for (spec, said) in [("pl-label", "ignores CKA_LABEL"), ("pl-f9", "\"19\" names none")] {
         let migrate = ["migrate", "pl", "--from", "softhsm", "--to", "piv", "--spec", spec, "--allow-host-plaintext"];
         exits(&e.run_alone(soft, &[&migrate[..], &["--dry-run"]].concat()), 17, said);
-        // The twin check: the run refuses as its dry run did.
+        // The dry run matches the run: the run refuses as its dry run did.
         exits(&e.run(soft, &migrate), 17, said);
         assert_eq!(session().find_objects(&[]).unwrap().len(), before, "{spec}: an object reached the token");
     }
@@ -1929,7 +1929,7 @@ fn placement_is_planned_where_a_move_lands() {
 
 /// Checks that the plan checks whether another key is under the target locator where a move lands,
 /// as the import checks it before its write (docs/CAMIGRATE.md D6, If-None-Match). `migrate
-/// --dry-run` refuses (13) as the run does, so the dry-run twin sees no ready plan before this
+/// --dry-run` refuses (13) as the run does, so the dry-run check sees no ready plan before this
 /// refusal.
 #[test]
 fn an_occupied_locator_is_planned() {
@@ -2123,7 +2123,7 @@ fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
     e.refs[0].env = both;
     e.refs.push(Ref { name: "kryoptic2", token_label: "kmtest2", ..e.refs[0].clone() });
     let (kry, two) = (&e.refs[0], &e.refs[1]);
-    // The twin compares the databases of this configuration, not the databases of the process's
+    // The dry-run check compares the databases of this configuration, not the databases of the process's
     // configuration.
     assert!(two.view().db.contains(&db) && kry.view().db.contains(&db), "{:?}", two.view().db);
     let attributes = "attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }\n";
@@ -2179,7 +2179,7 @@ fn per_use_pin_targets_move_as_planned() {
         let o = e.cakeys(r, &["create", "--spec", spec, "--token", r.name]);
         assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
     }
-    // The dry-run twin requires the move to match the plan's verdict.
+    // The dry-run check requires the move to match the plan's verdict.
     let o = e.run(kry, &["migrate", "a", "--from", "kryoptic", "--to", "softhsm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
