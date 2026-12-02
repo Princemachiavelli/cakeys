@@ -1,5 +1,5 @@
 """The Rust lexer the nix/ scripts read sources with (test-count, oracle-count, ledger,
-doc-references, claims, mutants-scopes, mutants-baseline).
+doc-references, claims, mutants-scopes, mutants-baseline, source-lint).
 
 `lex(text)` splits a source into tokens, losslessly: their texts joined are the text. A token is
 one of these kinds:

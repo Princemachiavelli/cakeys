@@ -10,6 +10,7 @@
 
 mod common;
 
+use cakeys_core::id::Sri;
 use common::xref::{Env, Plant, Ref, env};
 use common::*;
 use cryptoki::mechanism::Mechanism;
@@ -30,19 +31,18 @@ impl Env {
     /// two references both compute reports the same ID, and each reference then verifies. The
     /// identity must also be the one that the host computes: each `(scheme, ID)` of `oracle` that
     /// the references computed must have that ID, and the references must have computed at least
-    /// one of them (when the test only compared the references with each other, an encoder bug that
-    /// they all shared passed).
+    /// one of them, so that an encoder bug that they all share fails.
     fn assert_one_identity(&self, spec: &str, refs: &[&Ref], oracle: &[(&str, String)]) {
-        let mut seen: BTreeMap<String, (serde_json::Value, &str)> = BTreeMap::new();
+        let mut seen: BTreeMap<String, (Sri, &str)> = BTreeMap::new();
         for r in refs {
             let o = self.km(r, &["lock", "--spec", spec, "--token", r.name]);
             assert_eq!(code(&o), 22, "{spec} on {}: {}", r.name, String::from_utf8_lossy(&o.stderr));
-            let resolved = lock_result(&o);
-            for (scheme, id) in resolved["ids"].as_object().unwrap() {
-                match seen.get(scheme) {
-                    Some((want, by)) => assert_eq!(id, want, "{spec}: {scheme} on {} differs from {by}", r.name),
+            for (scheme, id) in lock_result(&o).more.ids {
+                let scheme = scheme.name().to_owned();
+                match seen.get(&scheme) {
+                    Some((want, by)) => assert_eq!(&id, want, "{spec}: {scheme} on {} differs from {by}", r.name),
                     None => {
-                        seen.insert(scheme.clone(), (id.clone(), r.name));
+                        seen.insert(scheme, (id, r.name));
                     }
                 }
             }
@@ -52,7 +52,7 @@ impl Env {
             .iter()
             .filter_map(|(scheme, want)| {
                 let (got, by) = seen.get(*scheme)?;
-                assert_eq!(got.as_str(), Some(want.as_str()), "{spec}: {scheme} on {by} is not the host's");
+                assert_eq!(got.as_str(), want.as_str(), "{spec}: {scheme} on {by} is not the host's");
                 Some(*scheme)
             })
             .collect();
