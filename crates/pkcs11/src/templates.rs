@@ -74,10 +74,10 @@ pub fn known_policy(attrs: &BTreeMap<String, AttrValue>) -> Result<Option<Vec<At
 
 /// Returns `CKA_TOKEN` and the locator attributes, with which every token object's template
 /// starts.
-fn token_object(on: Declared<'_>) -> Result<Vec<Attribute>> {
+fn token_object(on: Declared<'_>) -> Vec<Attribute> {
     let mut t = vec![Attribute::Token(true)];
-    t.extend(locator_attrs(on.locator)?);
-    Ok(t)
+    t.extend(locator_attrs(on.locator));
+    t
 }
 
 /// Adds a public key's defaults next to the spec's public `policy`: `CKA_VERIFY = true` and
@@ -110,7 +110,7 @@ pub fn public_declares(spec: &SpecCfg, name: &str) -> bool {
 ///
 /// `Validation` for a secret key without its size (`valueLen`). Any error from the key type.
 pub fn generation_key(on: Declared<'_>, policy: Vec<Attribute>) -> Result<Vec<Attribute>> {
-    let mut t = token_object(on)?;
+    let mut t = token_object(on);
     match key_type_of(on.object)? {
         KeyType::RSA | KeyType::EC | KeyType::EC_EDWARDS => {}
         // The key type fixes the length, so a template with `CKA_VALUE_LEN` would be
@@ -145,7 +145,7 @@ pub fn generation_public(
     public_policy: Vec<Attribute>,
     ec_params: Option<&[u8]>,
 ) -> Result<Option<Vec<Attribute>>> {
-    let mut t = token_object(on)?;
+    let mut t = token_object(on);
     match key_type_of(on.object)? {
         KeyType::RSA => {
             let bits =
@@ -176,7 +176,7 @@ pub fn import_key(on: Declared<'_>, policy: Vec<Attribute>) -> Result<Vec<Attrib
         Attribute::Class(crate::token::class_of(on.object.cfg())),
         Attribute::KeyType(key_type_of(on.object)?),
     ];
-    t.extend(locator_attrs(on.locator)?);
+    t.extend(locator_attrs(on.locator));
     t.extend(policy);
     Ok(t)
 }
@@ -195,7 +195,7 @@ pub fn public_half(
     material: Option<Vec<Attribute>>,
 ) -> Result<Vec<Attribute>> {
     let mut t = vec![Attribute::Token(true), Attribute::Class(ObjectClass::PUBLIC_KEY)];
-    t.extend(locator_attrs(on.locator)?);
+    t.extend(locator_attrs(on.locator));
     t.extend(material.into_iter().flatten());
     t.extend(public_policy);
     public_defaults(on, &mut t);
@@ -213,7 +213,7 @@ pub fn public_half(
 ///
 /// Any error from the locator.
 pub fn object(on: Declared<'_>, policy: Vec<Attribute>, material: Option<Vec<Attribute>>) -> Result<Vec<Attribute>> {
-    let mut t = token_object(on)?;
+    let mut t = token_object(on);
     t.extend(policy);
     t.extend(material.unwrap_or_else(|| kind(on.object.cfg())));
     if on.object.class() == Class::Data && on.spec.flag("CKA_PRIVATE").is_none() {
@@ -427,7 +427,7 @@ mod tests {
     #[test]
     fn the_public_half_takes_its_defaults_from_its_own_declarations() {
         let object = ObjectCfg { curve: Some("secp256r1".into()), ..ObjectCfg::new(Class::PrivateKey, Some(Kt::Ec)) };
-        let locator = Locator { label: Some("k".into()), id: None };
+        let locator = Locator::Label("k".into());
         let count = |t: &[Attribute], ty: AttributeType| t.iter().filter(|a| a.attribute_type() == ty).count();
         for (private, public, carries) in [
             (&[("CKA_PRIVATE", true), ("CKA_SIGN", true)][..], &[][..], true),

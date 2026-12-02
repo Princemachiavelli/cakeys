@@ -31,15 +31,6 @@ pub fn parse_lock(text: &str, path: &Path) -> Result<Lock> {
     for t in lock.objects.values_mut().filter_map(|o| o.object_type.as_mut()) {
         t.canonicalize();
     }
-    // The recorded locators are canonicalized too, so that a lock written before the locators of
-    // keys.toml were converted to lower case still matches.
-    for (spec, on) in &mut lock.realisations {
-        for (token, r) in on {
-            r.locator.canonicalize().map_err(|e| {
-                KmError::Validation(format!("{}: realisation '{spec}' on '{token}': {e}", path.display()).into())
-            })?;
-        }
-    }
     lock.check(path)?;
     Ok(lock)
 }

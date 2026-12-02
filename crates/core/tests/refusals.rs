@@ -166,7 +166,7 @@ fn what_loads_is_usable() {
     at_load(&keys(AES, SIGN, ", binding = \"pop-sign\""), "applies to private keys only");
     at_load(&keys(AES, "attributes = { CKA_SIGN = false }", ""), "no re-verifiable identity");
 
-    let id = |cfg: &Config| cfg.specs()["s"].tokens["t"].locator.id.clone();
+    let id = |cfg: &Config| cfg.specs()["s"].tokens["t"].locator.id().map(ToString::to_string);
     assert_eq!(id(&load(&located("{ CKA_LABEL = \"o\", CKA_ID = \"\" }")).unwrap()), Some(String::new()));
     assert_eq!(id(&load(&located("{ CKA_ID = \"0A\" }")).unwrap()), Some("0a".into()));
 }

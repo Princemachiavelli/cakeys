@@ -720,7 +720,10 @@ pub(super) mod tests {
             )
         };
         let lock = parse_lock(&with_id("0A"), path).unwrap();
-        assert_eq!(lock.realisations["signing-soft"]["softhsm"].locator.id.as_deref(), Some("0a"));
+        assert_eq!(
+            lock.realisations["signing-soft"]["softhsm"].locator.id().map(ToString::to_string).as_deref(),
+            Some("0a")
+        );
         let e = parse_lock(&with_id("zz"), path).unwrap_err();
         assert!(e.to_string().contains("CKA_ID 'zz' is not hex"), "{e}");
     }
@@ -909,7 +912,7 @@ pub(super) mod tests {
                 "t".into(),
                 LockRealisation {
                     object: "k".into(),
-                    locator: Locator { label: Some("k".into()), id: None },
+                    locator: Locator::Label("k".into()),
                     spec_digest: "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".into(),
                     mode: Mode::Direct,
                     schemes: ["rfc7093m4".to_owned()].into_iter().collect(),

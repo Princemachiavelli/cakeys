@@ -36,8 +36,7 @@ pub(super) fn check_value_len(o: &ObjectCfg) -> std::result::Result<(), String> 
 }
 
 /// Checks that the settings of one token agree with each other: `provider` names a family and
-/// `moduleProfile` a profile of that family, `probe.scratchId` is a hex `CKA_ID`, and an SO
-/// credential comes with a user PIN.
+/// `moduleProfile` a profile of that family, and an SO credential comes with a user PIN.
 pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
     // `provider` names a family, and `moduleProfile` names one profile of that family.
     if let Some(p) = t.provider.as_deref().filter(|p| p.contains('/')) {
@@ -50,11 +49,6 @@ pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
         && profile.split_once('/').map_or(profile, |(f, _)| f) != family
     {
         return Err(format!("moduleProfile '{profile}' is not of provider '{family}''s family"));
-    }
-    if let Some(id) = &t.probe.scratch_id
-        && crate::hex::decode(id).is_none_or(|b| b.is_empty())
-    {
-        return Err(format!("probe.scratchId {id:?} is not a hex CKA_ID"));
     }
     // A step as the SO logs the user out. Without a user PIN with which to log in again, the run
     // could not find the new private key again, and it could not prove possession of it either.
@@ -72,16 +66,16 @@ pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
 /// there is a real key. With an ID that differed by one digit, the probe once replaced a real key.
 pub(super) fn check_scratch_slots(cfg: &Config) -> std::result::Result<(), String> {
     for (token, t) in &cfg.tokens {
-        let Some(scratch) = t.probe.scratch_id.as_deref().and_then(crate::hex::decode) else { continue };
-        let mut declared = cfg.specs.iter().filter_map(|(spec, s)| {
-            let id = s.tokens.get(token)?.locator.id.as_deref().and_then(crate::hex::decode)?;
-            (id == scratch).then_some(spec)
-        });
+        let Some(scratch) = &t.probe.scratch_id else { continue };
+        let mut declared = cfg
+            .specs
+            .iter()
+            .filter(|(_, s)| s.tokens.get(token).and_then(|on| on.locator.id()) == Some(scratch))
+            .map(|(spec, _)| spec);
         if let Some(spec) = declared.next() {
             return Err(format!(
-                "token '{token}': probe.scratchId {} is the CKA_ID of spec '{spec}''s locator there: the write probes \
-                 would overwrite that key; name a slot keys.toml does not use",
-                crate::hex::encode(&scratch)
+                "token '{token}': probe.scratchId {scratch} is the CKA_ID of spec '{spec}''s locator there: the \
+                 write probes would overwrite that key; name a slot keys.toml does not use"
             ));
         }
     }
