@@ -1,0 +1,37 @@
+# cargo-mutants' configuration (docs/DEVELOPMENT.md, "Mutation testing"): the source files that no
+# tier of the mutation gate mutates, each with the reason. The tiers are nix/mutants-scopes.toml;
+# checks.mutants-scopes (`cargo xtask mutants-scopes`) fails when a file that cargo-mutants lists is
+# in no scope and not excluded here, and when a glob here matches no file.
+exclude_globs = [
+  # The key-file parser, which the fuzz target key_file covers.
+  "crates/camigrate/src/keyfile.rs",
+  # Printing a PKCS#11 URI.
+  "crates/pkcs11/src/token/uri.rs",
+  # Measuring a module.
+  "crates/pkcs11/src/token/measure.rs",
+  # Loading a module.
+  "crates/pkcs11/src/token/library.rs",
+  # Module declarations and re-exports, which have no mutants.
+  "crates/pkcs11/src/lib.rs",
+  # Report code, which golden files check.
+  "crates/caprobe/src/emit.rs",
+  "crates/caprobe/src/diff.rs",
+  "crates/caprobe/src/supports.rs",
+  # The command line's parsing and dispatch; its decisions moved into the plan and execute steps.
+  "crates/cli/src/lib.rs",
+  # The command line's parsing and dispatch, as in crates/cli/src/lib.rs; the probe files hold the
+  # decisions.
+  "crates/caprobe/src/lib.rs",
+  # The entry points, which call the libraries.
+  "crates/cli/src/main.rs",
+  "crates/camigrate/src/main.rs",
+  "crates/caprobe/src/main.rs",
+  # Only a ykcs11 persona can catch these mutants; the file joins a tier when such a persona is
+  # added.
+  "crates/ykcs11/src/lib.rs",
+  # Test infrastructure.
+  "crates/p11-fault/src/**/*.rs",
+  "crates/p11-names/src/**/*.rs",
+  # The repository's own checks (`cargo xtask`), not product code.
+  "crates/xtask/src/**/*.rs",
+]

@@ -1,0 +1,3 @@
+# `cargo xtask <check>`: the repository's own checks (crates/xtask; docs/DEVELOPMENT.md).
+[alias]
+xtask = "run --quiet --package xtask --"
