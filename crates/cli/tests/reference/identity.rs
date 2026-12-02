@@ -184,12 +184,11 @@ fn aes_commitments_match_host_oracles() {
         let o = e.km(&["lock", "--spec", spec, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{spec}");
         let r = lock_result(&o);
-        let got: Vec<&str> = r["ids"].as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(got, schemes, "{spec}");
-        assert_eq!(r["mode"].as_str(), Some(mode), "{spec}");
+        assert_eq!(scheme_names(&r), schemes, "{spec}");
+        assert_eq!(r.more.mode.name(), mode, "{spec}");
         // A commitment is a fingerprint: anything that saw it once can replay it, because it is
         // not a fresh proof.
-        assert_eq!(r["assurance"].as_str(), Some("fingerprint"), "{spec}");
+        assert_eq!(r.more.assurance.name(), "fingerprint", "{spec}");
     }
     // Adding kcv-ecb-dec does not change cmac, kcv-ecb or kw, because it only adds an ID.
     for scheme in ["cmac", "kcv-ecb", "kcv-ecb-dec", "kw"] {
@@ -322,7 +321,7 @@ fn curves_and_rsa_sizes_match_an_independent_der_oracle() {
         // token asserts is `public`.
         let r = lock_result(&o);
         let assurance = if k == "ed448" { "public" } else { "proof" };
-        assert_eq!(r["assurance"].as_str(), Some(assurance), "{k}");
+        assert_eq!(r.more.assurance.name(), assurance, "{k}");
         // Each run uses a new challenge, so the test repeats the check to catch encoding quirks
         // (high S, short r or s).
         for _ in 0..8 {
@@ -386,8 +385,7 @@ fn hmac_key_types_commit_with_their_own_hash() {
         assert_eq!(e.code(&["lock", "--spec", name, "--token", "ref"]), 22, "{name}");
         let label = format!("key-management/v1/commitment/{name}/{}", len * 8);
         let value = &material[..len];
-        // The host's HMAC of the label with the type's own hash, in one line per type (the code
-        // once had five copies of the same three lines).
+        // The host's HMAC of the label with the type's own hash, in one line per type.
         macro_rules! mac {
             ($hash:ty) => {{
                 let mut m = <Hmac<$hash> as KeyInit>::new_from_slice(value).unwrap();
@@ -458,7 +456,7 @@ fn aes_128_192_and_decrypt_only_match_host_oracles() {
         let o = e.km(&["lock", "--spec", name, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{name}");
         let r = lock_result(&o);
-        assert_eq!(r["ids"].as_object().unwrap().keys().collect::<Vec<_>>(), schemes, "{name}");
+        assert_eq!(scheme_names(&r), schemes, "{name}");
         for scheme in schemes {
             assert_eq!(e.locked_id(name, scheme), aes_commitment(key, scheme), "{name} {scheme}");
         }
@@ -554,9 +552,9 @@ fn des3_check_values_match_host_oracles() {
         let o = e.km(&["lock", "--spec", name, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{name}: {}", stderr(&o));
         let r = lock_result(&o);
-        assert_eq!(r["ids"].as_object().unwrap().keys().collect::<Vec<_>>(), schemes, "{name}");
-        assert_eq!(r["mode"].as_str(), Some(mode), "{name}");
-        assert_eq!(r["assurance"].as_str(), Some("fingerprint"), "{name}");
+        assert_eq!(scheme_names(&r), schemes, "{name}");
+        assert_eq!(r.more.mode.name(), mode, "{name}");
+        assert_eq!(r.more.assurance.name(), "fingerprint", "{name}");
     }
     for scheme in ["kcv-ecb", "kcv-ecb-dec"] {
         assert_eq!(e.locked_id("des3", scheme), des3_commitment(&key, scheme), "{scheme}");
@@ -753,7 +751,7 @@ fn private_data_objects_are_identified_when_declared() {
     let o = e.km(&["lock", "--spec", "secret", "--token", "ref"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let r = lock_result(&o);
-    assert_eq!(r["assurance"].as_str(), Some("public"), "whoever holds the value passes");
+    assert_eq!(r.more.assurance.name(), "public", "whoever holds the value passes");
     assert_eq!(e.locked_id("secret", "valuehash"), sri(&value));
     assert_eq!(e.lock()["realisations"]["secret"]["ref"]["policy"]["CKA_PRIVATE"].as_bool(), Some(true));
     assert!(stdout(&e.km(&["check", "--spec", "secret", "--token", "ref"])).ends_with("object=data-secret;type=data"));

@@ -9,6 +9,14 @@ use std::process::Output;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 
+/// A row of `validate --json`: a pair and its identity mode.
+#[derive(serde::Deserialize)]
+struct Planned {
+    spec: String,
+    token: String,
+    mode: cakeys_core::config::Mode,
+}
+
 fn stdout_lines(o: &Output) -> Vec<String> {
     String::from_utf8_lossy(&o.stdout).lines().map(str::to_owned).collect()
 }
@@ -51,18 +59,8 @@ fn validate_prints_the_modes_only_when_it_passes() {
     }
     let json = Run::new(BIN, std::path::Path::new(&format!("{FIXTURES}/keys.toml"))).output(&["--json", "validate"]);
     assert_eq!(code(&json), 0, "{}", stderr(&json));
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&json.stdout).unwrap();
-    let as_lines: Vec<String> = rows
-        .iter()
-        .map(|r| {
-            format!(
-                "{} on {}: mode {}",
-                r["spec"].as_str().unwrap(),
-                r["token"].as_str().unwrap(),
-                r["mode"].as_str().unwrap()
-            )
-        })
-        .collect();
+    let rows: Vec<Planned> = serde_json::from_slice(&json.stdout).unwrap();
+    let as_lines: Vec<String> = rows.iter().map(|r| format!("{} on {}: mode {}", r.spec, r.token, r.mode)).collect();
     assert_eq!(as_lines, lines);
     // Several refusals exit 20, and each one is listed with its own code (the exit is the one
     // refusal's code, or 20 for several).
