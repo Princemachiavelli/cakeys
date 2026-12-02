@@ -339,8 +339,8 @@ the source.
 ### Conformance and the Nix build
 
 The conformance test re-probes the software tokens' profiles on every build. A cloud profile
-cannot: the sandbox has no network, and a probe costs money. `profiles/LEDGER.toml` records its
-last probe instead, and `checks.ledger` fails when the code on its path changes since. The repo already has the escape: the hardware
+cannot: the sandbox has no network, and a probe costs money. Its last probe is recorded beside it
+instead, in `<profile>.provenance.json` (CAPROBE.md, "Provenance"). The repo already has the escape: the hardware
 tests are opt-in, skipped when their module variable is unset, "never in the Nix build"
 (`crates/cli/tests/ftpm.rs`, `yubikey.rs`). Cloud follows it:
 
@@ -374,8 +374,8 @@ Two layers, because their lifetimes differ.
   backup. One entry point per provider with the same three verbs:
   `scripts/cloud/<provider> up | probe | down`, and `scripts/cloud/status`.
 
-`probe` runs the write probe `profiles/LEDGER.toml` names for the profile, on the runner (or
-here, for GCP), and copies the generated TOML back.
+`probe` runs `caprobe regenerate` for the profile on the runner (or here, for GCP), copies the
+generated TOML back, and writes its provenance record (`scripts/provenance.sh`).
 
 ### Safety against a leaked bill
 
