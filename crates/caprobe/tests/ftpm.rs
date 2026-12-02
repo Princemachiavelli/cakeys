@@ -32,7 +32,7 @@ use common::*;
 #[test]
 fn a_fresh_probe_is_the_committed_profile() {
     let Some([module, profile]) = opted_in("a_fresh_probe_is_the_committed_profile", FTPM_OPT_IN) else { return };
-    cryptoki_hmac_types_fixed(true);
+    require_hmac_types_fixed();
     let w = Workdir::new("ftpm-probe");
     w.write_config(&ftpm_tokens(&module, &w.dir));
     let path = format!("modules/{profile}.toml");

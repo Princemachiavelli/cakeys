@@ -36,7 +36,7 @@ fn the_write_probe_conforms_and_regenerates_the_committed_profile() {
     // When the test is opted in, an unpatched build fails instead of passing with nothing
     // compared, because an unpatched build drops the mechanisms that it cannot name. Run the test
     // through scripts/local-tests.sh.
-    cryptoki_hmac_types_fixed(true);
+    require_hmac_types_fixed();
     let turn = YubikeyTurn::take();
     let w = Workdir::new("yubikey_write_probe");
     w.write_config(&yubikey_token(&module, &pin, &mgm, "probe = { scratchId = \"17\" }"));
@@ -77,7 +77,7 @@ fn the_read_only_probe_conforms() {
     assert_eq!(code(&write), 17, "{}", stderr(&write));
     assert!(stderr(&write).contains("Security Officer"), "{}", stderr(&write));
     assert!(stderr(&write).contains("scratchId"), "{}", stderr(&write));
-    cryptoki_hmac_types_fixed(true);
+    require_hmac_types_fixed();
     let out = km(&["probe", "--token", "yubikey", "--diff", "ykcs11/2.7"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
 }
