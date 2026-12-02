@@ -636,7 +636,7 @@ impl Run<'_> {
                 refusals.extend(v.refusals.into_iter().map(KmError::from));
             }
         }
-        for (name, stack) in stacks.iter().filter_map(|(name, s)| Some((name, s.as_ref().ok()?))) {
+        for (name, stack) in stacks.iter().filter_map(|(name, s)| Some((name, s.resolved()?))) {
             for n in &stack.resolved.notes {
                 notes.note(format_args!("validate: token '{name}' ({}): {n}", stack.source));
             }

@@ -66,7 +66,7 @@ impl Token {
             if !seen.insert(name.clone()) {
                 continue;
             }
-            let Ok(i) = self.library.0.get_mechanism_info(self.slot, *m) else { continue };
+            let Ok(i) = self.library.ctx.get_mechanism_info(self.slot, *m) else { continue };
             let flags = [
                 ("hardware", i.hardware()),
                 ("encrypt", i.encrypt()),
@@ -94,7 +94,7 @@ impl Token {
     /// and PIN limits.
     #[must_use]
     pub fn token_claims(&self) -> Vec<(String, String)> {
-        let Ok(t) = self.library.0.get_token_info(self.slot) else { return Vec::new() };
+        let Ok(t) = self.library.ctx.get_token_info(self.slot) else { return Vec::new() };
         let flags = [
             ("write-protected", t.write_protected()),
             ("rng", t.rng()),

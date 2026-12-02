@@ -29,8 +29,32 @@ pub struct Stack {
     pub source: &'static str,
 }
 
-/// Resolves the profiles of the token `name` from keys.toml and the lock. Returns `Ok(Err(why))`
-/// when the profiles cannot be known before the token opens, with the reason: for example, when
+/// What [`stack`] found for a token.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one per token of a run, and most tokens resolve, so boxing the stack saves nothing"
+)]
+pub enum Lookup {
+    /// The stack resolved without the token.
+    Resolved(Stack),
+    /// The profiles are known only when the token opens, for the reason given.
+    Deferred(String),
+}
+
+impl Lookup {
+    /// Returns the stack, when it resolved.
+    #[must_use]
+    pub fn resolved(&self) -> Option<&Stack> {
+        match self {
+            Lookup::Resolved(stack) => Some(stack),
+            Lookup::Deferred(_) => None,
+        }
+    }
+}
+
+/// Resolves the profiles of the token `name` from keys.toml and the lock. Returns
+/// [`Lookup::Deferred`] when the profiles cannot be known before the token opens, with the
+/// reason: for example, when
 /// nothing says which module the token uses (no `provider` and no recorded realisation), or when
 /// the lock records several observations of the token.
 ///
@@ -39,7 +63,7 @@ pub struct Stack {
 /// `Validation` (exit 17) when no profile set is active, and for a profile that keys.toml names in
 /// `tokens.<t>.profiles` but that no loaded profile set has. The second case is a configuration
 /// error, as it is at token open.
-pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<std::result::Result<Stack, String>> {
+pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<Lookup> {
     let set = Set::active().map_err(|e| KmError::Validation(e.into()))?;
     for p in &cfg.profiles {
         set.find(p).map_err(|e| KmError::Validation(format!("token '{name}': {e}").into()))?;
@@ -48,7 +72,7 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<std::result::Res
         TokenObservation::One(o) => Some(o),
         TokenObservation::None => None,
         TokenObservation::Several(groups) => {
-            return Ok(Err(format!(
+            return Ok(Lookup::Deferred(format!(
                 "{}, so its profile is known only when it opens",
                 TokenObservation::several(name, &groups)
             )));
@@ -57,7 +81,7 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<std::result::Res
     let recorded = observed.and_then(|o| Some((o.module.as_ref()?, o.token.as_ref()?)));
     let Some(provider) = cfg.named_provider().map(str::to_owned).or_else(|| observed.and_then(|o| o.provider.clone()))
     else {
-        return Ok(Err(format!(
+        return Ok(Lookup::Deferred(format!(
             "token '{name}': no provider named and nothing recorded in the lock, so its profile is known \
              only when it opens"
         )));
@@ -84,9 +108,9 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<std::result::Res
             if let Some(o) = observed {
                 resolved.with_answers(name, o);
             }
-            Ok(Stack { resolved, provider, source })
+            Lookup::Resolved(Stack { resolved, provider, source })
         }
-        Err(e) => Err(format!("token '{name}': {e}")),
+        Err(e) => Lookup::Deferred(format!("token '{name}': {e}")),
     })
 }
 
@@ -101,16 +125,10 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<std::result::Res
 /// # Errors
 ///
 /// `Validation` (exit 17) when no profile set is active ([`Registry::named`]).
-pub fn check(
-    t: &Target,
-    mode: Mode,
-    stack: &std::result::Result<Stack, String>,
-    registry: &Registry,
-    verb: ops::Verb,
-) -> Result<ops::Verdicts> {
+pub fn check(t: &Target, mode: Mode, stack: &Lookup, registry: &Registry, verb: ops::Verb) -> Result<ops::Verdicts> {
     let stack = match stack {
-        Ok(stack) => stack,
-        Err(why) => return ops::static_rules(t, mode, ops::Seat::Unresolved(why.clone()), verb, None),
+        Lookup::Resolved(stack) => stack,
+        Lookup::Deferred(why) => return ops::static_rules(t, mode, ops::Seat::Unresolved(why.clone()), verb, None),
     };
     let provider = registry.named(&stack.provider)?;
     // A provider that this build lacks and that no profile names (a downstream provider, as in
@@ -170,8 +188,9 @@ mod tests {
         cakeys_profile::Set::activate_embedded().unwrap();
         let cfg = create_config();
         let t = Target::new(&cfg, "s", "t").unwrap();
-        let stack =
-            |provider: &str| Ok(Stack { resolved: Resolved::default(), provider: provider.into(), source: "test" });
+        let stack = |provider: &str| {
+            Lookup::Resolved(Stack { resolved: Resolved::default(), provider: provider.into(), source: "test" })
+        };
         let v = check(&t, ops::plan_mode(&t).unwrap(), &stack("custom"), &Registry::new(), ops::Verb::Create).unwrap();
         let deferred: Vec<ops::Rule> = v.deferred.iter().map(|d| d.rule).collect();
         for rule in [ops::Rule::Placement, ops::Rule::OwnGeneration, ops::Rule::Templates] {
@@ -190,7 +209,7 @@ mod tests {
 
         // For a token whose stack does not resolve, every rule that a resolved stack would check
         // is deferred, with the reason.
-        let unresolved = Err("token 't': no provider named".to_owned());
+        let unresolved = Lookup::Deferred("token 't': no provider named".to_owned());
         let v = check(&t, ops::plan_mode(&t).unwrap(), &unresolved, &Registry::new(), ops::Verb::Create).unwrap();
         let rules: Vec<ops::Rule> = v.deferred.iter().map(|d| d.rule).collect();
         let all = [ops::Rule::Placement, ops::Rule::OwnGeneration, ops::Rule::Templates, ops::Rule::Capability];
@@ -217,7 +236,9 @@ mod tests {
              [observations.\"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\".capabilities]\n\"prove.pop-sign.CKK_EC.secp256r1\" = { answer = \"yes\" }\n",
         )
         .unwrap();
-        let stack = stack("t", &cfg.tokens()["t"], &lock).unwrap().unwrap();
+        let Lookup::Resolved(stack) = stack("t", &cfg.tokens()["t"], &lock).unwrap() else {
+            panic!("the stack resolves")
+        };
         let notes = &stack.resolved.notes;
         assert!(notes.iter().any(|n| n.contains("answer(s) recorded")), "{notes:?}");
         assert!(notes.iter().any(|n| n.contains("chosen by provider alone")), "{notes:?}");
@@ -252,7 +273,7 @@ mod tests {
         cakeys_profile::Set::activate_embedded().unwrap();
         let cfg = create_config();
         let t = Target::new(&cfg, "s", "t").unwrap();
-        let stack = Ok(Stack { resolved: Resolved::default(), provider: "asked".into(), source: "test" });
+        let stack = Lookup::Resolved(Stack { resolved: Resolved::default(), provider: "asked".into(), source: "test" });
         let run = |refuses: bool, creates: bool| {
             let asked = Arc::new(Mutex::new(Vec::new()));
             let registry = Registry::new().with(Asked(Arc::clone(&asked), refuses));

@@ -286,10 +286,10 @@ impl Token {
         // When a module refuses the policy defaults in the template, `derive_any` derives
         // without them, because the proof needs only the shared secret.
         Ok(match derive_any(&self.session, &mech, h, template, len) {
-            Ok((derived, ..)) => Ok((derived, None)),
+            Ok(derived) => Ok((derived.handle, None)),
             Err(CkError::Pkcs11(RvError::SessionReadOnly, _)) => {
                 let rw = self.extra_session(Access::Write)?;
-                derive_any(&rw, &mech, h, template, len).map(|(derived, ..)| (derived, Some(rw)))
+                derive_any(&rw, &mech, h, template, len).map(|derived| (derived.handle, Some(rw)))
             }
             Err(e) => Err(e),
         })
@@ -803,10 +803,25 @@ pub fn show(a: &Attribute) -> String {
     }
 }
 
-/// What [`derive_any`] derived: the handle and the template that the module accepted. When that
-/// template is not the requested one, the third element holds what was changed and the module's
-/// refusal of the requested template.
-pub type Derived = (ObjectHandle, Vec<Attribute>, Option<(String, CkError)>);
+/// What [`derive_any`] derived.
+#[derive(Debug)]
+pub struct Derived {
+    /// The derived secret.
+    pub handle: ObjectHandle,
+    /// The template that the module accepted.
+    pub template: Vec<Attribute>,
+    /// What was changed, when the accepted template is not the requested one.
+    pub fallback: Option<Fallback>,
+}
+
+/// How [`derive_any`] changed a template that the module refused as requested.
+#[derive(Debug)]
+pub struct Fallback {
+    /// What was changed, for example `CKA_EXTRACTABLE = false dropped`.
+    pub change: String,
+    /// The module's refusal of the requested template.
+    pub refusal: CkError,
+}
 
 /// Calls `C_DeriveKey` with `template` as requested. Only when the module refuses the template
 /// does the function try again: with `CKA_VALUE_LEN` set to the secret's `len`, and without one
@@ -829,7 +844,7 @@ pub fn derive_any(
     len: usize,
 ) -> std::result::Result<Derived, CkError> {
     let first = match s.derive_key(mech, key, template) {
-        Ok(h) => return Ok((h, template.to_vec(), None)),
+        Ok(handle) => return Ok(Derived { handle, template: template.to_vec(), fallback: None }),
         Err(e) if template_refusal(&e) => e,
         Err(e) => return Err(e),
     };
@@ -843,9 +858,11 @@ pub fn derive_any(
             tries.push((without, format!("{added}{} dropped", show(default))));
         }
     }
-    for (t, what) in tries {
+    for (t, change) in tries {
         match s.derive_key(mech, key, &t) {
-            Ok(h) => return Ok((h, t, Some((what, first)))),
+            Ok(handle) => {
+                return Ok(Derived { handle, template: t, fallback: Some(Fallback { change, refusal: first }) });
+            }
             // The template passed, and the module refused for another reason, which the caller
             // handles. AWS CloudHSM checks the template before the session and then refuses a
             // read-only session [run], and `derive_for_proof` then derives again in a read-write

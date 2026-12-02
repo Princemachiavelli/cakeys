@@ -105,9 +105,14 @@ pub(crate) fn supports(cfg: &Config, set: &Set, q: &Query) -> Result<Support> {
             // This is the stack that `cakeys validate` and the gate of `create` resolve, from
             // keys.toml alone.
             let lock = Lock { version: LOCK_VERSION, ..Lock::default() };
-            let stack = cakeys_pkcs11::gate::stack(t, token, &lock)?.map_err(|why| {
-                KmError::Validation(format!("{why}; set tokens.{t}.provider or pass --profile").into())
-            })?;
+            let stack = match cakeys_pkcs11::gate::stack(t, token, &lock)? {
+                cakeys_pkcs11::gate::Lookup::Resolved(stack) => stack,
+                cakeys_pkcs11::gate::Lookup::Deferred(why) => {
+                    return Err(KmError::Validation(
+                        format!("{why}; set tokens.{t}.provider or pass --profile").into(),
+                    ));
+                }
+            };
             (stack.resolved.module, stack.resolved.layers, stack.resolved.notes)
         }
         (None, None) => (None, vec![binding()?], Vec::new()),
