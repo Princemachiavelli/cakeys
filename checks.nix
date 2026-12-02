@@ -67,8 +67,9 @@
   # … about a PIN, the lock, a slot, …) names the tests that hold it in docs/claims.toml, or is
   # counted against its max-unregistered, which only goes down (nix/claims.py, its fixture tests
   # first); each bullet of docs/DESIGN.md §8.1 names a test that holds it. Its own fileset, like
-  # doc-references: the docs, the sources the tests are in, and this file (a bullet may name a NixOS
-  # test of it).
+  # doc-references: the docs and the sources the tests are in. A bullet may also name a check, so
+  # the names of the checks go in as JSON: x86_64-linux's, the system with every check (the Linux
+  # VM tests and Kani). Only the names are read, so this check is not among its own inputs.
   claims =
     let
       src = pkgs.lib.fileset.toSource {
@@ -82,14 +83,16 @@
           ./nix/doc-references.py
           ./nix/claims.py
           ./nix/claims-test.py
-          ./checks.nix
         ];
       };
+      names = pkgs.writeText "cakeys-check-names.json" (
+        builtins.toJSON (builtins.attrNames self.checks.x86_64-linux)
+      );
     in
     pkgs.runCommand "cakeys-claims" { nativeBuildInputs = [ pkgs.python3 ]; } ''
       set -o pipefail
       python3 -I ${src}/nix/claims-test.py
-      python3 -I ${src}/nix/claims.py ${src} | tee $out
+      python3 -I ${src}/nix/claims.py ${src} --checks ${names} | tee $out
     '';
   # What was measured on hardware or a cloud and no build repeats (profiles/LEDGER.toml,
   # nix/ledger.py): a file changed, or the code on its path changed since its run, fails until

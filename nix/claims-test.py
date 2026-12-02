@@ -39,6 +39,7 @@ FILES = {
 
         - **Held** (`holds_the_claim`).
         """,
+    "checks.json": "[]",
     "docs/CAKEYS.md": "# cakeys\n",
     "docs/CAMIGRATE.md": "# camigrate\n",
     "docs/CAPROBE.md": "# caprobe\n",
@@ -80,7 +81,7 @@ class Case(unittest.TestCase):
             "\n[[claim]]\n" + "".join(f"{k} = {toml(v)}\n" for k, v in e.items()) for e in entries
         )
         write(self.root, {"docs/claims.toml": text})
-        got = subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.root), "--list"], capture_output=True, text=True)
+        got = subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.root), "--checks", str(self.root / "checks.json"), "--list"], capture_output=True, text=True)
         return got.returncode, got.stdout, got.stderr
 
 
@@ -145,7 +146,7 @@ class Entries(Case):
         self.fails(says | {"kind": "obvious"}, "kind is 'obvious'")
 
     def test_an_entry_may_name_a_check_of_the_flake(self):
-        write(self.root, {"checks.nix": "{ }:\n{\n  module = import ./t.nix;\n}\n"})
+        write(self.root, {"checks.json": '["module"]'})
         rc, _, err = self.run_with(2, HOLDS | {"says": "Every lock is checked", "tests": ["checks.module"]})
         self.assertEqual(rc, 0, err)
         self.fails(HOLDS | {"says": "Every lock is checked", "tests": ["checks.gone"]}, "`checks.gone` is no fn")
@@ -192,7 +193,7 @@ class Enforced(Case):
         self.assertEqual(unheld, ["claims: docs/DESIGN.md:16", "claims: docs/DESIGN.md:17"], err)
 
     def test_a_bullet_may_name_a_check_of_the_flake(self):
-        write(self.root, {"checks.nix": "{ }:\n{\n  module = import ./t.nix;\n  inherit (x) clippy doc;\n}\n"})
+        write(self.root, {"checks.json": '["module", "clippy", "doc"]'})
         for name in ["module", "doc"]:
             with self.subTest(name=name):
                 rc, _, err = self.section(f"### 8.1 Enforced (with tests)\n\n- **Held** (`checks.{name}`).\n")
