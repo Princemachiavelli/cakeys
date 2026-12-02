@@ -1,6 +1,6 @@
 //! The rows that record whether a token can perform one of cakeys' own operations
-//! (docs/CAPROBE.md). Every row has one type, `"<capability>" = { answer, evidence, via }`, and its
-//! key is a [`Capability`] that names the operation. To add a new capability, add a variant here
+//! (docs/CAPROBE.md). Every row has one type, `"<capability>" = { answer, by, rv, via, evidence }`
+//! ([`Row`]), and its key is a [`Capability`] that names the operation. To add a new capability, add a variant here
 //! and the probe operation that tests it. The emitter, the diff and the code that combines profiles
 //! into a stack do not change. An absent row means that the answer is unknown: the capability was
 //! never probed and never claimed.
@@ -546,7 +546,7 @@ impl Answer {
     }
 }
 
-pub use cakeys_names::{DEVICE_FAILED_RV, names_device_failure};
+pub use cakeys_names::{DEVICE_FAILED_RV, is_device_failure, names_device_failure};
 
 /// The party that established a row's answer (`by`). It tells how far a reader can trust the row. A
 /// row without `by` is a legacy row, which was written before the probe recorded provenance.
@@ -588,6 +588,11 @@ pub struct Row {
     /// unknown.
     #[serde(default)]
     pub by: Option<By>,
+    /// The return value with which the module refused, by its `CKR_*` name (`rv`). The probe
+    /// writes it on each no of the module's ([`By::Module`]) that it took from a refusal. When the
+    /// module refused several ways, it is the return value of the first.
+    #[serde(default)]
+    pub rv: Option<String>,
     /// The evidence for the answer: the failure, the source or the run.
     #[serde(default)]
     pub evidence: Option<String>,
@@ -601,30 +606,40 @@ impl Row {
     /// Returns a row that holds only an answer, without provenance or evidence.
     #[must_use]
     pub fn new(answer: Answer) -> Row {
-        Row { answer, by: None, evidence: None, via: None }
+        Row { answer, by: None, rv: None, evidence: None, via: None }
     }
 
-    /// Returns the device failure that a legacy `no` row cites as its evidence. Such a row is not
-    /// a real answer from the module, so it is read as unknown, and an unknown answer causes a
-    /// refusal.
+    /// Returns the device failure ([`DEVICE_FAILED_RV`]) that the row cites: its `rv` when it
+    /// has one. A row without `rv` was written before the probe recorded it, and for such a row
+    /// the evidence is searched for the name of a device failure instead.
+    fn cited_failure(&self) -> Option<&str> {
+        match &self.rv {
+            Some(rv) => is_device_failure(rv).then_some(rv.as_str()),
+            None => self.evidence.as_deref().and_then(names_device_failure),
+        }
+    }
+
+    /// Returns the device failure that a legacy `no` row (one without `by`) cites. Such a row is
+    /// not a real answer from the module, so it is read as unknown, and an unknown answer causes
+    /// a refusal.
     #[must_use]
-    pub fn device_failed(&self) -> Option<&'static str> {
-        (self.by.is_none() && self.answer == Answer::No)
-            .then(|| self.evidence.as_deref().and_then(names_device_failure))?
+    pub fn device_failed(&self) -> Option<&str> {
+        (self.by.is_none() && self.answer == Answer::No).then(|| self.cited_failure())?
     }
 
     /// Returns what is wrong with the row's provenance, if anything. `by = "module"` is valid
     /// only with `no`, and `by = "unverified"` is valid only with `yes`. A `no` from the module
-    /// must not cite a device failure.
+    /// must not cite a device failure, and `rv` goes only with a `no`.
     fn problem(&self) -> Option<String> {
+        if self.answer == Answer::Yes && self.rv.is_some() {
+            return Some("rv names a refusal, so it goes only with no".into());
+        }
         match (self.by?, self.answer) {
             (By::Module, Answer::Yes) => Some("by = \"module\" answers only no".into()),
             (By::Unverified, Answer::No) => Some("by = \"unverified\" answers only yes".into()),
-            (By::Module, Answer::No) => {
-                self.evidence.as_deref().and_then(names_device_failure).map(|rv| {
-                    format!("by = \"module\" cites {rv}, a device failure, which is no answer of the module's")
-                })
-            }
+            (By::Module, Answer::No) => self
+                .cited_failure()
+                .map(|rv| format!("by = \"module\" cites {rv}, a device failure, which is no answer of the module's")),
             _ => None,
         }
     }

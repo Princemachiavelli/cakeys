@@ -5,7 +5,7 @@
 
 use crate::capability::{Answer, By, Capability, DECRYPT_OAEP, Move, On, Row, Rows, UNWRAP_TEMPLATE, WRAP_OAEP};
 use crate::names::KeyKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Whether the profile is a module's observed set or a layer's subtraction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
@@ -47,7 +47,7 @@ pub struct MatchInfo {
 pub struct Subtract {
     /// Mechanisms, by `CKM_*` name.
     #[serde(default)]
-    pub mechanisms: Vec<String>,
+    pub mechanisms: BTreeSet<String>,
     /// Key types, by `CKK_*` name (`key-types`).
     #[serde(default, rename = "key-types")]
     pub key_types: Vec<String>,
@@ -142,6 +142,53 @@ pub struct Untested {
     pub note: Option<String>,
 }
 
+/// The `[untested]` table, split by the form of each key. A key that names a capability
+/// ([`Capability::parse`]) is an entry that the probe tried and could not decide, and any other
+/// key is an advertised mechanism that the probe did not try. The file keeps one table. A loaded
+/// profile holds only what [`Profile::untested_problems`] accepts: a capability's entry says
+/// [`Why::Device`] or [`Why::Cakeys`], and a mechanism's entry says neither.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UntestedTable {
+    /// The capabilities that the probe tried and could not decide.
+    pub capabilities: BTreeMap<Capability, Untested>,
+    /// The advertised mechanisms, by `CKM_*` name, that the probe did not try.
+    pub mechanisms: BTreeMap<String, Untested>,
+}
+
+impl UntestedTable {
+    /// Returns whether the table has no entry.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.capabilities.is_empty() && self.mechanisms.is_empty()
+    }
+
+    /// Returns every entry under the key that the file writes, sorted by that key.
+    #[must_use]
+    pub fn by_key(&self) -> BTreeMap<String, &Untested> {
+        self.capabilities
+            .iter()
+            .map(|(c, u)| (c.to_string(), u))
+            .chain(self.mechanisms.iter().map(|(m, u)| (m.clone(), u)))
+            .collect()
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for UntestedTable {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw: BTreeMap<String, Untested> = serde::Deserialize::deserialize(d)?;
+        let mut table = UntestedTable::default();
+        for (key, u) in raw {
+            // A capability is read only from the one key that writes it back, so no two keys
+            // name one entry.
+            match Capability::parse(&key) {
+                Ok(c) => table.capabilities.insert(c, u),
+                Err(_) => table.mechanisms.insert(key, u),
+            };
+        }
+        Ok(table)
+    }
+}
+
 /// What `C_GetMechanismInfo` reports for one mechanism (`[mechanism-info."CKM_X"]`). This is a
 /// claim that the probe records and checks against what it measured. It is never evidence.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -178,27 +225,27 @@ pub struct Reported {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GenerateRow {
     /// The curves or parameter sets that the module generates.
-    pub can: Vec<String>,
+    pub can: BTreeSet<String>,
     /// The curves or parameter sets that the module does not generate, although it may list
     /// them.
-    pub cannot: Vec<String>,
+    pub cannot: BTreeSet<String>,
     /// The smallest RSA modulus that the module reports, in bits.
     pub min_bits: Option<u32>,
     /// The largest RSA modulus that the module reports, in bits.
     pub max_bits: Option<u32>,
     /// RSA modulus sizes that generated.
-    pub can_bits: Vec<u32>,
+    pub can_bits: BTreeSet<u32>,
     /// RSA modulus sizes that the module refused.
-    pub cannot_bits: Vec<u32>,
+    pub cannot_bits: BTreeSet<u32>,
     /// Secret-key lengths that generated, in bytes. `CKA_VALUE_LEN` gives the length of a key
     /// type with a length in bytes, never in the bits of an RSA modulus.
-    pub can_bytes: Vec<u32>,
+    pub can_bytes: BTreeSet<u32>,
     /// Secret-key lengths that the module refused, in bytes.
-    pub cannot_bytes: Vec<u32>,
+    pub cannot_bytes: BTreeSet<u32>,
     /// The curves in `can` that generate only when `CKA_EC_PARAMS` names them (the
     /// `PrintableString` form of PKCS#11 3.0), and never by OID. ykcs11's Edwards and Montgomery
     /// curves behave this way \[src\].
-    pub by_name: Vec<String>,
+    pub by_name: BTreeSet<String>,
 }
 
 /// A layer's numeric restriction, which applies together with every other layer's restriction
@@ -322,16 +369,17 @@ pub struct Profile {
     /// against it.
     #[serde(default)]
     pub advertise: Vec<String>,
-    /// The advertised mechanisms that the probe did not try, and why (`[untested]`). The answer
-    /// for one of these is unknown, and never yes.
+    /// The advertised mechanisms that the probe did not try, and the capabilities that it tried
+    /// and could not decide, each with the reason (`[untested]`). The answer for one of these is
+    /// unknown, and never yes.
     #[serde(default)]
-    pub untested: BTreeMap<String, Untested>,
+    pub untested: UntestedTable,
     /// What the profile subtracts (`[subtract]`).
     #[serde(default)]
     pub subtract: Subtract,
     /// Mechanisms that are usable although the module does not list them.
     #[serde(default)]
-    pub add: Vec<String>,
+    pub add: BTreeSet<String>,
     /// Whether the module can perform each of cakeys' operations (`[capabilities]`). One row
     /// type covers generation, wrapping, decryption, unwrap templates, ECDH and moves.
     #[serde(default, deserialize_with = "crate::capability::deserialize")]
@@ -375,9 +423,9 @@ impl Profile {
             requires_provider: false,
             r#match: MatchInfo::default(),
             advertise: Vec::new(),
-            untested: BTreeMap::new(),
+            untested: UntestedTable::default(),
             subtract: Subtract::default(),
-            add: Vec::new(),
+            add: BTreeSet::new(),
             capabilities: BTreeMap::new(),
             reported: BTreeMap::new(),
             mechanism_info: BTreeMap::new(),
@@ -389,14 +437,17 @@ impl Profile {
         }
     }
 
-    /// Parses a profile file.
+    /// Parses a profile file, and refuses a profile whose `[untested]` table has a problem
+    /// ([`Self::untested_problems`]).
     ///
     /// # Errors
     ///
-    /// Returns the TOML error, with its line, as a message. The loader prefixes the message with
-    /// the file's path.
+    /// Returns the TOML error, with its line, as a message, or the problems of the `[untested]`
+    /// table. The loader prefixes the message with the file's path.
     pub fn from_toml(text: &str) -> Result<Profile, String> {
-        toml::from_str(text).map_err(|e| e.to_string())
+        let p: Profile = toml::from_str(text).map_err(|e| e.to_string())?;
+        let problems = p.untested_problems();
+        if problems.is_empty() { Ok(p) } else { Err(problems.join("; ")) }
     }
 
     /// Returns what is wrong with the `[untested]` table, one line for each problem: an entry for
@@ -407,30 +458,26 @@ impl Profile {
     /// mechanism that the table does not list.
     #[must_use]
     pub fn untested_problems(&self) -> Vec<String> {
-        let measured: std::collections::BTreeSet<String> =
+        let measured: BTreeSet<String> =
             self.capabilities.iter().flat_map(|(c, r)| c.mechanisms(r.via.as_deref())).collect();
         let mut out = Vec::new();
-        for (name, u) in &self.untested {
-            // An entry for a capability: the probe tried it and could not decide.
-            if let Ok(c) = Capability::parse(name) {
-                if !u.why.undecided() {
-                    out.push(format!(
-                        "[untested] {name}: a capability's entry says device or cakeys, not {}",
-                        u.why.name()
-                    ));
-                }
-                if self.capabilities.contains_key(&c) {
-                    out.push(format!("[untested] {name}: also a row"));
-                }
-                continue;
+        // An entry for a capability: the probe tried it and could not decide.
+        for (c, u) in &self.untested.capabilities {
+            if !u.why.undecided() {
+                out.push(format!("[untested] {c}: a capability's entry says device or cakeys, not {}", u.why.name()));
             }
+            if self.capabilities.contains_key(c) {
+                out.push(format!("[untested] {c}: also a row"));
+            }
+        }
+        for (name, u) in &self.untested.mechanisms {
             if u.why.undecided() {
                 out.push(format!("[untested] {name}: {} names a capability, and this is none", u.why.name()));
             }
-            if !self.advertise.iter().any(|a| a == name) {
+            if !self.advertise.contains(name) {
                 out.push(format!("[untested] {name}: the module does not advertise it"));
             }
-            if self.subtract.mechanisms.iter().any(|a| a == name) {
+            if self.subtract.mechanisms.contains(name) {
                 out.push(format!("[untested] {name}: also subtracted, so it was tried"));
             }
             if measured.contains(name) {
@@ -473,7 +520,7 @@ impl Profile {
                 r.evidence.as_deref().unwrap_or_default()
             ));
         }
-        let u = self.untested.get(&c.to_string()).filter(|u| u.why.undecided())?;
+        let u = self.untested.capabilities.get(c)?;
         Some(format!(
             "unknown, not the module's no: the probe could not decide it ({}{}); {REPROBE}",
             u.why.name(),
@@ -532,6 +579,26 @@ impl Profile {
         self.yes_of(&WRAP_OAEP, Capability::WrapOaep)
     }
 
+    /// Returns why the wraps with the OAEP hashes that failed did not complete a round trip, as
+    /// `<hash>: <evidence>` for each hash whose row is a no with evidence, or whose `[untested]`
+    /// entry has a note, joined by `; `. Returns `None` when no such hash exists.
+    #[must_use]
+    pub fn wrap_oaep_failures(&self) -> Option<String> {
+        let failures: Vec<String> = WRAP_OAEP
+            .iter()
+            .filter_map(|h| {
+                let c = Capability::WrapOaep((*h).to_owned());
+                let why = match self.capabilities.get(&c) {
+                    Some(r) if r.answer.yes() => None,
+                    Some(r) => r.evidence.as_ref(),
+                    None => self.untested.capabilities.get(&c).and_then(|u| u.note.as_ref()),
+                }?;
+                Some(format!("{h}: {why}"))
+            })
+            .collect();
+        (!failures.is_empty()).then(|| failures.join("; "))
+    }
+
     /// Returns the OAEP hashes with which the module's private keys decrypt (`pop-decrypt`), or
     /// `None` if decryption was never probed.
     #[must_use]
@@ -584,15 +651,16 @@ impl Profile {
     /// Returns the key types for which the profile records anything about generation. These are
     /// the key types for which [`Self::generation`] returns `Some`.
     #[must_use]
-    pub fn generation_key_types(&self) -> std::collections::BTreeSet<&str> {
-        let rows = self.capabilities.keys().filter_map(|c| match c {
-            Capability::Generate { key_type, on: On::Item(_) | On::Bits(_) | On::Bytes(_) } => Some(key_type.name()),
-            _ => None,
-        });
-        let undecided = self.untested.iter().filter(|(_, u)| u.why.undecided()).filter_map(|(name, _)| {
-            let kt = name.strip_prefix("generate.")?.split_once('.')?.0;
-            Capability::parse(name).is_ok().then_some(kt)
-        });
+    pub fn generation_key_types(&self) -> BTreeSet<&str> {
+        fn generated(c: &Capability) -> Option<&str> {
+            match c {
+                Capability::Generate { key_type, .. } => Some(key_type.name()),
+                _ => None,
+            }
+        }
+        // A capability that the probe could not decide counts, as [`Self::generation`] reads it.
+        let rows = self.capabilities.keys().filter_map(generated);
+        let undecided = self.untested.capabilities.keys().filter_map(generated);
         rows.chain(undecided).chain(self.reported.keys().map(String::as_str)).collect()
     }
 
@@ -616,34 +684,34 @@ impl Profile {
             // as an unknown answer does.
             match (on, r.answer) {
                 (On::Item(i), Answer::Yes) => {
-                    row.can.push(i.clone());
                     if r.via.as_deref() == Some("by-name") {
-                        row.by_name.push(i.clone());
+                        row.by_name.insert(i.clone());
                     }
+                    row.can.insert(i.clone())
                 }
-                (On::Item(i), Answer::No) => row.cannot.push(i.clone()),
-                (On::Bits(b), Answer::Yes) => row.can_bits.push(*b),
-                (On::Bits(b), Answer::No) => row.cannot_bits.push(*b),
+                (On::Item(i), Answer::No) => row.cannot.insert(i.clone()),
+                (On::Bits(b), Answer::Yes) => row.can_bits.insert(*b),
+                (On::Bits(b), Answer::No) => row.cannot_bits.insert(*b),
                 // A secret key's length is in bytes, and it is kept separate from the bits of an
                 // RSA modulus.
-                (On::Bytes(b), Answer::Yes) => row.can_bytes.push(*b),
-                (On::Bytes(b), Answer::No) => row.cannot_bytes.push(*b),
-            }
+                (On::Bytes(b), Answer::Yes) => row.can_bytes.insert(*b),
+                (On::Bytes(b), Answer::No) => row.cannot_bytes.insert(*b),
+            };
         }
         // A size that the probe could not decide also causes a refusal, and interpolation does
         // not cross it. If an undecided size lies between two sizes that generated, there is no
         // evidence that the sizes between them work.
-        for (name, _) in self.untested.iter().filter(|(_, u)| u.why.undecided()) {
-            let Ok(Capability::Generate { key_type: kt, on }) = Capability::parse(name) else { continue };
+        for c in self.untested.capabilities.keys() {
+            let Capability::Generate { key_type: kt, on } = c else { continue };
             if kt != key_type {
                 continue;
             }
             any = true;
             match on {
-                On::Item(i) => row.cannot.push(i),
-                On::Bits(b) => row.cannot_bits.push(b),
-                On::Bytes(b) => row.cannot_bytes.push(b),
-            }
+                On::Item(i) => row.cannot.insert(i.clone()),
+                On::Bits(b) => row.cannot_bits.insert(*b),
+                On::Bytes(b) => row.cannot_bytes.insert(*b),
+            };
         }
         any.then_some(row)
     }
@@ -660,6 +728,7 @@ impl Profile {
         let probed = |answer, via| Row {
             answer,
             by: Some(if answer == Answer::Yes { By::Host } else { By::Module }),
+            rv: None,
             evidence: None,
             via,
         };
@@ -708,9 +777,9 @@ mod tests {
              \"generate.CKK_EC.secp256r1\" = { answer = \"no\" }\n",
         );
         let aes = p.generation("CKK_AES").unwrap();
-        assert_eq!((aes.can_bytes, aes.cannot_bytes), (vec![32], vec![8]));
+        assert_eq!((aes.can_bytes, aes.cannot_bytes), (BTreeSet::from([32]), BTreeSet::from([8])));
         assert!(aes.can_bits.is_empty() && aes.cannot_bits.is_empty());
-        assert_eq!(p.generation("CKK_EC").map(|r| r.cannot), Some(vec!["secp256r1".to_owned()]));
+        assert_eq!(p.generation("CKK_EC").map(|r| r.cannot), Some(BTreeSet::from(["secp256r1".to_owned()])));
         assert_eq!(p.generation("CKK_DES3"), None);
         assert_eq!(p.generation_key_types().into_iter().collect::<Vec<_>>(), ["CKK_AES", "CKK_EC"]);
         // In every committed profile, `generation` and `generation_key_types` agree.
@@ -749,8 +818,9 @@ mod tests {
     }
 
     /// A row's `by` is valid only with the answers that it can support. `by = "module"` goes with
-    /// a no that does not cite a device failure, and `by = "unverified"` goes with a yes. Each
-    /// invalid pair is refused when the profile loads, so it is never read.
+    /// a no that does not cite a device failure, and `by = "unverified"` goes with a yes. A row
+    /// cites a device failure by its `rv`, and a row without `rv` by its evidence. `rv` goes only
+    /// with a no. Each invalid row is refused when the profile loads, so it is never read.
     #[test]
     fn provenance_holds_only_with_its_answers() {
         let load = |row: &str| {
@@ -763,16 +833,20 @@ mod tests {
             "{ answer = \"no\", by = \"unverified\" }",
             "{ answer = \"no\", by = \"module\", evidence = \"generation refused: CKR_DEVICE_ERROR\" }",
             "{ answer = \"no\", by = \"module\", evidence = \"a: CKR_MECHANISM_INVALID; b: CKR_GENERAL_ERROR\" }",
+            "{ answer = \"no\", by = \"module\", rv = \"CKR_DEVICE_ERROR\", evidence = \"refused\" }",
+            "{ answer = \"yes\", by = \"host\", rv = \"CKR_MECHANISM_INVALID\" }",
             "{ answer = \"no\", by = \"device\" }",
         ] {
             assert!(load(bad).is_err(), "{bad}");
         }
         for good in [
             "{ answer = \"no\", by = \"module\", evidence = \"CKR_DEVICE_ERRORS_ARE_NOT_A_NAME\" }",
+            "{ answer = \"no\", by = \"module\", rv = \"CKR_KEY_SIZE_RANGE\", evidence = \"after CKR_GENERAL_ERROR\" }",
             "{ answer = \"no\", by = \"host\", evidence = \"another key\" }",
             "{ answer = \"yes\", by = \"unverified\" }",
             "{ answer = \"yes\", by = \"host\" }",
             "{ answer = \"no\", evidence = \"CKR_DEVICE_ERROR\" }",
+            "{ answer = \"no\", rv = \"CKR_DEVICE_ERROR\" }",
         ] {
             load(good).unwrap_or_else(|e| panic!("{good}: {e}"));
         }
@@ -792,6 +866,8 @@ mod tests {
              \"generate.CKK_RSA.3072\" = { answer = \"no\", evidence = \"generation refused: CKR_GENERAL_ERROR\" }\n\
              \"generate.CKK_RSA.4096\" = { answer = \"no\", evidence = \"generation refused: CKR_KEY_SIZE_RANGE\" }\n\
              \"import.CKK_EC.secp256r1\" = { answer = \"no\", evidence = \"CKR_DEVICE_ERROR\" }\n\
+             \"import.CKK_EC.secp384r1\" = { answer = \"no\", rv = \"CKR_DEVICE_REMOVED\" }\n\
+             \"import.CKK_EC.secp521r1\" = { answer = \"no\", rv = \"CKR_KEY_SIZE_RANGE\", evidence = \"CKR_DEVICE_ERROR\" }\n\
              [untested]\n\"generate.CKK_RSA.1536\" = { why = \"device\", note = \"CKR_HOST_MEMORY\" }\n\
              \"prove.pop-sign.CKK_EC_EDWARDS.edwards448\" = { why = \"cakeys\", note = \"no Ed448 verifier\" }\n",
         )
@@ -802,6 +878,7 @@ mod tests {
             rsa(3072),
             rsa(1536),
             Capability::parse("import.CKK_EC.secp256r1").unwrap(),
+            Capability::parse("import.CKK_EC.secp384r1").unwrap(),
             Capability::parse("prove.pop-sign.CKK_EC_EDWARDS.edwards448").unwrap(),
         ] {
             assert_eq!(p.answer(&c), Some(false), "{c}");
@@ -812,8 +889,10 @@ mod tests {
                 "{c}: {why}"
             );
         }
-        // The module's own no stays a no, and a yes stays a yes.
+        // The module's own no stays a no, and a yes stays a yes. A row's `rv` decides over its
+        // evidence.
         assert_eq!(p.unknown(&rsa(4096)), None);
+        assert_eq!(p.unknown(&Capability::parse("import.CKK_EC.secp521r1").unwrap()), None);
         assert_eq!(p.answer(&rsa(2048)), Some(true));
         assert_eq!(p.answer(&rsa(8192)), None);
         let g = p.generation("CKK_RSA").unwrap();
@@ -849,11 +928,11 @@ mod tests {
     #[test]
     fn written_generation_rows_read_back() {
         let row = GenerateRow {
-            can: vec!["a".into()],
-            cannot: vec!["b".into()],
-            can_bits: vec![2048],
-            cannot_bits: vec![1536],
-            by_name: vec!["a".into()],
+            can: ["a".into()].into(),
+            cannot: ["b".into()].into(),
+            can_bits: [2048].into(),
+            cannot_bits: [1536].into(),
+            by_name: ["a".into()].into(),
             ..GenerateRow::default()
         };
         for kt in ["CKK_RSA", "CKK_AES", "CKK_EC", "CKK_ML_DSA"] {
@@ -869,7 +948,7 @@ mod tests {
         assert_eq!(rsa.generation("CKK_RSA"), Some(row));
         // For each secret key type, a secret key's lengths are written as rows in bytes (never
         // read as the bits of an RSA modulus), and they are read back as bytes.
-        let secret = GenerateRow { can_bytes: vec![16, 32], cannot_bytes: vec![8], ..GenerateRow::default() };
+        let secret = GenerateRow { can_bytes: [16, 32].into(), cannot_bytes: [8].into(), ..GenerateRow::default() };
         for kt in ["CKK_AES", "CKK_GENERIC_SECRET", "CKK_DES3", "CKK_SHA256_HMAC"] {
             let mut p = profile("");
             p.set_generation(kt, &secret);
@@ -879,6 +958,22 @@ mod tests {
             }
             assert_eq!(p.generation(kt), Some(secret.clone()), "{kt}");
         }
+    }
+
+    /// The OAEP wrap failures are read from the `wrap.rsa-oaep.*` rows: the evidence of each no,
+    /// and the note of each hash that the probe could not decide, in the order of the hashes. A
+    /// yes adds nothing.
+    #[test]
+    fn the_oaep_failures_come_from_the_wrap_rows() {
+        let p = Profile::from_toml(
+            "profile = \"m/1\"\nmode = \"observed\"\n[capabilities]\n\
+             \"wrap.rsa-oaep.SHA-256\" = { answer = \"no\", by = \"module\", rv = \"CKR_ARGUMENTS_BAD\", evidence = \"wrapping fails\" }\n\
+             [untested]\n\"wrap.rsa-oaep.SHA-1\" = { why = \"device\", note = \"CKR_DEVICE_ERROR\" }\n",
+        )
+        .unwrap();
+        assert_eq!(p.wrap_oaep_failures().as_deref(), Some("SHA-1: CKR_DEVICE_ERROR; SHA-256: wrapping fails"));
+        let yes = profile("\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\", by = \"host\" }\n");
+        assert_eq!(yes.wrap_oaep_failures(), None);
     }
 
     /// The family is the name before the first `/`, or the whole name without one.

@@ -180,7 +180,7 @@ mod tests {
     /// empty list, as in every profile section. The committed baseline loads.
     #[test]
     fn a_misspelt_baseline_key_is_refused() {
-        let committed = crate::embedded::BASELINE_FILES[0].1;
+        let committed = crate::embedded::BASELINE_FILE.1;
         Baseline::from_toml(committed).unwrap();
         let class = committed.replacen("parameter-sets = [", "parameter_sets = [", 1);
         assert_ne!(class, committed, "the committed baseline has a class with parameter sets");

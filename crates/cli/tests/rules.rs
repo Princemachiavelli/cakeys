@@ -246,7 +246,7 @@ fn a_profile_row_that_says_the_module_keeps_keys_refuses_the_delete() {
     let module = tok.profiles.module.as_mut().expect("softhsm/2.7, named");
     assert_eq!(module.answer(&row), Some(true), "the committed row");
     let evidence = Some("C_DestroyObject leaves 1 of 1 behind".into());
-    module.set(row, Row { answer: Answer::No, by: Some(By::Host), evidence, via: None });
+    module.set(row, Row { answer: Answer::No, by: Some(By::Host), rv: None, evidence, via: None });
     let mut lock = Lock { version: cakeys_core::config::LOCK_VERSION, ..Lock::default() };
     let mut notes = Notes::default();
     ops::create(&t, &tok, &mut lock, LockWrite::Record, &mut notes).unwrap();

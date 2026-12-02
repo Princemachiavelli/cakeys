@@ -3,9 +3,9 @@
 //! checkout. They are listed explicitly. To add a new profile, add its file and an entry here,
 //! and nothing else.
 
-/// The embedded baselines: (path for messages, content).
-pub const BASELINE_FILES: &[(&str, &str)] =
-    &[("profiles/baselines/pkcs11-3.2.toml", include_str!("../../../profiles/baselines/pkcs11-3.2.toml"))];
+/// The embedded baseline, the only one that a set uses: (path for messages, content).
+pub const BASELINE_FILE: (&str, &str) =
+    ("profiles/baselines/pkcs11-3.2.toml", include_str!("../../../profiles/baselines/pkcs11-3.2.toml"));
 
 /// The embedded profiles (layers, hardware, modules): (path for messages, content).
 pub const PROFILE_FILES: &[(&str, &str)] = &[
