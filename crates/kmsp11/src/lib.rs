@@ -508,10 +508,12 @@ mod tests {
         assert_eq!(on("AES_256_CBC"), Some(On::Bytes(32)));
     }
 
-    /// The provider is named by its family, which the registry resolves only to this code.
+    /// The provider's name is the family of the libkmsp11 profiles that cakeys ships, so a token
+    /// with one of those profiles is served by this code, and the registry knows the family.
     #[test]
-    fn the_provider_is_named_by_its_family() {
-        assert_eq!(Kmsp11.name(), "kmsp11");
+    fn the_provider_serves_the_shipped_kmsp11_profiles() {
+        let set = cakeys_profile::Set::embedded().unwrap();
+        assert!(set.all().iter().any(|p| p.family() == Kmsp11.name()));
         assert!(cakeys_pkcs11::CODE_FAMILIES.contains(&Kmsp11.name()));
     }
 

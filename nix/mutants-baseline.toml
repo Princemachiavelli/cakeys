@@ -16,4 +16,15 @@
 enforce = false
 # The most entries this file may have. Only a hand edit raises it, so each raise is a visible diff
 # with the new entry's reason.
-max = 0
+max = 3
+
+["crates/core/src/id.rs"]
+# The debug forms print a digest and a scheme name as plain quoted text, for readable assertion
+# messages; no output or decision reads them, so a test of their text would only restate them.
+"replace <impl std::fmt::Debug for Sri>::fmt -> std::fmt::Result with Ok(Default::default())" = "debug form only: no output or decision reads it"
+"replace <impl std::fmt::Debug for SchemeKey>::fmt -> std::fmt::Result with Ok(Default::default())" = "debug form only: no output or decision reads it"
+
+["crates/tpm2-pkcs11/src/lib.rs"]
+# The fuzz target's oracle: it only panics when fix_ec_point is wrong, so with fix_ec_point right,
+# an oracle that checks nothing passes the same inputs.
+"replace fuzzing::ec_point_fix with ()" = "a fuzz oracle: only a wrong fix_ec_point, which the proptest and fuzz target drive, makes it fire"

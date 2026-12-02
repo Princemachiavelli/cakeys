@@ -1650,7 +1650,7 @@ fn a_transport_file_of_another_pinned_key_is_refused(e: &Env, soft: &Ref, text: 
     let cert = x509_cert::Certificate::from_der(CERT_RSA).unwrap();
     let spki =
         cakeys_core::id::spki_canonical(&cert.tbs_certificate().subject_public_key_info().to_der().unwrap()).unwrap();
-    assert_eq!(cakeys_core::id::sri(&spki), pinned, "the lock pins the certificate's subject key");
+    assert_eq!(cakeys_core::id::sri(&spki).as_str(), pinned, "the lock pins the certificate's subject key");
     let mut swapped: toml::Table = toml::from_str(text).unwrap();
     swapped["object"] = "crt".into();
     swapped["rfc7093m4"] = pinned.into();

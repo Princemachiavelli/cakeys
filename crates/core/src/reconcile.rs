@@ -850,7 +850,7 @@ mod tests {
         let err = compare(&t, &r, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap_err();
         assert!(matches!(err, KmError::FirstUse { ref got, .. } if got == SRI_A), "{err}");
         assert!(reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap());
-        assert_eq!(lock.objects["k"].ids["rfc7093m4"], SRI_A);
+        assert_eq!(lock.objects["k"].ids["rfc7093m4"].as_str(), SRI_A);
         assert_eq!(lock.realisation("s", "t").unwrap().observed.as_ref().unwrap().session, Session::User);
         assert!(!reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap(), "nothing new");
         compare(&t, &r, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap();
@@ -868,7 +868,7 @@ mod tests {
         reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
         lock.objects.remove("k");
         assert!(reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap());
-        assert_eq!(lock.objects["k"].ids["rfc7093m4"], SRI_A);
+        assert_eq!(lock.objects["k"].ids["rfc7093m4"].as_str(), SRI_A);
     }
 
     /// A changed spec and a changed policy, which a write exists to record, fail only a compare. A
