@@ -429,9 +429,10 @@ impl<'a> Effective<'a> {
                     Verdict::Unknown { why: format!("module profile {} records no OAEP probe", m.profile) },
                 )],
                 // The probe ran, and no hash completed a round trip.
-                Some([]) => vec![("OAEP".into(), Verdict::no(&m.profile, m.notes.get("oaep").cloned()))],
+                Some([]) => vec![("OAEP".into(), Verdict::no(&m.profile, m.wrap_oaep_failures()))],
                 Some(hashes) => {
-                    hashes.iter().map(|h| (h.clone(), Verdict::yes(&m.profile, m.notes.get("oaep")))).collect()
+                    let failures = m.wrap_oaep_failures();
+                    hashes.iter().map(|h| (h.clone(), Verdict::yes(&m.profile, failures.as_ref()))).collect()
                 }
             },
         }

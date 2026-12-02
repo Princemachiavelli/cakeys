@@ -27,13 +27,11 @@ pub(super) fn probe_wrapping(
         (Mechanism::RsaPkcsOaep(params), name)
     };
     let mut round_trips = Vec::new();
-    let mut failures = Vec::new();
     // The row of each hash is written in this loop. It is a yes when the host's blob decodes, or
     // an unverified yes from the module's own round trip when the host's blob cannot decide. It
     // is a no for the module's refusal or for the host's finding, and any other failure writes no
-    // row.
-    let mut failed = |made: &mut Made, profile: &mut Draft, name: &str, why: String, rv: Option<u64>| {
-        failures.push(format!("{name}: {why}"));
+    // row. The `--oaep` verdicts cite the evidence of each failure (`Effective::oaep`).
+    let failed = |made: &mut Made, profile: &mut Draft, name: &str, why: String, rv: Option<u64>| {
         let cap = Capability::WrapOaep(name.to_owned());
         match rv {
             None => profile.wrong(cap, why),
@@ -85,10 +83,6 @@ pub(super) fn probe_wrapping(
             }
             Err(e) => failed(made, profile, name, format!("wraps but does not unwrap: {}", ckr(&e)), token::rv_of(&e)),
         }
-    }
-    // All the failures go into one note under "oaep", which the `--oaep` verdicts cite.
-    if !failures.is_empty() {
-        profile.note("oaep".into(), failures.join("; "));
     }
     // An empty list means that the probe ran and no hash completed a round trip, which differs
     // from `None` (never probed).

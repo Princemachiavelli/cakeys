@@ -471,6 +471,41 @@ hash = "sha256:247889b0d71e2f67682b9e766bef971493511e2c77db7d488ee453c23ed50ff0"
 why = "The merge combined two changes to this file. 2d8a4d9 regenerated the rows, and 6d9d53f changed only the second header line, which now names `caprobe regenerate`. The merged file has the rows from 2d8a4d9 and the header from 6d9d53f, and no row differs from the record of 2d8a4d9. Every build probes a fresh token and compares the result with this file (crates/caprobe/tests/reference.rs)."
 rows = {}
 
+[[golden."profiles/modules/softhsm/2.7.toml".regenerated]]
+by = "the commit that adds this record (profile: record the module's refusal as rv on rows), which adds `rv` to capability rows (crates/profile/src/capability.rs) and has the probe write it (crates/caprobe/src/probe.rs). The profile was probed again on x86_64-linux with scripts/regen-profiles.sh and the Nix-built caprobe of that tree, and accepted."
+why = "Each no that the module's refusal of one call decided now records that refusal's return value by name (`rv`), so the loader and `Row::device_failed` read the device-failure class from a typed field instead of searching the evidence text. No answer, `by`, `via` or evidence changed."
+hash = "sha256:f0d45ae1e8c29d37378172fa4eaa970d532bd72c8314a85317d85532bfd2aab4"
+code-hash = "sha256:c21a6bf36db79a0a2bcf6d1cbeddfbdcae3b01ba214b0e4c09b3afec43746d96"
+[golden."profiles/modules/softhsm/2.7.toml".regenerated.rows]
+# now: { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA_1_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
+"capabilities.commit.hmac-sha1.CKK_GENERIC_SECRET.16" = { was = { answer = "no", by = "module", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA_1_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA224_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
+"capabilities.commit.hmac-sha224.CKK_GENERIC_SECRET.16" = { was = { answer = "no", by = "module", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA224_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA256_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
+"capabilities.commit.hmac-sha256.CKK_GENERIC_SECRET.16" = { was = { answer = "no", by = "module", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA256_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
+"capabilities.commit.hmac-sha384.CKK_GENERIC_SECRET.16" = { was = { answer = "no", by = "module", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
+"capabilities.commit.hmac-sha384.CKK_GENERIC_SECRET.32" = { was = { answer = "no", by = "module", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
+"capabilities.commit.hmac-sha512.CKK_GENERIC_SECRET.16" = { was = { answer = "no", by = "module", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
+"capabilities.commit.hmac-sha512.CKK_GENERIC_SECRET.32" = { was = { answer = "no", by = "module", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "valueLen = 48: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.generate.CKK_AES.48" = { was = { answer = "no", by = "module", evidence = "valueLen = 48: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "valueLen = 64: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.generate.CKK_AES.64" = { was = { answer = "no", by = "module", evidence = "valueLen = 64: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "valueLen = 8: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.generate.CKK_AES.8" = { was = { answer = "no", by = "module", evidence = "valueLen = 8: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "generation refused: CKR_MECHANISM_INVALID" }
+"capabilities.generate.CKK_EC_MONTGOMERY.curve25519" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_MECHANISM_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "generation refused: CKR_MECHANISM_INVALID" }
+"capabilities.generate.CKK_EC_MONTGOMERY.curve448" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_MECHANISM_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "wrapping fails: CKR_ARGUMENTS_BAD" }
+"capabilities.wrap.rsa-oaep.SHA-256" = { was = { answer = "no", by = "module", evidence = "wrapping fails: CKR_ARGUMENTS_BAD" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: (none)
+"notes.oaep" = { was = "SHA-256: wrapping fails: CKR_ARGUMENTS_BAD", why = "The probe no longer writes the `oaep` note. `Effective::oaep` builds the same text from the evidence of the `wrap.rsa-oaep.*` rows (`Profile::wrap_oaep_failures`), so the `--oaep` verdicts say what they said before." }
+
 [golden."profiles/modules/kryoptic/1.5.toml"]
 generator = ["@probe", "crates/caprobe/src/emit.rs", "@nixpkgs"]
 
@@ -556,6 +591,35 @@ hash = "sha256:a711505da6489542f9c4f994b6206cbf8ac7b032f80d4b3709ca8141787cbe0c"
 why = "The merge combined two changes to this file. 2d8a4d9 regenerated the rows, and 6d9d53f changed only the second header line, which now names `caprobe regenerate`. The merged file has the rows from 2d8a4d9 and the header from 6d9d53f, and no row differs from the record of 2d8a4d9. Every build probes a fresh token and compares the result with this file (crates/caprobe/tests/reference.rs)."
 rows = {}
 
+[[golden."profiles/modules/kryoptic/1.5.toml".regenerated]]
+by = "the commit that adds this record (profile: record the module's refusal as rv on rows), which adds `rv` to capability rows (crates/profile/src/capability.rs) and has the probe write it (crates/caprobe/src/probe.rs). The profile was probed again on x86_64-linux with scripts/regen-profiles.sh and the Nix-built caprobe of that tree, and accepted."
+why = "Each no that the module's refusal of one call decided now records that refusal's return value by name (`rv`), so the loader and `Row::device_failed` read the device-failure class from a typed field instead of searching the evidence text. No answer, `by`, `via` or evidence changed."
+hash = "sha256:3c9728ee259795976671c139e809810f962e0a3ef21e4439a89b6821e8a13527"
+code-hash = "sha256:d11eba1160d0920ead56736bc27642eea4cd2b212dfcc34756cddfc9c731fae5"
+[golden."profiles/modules/kryoptic/1.5.toml".regenerated.rows]
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.create.CKO_PUBLIC_KEY.CKK_EC.brainpoolP256r1" = { was = { answer = "no", by = "module", evidence = "C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.create.CKO_PUBLIC_KEY.CKK_EC.brainpoolP384r1" = { was = { answer = "no", by = "module", evidence = "C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.create.CKO_PUBLIC_KEY.CKK_EC.secp256k1" = { was = { answer = "no", by = "module", evidence = "C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.generate.CKK_RSA.512" = { was = { answer = "no", by = "module", evidence = "modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.import.CKK_DES3.24" = { was = { answer = "no", by = "module", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.import.CKK_EC.brainpoolP256r1" = { was = { answer = "no", by = "module", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.import.CKK_EC.brainpoolP384r1" = { was = { answer = "no", by = "module", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.import.CKK_EC.secp256k1" = { was = { answer = "no", by = "module", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.import.CKK_SHA224_HMAC.32" = { was = { answer = "no", by = "module", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.import.CKK_SHA_1_HMAC.32" = { was = { answer = "no", by = "module", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_MECHANISM_PARAM_INVALID", evidence = "unavailable: C_Sign (proof of possession): CKR_MECHANISM_PARAM_INVALID: Function::SignInit" }
+"capabilities.prove.pop-sign.CKK_EC_EDWARDS.edwards448" = { was = { answer = "no", by = "module", evidence = "unavailable: C_Sign (proof of possession): CKR_MECHANISM_PARAM_INVALID: Function::SignInit" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+
 [golden."profiles/modules/tpm2-pkcs11/1.10+swtpm.toml"]
 generator = ["@probe", "crates/caprobe/src/emit.rs", "@nixpkgs", "crates/tpm2-pkcs11/src/**/*.rs"]
 
@@ -573,6 +637,51 @@ by = "6d9d53f, whose header names `caprobe regenerate`"
 hash = "sha256:9807697a8049dd553bdc4cf5da0962d198ee5121cea60b44ba5d15d6b7e3b1ca"
 why = "header only: the emitter's second line names `caprobe regenerate`, the one regeneration command (crates/caprobe/src/emit.rs), applied by hand with it; every build regenerates this file and compares it byte for byte, so it is the emitter's or the build fails"
 rows = {}
+
+[[golden."profiles/modules/tpm2-pkcs11/1.10+swtpm.toml".regenerated]]
+by = "the commit that adds this record (profile: record the module's refusal as rv on rows), which adds `rv` to capability rows (crates/profile/src/capability.rs) and has the probe write it (crates/caprobe/src/probe.rs). The profile was probed again on x86_64-linux with scripts/regen-profiles.sh and the Nix-built caprobe of that tree, and accepted."
+why = "Each no that the module's refusal of one call decided now records that refusal's return value by name (`rv`), so the loader and `Row::device_failed` read the device-failure class from a typed field instead of searching the evidence text. No answer, `by`, `via` or evidence changed."
+hash = "sha256:04ce880b3643dd84daacbb040b47336aa004b3e677cc7eecd39c5320df321677"
+code-hash = "sha256:f29a675345a087baf9a24c78ec1c358db64f41121e68ffb3a832591b88915527"
+[golden."profiles/modules/tpm2-pkcs11/1.10+swtpm.toml".regenerated.rows]
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "unsupported: C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.create.CKO_DATA" = { was = { answer = "no", by = "module", evidence = "unsupported: C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "valueLen = 16: CKR_FUNCTION_NOT_SUPPORTED" }
+"capabilities.generate.CKK_AES.16" = { was = { answer = "no", by = "module", evidence = "valueLen = 16: CKR_FUNCTION_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "valueLen = 24: CKR_FUNCTION_NOT_SUPPORTED" }
+"capabilities.generate.CKK_AES.24" = { was = { answer = "no", by = "module", evidence = "valueLen = 24: CKR_FUNCTION_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "valueLen = 32: CKR_FUNCTION_NOT_SUPPORTED" }
+"capabilities.generate.CKK_AES.32" = { was = { answer = "no", by = "module", evidence = "valueLen = 32: CKR_FUNCTION_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "valueLen = 48: CKR_FUNCTION_NOT_SUPPORTED" }
+"capabilities.generate.CKK_AES.48" = { was = { answer = "no", by = "module", evidence = "valueLen = 48: CKR_FUNCTION_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "valueLen = 64: CKR_FUNCTION_NOT_SUPPORTED" }
+"capabilities.generate.CKK_AES.64" = { was = { answer = "no", by = "module", evidence = "valueLen = 64: CKR_FUNCTION_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "valueLen = 8: CKR_FUNCTION_NOT_SUPPORTED" }
+"capabilities.generate.CKK_AES.8" = { was = { answer = "no", by = "module", evidence = "valueLen = 8: CKR_FUNCTION_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_CURVE_NOT_SUPPORTED", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }
+"capabilities.generate.CKK_EC.brainpoolP256r1" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_CURVE_NOT_SUPPORTED", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }
+"capabilities.generate.CKK_EC.brainpoolP384r1" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_CURVE_NOT_SUPPORTED", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }
+"capabilities.generate.CKK_EC.secp256k1" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "generation refused: CKR_MECHANISM_INVALID" }
+"capabilities.generate.CKK_EC_EDWARDS.edwards25519" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_MECHANISM_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "generation refused: CKR_MECHANISM_INVALID" }
+"capabilities.generate.CKK_EC_EDWARDS.edwards448" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_MECHANISM_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "generation refused: CKR_MECHANISM_INVALID" }
+"capabilities.generate.CKK_EC_MONTGOMERY.curve25519" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_MECHANISM_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "generation refused: CKR_MECHANISM_INVALID" }
+"capabilities.generate.CKK_EC_MONTGOMERY.curve448" = { was = { answer = "no", by = "module", evidence = "generation refused: CKR_MECHANISM_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "modulusBits = 4096: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.generate.CKK_RSA.4096" = { was = { answer = "no", by = "module", evidence = "modulusBits = 4096: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID" }
+"capabilities.generate.CKK_RSA.512" = { was = { answer = "no", by = "module", evidence = "modulusBits = 512: CKR_ATTRIBUTE_VALUE_INVALID" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }
+"capabilities.prove.pop-unwrap.CKK_RSA.1024" = { was = { answer = "no", by = "module", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }
+"capabilities.prove.pop-unwrap.CKK_RSA.2048" = { was = { answer = "no", by = "module", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
+# now: { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }
+"capabilities.prove.pop-unwrap.CKK_RSA.3072" = { was = { answer = "no", by = "module", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }, why = "The probe now records the module's return value as `rv`, the CKR_* name that the evidence already gave. The answer, `by` and the evidence are unchanged." }
 
 [golden."spec-coverage/cakeys.toml"]
 generator = ["crates/*/src/**/*.rs", "spec-coverage/manual.toml", "profiles/baselines/pkcs11-3.2.toml"]
