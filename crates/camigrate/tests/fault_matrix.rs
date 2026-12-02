@@ -25,8 +25,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-// There is one test for each class of injected fault, written out by hand, because
-// nix/test-count.py does not count a test that a macro generates.
+// There is one test for each class of injected fault, so the name of a failing test names its
+// class.
 
 /// Runs the class OK ([`run_table`]): a call that returns `CKR_OK` but does nothing, and a state
 /// that no injected fault makes (a profile's unverified row).

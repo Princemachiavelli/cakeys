@@ -597,7 +597,7 @@ fn reconcile_refines_the_lock_model() {
 /// the model or listed in `LEFT_OUT` with its reason, and never both. Every rule with which the
 /// model refuses is a lock check, `identity.material` or `FirstUse`. That every check that
 /// `reconcile.rs` names is a lock check or `identity.material`, so that each refusal of `reconcile`
-/// maps to the model through its check, is checks.source-lint's (nix/source-lint.py). A refusal that the model leaves out fails the replay and is
+/// maps to the model through its check, is checks.source-lint's (`cargo xtask tidy`). A refusal that the model leaves out fails the replay and is
 /// never counted as a modelled rule. For example, when a second spec of one token object records
 /// the object with less than the first spec established, the refusal names `lock.same-object`,
 /// although its message ends with the message of the rule that it extends.

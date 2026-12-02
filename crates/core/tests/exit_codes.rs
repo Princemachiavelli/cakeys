@@ -1,6 +1,6 @@
 //! These tests check that the exit-code tables that the documentation gives are the codes with which
 //! the errors exit. The codes that the sources' comments give (`` `Variant` (NN) ``) are
-//! checks.source-lint's (nix/source-lint.py).
+//! checks.source-lint's (`cargo xtask tidy`).
 
 use cakeys_core::KmError;
 use std::path::Path;

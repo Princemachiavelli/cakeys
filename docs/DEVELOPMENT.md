@@ -19,7 +19,11 @@ so run the repository's scripts through `nix develop -c`.
   needs a `# Panics` section in its doc comment. An exemption from a lint is written at the site
   that needs it, as `#[expect(lint, reason = "…")]`. `Cargo.toml` allows `#[allow(…, reason)]`
   only where `#[expect]` cannot be fulfilled: on a `use` item, or where the lint does not fire in
-  every test binary.
+  every test binary. `clippy.toml` holds the policies clippy can say (`disallowed-methods`).
+- The repository's own checks over its sources, docs and test inventory are a Rust crate,
+  `crates/xtask`, run as `nix develop -c cargo xtask <check>` (`tidy`, `doc-references`,
+  `claims`, `test-count`, `mutants-scopes`, `mutants-baseline`; `--help` lists them). The flake's
+  checks run the same binary in the sandbox. Its tests are normal `#[test]`s, in the crane build.
 - **After a significant change:** run `nix build .#checks-crane-only`. It builds every check
   except the fuzz smoke run and the Kani proofs, whose builds cannot reuse the dependencies of the
   crane build. The crane build caches its dependencies for each `Cargo.lock`.
@@ -57,7 +61,7 @@ so run the repository's scripts through `nix develop -c`.
   examples (`examples/lib.sh`) all source it. Because each test has tokens of its own, the tests
   run in parallel, and no test depends on what another test left on a token. On 2026-11-14, the
   268 tests of that time ran in about 40 s, where the camigrate suite alone had taken 130 s on one
-  thread. The source now has 900 tests (`nix develop -c python3 -I nix/test-count.py .`).
+  thread. `checks.test-count` prints each test binary's count from cargo-nextest's list.
   `nix build .#cakeys-crane` runs this test run alone.
 - `scripts/local-tests.sh [nextest arguments]` runs the same test run outside Nix, in seconds per
   test. It is the quickest way to test a change to how cakeys uses a token. The script builds
@@ -113,7 +117,7 @@ what it needs, and when it must pass.
 
 | Tier | What | Needs | Must pass |
 |---|---|---|---|
-| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each universal claim of the documents that say what the tools guarantee names its tests in `docs/claims.toml`, or is counted against a number that only goes down). It holds `test-count`, `oracle-count` (no test file asserts on a tool's prose more often than `nix/oracle-count.toml` allows, and that number only goes down), `source-lint` (the policies over the Rust sources that no type, visibility or clippy lint holds, read by token) and `mutants-scopes`. It holds `ledger`, which also covers the golden files: each change to a file that a build regenerates and compares with is recorded with the rows that it moved and why, and on a pull request, `nix/golden-rows.py` in the `light` job requires that each record lists exactly the rows that its change moved and that each change of a watched golden file has a record. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
+| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each universal claim of the documents that say what the tools guarantee names its tests in `docs/claims.toml`). It holds `test-count` (each test binary keeps the tests that `nix/test-count.toml` gives it), `oracle-count` (no test file asserts on a tool's prose more often than `nix/oracle-count.toml` allows, and that number only goes down), `source-lint` (`cargo xtask tidy`: the policies over the Rust sources that no type, visibility or clippy lint holds) and `mutants-scopes`. It holds `ledger`, which also covers the golden files: each change to a file that a build regenerates and compares with is recorded with the rows that it moved and why, and on a pull request, `nix/golden-rows.py` in the `light` job requires that each record lists exactly the rows that its change moved and that each change of a watched golden file has a record. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
 | T1 | `.#checks-vm`: the NixOS VM tests and the fuzz smoke run. On a pull request, the token tier of the mutation gate is also T1 | Linux with KVM | before a merge, or within a day after it. When T1 fails, the fix is a new commit, and it comes before other work |
 | T2 | the YubiKey, AMD fTPM, Cloud KMS and CloudHSM suites and probes (`nix run .#coverage-full`, `scripts/cloud/*.sh`) | the device, or a cloud account that bills | on a schedule or before a release, and recorded in the [ledger](CAPROBE.md#the-ledger) |
 
@@ -206,14 +210,14 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 | `checks.minimal` | package build | cakeys, caprobe and camigrate build without their `tpm2` and `ykcs11` features, and so without tpm2-tss and sqlite |
 | `checks.doc` | package build | rustdoc over every crate, private items included, with `-D warnings`, so every doc link must resolve. Write an evidence tag in a doc comment as `\[run\]`; otherwise rustdoc reads it as a link |
 | `checks.msrv` | package build | `cargo check --all-targets` with the toolchain at `Cargo.toml`'s `rust-version` (from rust-overlay), with the dependencies built by that toolchain too |
-| `checks.doc-references` | sandbox | Checks that what the docs and the Rust comments cite exists (`nix/doc-references.py`; its fixture tests in `nix/doc-references-test.py` run first). A test or function that the docs name in backticks (a snake name of four or more words) must be a `fn` in `crates/` or `fuzz/`. In a `//`, `///` or `//!` comment, a snake name (`a_b`) must be a name that the Rust code defines (an item, field, variant, parameter or module) or uses in a way that only an item can be used (after `.` or `::`, or in a `use`). In both, each segment of a path (`KeyAlg::of_spki`) must pass the same test. So the names of std, cryptoki and other dependencies pass without a list, and so does a path that starts at another crate. Every `docs/*.md` file and every Rust source (`crates/…/*.rs`) cited from the docs, the sources, the scripts or Nix must exist, and every relative Markdown link must resolve. A script must not keep its own copy of the exit-code table. The script lists the names of software that the code never names, and the paths of other software, each with what it is; an entry that no citation needs fails |
-| `checks.claims` | sandbox | `nix/claims.py` and its fixture tests (`nix/claims-test.py`). A line of CAKEYS, CAMIGRATE, CAPROBE or DESIGN.md that speaks for every case (every, never, always, the one way, …) about a security subject (a PIN, the lock, a slot, plaintext, …) must be registered in `docs/claims.toml`, either with the tests that hold it (each a `fn`) or as descriptive with the reason, or it is counted against `max-unregistered`. The check fails when the count is above that number and when it is below it, so the number changes only in a diff. The fixture tests keep the number at or below its first value. Each bullet of [DESIGN.md §8.1](DESIGN.md#81-enforced-with-tests), "Enforced (with tests)", must name in backticks a test that holds it (a `#[test]` fn, or a NixOS test as `checks.<name>`) |
+| `checks.doc-references` | sandbox | Checks that what the docs and the Rust comments cite exists (`cargo xtask doc-references`, over the sources as `syn` parses them; its tests are `crates/xtask`'s). A test or function that the docs name in backticks (a snake name of four or more words) must be a `fn` in `crates/` or `fuzz/`. In a `//`, `///` or `//!` comment, a snake name (`a_b`) must be a name that the Rust code defines (an item, field, variant, parameter or module) or uses in a way that only an item can be used (after `.` or `::`, in a `use`, an attribute or a macro's body). A link in a doc comment (``[`Type::item`]``) is rustdoc's: `checks.doc` denies a broken one, and this check covers what rustdoc does not read (a name in plain backticks, a `//` comment, the docs' Markdown). In both, each segment of a path (`KeyAlg::of_spki`) must pass the same test. So the names of std, cryptoki and other dependencies pass without a list, and so does a path that starts at another crate. Every `docs/*.md` file and every Rust source (`crates/…/*.rs`) cited from the docs, the sources, the scripts or Nix must exist, and every relative Markdown link must resolve. A script must not keep its own copy of the exit-code table. The check lists the names of software that the code never names, and the paths of other software, each with what it is; an entry that no citation needs fails |
+| `checks.claims` | sandbox | `cargo xtask claims`. A line of CAKEYS, CAMIGRATE, CAPROBE or DESIGN.md that speaks for every case (every, never, always, the one way, …) about a security subject (a PIN, the lock, a slot, plaintext, …) must be registered in `docs/claims.toml`, either with the tests that hold it or as descriptive with the reason; an unregistered claim fails. Each bullet of [DESIGN.md §8.1](DESIGN.md#81-enforced-with-tests), "Enforced (with tests)", must name in backticks a test that holds it. A test is one of cargo-nextest's list from the crane build (a macro's test too), and a NixOS or Nix test is named as `checks.<name>`. A build without every feature (darwin) lists fewer tests; there a name the list lacks is printed, not refused |
 | `checks.ledger` | sandbox | `nix/ledger.py` and its fixture tests (`nix/ledger-test.py`). Every file that `profiles/LEDGER.toml` records from a run on hardware or a cloud must be the file that the ledger records, every hand edit since the run must be listed, and the code on the file's path must be the run's code or an acknowledged change. Every module profile must have an entry. Every regeneration must be `caprobe regenerate`, which probes RSA up to `[regen] rsa-max-bits`. Every golden file (a file that a build regenerates and compares with) must be the file that a record names, and that record may list only rows that moved, each with a written reason (CAPROBE.md, "The ledger") |
 | `checks.formatting` | treefmt | `nix fmt` would change nothing. The check runs the formatters and linters in `treefmt.nix`: rustfmt with `rustfmt.toml`, nixfmt, taplo, shfmt, rumdl, keep-sorted, statix, deadnix, shellcheck and typos |
-| `checks.test-count` | sandbox | No test binary may have fewer tests in its source than `nix/test-count.toml` gives it (`nix/test-count.py`; its own tests in `nix/test-count-tests.py` run first, after those of `nix/rust-lexer.py`, the lexer that the `nix/` scripts read Rust sources with). See "No test goes unnoticed" below |
+| `checks.test-count` | sandbox | No test binary may have fewer tests than `nix/test-count.toml` gives it (`cargo xtask test-count`), counted from cargo-nextest's list of the crane build's tests. See "No test goes unnoticed" below |
 | `checks.oracle-count` | sandbox | No integration test file may have more prose assertion sites than `nix/oracle-count.toml` gives it, and a file that the manifest does not name may have none. A prose assertion site is an assert whose subject calls `.contains(…)` on a tool's stderr, stdout or rows. Exit-code sites are counted but not limited (`nix/oracle-count.py`; its fixture tests in `nix/oracle-count-tests.py` run first). A test of a refusal asserts the exit code, the rule that its row names and the state that it left, through `Workdir::refused` (`crates/cli/tests/common/state.rs`), instead of the prose. The check also fails when a number is above its file's count, so a diff that removes a site also lowers the manifest, as `claims` does. `--write` lowers the numbers and never raises them |
-| `checks.source-lint` | sandbox | The policies over the Rust sources that no type, visibility or clippy lint can hold, read by token with `nix/rust-lexer.py` (`nix/source-lint.py`; its fixture tests in `nix/source-lint-tests.py` run first). Every test skips through `crates/test-skip.rs`. The harness helpers of `crates/cli/tests/common/` are written once, and no test reads a hardware suite's opt-in variable past `opted_in`. A test that puts its own p11-fault in front of a module is in `nix/test-tokens.sh`'s untraced case. Each `[[unit]]` row of a fault table names a `fn` that fires its rule. `crates/cli/tests/rules.toml` and `crates/camigrate/tests/rules.toml` give every plan rule the `#[test]` fns that hold it, or the reason that no path meets it. Only the parsers call `Reason::malformed`. Every check by which `reconcile.rs` refuses is a lock check or `identity.material`. Every `mod fuzzing` carries `#[cfg(any(test, feature = "fuzzing", kani))]`. Every `` `Variant` (NN) `` in a comment of a crate's `src/` gives the code with which that `KmError` exits. Each policy fails when it finds nothing to check |
-| `checks.mutants-scopes` | sandbox | Every source file of a workspace crate must be in a scope of one of the mutation gate's tiers, or be left out with a reason. Every pattern in `nix/mutants-scopes.toml` must match a source file, and every part of a scope's `re` must match a function (`nix/mutants-scopes.py`; its fixture tests in `nix/mutants-scopes-tests.py` run first). So a new crate, a new file, or a renamed file or function fails the check until the scopes decide it ("Mutation testing" below) |
+| `checks.source-lint` | sandbox | The policies over the Rust sources that no type, visibility or clippy lint can hold (`cargo xtask tidy`, over the sources as `syn` parses them and a macro's body by its tokens; its tests are `crates/xtask`'s). Every test skips through `crates/test-skip.rs`. The harness helpers of `crates/cli/tests/common/` are written once, and no test reads a hardware suite's opt-in variable past `opted_in`. A test that puts its own p11-fault in front of a module is in `nix/test-tokens.sh`'s untraced case. Each `[[unit]]` row of a fault table names a `fn` that fires its rule. `crates/cli/tests/rules.toml` and `crates/camigrate/tests/rules.toml` give every plan rule the `#[test]` fns that hold it, or the reason that no path meets it. Every check by which `reconcile.rs` refuses is a lock check or `identity.material`. Every `mod fuzzing` carries `#[cfg(any(test, feature = "fuzzing", kani))]`. Every `` `Variant` (NN) `` in a comment of a crate's `src/` gives the code with which that `KmError` exits. Each policy fails when it finds nothing to check. That only the parsers call `Reason::malformed` is clippy's (`clippy.toml`'s `disallowed-methods`, with an `#[expect]` in each parser, which fails once the parser stops calling it) |
+| `checks.mutants-scopes` | sandbox | Every source file that cargo-mutants would mutate must be in a scope of one of the mutation gate's tiers (`nix/mutants-scopes.toml`), or be excluded with its reason in cargo-mutants' own configuration (`.cargo/mutants.toml`, `exclude_globs`). Every pattern and exclusion must match a file, and every part of a scope's `re` must match one of the scope's mutants (`cargo xtask mutants-scopes`, from `cargo mutants --list-files` and `--list`, which build nothing). So a new crate, a new file, or a renamed file or function fails the check until the scopes decide it ("Mutation testing" below) |
 | `scripts/xversion.sh` | by hand, for each refactor | A lock recorded by one build verifies, compares and records again byte-identically with another build, for every object class |
 
 `tests/yubikey.rs` and the camigrate YubiKey import (`crates/camigrate/tests/yubikey.rs`) are
@@ -240,18 +244,19 @@ suite's require variable is set without them, the suite fails, instead of passin
 nothing. `scripts/coverage-full.sh` sets each require variable together with its suite's
 variables, and only for that suite's pass.
 
-**No test goes unnoticed.** `checks.test-count` counts each test binary's tests in the source and
-fails where a binary has fewer than `nix/test-count.toml` gives it. `nix/test-count.py` counts
-every `#[test]` that the binary's root reaches through `mod` and `#[path]`, whatever its `cfg`,
-under nextest's name for the binary. When a test goes away, bring it back, or lower the manifest
-(`--write`) in the same diff and say why. A new test needs no edit. The check runs on every system
-in seconds: `nix develop -c python3 -I nix/test-count.py .` names the tests that are gone since the
-manifest's commit (or since `--base <rev>`). At run time, nextest writes every test that it ran to
-`<target>/nextest/default/junit.xml` (`.config/nextest.toml`), and `skip` logs each skip to
-`$CAKEYS_SKIP_LOG` (`test_env`). After the check phase and after `scripts/local-tests.sh`,
-`nix/test-count.py --junit` prints each binary's counts of tests run and skipped, and the skips by
-name. It fails when a binary that the run's cargo arguments build ran other tests than its source
-has, which means that a binary was lost or a test was left out. When `scripts/local-tests.sh` is
+**No test goes unnoticed.** The crane build's check phase writes cargo-nextest's list of the tests
+that its cargo arguments build (`cargo nextest list --message-format json`, its `testlist`
+output), every test that a macro makes included. `checks.test-count` (`cargo xtask test-count`)
+counts each test binary's tests in that list, under nextest's name for the binary, and fails where
+a binary has fewer than `nix/test-count.toml` gives it. When a test goes away, bring it back, or
+lower the manifest in the same diff and say why: `cargo xtask test-count --list <list> --write`
+records the list as it is. A new test needs no edit. The manifest is the full build's: a build
+without every feature (darwin, without tpm2) lists fewer tests and only reports its counts. At
+run time, nextest writes every test that it ran to `<target>/nextest/default/junit.xml`
+(`.config/nextest.toml`), and `skip` logs each skip to `$CAKEYS_SKIP_LOG` (`test_env`). After the
+check phase and after `scripts/local-tests.sh`, `cargo xtask test-count --junit` prints each
+binary's counts of tests run and skipped, and the skips by name. It fails when a binary ran other
+tests than the run's list has, which means that a binary was lost or a test was left out. When `scripts/local-tests.sh` is
 given nextest arguments, it only reports. Every nextest run that the builds and the scripts start
 passes `--no-tests=fail`.
 
@@ -278,17 +283,17 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   mutated package's own tests. For each mutant that those tests miss, it then runs every crate's
   tests under cargo-nextest with a token set per test, except the kryoptic, p11-kit, surface and
   harness test binaries. A mutant takes minutes there. The tier has about 1,900 mutants.
-- The table `left-out` gives the reason for every other source file.
-- `checks.mutants-scopes` (T0) compares the file with the workspace. A new crate, a new file, and
-  a renamed file or function fail that check until the file lists them.
+- cargo-mutants' own configuration, `.cargo/mutants.toml`, excludes every other source file
+  (`exclude_globs`), each with its reason.
+- `checks.mutants-scopes` (T0) compares both files with what cargo-mutants lists. A new crate, a
+  new file, and a renamed file or function fail that check until the files decide them.
 
 **The baseline.** `nix/mutants-baseline.toml` lists the survivors that may stay, by file, and
-`nix/mutants-baseline.py` (`nix run .#mutants-gate`) compares a report with it.
+`cargo xtask mutants-baseline` (`nix run .#mutants-gate`) compares a report with it.
 
-- An entry's key is `<function>: <genre> <original>→<replacement>`, with a space and `#k` added
-  for the k-th identical key in one function. A mutant outside any function, such as a constant's
-  value, has no `<function>:` part. The key holds no line number, so an edit above a mutant does
-  not change its key.
+- An entry's key is cargo-mutants' own name for the mutant without its `file:line:col:` prefix
+  (`replace == with != in compare`), with a space and `#k` added for the k-th identical name in
+  one file. The key holds no line number, so an edit above a mutant does not change its key.
 - An entry's value is the reason that the mutant may stay: a string for a reviewed entry, or
   `{ why = "seeded <date>", reviewed = false }` for an entry that a sweep added and that no one
   has reviewed yet.

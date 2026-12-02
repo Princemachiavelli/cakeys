@@ -2,7 +2,7 @@
 //! the scrubbed environment, the opt-in variables, bounded runs, and the refusal check. They need
 //! no token, module or environment. What the harness requires of every crate's test sources (one
 //! skip helper, its helpers written once, opt-ins through `opted_in`, the fault-shim tests
-//! untraced) is checks.source-lint's (nix/source-lint.py).
+//! untraced) is checks.source-lint's (`cargo xtask tidy`).
 
 mod common;
 
