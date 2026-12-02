@@ -368,13 +368,20 @@ mod tests {
                 assert!(matches!(&e, KmError::Unsupported(m) if m.contains(said)), "{said}: {e}");
             }
         }
-        // The error gives the parser's own message, not a generic "does not read it".
-        let e = verify(&off_curve, b"m", &[0u8; 64], V15).unwrap_err().to_string();
-        let reason = e.split("refuses it: ").nth(1).unwrap_or_default();
-        assert!(!reason.is_empty(), "{e}");
-        let e = verify(&rsa768, b"m", &[0u8; 64], V15).unwrap_err().to_string();
-        let reason = e.split("2^33 - 1; ").nth(1).and_then(|r| r.split(')').next()).unwrap_or_default();
-        assert!(!reason.is_empty() && e.contains("token-asserted"), "{e}");
+        // The error gives the parser's own message ([`sig::Refused::Key`]), not a generic "does
+        // not read it".
+        let parsers = [
+            (&off_curve[..], sig::ecdsa(&off_curve, b"m", &[0u8; 64], sig::Encoding::Raw, None)),
+            (&rsa768[..], sig::rsa_pkcs1v15::<Sha256>(&rsa768, b"m", &[0u8; 64])),
+        ];
+        for (spki, refused) in parsers {
+            let Some(Err(sig::Refused::Key(why))) = refused else { panic!("{refused:?}") };
+            assert_ne!(why, "");
+            let e = verify(spki, b"m", &[0u8; 64], V15).unwrap_err();
+            assert!(matches!(&e, KmError::Unsupported(m) if m.contains(&why)), "{why}: {e}");
+        }
+        let e = verify(&rsa768, b"m", &[0u8; 64], V15).unwrap_err();
+        assert!(matches!(&e, KmError::Unsupported(m) if m.contains("token-asserted")), "{e}");
     }
 
     #[test]

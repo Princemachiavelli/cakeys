@@ -12,8 +12,7 @@
 //! The control is a run of the binary, not a second in-process `caprobe::main_from` call. The
 //! profile set is built once per process, and a later call reuses it only for the same profile
 //! directories (caprobe's lib.rs), so the control has its own process and stays independent of
-//! the run under test. (This was required when a second activation was refused. Now that
-//! `main_from` reuses the set, it is a choice.)
+//! the run under test.
 
 #[path = "../../cli/tests/common/mod.rs"]
 mod common;
@@ -22,6 +21,8 @@ use cakeys_core::KmError;
 use cakeys_core::config::ModuleInfo;
 use cakeys_core::types::ObjectClass;
 use cakeys_pkcs11::{Attributes, Half, Provider, Template, Via};
+use cakeys_profile::profile::Why;
+use cakeys_profile::{Answer, By, Capability, Profile, Row};
 use common::*;
 use std::process::ExitCode;
 use std::sync::Mutex;
@@ -62,8 +63,7 @@ impl Provider for RefusesSecrets {
             Template::Generate(d, Half::Key) if d.object.curve.as_deref() == Some("secp256k1") => {
                 Err(KmError::Unsupported("the test provider refuses secp256k1".into()))
             }
-            // Each kind of move template is refused for one input (these refusals used to be
-            // written as the module's no).
+            // Each kind of move template is refused for one input.
             Template::Import(d, Via::CreateObject) if d.object.curve.as_deref() == Some("secp384r1") => {
                 Err(KmError::Unsupported("the test provider refuses the secp384r1 import".into()))
             }
@@ -84,7 +84,9 @@ fn the_write_probes_make_their_secret_keys_through_the_provider() {
     let Some(module) = suite_var(SOFTHSM.module_var, SOFTHSM.require_var, test) else { return };
     let w = Workdir::new(test);
     let tokens = reference_tokens(&module, &w.dir);
-    w.write_config(&tokens.replacen("[tokens.ref]\n", "[tokens.ref]\nprovider = \"refuses-secrets\"\n", 1));
+    let mut refusing: toml::Table = toml::from_str(&tokens).unwrap();
+    refusing["tokens"]["ref"].as_table_mut().unwrap().insert("provider".into(), "refuses-secrets".into());
+    w.write_config(&toml::to_string(&refusing).unwrap());
     let (config, out) = (w.dir.join("keys.toml"), w.dir.join("profile.toml"));
     let registry = caprobe::default_registry().with(RefusesSecrets);
     let args = ["caprobe", "--config", config.to_str().unwrap(), "probe", "--token", "ref", "--write-probes"];
@@ -93,39 +95,43 @@ fn the_write_probes_make_their_secret_keys_through_the_provider() {
     let more = ["--rsa-max-bits", "2048", "--out", out.to_str().unwrap()];
     let exit = caprobe::main_from(&registry, args.iter().chain(&more));
     assert!(exit == ExitCode::SUCCESS, "{exit:?}");
-    let profile = std::fs::read_to_string(&out).unwrap();
+    let profile = read_profile(&out);
     // The probe ran its write probes, because the RSA keys proved possession.
-    assert!(profile.contains("\"prove.pop-unwrap.CKK_RSA.1024\" = { answer = \"yes\", by = \"host\" }"), "{profile}");
+    assert_eq!(row(&profile, "prove.pop-unwrap.CKK_RSA.1024"), Some(&yes_by_host()));
     // But the probe made no AES key to wrap.
-    assert!(!profile.contains("wrap.rsa-oaep."), "{profile}");
+    let wraps: Vec<String> =
+        profile.capabilities.keys().map(Capability::to_string).filter(|c| c.starts_with("wrap.rsa-oaep.")).collect();
+    assert_eq!(wraps, Vec::<String>::new());
     // A key pair that the provider refused was never requested from the module, so it has no
-    // row: neither a yes nor the module's no (it used to be written as the module's refusal).
-    assert!(!profile.contains("\"generate.CKK_EC.secp256k1\" = {"), "{profile}");
-    assert!(profile.contains("\"generate.CKK_EC.secp256r1\" = { answer = \"yes\", by = \"host\" }"), "{profile}");
+    // row: neither a yes nor the module's no.
+    assert_eq!(row(&profile, "generate.CKK_EC.secp256k1"), None);
+    assert_eq!(row(&profile, "generate.CKK_EC.secp256r1"), Some(&yes_by_host()));
     // A move that the provider refused also has no row. Each one is an `[untested]` entry with
     // the reason `cakeys`, never a no row, and the control below shows that the module accepts
     // each one.
-    for cap in ["import.CKK_EC.secp384r1", "create.CKO_PUBLIC_KEY.CKK_EC.secp521r1", "create.CKO_DATA"] {
-        assert!(!profile.contains(&format!("\"{cap}\" = {{ answer")), "{cap}: {profile}");
-        assert!(profile.contains(&format!("\"{cap}\" = {{ why = \"cakeys\"")), "{cap}: {profile}");
+    for cap in REFUSED_MOVES {
+        assert_eq!(row(&profile, cap), None, "{cap}");
+        assert_eq!(profile.untested.get(cap).map(|u| u.why), Some(Why::Cakeys), "{cap}");
     }
-    assert!(!profile.contains("answer = \"no\", by = \"module\", evidence = \"the test provider"), "{profile}");
-    let loaded = cakeys_profile::Profile::from_toml(&profile).unwrap();
-    assert_eq!(loaded.untested_problems(), Vec::<String>::new());
-    // The move probes also asked the provider (before this check, no test reached these hooks with
-    // a provider of its own).
+    // No other row is the provider's refusal written as the module's no.
+    let provider_said = |r: &&Row| r.evidence.as_deref().is_some_and(|e| e.starts_with("the test provider"));
+    let module_nos: Vec<&Row> =
+        profile.capabilities.values().filter(|r| r.by == Some(By::Module)).filter(provider_said).collect();
+    assert_eq!(module_nos, Vec::<&Row>::new());
+    assert_eq!(profile.untested_problems(), Vec::<String>::new());
+    // The move probes also asked the provider.
     let asked = ASKED.lock().unwrap().clone();
     for kind in ["generate", "import create-object", "import unwrap", "public half", "object"] {
         assert!(asked.iter().any(|a| a == kind), "no {kind} template asked: {asked:?}");
     }
 
     // The control: the same probe with the default providers wraps, so the missing rows come
-    // from the provider's refusal and not from these arguments (a check of the absence alone once
-    // passed whatever else stopped the wrap probes).
+    // from the provider's refusal and not from these arguments: a check of the absence alone
+    // would pass whatever else stopped the wrap probes.
     w.write_config(&tokens);
     // The control writes onto a copy of the committed softhsm/2.7 profile, from which this probe
     // (RSA up to 2048 bits) differs. The result goes beside the file as `.new` until it is
-    // accepted (a regeneration once replaced the file that it was then compared with).
+    // accepted, so the file that it is compared with stays as it was.
     let committed =
         cakeys_profile::embedded::PROFILE_FILES.iter().find(|(p, _)| p.ends_with("softhsm/2.7.toml")).unwrap().1;
     let target = w.dir.join("control.toml");
@@ -139,16 +145,35 @@ fn the_write_probes_make_their_secret_keys_through_the_provider() {
         committed,
         "a probe without --accept replaced its --out file"
     );
-    let profile = std::fs::read_to_string(&control).unwrap();
-    assert!(profile.contains("\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\", by = \"host\" }"), "{profile}");
-    assert!(profile.contains("\"generate.CKK_EC.secp256k1\" = { answer = \"yes\", by = \"host\" }"), "{profile}");
-    for cap in ["import.CKK_EC.secp384r1", "create.CKO_PUBLIC_KEY.CKK_EC.secp521r1", "create.CKO_DATA"] {
-        assert!(profile.contains(&format!("\"{cap}\" = {{ answer = \"yes\"")), "{cap}: {profile}");
+    let profile = read_profile(&control);
+    assert_eq!(row(&profile, "wrap.rsa-oaep.SHA-1"), Some(&yes_by_host()));
+    assert_eq!(row(&profile, "generate.CKK_EC.secp256k1"), Some(&yes_by_host()));
+    for cap in REFUSED_MOVES {
+        assert_eq!(row(&profile, cap).map(|r| r.answer), Some(Answer::Yes), "{cap}");
     }
     // When the result is accepted, it replaces the file, and no `.new` file is left beside it.
     let o = Run::new(BIN, &config).output(&[&control_args[..], &["--accept"]].concat());
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(!control.exists(), "a stale .new stayed beside the accepted profile");
-    let profile = std::fs::read_to_string(&target).unwrap();
-    assert!(profile.contains("\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\", by = \"host\" }"), "{profile}");
+    assert_eq!(row(&read_profile(&target), "wrap.rsa-oaep.SHA-1"), Some(&yes_by_host()));
+}
+
+/// The moves that [`RefusesSecrets`] refuses, by their capability.
+const REFUSED_MOVES: [&str; 3] =
+    ["import.CKK_EC.secp384r1", "create.CKO_PUBLIC_KEY.CKK_EC.secp521r1", "create.CKO_DATA"];
+
+/// Reads the profile that a probe wrote at `path`.
+fn read_profile(path: &std::path::Path) -> Profile {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    Profile::from_toml(&text).unwrap_or_else(|e| panic!("{}: {e}\n{text}", path.display()))
+}
+
+/// Returns `profile`'s row for the capability `cap`.
+fn row<'a>(profile: &'a Profile, cap: &str) -> Option<&'a Row> {
+    profile.capabilities.get(&Capability::parse(cap).unwrap())
+}
+
+/// A yes that the host checked, with neither evidence nor a way.
+fn yes_by_host() -> Row {
+    Row { by: Some(By::Host), ..Row::new(Answer::Yes) }
 }

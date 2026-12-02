@@ -219,19 +219,22 @@ impl Moves {
     fn unverified_profile(&self) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profiles/modules/kryoptic/1.5.toml");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let sealed = |l: &str| l.starts_with("\"export.sealed.") || l.starts_with("\"unwrap.");
-        let lines: Vec<String> = text
-            .lines()
-            .map(|l| match l {
-                "profile = \"kryoptic/1.5\"" => format!("profile = \"{UNVERIFIED}\""),
-                l if sealed(l) => l.replace("by = \"host\"", "by = \"unverified\""),
-                l => l.to_owned(),
-            })
-            .collect();
-        assert!(lines.iter().any(|l| sealed(l) && l.contains("unverified")), "{}: no sealed rows", path.display());
+        let mut profile: toml::Table = toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        profile.insert("profile".into(), UNVERIFIED.into());
+        let rows = profile["capabilities"].as_table_mut().unwrap();
+        let sealed = |cap: &str| cap.starts_with("export.sealed.") || cap.starts_with("unwrap.");
+        let mut flipped = 0;
+        for (_, row) in rows.iter_mut().filter(|(cap, _)| sealed(cap)) {
+            let row = row.as_table_mut().unwrap();
+            if row.get("by").and_then(toml::Value::as_str) == Some("host") {
+                row.insert("by".into(), "unverified".into());
+                flipped += 1;
+            }
+        }
+        assert_ne!(flipped, 0, "{}: no sealed row checked by the host", path.display());
         let dir = self.w.dir.join("profiles");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("kryoptic-unverified.toml"), lines.join("\n") + "\n").unwrap();
+        std::fs::write(dir.join("kryoptic-unverified.toml"), toml::to_string(&profile).unwrap()).unwrap();
     }
 
     /// Puts on `softhsm` the objects that cakeys does not make: the certificate and the data object
