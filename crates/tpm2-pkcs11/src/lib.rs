@@ -118,11 +118,31 @@ pub mod fuzzing {
     ///
     /// Panics when any of these conditions does not hold.
     pub fn ec_point_fix(raw: &[u8]) {
-        /// Returns the content of the DER OCTET STRING `b`, or `None` when `b` is not one.
-        fn octets(b: &[u8]) -> Option<&[u8]> {
-            use der::{Decode, asn1::OctetStringRef};
-            <&OctetStringRef>::from_der(b).ok().map(OctetStringRef::as_bytes)
+        check(raw, der_octets);
+    }
+
+    /// Returns the content of the DER OCTET STRING `b`, or `None` when `b` is not one, as the
+    /// `der` crate reads it.
+    fn der_octets(b: &[u8]) -> Option<&[u8]> {
+        use der::{Decode, asn1::OctetStringRef};
+        <&OctetStringRef>::from_der(b).ok().map(OctetStringRef::as_bytes)
+    }
+
+    /// Returns what [`der_octets`] returns, for a `b` of at most 258 bytes: the two forms of the
+    /// length that an OCTET STRING of fewer than 256 bytes has in DER. The Kani proof reads with
+    /// this, because CBMC does not finish on `der`'s reader over symbolic input, and the test
+    /// `the_short_der_reader_is_der` checks that the two agree.
+    #[cfg(any(test, kani))]
+    fn short_der_octets(b: &[u8]) -> Option<&[u8]> {
+        match b {
+            [0x04, len, rest @ ..] if *len < 0x80 && rest.len() == usize::from(*len) => Some(rest),
+            [0x04, 0x81, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len) => Some(rest),
+            _ => None,
         }
+    }
+
+    /// [`ec_point_fix`], with `octets` as the DER reader.
+    fn check(raw: &[u8], octets: fn(&[u8]) -> Option<&[u8]>) {
         // tpm2-pkcs11's encoding: a length of 0x80 or more written in one byte, as the short form.
         let short = matches!(raw, [0x04, len, rest @ ..] if *len >= 0x80 && rest.len() == usize::from(*len));
         let malformed = short && octets(raw).is_none();
@@ -138,7 +158,8 @@ pub mod fuzzing {
     }
 
     /// Checks `ec_point_fix` for every input of up to `04 81 ff` and its 255 bytes, which
-    /// covers every shape that it repairs or leaves unchanged. The proof takes 1m42s and
+    /// covers every shape that it repairs or leaves unchanged, with [`short_der_octets`] as the
+    /// DER reader. The proof takes 1m42s and
     /// 5.7 GB (`checks.kani`). The input is a fixed array and a length, not a `Vec`, because
     /// CBMC turns a heap value of symbolic length into array constraints, and the copy of
     /// the point inside `fix_ec_point` is already most of the cost (docs/OPEN.md, "Kani and
@@ -151,7 +172,33 @@ pub mod fuzzing {
             let b: [u8; 258] = kani::any();
             let n: usize = kani::any();
             kani::assume(n <= 258);
-            super::ec_point_fix(&b[..n]);
+            super::check(&b[..n], super::short_der_octets);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{der_octets, short_der_octets};
+
+        /// The reader of the Kani proof reads what `der` reads, for every input of at most 258
+        /// bytes whose length is at a boundary of the two length forms: the tag `04` (and
+        /// another), every first and second length byte, and the totals around what either
+        /// byte announces.
+        #[test]
+        fn the_short_der_reader_is_der() {
+            let mut b = vec![0u8; 258];
+            for tag in [0x04, 0x05] {
+                for first in 0..=0xffu8 {
+                    for second in 0..=0xffu8 {
+                        (b[0], b[1], b[2]) = (tag, first, second);
+                        let (f, s) = (usize::from(first), usize::from(second));
+                        for n in [0, 1, 2, 3, f + 1, f + 2, f + 3, s + 2, s + 3, s + 4] {
+                            let raw = &b[..n.min(258)];
+                            assert_eq!(short_der_octets(raw), der_octets(raw), "{raw:02x?}");
+                        }
+                    }
+                }
+            }
         }
     }
 }
