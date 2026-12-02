@@ -231,7 +231,7 @@ pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<V
                  can never match; put the same material under the locator, or give this token's key its own object \
                  name",
                 t.object_name,
-                ids.keys().map(String::as_str).collect::<Vec<_>>().join(", ")
+                ids.keys().map(cakeys_core::id::SchemeKey::name).collect::<Vec<_>>().join(", ")
             ),
         ));
         return Ok(vec![Refusal::new(Rule::PinnedLost, e)]);

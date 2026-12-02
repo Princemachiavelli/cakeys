@@ -595,7 +595,7 @@ pub(crate) struct Bind<'a> {
     /// The bytes that the commitment covers.
     pub input: &'a [u8],
     /// The SRI digest of the commitment's output, as the lock records it.
-    pub id: &'a str,
+    pub id: &'a id::Sri,
 }
 
 /// Returns the TPM's algorithm for the hash of an HMAC commitment.
@@ -633,7 +633,7 @@ fn bound(ctx: &mut Context, key: KeyHandle, bind: Bind<'_>, auth: AuthSession) -
     let digest = ctx.execute_with_session(Some(auth), |ctx| ctx.hmac(key.into(), buffer, bind.hash)).map_err(|e| {
         KmError::Unavailable(format!("TPM2_HMAC of the commitment with the certified object: {e}").into())
     })?;
-    if id::sri(digest.value()) == bind.id {
+    if id::sri(digest.value()) == *bind.id {
         return Ok(());
     }
     Err(KmError::Conflict(Reason::check(
@@ -1115,7 +1115,7 @@ pub(crate) mod tests {
             assert_eq!(hmac_algorithm(hash).unwrap(), tpm, "{hash:?}");
         }
         assert!(matches!(hmac_algorithm(id::HmacHash::Sha224), Err(KmError::Unsupported(_))));
-        let bind = Bind { hash: HashingAlgorithm::Sha256, input: b"label", id: "sha256-x" };
+        let bind = Bind { hash: HashingAlgorithm::Sha256, input: b"label", id: &id::sri(b"x") };
         assert_eq!(Expected::Commitment(bind).spki(), None);
         assert_eq!(Expected::Spki(b"spki").spki(), Some(&b"spki"[..]));
     }

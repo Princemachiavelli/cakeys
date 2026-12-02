@@ -513,7 +513,7 @@ mod tests {
             let policy = recorded.map_or_else(String::new, |p| format!("CKA_PRIVATE = {p}"));
             let lock: crate::config::Lock = toml::from_str(&format!(
                 "version = 1\n[realisations.s.t]\nobject = \"k\"\nlocator = {{ CKA_LABEL = \"x\" }}\n\
-                 specDigest = \"sha256-x\"\nmode = \"direct\"\nschemes = []\npolicy = {{ {policy} }}\n"
+                 specDigest = \"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"\nmode = \"direct\"\nschemes = []\npolicy = {{ {policy} }}\n"
             ))
             .unwrap();
             Target::new(&cfg, "s", "t").unwrap().needs_login(&lock)

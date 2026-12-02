@@ -212,9 +212,9 @@ mod tests {
         );
         let lock: Lock = toml::from_str(
             "version = 1\n\
-             [realisations.s.t]\nobject = \"k\"\nlocator = { CKA_LABEL = \"k\" }\nspecDigest = \"sha256-x\"\n\
-             mode = \"direct\"\nschemes = []\npolicy = {}\nobservation = \"o\"\n\
-             [observations.o.capabilities]\n\"prove.pop-sign.CKK_EC.secp256r1\" = { answer = \"yes\" }\n",
+             [realisations.s.t]\nobject = \"k\"\nlocator = { CKA_LABEL = \"k\" }\nspecDigest = \"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"\n\
+             mode = \"direct\"\nschemes = []\npolicy = {}\nobservation = \"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"\n\
+             [observations.\"sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\".capabilities]\n\"prove.pop-sign.CKK_EC.secp256r1\" = { answer = \"yes\" }\n",
         )
         .unwrap();
         let stack = stack("t", &cfg.tokens()["t"], &lock).unwrap().unwrap();

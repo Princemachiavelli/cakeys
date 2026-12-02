@@ -17,20 +17,194 @@ use sha2::{Digest, Sha256};
 type Bp256 = p256::elliptic_curve::PublicKey<bp256::BrainpoolP256r1>;
 type Bp384 = p256::elliptic_curve::PublicKey<bp384::BrainpoolP384r1>;
 
-/// Returns the SRI form `sha256-<base64>` of the SHA-256 of `bytes`. A Nix `outputHash` accepts
-/// this form as it is, but no code depends on that.
+/// Returns the SRI digest of `bytes`: the SHA-256 of `bytes`, in the form `sha256-<base64>`. A Nix
+/// `outputHash` accepts this form as it is, but no code depends on that.
 #[must_use]
-pub fn sri(bytes: &[u8]) -> String {
-    format!("sha256-{}", base64::engine::general_purpose::STANDARD.encode(Sha256::digest(bytes)))
+pub fn sri(bytes: &[u8]) -> Sri {
+    Sri(format!("sha256-{}", base64::engine::general_purpose::STANDARD.encode(Sha256::digest(bytes))))
 }
 
-/// Returns whether `s` is an SRI SHA-256 digest in the form that `sri` writes: `sha256-` followed
-/// by 32 bytes in padded standard base64.
-#[must_use]
-pub fn is_sri(s: &str) -> bool {
-    s.strip_prefix("sha256-")
-        .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
-        .is_some_and(|d| d.len() == 32)
+/// An SRI SHA-256 digest: `sha256-` followed by 32 bytes in padded standard base64, as [`sri`]
+/// writes it. The lock records every ID, spec digest and observation key in this form, and a
+/// text in any other form does not read. Digests order as their text does.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Sri(String);
+
+impl Sri {
+    /// The digest's text (`sha256-…`).
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::str::FromStr for Sri {
+    type Err = String;
+
+    /// Reads a digest, and refuses a text that is not in the form that [`sri`] writes.
+    fn from_str(s: &str) -> std::result::Result<Sri, String> {
+        let digest = s.strip_prefix("sha256-").and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+        match digest {
+            Some(d) if d.len() == 32 => Ok(Sri(s.to_owned())),
+            _ => Err(format!("\"{s}\" is not a sha256 SRI digest")),
+        }
+    }
+}
+
+impl std::fmt::Display for Sri {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::fmt::Debug for Sri {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl std::borrow::Borrow<str> for Sri {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl PartialEq<str> for Sri {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for Sri {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<String> for Sri {
+    fn eq(&self, other: &String) -> bool {
+        &self.0 == other
+    }
+}
+
+impl From<Sri> for String {
+    fn from(s: Sri) -> String {
+        s.0
+    }
+}
+
+impl serde::Serialize for Sri {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Sri {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Sri, D::Error> {
+        String::deserialize(deserializer)?.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// The name under which the lock records an ID: a [`Scheme`] of this version, or the name of a
+/// scheme that this version does not know (from a newer cakeys). A lock with such a scheme still
+/// loads and writes it back as it was, and the run reports the scheme as not checked. Keys order
+/// by their names, as the lock writes them.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SchemeKey(Key);
+
+/// A [`SchemeKey`]: `Other` never holds the name of a known scheme.
+#[derive(Clone, PartialEq, Eq)]
+enum Key {
+    Known(Scheme),
+    Other(String),
+}
+
+impl SchemeKey {
+    /// The scheme's name, as the lock records it.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match &self.0 {
+            Key::Known(s) => s.name(),
+            Key::Other(name) => name,
+        }
+    }
+
+    /// The scheme, when this version knows it.
+    #[must_use]
+    pub fn scheme(&self) -> Option<Scheme> {
+        match self.0 {
+            Key::Known(s) => Some(s),
+            Key::Other(_) => None,
+        }
+    }
+}
+
+impl From<Scheme> for SchemeKey {
+    fn from(s: Scheme) -> SchemeKey {
+        SchemeKey(Key::Known(s))
+    }
+}
+
+/// The key of the scheme named `name`. An input alias is not a scheme name, so its key is unknown
+/// (the lock refuses it).
+impl From<&str> for SchemeKey {
+    fn from(name: &str) -> SchemeKey {
+        SchemeKey(Scheme::from_name(name).map_or_else(|| Key::Other(name.to_owned()), Key::Known))
+    }
+}
+
+impl PartialEq<Scheme> for SchemeKey {
+    fn eq(&self, other: &Scheme) -> bool {
+        self.0 == Key::Known(*other)
+    }
+}
+
+impl Ord for SchemeKey {
+    fn cmp(&self, other: &SchemeKey) -> std::cmp::Ordering {
+        self.name().cmp(other.name())
+    }
+}
+
+impl PartialOrd for SchemeKey {
+    fn partial_cmp(&self, other: &SchemeKey) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl std::hash::Hash for SchemeKey {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.name().hash(state);
+    }
+}
+
+impl std::borrow::Borrow<str> for SchemeKey {
+    fn borrow(&self) -> &str {
+        self.name()
+    }
+}
+
+impl std::fmt::Display for SchemeKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl std::fmt::Debug for SchemeKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.name(), f)
+    }
+}
+
+impl serde::Serialize for SchemeKey {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for SchemeKey {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<SchemeKey, D::Error> {
+        Ok(SchemeKey::from(String::deserialize(deserializer)?.as_str()))
+    }
 }
 
 /// Returns the SRI hash of the canonical JSON (RFC 8785, JCS) of the object type, the policy
@@ -41,7 +215,7 @@ pub fn is_sri(s: &str) -> bool {
 /// Never panics, because the document holds only strings, booleans and small integers, which
 /// always canonicalize.
 #[must_use]
-pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> String {
+pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> Sri {
     let mut doc = serde_json::json!({
         "v": 1,
         "type": object,
@@ -65,9 +239,9 @@ pub fn spec_digest(object: &ObjectCfg, spec: &SpecCfg) -> String {
 pub const DEFAULT_COMMITMENT_LABEL: &str = "key-management/v1";
 
 /// The identity schemes that this version defines (docs/DESIGN.md §3.1). The lock keys its IDs by
-/// [`Scheme::name`]. It stores the keys as strings, so that a lock with a scheme from a newer
-/// cakeys still loads, and the run reports that scheme as not checked instead of refusing the whole
-/// lock.
+/// [`Scheme::name`], as [`SchemeKey`]s, which also hold the name of a scheme from a newer cakeys.
+/// So such a lock still loads, and the run reports that scheme as not checked instead of refusing
+/// the whole lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scheme {
     /// RFC 7093 §2 method 4: the SHA-256 of the canonical `SubjectPublicKeyInfo`.
@@ -135,7 +309,7 @@ impl Scheme {
     /// Returns the scheme with exactly this name. Aliases are not accepted, because the lock
     /// refuses them.
     #[must_use]
-    pub fn from_name(name: &str) -> Option<Scheme> {
+    fn from_name(name: &str) -> Option<Scheme> {
         Scheme::ALL.into_iter().find(|s| s.name() == name)
     }
 
@@ -224,7 +398,7 @@ pub fn piv_attestation_id(
     serial: &[u8],
     pin_touch_policy: &[u8],
     formfactor: &[u8],
-) -> String {
+) -> Sri {
     sri(&attest_encoding(
         b"cakeys/piv-attestation/v1\0",
         &[issuer_spki, subject_spki, firmware, serial, pin_touch_policy, formfactor],
@@ -238,7 +412,7 @@ pub fn piv_attestation_id(
 /// host's nonce) proves that the statement is fresh. It is used only during verification and is
 /// never part of the ID.
 #[must_use]
-pub fn tpm_certify_id(name: &[u8], qualified_name: &[u8]) -> String {
+pub fn tpm_certify_id(name: &[u8], qualified_name: &[u8]) -> Sri {
     sri(&attest_encoding(b"cakeys/tpm-certify/v1\0", &[name, qualified_name]))
 }
 

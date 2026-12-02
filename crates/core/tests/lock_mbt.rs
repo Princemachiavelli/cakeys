@@ -227,25 +227,25 @@ fn model_rules() -> BTreeSet<String> {
 
 // These functions convert the model's numbers to the digests that the Rust code uses, and back.
 
-fn material_id(material: i64, scheme: &str) -> String {
+fn material_id(material: i64, scheme: &str) -> id::Sri {
     id::sri(format!("material {material}/{scheme}").as_bytes())
 }
 
-fn spec_digest(n: i64) -> String {
+fn spec_digest(n: i64) -> id::Sri {
     id::sri(format!("spec {n}").as_bytes())
 }
 
-fn anchor(n: i64) -> String {
+fn anchor(n: i64) -> id::Sri {
     id::sri(format!("anchor {n}").as_bytes())
 }
 
-fn attestation_id(n: i64) -> String {
+fn attestation_id(n: i64) -> id::Sri {
     id::sri(format!("attestation {n}").as_bytes())
 }
 
 /// Returns the model number whose digest is `digest`.
-fn number(digest: &str, of: impl Fn(i64) -> String, what: &str) -> quint_connect::Result<i64> {
-    NUMBERS.into_iter().find(|n| of(*n) == digest).ok_or_else(|| anyhow::anyhow!("{what} {digest} is no model value"))
+fn number(digest: &id::Sri, of: impl Fn(i64) -> id::Sri, what: &str) -> quint_connect::Result<i64> {
+    NUMBERS.into_iter().find(|n| of(*n) == *digest).ok_or_else(|| anyhow::anyhow!("{what} {digest} is no model value"))
 }
 
 fn flag(v: Option<bool>) -> Flag {
@@ -274,7 +274,7 @@ fn unflag(f: Flag) -> Option<bool> {
 #[expect(dead_code, reason = "the fields the model leaves out are named only to be refused when new")]
 struct Written {
     object: String,
-    spec_digest: String,
+    spec_digest: id::Sri,
     mode: Mode,
     schemes: BTreeSet<String>,
     #[serde(default)]
@@ -425,7 +425,7 @@ impl Mbt {
             },
             public_only: false,
             spec_digest: spec_digest(i.digest),
-            ids: i.schemes.iter().map(|s| (s.clone(), material_id(i.material, s))).collect(),
+            ids: i.schemes.iter().map(|s| (s.as_str().into(), material_id(i.material, s))).collect(),
             binding,
             assurance: cakeys_core::plan::assurance(
                 t.object.class(),
@@ -500,7 +500,7 @@ impl State<Mbt> for Compared {
             let ids = o
                 .ids
                 .iter()
-                .map(|(s, v)| Ok((s.clone(), number(v, |m| material_id(m, s), "ID")?)))
+                .map(|(s, v)| Ok((s.name().to_owned(), number(v, |m| material_id(m, s.name()), "ID")?)))
                 .collect::<quint_connect::Result<_>>()?;
             objects.insert(name.clone(), MObject { typ, ids, labelled });
         }

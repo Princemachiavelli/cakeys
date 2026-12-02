@@ -179,7 +179,7 @@ fn resolve_with(
 
 /// What [`compute_ids`] establishes about an object.
 struct Computed {
-    ids: std::collections::BTreeMap<String, String>,
+    ids: std::collections::BTreeMap<id::SchemeKey, id::Sri>,
     /// The binding of a private key as the run observed it, not as the plan expected it. For
     /// example, a key with `CKA_ALWAYS_AUTHENTICATE` records the `pop-sign-pin` binding that it
     /// proved.
@@ -201,7 +201,7 @@ fn committed(
     t: &Target,
     commits: &[Commit],
     label: Option<&str>,
-    ids: &std::collections::BTreeMap<String, String>,
+    ids: &std::collections::BTreeMap<id::SchemeKey, id::Sri>,
 ) -> Vec<crate::provider::Commitment> {
     let Some(label) = label else { return Vec::new() };
     commits
@@ -617,7 +617,7 @@ pub fn delete(
         let locked = lock.objects.get(t.object_name).map(|o| &o.ids);
         let (scheme, expected) = match if_match {
             Some(want) => (primary, want.to_owned()),
-            None => computed.iter().find_map(|s| Some((*s, locked?.get(s.name())?.clone()))).ok_or_else(|| {
+            None => computed.iter().find_map(|s| Some((*s, locked?.get(s.name())?.to_string()))).ok_or_else(|| {
                 let e = KmError::PreconditionFailed(Reason::rule(
                     Rule::IfMatch,
                     format!("no expected {primary} for {t}; pass --if-match"),
@@ -625,7 +625,7 @@ pub fn delete(
                 KmError::from(Refusal::new(Rule::IfMatch, e))
             })?,
         };
-        if got.get(scheme.name()) != Some(&expected) {
+        if got.get(scheme.name()).map(id::Sri::as_str) != Some(expected.as_str()) {
             let e = KmError::PreconditionFailed(Reason::rule(
                 Rule::IfMatch,
                 format!("{} holds {:?}, expected {expected}; not deleting", t, got.get(scheme.name())),
@@ -743,11 +743,11 @@ pub fn check_open(
                 .realisation(&spec_name, &token_name)
                 .and_then(|r| r.attestation.as_ref())
                 .is_some_and(|a| Some(a.kind.as_str()) == s.attestation_kind());
-            (locked, r.attestation.as_ref().map(|a| a.id.clone()))
+            (locked, r.attestation.as_ref().map(|a| a.id.to_string()))
         } else {
             (
                 lock.objects.get(t.object_name).is_some_and(|o| o.ids.contains_key(s.name())),
-                r.ids.get(s.name()).cloned(),
+                r.ids.get(s.name()).map(ToString::to_string),
             )
         };
         if !locked {
