@@ -74,7 +74,7 @@ fn export_plans_follow_each_sides_capabilities() {
         let mut a = vec!["export"];
         a.extend_from_slice(args);
         a.extend(["--from", r.name, "--dry-run", "--json"]);
-        let o = e.km(r, &a);
+        let o = e.run(r, &a);
         (code(&o), serde_json::from_str(&stdout(&o)).unwrap_or_default())
     };
     let first = |v: &serde_json::Value| {
@@ -134,7 +134,7 @@ fn export_plans_follow_each_sides_capabilities() {
     let (c, v) = plan(soft, &["--to", "kryoptic"]);
     assert_eq!((c, v["plans"].as_array().map(Vec::len)), (0, Some(2)), "{v}");
     assert_eq!(v["plans"].as_array().unwrap().iter().filter(|p| p["ready"] == false).count(), 1, "{v}");
-    let o = e.km(soft, &["export", "movable", "--from", "softhsm", "--to", "kryoptic"]);
+    let o = e.run(soft, &["export", "movable", "--from", "softhsm", "--to", "kryoptic"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let bundle: toml::Table = toml::from_str(&stdout(&o)).unwrap();
     assert_eq!(bundle["keys"][0]["method"].as_str(), Some("rsa-oaep-sha1+aes-kwp"));
@@ -173,7 +173,7 @@ fn transport_files_carry_the_locked_identity() {
     assert_eq!(code(&e.cakeys(kry, &["create", "--spec", "kek", "--token", "kryoptic"])), 22);
     let file = e.dir.join("kryoptic.transport.toml");
     let path = file.to_str().unwrap();
-    let o = e.km(kry, &["transport", "--spec", "kek", "--token", "kryoptic", "--out", path]);
+    let o = e.run(kry, &["transport", "--spec", "kek", "--token", "kryoptic", "--out", path]);
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
     assert!(String::from_utf8_lossy(&o.stderr).contains("also decrypts"));
     let t: toml::Table = toml::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
@@ -183,17 +183,17 @@ fn transport_files_carry_the_locked_identity() {
     assert_eq!(t["rfc7093m4"], lock["objects"]["kek"]["ids"]["rfc7093m4"], "the locked identity");
     // Only an RSA private key can be a transport key.
     assert_eq!(code(&e.cakeys(kry, &["create", "--spec", "ec-k", "--token", "kryoptic"])), 22);
-    assert_eq!(code(&e.km(kry, &["transport", "--spec", "ec-k", "--token", "kryoptic"])), 17);
+    assert_eq!(code(&e.run(kry, &["transport", "--spec", "ec-k", "--token", "kryoptic"])), 17);
     // A source plans from the file alone, and seals to the transport key that is named for --to,
     // the file's token. keys.toml names no transport key for kryoptic here, so --transport-spec
     // names it.
     assert_eq!(code(&e.cakeys(soft, &["create", "--spec", "movable", "--token", "softhsm"])), 22);
     let export =
         ["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--to-transport-file", path, "--dry-run", "--json"];
-    let o = e.km(soft, &export);
+    let o = e.run(soft, &export);
     assert_eq!(code(&o), 15, "no transport key named for kryoptic: {}", stdout(&o));
     assert!(stdout(&o).contains("no transport key is named for 'kryoptic'"), "{}", stdout(&o));
-    let o = e.km(soft, &[&export[..], &["--transport-spec", "kek"]].concat());
+    let o = e.run(soft, &[&export[..], &["--transport-spec", "kek"]].concat());
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(v["capabilities"]["to"], "transport file");
@@ -202,8 +202,10 @@ fn transport_files_carry_the_locked_identity() {
     let text = std::fs::read_to_string(&file).unwrap();
     let edited = text.replace(t["rfc7093m4"].as_str().unwrap(), "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");
     std::fs::write(&file, edited).unwrap();
-    let o = e
-        .km(soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--to-transport-file", path, "--dry-run"]);
+    let o = e.run(
+        soft,
+        &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--to-transport-file", path, "--dry-run"],
+    );
     assert_eq!(code(&o), 17, "{}", String::from_utf8_lossy(&o.stderr));
 }
 
@@ -377,7 +379,7 @@ fn public_moves_do_what_the_plan_says() {
     for (c, s, d) in &pairs {
         let spec = target_spec(c, s, d);
         let args = ["migrate", c.name, "--from", s.name, "--to", d.name, "--spec", &spec];
-        let o = e.km(s, &[&args[..], &["--dry-run", "--json"]].concat());
+        let o = e.run(s, &[&args[..], &["--dry-run", "--json"]].concat());
         let plan: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
         let ready = plan["plans"][0]["ready"].as_bool().unwrap();
         assert_eq!(code(&o) == 0, ready, "{spec}: the dry run's exit and its plan disagree");
@@ -387,15 +389,15 @@ fn public_moves_do_what_the_plan_says() {
             // token names one here), so its bundle names none, and a dry-run import accepts it.
             let out = e.dir.join(format!("{spec}.bundle.toml"));
             let out = out.to_str().unwrap();
-            let exported = e.km(s, &["export", c.name, "--from", s.name, "--to", d.name, "--out", out]);
+            let exported = e.run(s, &["export", c.name, "--from", s.name, "--to", d.name, "--out", out]);
             assert_eq!(code(&exported), 0, "{spec}: export: {}", stderr(&exported));
             let bundle: toml::Value = toml::from_str(&std::fs::read_to_string(out).unwrap()).unwrap();
             assert!(bundle.get("transport").is_none() && bundle.get("kek").is_none(), "{spec}: {bundle}");
-            let checked = e.km(d, &["import", "--to", d.name, "--in", out, "--spec", &spec, "--dry-run"]);
+            let checked = e.run(d, &["import", "--to", d.name, "--in", out, "--spec", &spec, "--dry-run"]);
             assert_eq!(code(&checked), 0, "{spec}: import --dry-run: {}", stderr(&checked));
             assert_eq!(std::fs::read(&lock_path).unwrap(), before, "{spec}: an export or a dry run changed the lock");
         }
-        let o = e.km(s, &args);
+        let o = e.run(s, &args);
         let row = format!("{spec}: plan {}, move exit {}", if ready { "ready" } else { "blocked" }, code(&o));
         if ready {
             assert_eq!(code(&o), 22, "{row}: {}", stderr(&o));
@@ -407,7 +409,7 @@ fn public_moves_do_what_the_plan_says() {
             assert_eq!(code(&v), 0, "{row}: cakeys check: {}", stderr(&v));
             // A re-run moves nothing and changes nothing.
             let again = std::fs::read(&lock_path).unwrap();
-            assert_eq!(code(&e.km(s, &args)), 0, "{row}: the re-run");
+            assert_eq!(code(&e.run(s, &args)), 0, "{row}: the re-run");
             assert_eq!(std::fs::read(&lock_path).unwrap(), again, "{row}: the re-run changed the lock");
         } else {
             assert_eq!(code(&o), 15, "{row}: {}", stderr(&o));
@@ -478,7 +480,7 @@ fn objects_sharing_a_locator_move_in_any_order() {
     }
     let on_target = |label: &str| open_session(&kry.module, kry.token_label, "1234").labelled(label).len();
     let mv = |object: &str, spec: &str| {
-        let o = e.km(soft, &["migrate", object, "--from", "softhsm", "--to", "kryoptic", "--spec", spec]);
+        let o = e.run(soft, &["migrate", object, "--from", "softhsm", "--to", "kryoptic", "--spec", spec]);
         assert_eq!(code(&o), 22, "{object}: {}", stderr(&o));
         let v = e.cakeys(kry, &["check", "--spec", spec, "--token", "kryoptic"]);
         assert_eq!(code(&v), 0, "{spec}: {}", stderr(&v));
@@ -489,7 +491,7 @@ fn objects_sharing_a_locator_move_in_any_order() {
     for spec in ["nope", "k2-kry"] {
         let named = ["migrate", "k1", "--from", "softhsm", "--to", "kryoptic", "--spec", spec];
         for extra in [&["--dry-run"][..], &[]] {
-            let o = e.km(soft, &[&named[..], extra].concat());
+            let o = e.run(soft, &[&named[..], extra].concat());
             assert_eq!(code(&o), 17, "{spec} {extra:?}: {}", stderr(&o));
             assert!(stderr(&o).contains(&format!("--spec '{spec}'")), "{spec} {extra:?}: {}", stderr(&o));
         }
@@ -509,7 +511,7 @@ fn objects_sharing_a_locator_move_in_any_order() {
     assert_eq!(on_target("sl-b"), 3, "a key, one public key object and a certificate");
     // A second certificate under 'sl-a' collides with the first one, so it is refused (13), and
     // nothing is left behind.
-    let o = e.km(soft, &["migrate", "crt2", "--from", "softhsm", "--to", "kryoptic", "--spec", "crt2-kry-a"]);
+    let o = e.run(soft, &["migrate", "crt2", "--from", "softhsm", "--to", "kryoptic", "--spec", "crt2-kry-a"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert_eq!(on_target("sl-a"), 3, "the refused certificate left an object");
 }
@@ -543,16 +545,16 @@ fn private_data_objects_never_move() {
     let o = e.cakeys(soft, &["lock", "--spec", "pd-soft", "--token", "softhsm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let mv = ["migrate", "pd", "--from", "softhsm", "--to", "kryoptic", "--spec", "pd-kry"];
-    let o = e.km(soft, &[&mv[..], &["--dry-run", "--json"]].concat());
+    let o = e.run(soft, &[&mv[..], &["--dry-run", "--json"]].concat());
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert!(v["plans"][0]["reasons"][0].as_str().unwrap().contains("private data object"), "{v}");
-    let o = e.km(soft, &[&mv[..], &["--allow-host-plaintext"]].concat());
+    let o = e.run(soft, &[&mv[..], &["--allow-host-plaintext"]].concat());
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert_eq!(on_target(), 0);
     // Without names, an export takes what can move. Here nothing can move, and the export reports
     // the private object.
-    let o = e.km(soft, &["export", "--from", "softhsm", "--to", "kryoptic"]);
+    let o = e.run(soft, &["export", "--from", "softhsm", "--to", "kryoptic"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("pd: left out of the bundle"), "{}", stderr(&o));
 }
@@ -563,7 +565,7 @@ fn private_data_objects_never_move() {
 /// under its label is refused with 12 by the dry run and by the run. When it is named together with
 /// a private data object, for which no move plans (15), the verdict refuses first: the dry run
 /// exits 15, as the run does, and not with the 12 of the search. The run's rows say that the
-/// private object failed with 15 and that the public object was ready and did not move. [`Env::km`]
+/// private object failed with 15 and that the public object was ready and did not move. [`Env::run`]
 /// runs each dry run before its run and requires the run to exit as the dry run did.
 #[test]
 fn the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go() {
@@ -600,7 +602,7 @@ fn the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go() {
         let mut args = vec!["migrate"];
         args.extend_from_slice(objects);
         args.extend(["--from", "softhsm", "--to", "kryoptic", "--allow-host-plaintext"]);
-        e.km(soft, &args)
+        e.run(soft, &args)
     };
     let o = migrate(&["note"]);
     assert_eq!(code(&o), 12, "{}", stderr(&o));
@@ -700,7 +702,7 @@ fn a_target_without_a_pin_is_refused_before_any_plan() {
     let lock = e.dir.join("keys.lock");
     let before = state::snapshot(&[&lock], &[kry.view()]);
     for dry in [&["--dry-run"][..], &[]] {
-        let o = e.km_alone(soft, &[&["migrate", "nl", "--from", "softhsm", "--to", "kryoptic"][..], dry].concat());
+        let o = e.run_alone(soft, &[&["migrate", "nl", "--from", "softhsm", "--to", "kryoptic"][..], dry].concat());
         assert_eq!(code(&o), 16, "{dry:?}: {}", stderr(&o));
         state::assert_unchanged(&before, &state::snapshot(&[&lock], &[kry.view()]), &format!("{dry:?}"));
     }
@@ -720,10 +722,10 @@ fn a_key_file_refusal_is_its_row() {
     let (out, pass) = (out.to_str().unwrap(), pass.to_str().unwrap());
     let flags = ["--passphrase-file", pass, "--allow-host-plaintext"];
     let export = ["export", "ek1", "--from", "softhsm", "--to-key-file", "pkcs8", "--out", out];
-    assert_eq!(code(&e.km(soft, &[&export[..], &flags].concat())), 0);
+    assert_eq!(code(&e.run(soft, &[&export[..], &flags].concat())), 0);
     // ek1 is born on softhsm, so none of its pairs there accepts an import.
     for dry in [&[][..], &["--dry-run"]] {
-        let o = e.km_alone(soft, &[&["import", "--to", "softhsm", "--in", out][..], &flags, dry].concat());
+        let o = e.run_alone(soft, &[&["import", "--to", "softhsm", "--in", out][..], &flags, dry].concat());
         let rows = state::rows(&o);
         assert_eq!(rows.len(), 1, "{dry:?}: {}", stderr(&o));
         assert_eq!((code(&o), i32::from(rows[0].exit)), (17, 17), "{dry:?}: {rows:?}");
@@ -849,7 +851,7 @@ fn sealed_moves_do_what_the_plan_says() {
         for (named, ready, warned) in [("", true, true), ("softhsm", false, false), ("kryoptic", true, false)] {
             provider(named);
             let args = ["migrate", &o, "--from", s.name, "--to", d.name, "--spec", &spec, "--dry-run", "--json"];
-            let out = e.km(s, &args);
+            let out = e.run(s, &args);
             let plan: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
             let row = format!("{spec} with provider '{named}'");
             assert_eq!(plan["plans"][0]["ready"].as_bool(), Some(ready), "{row}: {plan}");
@@ -862,13 +864,13 @@ fn sealed_moves_do_what_the_plan_says() {
     for (k, s, d) in &pairs {
         let (spec, o) = (target_spec(k, s, d), object(k, s));
         let args = ["migrate", o.as_str(), "--from", s.name, "--to", d.name, "--spec", &spec];
-        let out = e.km(s, &[&args[..], &["--dry-run", "--json"]].concat());
+        let out = e.run(s, &[&args[..], &["--dry-run", "--json"]].concat());
         let plan: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
         let ready = plan["plans"][0]["ready"].as_bool().unwrap();
         assert_eq!(code(&out) == 0, ready, "{spec}: the dry run's exit and its plan disagree");
         let method = plan["plans"][0]["method"].as_str().unwrap_or("-").to_owned();
         let before = std::fs::read(&lock_path).unwrap();
-        let out = e.km(s, &args);
+        let out = e.run(s, &args);
         let row =
             format!("{spec}: {method}, plan {}, move exit {}", if ready { "ready" } else { "blocked" }, code(&out));
         if ready {
@@ -914,7 +916,7 @@ fn bundles_are_checked_against_the_lock() {
     let (ek1, ek2) = (export(&["ek1"]), export(&["ek2"]));
     let text = std::fs::read_to_string(&ek1).unwrap();
     let lock_path = e.dir.join("keys.lock");
-    let import = |path: &std::path::Path| e.km(kry, &["import", "--to", "kryoptic", "--in", path.to_str().unwrap()]);
+    let import = |path: &std::path::Path| e.run(kry, &["import", "--to", "kryoptic", "--in", path.to_str().unwrap()]);
     let empty = |label: &str| open_session(&kry.module, kry.token_label, "1234").labelled(label).is_empty();
     let refused = |text: String, want: i32, what: &str| {
         let path = e.dir.join("altered.bundle.toml");
@@ -952,7 +954,7 @@ fn bundles_are_checked_against_the_lock() {
     std::fs::write(&bare, "version = 1\n").unwrap();
     for (path, why) in [(&ek1, "is not realised on 'kryoptic'"), (&export(&["crt"]), "the lock pins no IDs")] {
         let args = ["--lock", bare.to_str().unwrap(), "import", "--to", "kryoptic", "--in", path.to_str().unwrap()];
-        let o = e.km(kry, &args);
+        let o = e.run(kry, &args);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
         assert!(stderr(&o).contains(why), "{}", stderr(&o));
     }
@@ -984,11 +986,11 @@ fn bundles_are_checked_against_the_lock() {
     // For a transport file of a key that the lock does not pin, the plan refuses to wrap to it.
     let rogue = e.dir.join("rogue.transport.toml");
     let file =
-        e.km(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--out", rogue.to_str().unwrap()]);
+        e.run(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--out", rogue.to_str().unwrap()]);
     assert_eq!(code(&file), 0, "{}", stderr(&file));
     let t = std::fs::read_to_string(&rogue).unwrap().replace("object = \"tk-kryoptic\"", "object = \"ek2\"");
     std::fs::write(&rogue, t).unwrap();
-    let o = e.km(
+    let o = e.run(
         soft,
         &[
             "export",
@@ -1027,7 +1029,7 @@ fn another_type_in_one_place(e: &Env, kry: &Ref, bundle: &str) {
     std::fs::write(&path, bundle.replace(was, now)).unwrap();
     let import = |lock: &std::path::Path| {
         let args = ["--lock", lock.to_str().unwrap(), "import", "--to", "kryoptic", "--in", path.to_str().unwrap()];
-        let o = e.km(kry, &args);
+        let o = e.run(kry, &args);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
         assert!(stderr(&o).contains("the bundle carries a"), "{}", stderr(&o));
         let left = open_session(&kry.module, kry.token_label, "1234").labelled("xb-ek1");
@@ -1134,22 +1136,23 @@ fn bundle_keys(e: &Env, soft: &Ref, kry: &Ref) {
 /// `--new-lock` reads a missing lock as empty.
 fn named_transport_key_and_lock(e: &Env, soft: &Ref) {
     let plan = ["export", "ek1", "--from", "softhsm", "--to", "kryoptic", "--dry-run"];
-    let with = |extra: &[&str]| code(&e.km(soft, &[&plan[..], extra].concat()));
+    let with = |extra: &[&str]| code(&e.run(soft, &[&plan[..], extra].concat()));
     assert_eq!(with(&["--transport-spec", "tk-kryoptic"]), 0);
     assert_eq!(with(&["--transport-spec", "ek1-kry"]), 15);
     // `migrate` names its transport key in the same way (no test ran it before).
     let mv = ["migrate", "ek1", "--from", "softhsm", "--to", "kryoptic", "--spec", "ek1-kry", "--dry-run"];
-    let moved = |extra: &[&str]| code(&e.km(soft, &[&mv[..], extra].concat()));
+    let moved = |extra: &[&str]| code(&e.run(soft, &[&mv[..], extra].concat()));
     assert_eq!(moved(&["--transport-spec", "tk-kryoptic"]), 0);
     assert_eq!(moved(&["--transport-spec", "ek1-kry"]), 15);
     let copy = e.dir.join("copy.lock");
     std::fs::copy(e.dir.join("keys.lock"), &copy).unwrap();
-    let locked = |lock: &std::path::Path| code(&e.km(soft, &[&["--lock", lock.to_str().unwrap()], &plan[..]].concat()));
+    let locked =
+        |lock: &std::path::Path| code(&e.run(soft, &[&["--lock", lock.to_str().unwrap()], &plan[..]].concat()));
     assert_eq!(locked(&copy), 0);
     let absent = e.dir.join("absent.lock");
     assert_eq!(locked(&absent), 17);
     let new = [&["--new-lock", "--lock", absent.to_str().unwrap()], &plan[..]].concat();
-    assert_eq!(code(&e.km(soft, &new)), 14);
+    assert_eq!(code(&e.run(soft, &new)), 14);
     assert!(!absent.exists(), "a dry run created the lock");
 }
 
@@ -1181,17 +1184,17 @@ fn a_bundle_files_unproven_ec_key_is_refused() {
     let empty = |label: &str| open_session(&kry.module, kry.token_label, "1234").labelled(label).is_empty();
     let bundle = export_bundle(&e, soft, &["ta"]);
     for dry_run in [&["--dry-run"][..], &[]] {
-        let o = e.km(kry, &[&["import", "--to", "kryoptic", "--in", bundle.to_str().unwrap()], dry_run].concat());
+        let o = e.run(kry, &[&["import", "--to", "kryoptic", "--in", bundle.to_str().unwrap()], dry_run].concat());
         assert_eq!(code(&o), 14, "{dry_run:?}: {}", stderr(&o));
         assert!(stderr(&o).contains("token-asserted\" proves nothing"), "{}", stderr(&o));
         assert!(empty("xc-ta"), "{dry_run:?}: the refused import touched the target");
     }
     assert!(lock()["realisations"].get("ta-kry").is_none(), "{}", lock());
     // With a proof, the same kind of key imports from a file.
-    let o = e.km(kry, &["import", "--to", "kryoptic", "--in", export_bundle(&e, soft, &["tp"]).to_str().unwrap()]);
+    let o = e.run(kry, &["import", "--to", "kryoptic", "--in", export_bundle(&e, soft, &["tp"]).to_str().unwrap()]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     // Within one process, only the locked source can have made the bundle.
-    let o = e.km(soft, &["migrate", "ta", "--from", "softhsm", "--to", "kryoptic", "--spec", "ta-kry"]);
+    let o = e.run(soft, &["migrate", "ta", "--from", "softhsm", "--to", "kryoptic", "--spec", "ta-kry"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(code(&e.cakeys(kry, &["check", "--spec", "ta-kry", "--token", "kryoptic"])), 0);
 }
@@ -1201,7 +1204,7 @@ fn export_bundle(e: &Env, soft: &Ref, objects: &[&str]) -> std::path::PathBuf {
     let path = e.dir.join(format!("{}.bundle.toml", objects.join("+")));
     let out = path.to_str().unwrap().to_owned();
     let args = [&["export"], objects, &["--from", "softhsm", "--to", "kryoptic", "--out", &out]].concat();
-    let r = e.km(soft, &args);
+    let r = e.run(soft, &args);
     assert_eq!(code(&r), 0, "export {objects:?}: {}", stderr(&r));
     path
 }
@@ -1219,7 +1222,7 @@ fn bundles_carry_every_key_of_an_export() {
     let export = |objects: &[&str]| export_bundle(&e, soft, objects);
     let lock_path = e.dir.join("keys.lock");
     named_transport_key_and_lock(&e, soft);
-    let import = |path: &std::path::Path| e.km(kry, &["import", "--to", "kryoptic", "--in", path.to_str().unwrap()]);
+    let import = |path: &std::path::Path| e.run(kry, &["import", "--to", "kryoptic", "--in", path.to_str().unwrap()]);
     let empty = |label: &str| open_session(&kry.module, kry.token_label, "1234").labelled(label).is_empty();
     let read = |p: &std::path::Path| -> toml::Value { toml::from_str(&std::fs::read_to_string(p).unwrap()).unwrap() };
     // One export writes one bundle with two keys and one shared KEK. A dry run checks both keys
@@ -1228,7 +1231,7 @@ fn bundles_carry_every_key_of_an_export() {
     let b = read(&both);
     assert_eq!(b["keys"].as_array().map(Vec::len), Some(2), "{b}");
     assert!(b.get("kek").is_some(), "{b}");
-    let o = e.km(kry, &["import", "--to", "kryoptic", "--in", both.to_str().unwrap(), "--dry-run"]);
+    let o = e.run(kry, &["import", "--to", "kryoptic", "--in", both.to_str().unwrap(), "--dry-run"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(empty("xb-ek1") && empty("xb-sk1"), "the dry run imported");
     // Each key is imported on its own. With the commitment label of sk1 altered, ek1 still
@@ -1257,7 +1260,7 @@ fn bundles_carry_every_key_of_an_export() {
     // Without names, the export takes every key that can move. The non-extractable key is left
     // out with a warning.
     let out = e.dir.join("all.bundle.toml");
-    let r = e.km(soft, &["export", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
+    let r = e.run(soft, &["export", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
     assert_eq!(code(&r), 0, "{}", stderr(&r));
     assert!(stderr(&r).contains("nx: left out of the bundle: not extractable"), "{}", stderr(&r));
     assert!(!stderr(&r).contains("nox"), "noExport is left out quietly: {}", stderr(&r));
@@ -1278,14 +1281,14 @@ fn bundles_carry_every_key_of_an_export() {
     // bundle is written.
     let out = e.dir.join("never.bundle.toml");
     let r =
-        e.km(soft, &["export", "ek2", "nx", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
+        e.run(soft, &["export", "ek2", "nx", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
     assert_eq!(code(&r), 15, "{}", stderr(&r));
     assert!(!out.exists(), "a failed export wrote a bundle");
     // A named object with noExport is refused, and the message names the spec that keeps it.
-    let r = e.km(soft, &["export", "nox", "--from", "softhsm", "--to", "kryoptic", "--dry-run"]);
+    let r = e.run(soft, &["export", "nox", "--from", "softhsm", "--to", "kryoptic", "--dry-run"]);
     assert_eq!(code(&r), 15, "{}", stdout(&r));
     assert!(stdout(&r).contains("noExport in spec 'nox-soft'"), "{}", stdout(&r));
-    let r = e.km(
+    let r = e.run(
         soft,
         &["export", "ek2", "nosuch", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()],
     );
@@ -1314,14 +1317,14 @@ fn refused_in_a_nix_build(e: &Env, soft: &Ref, pass: &str, bundle: &str) {
         (&["migrate", "crt", "--from", "softhsm", "--to", "kryoptic"], "cannot write the lock"),
     ];
     for (a, what) in admin {
-        let o = e.km_in_nix_build(soft, &[], a);
+        let o = e.run_in_nix_build(soft, &[], a);
         assert_eq!(code(&o), 21, "{what}: {}", stderr(&o));
         assert!(stderr(&o).contains(what), "{what}: {}", stderr(&o));
     }
     assert!(!std::path::Path::new(bundle).exists(), "a refused export wrote a bundle");
     // A build that makes and uses throwaway keys says so with `ALLOW_NIX_STORE_KEYS`, and then
     // runs as it would outside a Nix build.
-    let o = e.km_in_nix_build(soft, &[(ALLOW_NIX_STORE_KEYS, "1")], admin[0].0);
+    let o = e.run_in_nix_build(soft, &[(ALLOW_NIX_STORE_KEYS, "1")], admin[0].0);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     std::fs::remove_file(bundle).unwrap();
 }
@@ -1360,19 +1363,19 @@ fn refusals_around_the_plans_and_the_offline_export() {
     let args = |head: &[&str], tail: &[String]| -> Vec<String> {
         head.iter().map(|a| (*a).to_owned()).chain(tail.iter().cloned()).collect()
     };
-    let run = |r: &Ref, a: &[String]| e.km(r, &a.iter().map(String::as_str).collect::<Vec<_>>());
+    let run = |r: &Ref, a: &[String]| e.run(r, &a.iter().map(String::as_str).collect::<Vec<_>>());
 
     refused_in_a_nix_build(&e, soft, &pass, &path("nix.bundle.toml"));
 
     // For a key file, the flags and the passphrase are input, and wrong input is refused before
     // any plan.
     let o =
-        e.km_alone(soft, &["export", "ek1", "--from", "softhsm", "--to-key-file", "pkcs8", "--allow-host-plaintext"]);
+        e.run_alone(soft, &["export", "ek1", "--from", "softhsm", "--to-key-file", "pkcs8", "--allow-host-plaintext"]);
     exits(&o, 17, "needs --out and --passphrase-file");
     let out = path("ek1.pem");
     let flags = ["--to-key-file", "pkcs8", "--out", &out, "--passphrase-file", &empty, "--allow-host-plaintext"];
     exits(
-        &e.km_alone(soft, &[&["export", "ek1", "--from", "softhsm"][..], &flags].concat()),
+        &e.run_alone(soft, &[&["export", "ek1", "--from", "softhsm"][..], &flags].concat()),
         17,
         "passphrase is empty",
     );
@@ -1385,7 +1388,7 @@ fn refusals_around_the_plans_and_the_offline_export() {
     let unpinned = path("unpinned.lock");
     let import = ["import", "--to", "kryoptic", "--in", &out, "--passphrase-file", &pass, "--allow-host-plaintext"];
     exits(
-        &e.km(kry, &[&["--new-lock", "--lock", &unpinned][..], &import].concat()),
+        &e.run(kry, &[&["--new-lock", "--lock", &unpinned][..], &import].concat()),
         14,
         "pins no private key with this key's identity",
     );
@@ -1393,27 +1396,27 @@ fn refusals_around_the_plans_and_the_offline_export() {
     // The offline path: the transport file on stdout is the same as the one that `--out` writes,
     // an export sealed to it needs no target, and the target imports and verifies the bundle.
     let transport = path("tk.transport.toml");
-    let o = e.km(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic"]);
+    let o = e.run(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert_eq!(
-        code(&e.km(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--out", &transport])),
+        code(&e.run(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--out", &transport])),
         0
     );
     assert_eq!(stdout(&o).trim_end(), std::fs::read_to_string(&transport).unwrap().trim_end());
     // The transport key can be named as cakeys' verbs name it, by its object, or not named at
     // all, in which case the token's transportWith applies.
     for args in [&["transport", "tk-kryoptic", "--token", "kryoptic"][..], &["transport", "--token", "kryoptic"]] {
-        let same = e.km(kry, args);
+        let same = e.run(kry, args);
         assert_eq!((code(&same), stdout(&same)), (0, stdout(&o)), "{args:?}: {}", stderr(&same));
     }
-    exits(&e.km(kry, &["transport", "--token", "softhsm-nope"]), 17, "unknown token 'softhsm-nope'");
+    exits(&e.run(kry, &["transport", "--token", "softhsm-nope"]), 17, "unknown token 'softhsm-nope'");
     exits(
-        &e.km(kry, &["transport", "ek1", "--spec", "tk-kryoptic", "--token", "kryoptic"]),
+        &e.run(kry, &["transport", "ek1", "--spec", "tk-kryoptic", "--token", "kryoptic"]),
         17,
         "realises 'tk-kryoptic'",
     );
     let sealed = path("sk2.bundle.toml");
-    let o = e.km(
+    let o = e.run(
         soft,
         &[
             "export",
@@ -1431,14 +1434,14 @@ fn refusals_around_the_plans_and_the_offline_export() {
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     // A --spec that does not realise the bundle's object on that token is refused before the
     // import.
-    let o = e.km(kry, &["import", "--to", "kryoptic", "--in", &sealed, "--spec", "ek1-kry"]);
+    let o = e.run(kry, &["import", "--to", "kryoptic", "--in", &sealed, "--spec", "ek1-kry"]);
     exits(&o, 17, "--spec 'ek1-kry' selects nothing");
-    let o = e.km(kry, &["import", "--to", "kryoptic", "--in", &sealed]);
+    let o = e.run(kry, &["import", "--to", "kryoptic", "--in", &sealed]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(code(&e.cakeys(kry, &["check", "--spec", "sk2-kry", "--token", "kryoptic"])), 0);
     // A token on which the lock records nothing has nothing to plan.
     if named("p11kit").is_some() {
-        let o = e.km(soft, &["export", "--from", "p11kit", "--to", "kryoptic", "--dry-run"]);
+        let o = e.run(soft, &["export", "--from", "p11kit", "--to", "kryoptic", "--dry-run"]);
         exits(&o, 14, "the lock records no realisation on token 'p11kit'");
     }
     the_transport_file_is_read_once(&e, soft, &transport);
@@ -1486,7 +1489,7 @@ fn the_transport_file_is_read_once(e: &Env, soft: &Ref, transport: &str) {
     };
     let out = e.dir.join("once.bundle.toml");
     let (fifo_arg, out_arg) = (fifo.to_str().unwrap(), out.to_str().unwrap());
-    let o = e.km_alone(
+    let o = e.run_alone(
         soft,
         &["export", "sk2", "--from", "softhsm", "--to", "kryoptic", "--to-transport-file", fifo_arg, "--out", out_arg],
     );
@@ -1512,7 +1515,7 @@ fn transport_files_and_bundle_entries_are_checked(e: &Env, soft: &Ref, transport
         let path = e.dir.join(name);
         assert!(text.contains(from), "{from}: {text}");
         std::fs::write(&path, text.replace(from, to)).unwrap();
-        e.km(
+        e.run(
             soft,
             &[
                 "export",
@@ -1544,9 +1547,9 @@ fn transport_files_and_bundle_entries_are_checked(e: &Env, soft: &Ref, transport
     if let Some(der) = e.refs.iter().find(|r| r.name == "kryoptic-der") {
         let bundle = e.dir.join("crt-der.bundle.toml");
         let out = bundle.to_str().unwrap();
-        let o = e.km(soft, &["export", "crt", "--from", "softhsm", "--to", "kryoptic-der", "--out", out]);
+        let o = e.run(soft, &["export", "crt", "--from", "softhsm", "--to", "kryoptic-der", "--out", out]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
-        let o = e.km(der, &["import", "--to", "kryoptic-der", "--in", out]);
+        let o = e.run(der, &["import", "--to", "kryoptic-der", "--in", out]);
         assert_eq!(code(&o), 17, "{}", stderr(&o));
         let said = stdout(&o) + &stderr(&o);
         assert!(
@@ -1567,7 +1570,7 @@ fn transport_files_and_bundle_entries_are_checked(e: &Env, soft: &Ref, transport
     e.config(&body);
     let out = e.dir.join("gone.bundle.toml");
     let export = ["export", "ek1", "--from", "softhsm", "--to", "kryoptic", "--transport-spec", "tk-kryoptic"];
-    let o = e.km(soft, &[&export[..], &["--out", out.to_str().unwrap()]].concat());
+    let o = e.run(soft, &[&export[..], &["--out", out.to_str().unwrap()]].concat());
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("the transport key's spec 'tk-kryoptic' is gone from keys.toml"), "{}", stderr(&o));
     assert!(!out.exists(), "a refused export wrote a bundle");
@@ -1596,16 +1599,16 @@ fn a_transport_file_of_another_pinned_key_is_refused(e: &Env, soft: &Ref, text: 
     std::fs::write(&path, toml::to_string(&swapped).unwrap()).unwrap();
     let export =
         ["export", "sk1", "--from", "softhsm", "--to", "kryoptic", "--to-transport-file", path.to_str().unwrap()];
-    let o = e.km(soft, &[&export[..], &["--dry-run"]].concat());
+    let o = e.run(soft, &[&export[..], &["--dry-run"]].concat());
     assert_eq!(code(&o), 15, "{}", stdout(&o));
     assert!(stdout(&o).contains("its object 'crt' is not the transport key of 'kryoptic'"), "{}", stdout(&o));
     let out = e.dir.join("swapped.bundle.toml");
-    let o = e.km(soft, &[&export[..], &["--out", out.to_str().unwrap()]].concat());
+    let o = e.run(soft, &[&export[..], &["--out", out.to_str().unwrap()]].concat());
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(!out.exists(), "a bundle was sealed to another pinned key");
     // Naming another key with --transport-spec does not make it a transport key. Whether it is not
     // an unwrap-only RSA key or is not realised there, it is refused, and the message names it.
-    let o = e.km(soft, &[&export[..], &["--dry-run", "--transport-spec", "crt-kry"]].concat());
+    let o = e.run(soft, &[&export[..], &["--dry-run", "--transport-spec", "crt-kry"]].concat());
     assert_eq!(code(&o), 15, "{}", stdout(&o));
     assert!(stdout(&o).contains("'crt-kry'"), "{}", stdout(&o));
 }
@@ -1629,7 +1632,7 @@ fn a_move_lands_only_on_an_import_pair() {
     let runs =
         [(&["--dry-run"][..], 15), (&[], 15), (&["--spec", "k-kry", "--dry-run"], 17), (&["--spec", "k-kry"], 17)];
     for (extra, want) in runs {
-        let o = e.km(soft, &[&mv[..], extra].concat());
+        let o = e.run(soft, &[&mv[..], extra].concat());
         let said = format!("{}{}", stdout(&o), stderr(&o));
         assert_eq!(code(&o), want, "{extra:?}: {said}");
         assert!(said.contains("a move lands only where keys.toml says origin = \"import\""), "{extra:?}: {said}");
@@ -1671,19 +1674,19 @@ fn transport_keys_are_held_to_what_the_lock_records() {
     for spec in ["stays", "moves"] {
         assert_eq!(code(&e.cakeys(soft, &["create", "--spec", spec, "--token", "softhsm"])), 22, "{spec}");
     }
-    let transport = |r: &Ref, spec: &str, token: &str| e.km(r, &["transport", "--spec", spec, "--token", token]);
+    let transport = |r: &Ref, spec: &str, token: &str| e.run(r, &["transport", "--spec", spec, "--token", token]);
     exits(&transport(soft, "moves", "softhsm"), 17, "a transport key is an RSA private key");
     exits(&transport(kry, "signs", "kryoptic"), 14, "a transport key must allow CKA_UNWRAP");
     exits(&transport(kry, "leaves", "kryoptic"), 14, "a transport key must never leave the token");
     let plan = ["export", "moves", "--from", "softhsm", "--to", "kryoptic", "--dry-run"];
     for key in ["signs", "leaves"] {
-        let o = e.km(soft, &[&plan[..], &["--transport-spec", key]].concat());
+        let o = e.run(soft, &[&plan[..], &["--transport-spec", key]].concat());
         exits(&o, 15, &format!("'{key}' on 'kryoptic' is no transport key"));
     }
     // Nothing moves: one key never leaves its token, and the other key has no transport key to be
     // wrapped under.
     let out = e.dir.join("none.bundle.toml");
-    let o = e.km(soft, &["export", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
+    let o = e.run(soft, &["export", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
     exits(&o, 15, "moves: left out of the bundle");
     assert!(!out.exists(), "an export of nothing wrote a bundle");
 }
@@ -1751,16 +1754,16 @@ fn read_toml(path: &str) -> toml::Table {
 fn transport_files_are_bound_to_the_target_named() {
     let Some((e, [soft, kry, der])) = two_targets("bound-file") else { return };
     let dev = file_arg(&e, "dev.transport.toml");
-    assert_eq!(code(&e.km(&der, &["transport", "--token", "kryoptic-der", "--out", &dev])), 0);
+    assert_eq!(code(&e.run(&der, &["transport", "--token", "kryoptic-der", "--out", &dev])), 0);
     let out = file_arg(&e, "swapped.bundle.toml");
-    let o = e.km_alone(&soft, &["export", "mv", "--from", "softhsm", "--to-transport-file", &dev, "--out", &out]);
+    let o = e.run_alone(&soft, &["export", "mv", "--from", "softhsm", "--to-transport-file", &dev, "--out", &out]);
     // This is a usage error from clap, because --to-transport-file requires --to.
     assert_eq!(code(&o), 2, "an export to a transport file names no target: {}", stderr(&o));
     assert!(!std::path::Path::new(&out).exists(), "sealed to the file's own target");
     let swapped = ["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--to-transport-file", &dev];
     for extra in [&["--dry-run"][..], &["--out", &out]] {
         exits(
-            &e.km(&soft, &[&swapped[..], extra].concat()),
+            &e.run(&soft, &[&swapped[..], extra].concat()),
             17,
             "a transport file of 'kryoptic-der', not of 'kryoptic'",
         );
@@ -1768,14 +1771,14 @@ fn transport_files_are_bound_to_the_target_named() {
     assert!(!std::path::Path::new(&out).exists(), "sealed to another target's transport key");
     let bundle = file_arg(&e, "dev.bundle.toml");
     let own = ["export", "mv", "--from", "softhsm", "--to", "kryoptic-der", "--to-transport-file", &dev];
-    assert_eq!(code(&e.km(&soft, &own)), 0);
-    let o = e.km(&soft, &[&own[..], &["--out", &bundle]].concat());
+    assert_eq!(code(&e.run(&soft, &own)), 0);
+    let o = e.run(&soft, &[&own[..], &["--out", &bundle]].concat());
     exits(&o, 0, "for 'kryoptic-der'");
     let b = read_toml(&bundle);
     assert_eq!((b["version"].as_integer(), b["target"].as_str()), (Some(2), Some("kryoptic-der")), "{b}");
     assert_eq!(b["transport"]["object"].as_str(), Some("tk-kryoptic-der"), "{b}");
     for extra in [&["--dry-run"][..], &[]] {
-        let o = e.km(&kry, &[&["import", "--to", "kryoptic", "--in", &bundle][..], extra].concat());
+        let o = e.run(&kry, &[&["import", "--to", "kryoptic", "--in", &bundle][..], extra].concat());
         exits(&o, 14, "the bundle is for 'kryoptic-der', not 'kryoptic'");
     }
 }
@@ -1791,23 +1794,23 @@ fn bundles_are_bound_to_the_targets_transport_key() {
     let Some((e, [soft, kry, _])) = two_targets("bound-bundle") else { return };
     let sealed_alt = file_arg(&e, "alt.bundle.toml");
     let to_alt = ["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--transport-spec", "tk-alt"];
-    let o = e.km(&soft, &[&to_alt[..], &["--out", &sealed_alt]].concat());
+    let o = e.run(&soft, &[&to_alt[..], &["--out", &sealed_alt]].concat());
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     for extra in [&["--dry-run"][..], &[]] {
-        let o = e.km(&kry, &[&["import", "--to", "kryoptic", "--in", &sealed_alt][..], extra].concat());
+        let o = e.run(&kry, &[&["import", "--to", "kryoptic", "--in", &sealed_alt][..], extra].concat());
         exits(&o, 14, "sealed to 'tk-alt'");
     }
     assert!(open_session(&kry.module, kry.token_label, "1234").labelled("xbt-mv").is_empty(), "imported");
-    let o = e.km(&kry, &["import", "--to", "kryoptic", "--in", &sealed_alt, "--transport-spec", "tk-alt"]);
+    let o = e.run(&kry, &["import", "--to", "kryoptic", "--in", &sealed_alt, "--transport-spec", "tk-alt"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let k = file_arg(&e, "k.bundle.toml");
-    assert_eq!(code(&e.km(&soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--out", &k])), 0);
+    assert_eq!(code(&e.run(&soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--out", &k])), 0);
     let mut old = read_toml(&k);
     old.remove("target");
     old["version"] = 1.into();
     let v1 = file_arg(&e, "v1.bundle.toml");
     std::fs::write(&v1, toml::to_string(&old).unwrap()).unwrap();
-    let o = e.km(&kry, &["import", "--to", "kryoptic", "--in", &v1, "--dry-run"]);
+    let o = e.run(&kry, &["import", "--to", "kryoptic", "--in", &v1, "--dry-run"]);
     exits(&o, 0, "a version-1 bundle names no target");
 }
 
@@ -1820,7 +1823,7 @@ fn bundles_are_bound_to_the_targets_transport_key() {
 fn locked_transport_keys_are_held_to_one_rule() {
     let Some((e, [soft, kry, _])) = two_targets("bound-lock") else { return };
     let lock = read_toml(&file_arg(&e, "keys.lock"));
-    let with = |r: &Ref, l: &str, args: &[&str]| e.km(r, &[&["--lock", &file_arg(&e, l)][..], args].concat());
+    let with = |r: &Ref, l: &str, args: &[&str]| e.run(r, &[&["--lock", &file_arg(&e, l)][..], args].concat());
     let mut unrecorded = lock.clone();
     let policy = unrecorded["realisations"]["tk-kryoptic"]["kryoptic"]["policy"].as_table_mut().unwrap();
     assert_eq!(policy.remove("CKA_EXTRACTABLE").and_then(|v| v.as_bool()), Some(false));
@@ -1853,12 +1856,12 @@ fn locked_transport_keys_are_held_to_one_rule() {
 fn an_export_of_nothing_that_can_go_ends_as_its_plan() {
     let Some((e, [_, kry, der])) = two_targets("nothing-goes") else { return };
     let export = ["export", "--from", "kryoptic-der", "--to", "kryoptic"];
-    exits(&e.km_alone(&der, &[&export[..], &["--dry-run"]].concat()), 15, "nothing on 'kryoptic-der' can go");
+    exits(&e.run_alone(&der, &[&export[..], &["--dry-run"]].concat()), 15, "nothing on 'kryoptic-der' can go");
     let out = file_arg(&e, "nothing.bundle.toml");
-    exits(&e.km(&der, &[&export[..], &["--out", &out]].concat()), 15, "nothing on 'kryoptic-der' can go");
+    exits(&e.run(&der, &[&export[..], &["--out", &out]].concat()), 15, "nothing on 'kryoptic-der' can go");
     assert!(!std::path::Path::new(&out).exists(), "a bundle was written");
     let named = ["export", "tk-kryoptic-der", "--from", "kryoptic-der", "--to", "kryoptic", "--dry-run"];
-    exits(&e.km_alone(&kry, &named), 15, "it never leaves 'kryoptic-der'");
+    exits(&e.run_alone(&kry, &named), 15, "it never leaves 'kryoptic-der'");
 }
 
 /// Checks that an export to a key file without names, from a token where nothing can move, ends as
@@ -1871,8 +1874,8 @@ fn a_key_file_of_nothing_ends_as_its_plan() {
     std::fs::write(&pass, "correct horse\n").unwrap();
     let out = file_arg(&e, "nothing.p8");
     let export = ["export", "--from", "kryoptic-der", "--to-key-file", "pkcs8", "--allow-host-plaintext"];
-    exits(&e.km_alone(&der, &[&export[..], &["--dry-run"]].concat()), 17, "a key file holds one key");
-    let o = e.km(&der, &[&export[..], &["--out", &out, "--passphrase-file", &pass]].concat());
+    exits(&e.run_alone(&der, &[&export[..], &["--dry-run"]].concat()), 17, "a key file holds one key");
+    let o = e.run(&der, &[&export[..], &["--out", &out, "--passphrase-file", &pass]].concat());
     exits(&o, 17, "a key file holds one key");
     assert!(!std::path::Path::new(&out).exists(), "a key file was written");
 }
@@ -1917,9 +1920,9 @@ fn placement_is_planned_where_a_move_lands() {
     let before = session().find_objects(&[]).unwrap().len();
     for (spec, said) in [("pl-label", "ignores CKA_LABEL"), ("pl-f9", "\"19\" names none")] {
         let migrate = ["migrate", "pl", "--from", "softhsm", "--to", "piv", "--spec", spec, "--allow-host-plaintext"];
-        exits(&e.km_alone(soft, &[&migrate[..], &["--dry-run"]].concat()), 17, said);
+        exits(&e.run_alone(soft, &[&migrate[..], &["--dry-run"]].concat()), 17, said);
         // The twin check: the run refuses as its dry run did.
-        exits(&e.km(soft, &migrate), 17, said);
+        exits(&e.run(soft, &migrate), 17, said);
         assert_eq!(session().find_objects(&[]).unwrap().len(), before, "{spec}: an object reached the token");
     }
 }
@@ -1940,8 +1943,8 @@ fn an_occupied_locator_is_planned() {
     .unwrap();
     drop(t);
     let migrate = ["migrate", "mv", "--from", "softhsm", "--to", "kryoptic"];
-    exits(&e.km_alone(&soft, &[&migrate[..], &["--dry-run"]].concat()), 13, "would collide with");
-    exits(&e.km(&soft, &migrate), 13, "would collide with");
+    exits(&e.run_alone(&soft, &[&migrate[..], &["--dry-run"]].concat()), 13, "would collide with");
+    exits(&e.run(&soft, &migrate), 13, "would collide with");
     assert_eq!(open_session(&kry.module, kry.token_label, "1234").labelled("xbt-mv").len(), 2, "imported over it");
 }
 
@@ -1953,7 +1956,7 @@ fn an_occupied_locator_is_planned() {
 fn exports_plan_against_their_target_either_way() {
     let Some((e, [soft, kry, _])) = two_targets("landing-either") else { return };
     let prod = file_arg(&e, "prod.transport.toml");
-    assert_eq!(code(&e.km(&kry, &["transport", "--token", "kryoptic", "--out", &prod])), 0);
+    assert_eq!(code(&e.run(&kry, &["transport", "--token", "kryoptic", "--out", &prod])), 0);
     let toml = e.dir.join("keys.toml");
     let text = std::fs::read_to_string(&toml).unwrap();
     let plain = "tokens.kryoptic = { locator = { CKA_LABEL = \"xbt-mv\" }, origin = \"import\" }";
@@ -1965,11 +1968,11 @@ fn exports_plan_against_their_target_either_way() {
     let export = ["export", "mv", "--from", "softhsm", "--to", "kryoptic"];
     for extra in [&[][..], &["--to-transport-file", &prod]] {
         let args = [&export[..], extra].concat();
-        exits(&e.km_alone(&soft, &[&args[..], &["--dry-run"]].concat()), 15, said);
-        exits(&e.km(&soft, &[&args[..], &["--out", &out]].concat()), 15, said);
+        exits(&e.run_alone(&soft, &[&args[..], &["--dry-run"]].concat()), 15, said);
+        exits(&e.run(&soft, &[&args[..], &["--out", &out]].concat()), 15, said);
         assert!(!std::path::Path::new(&out).exists(), "{extra:?}: a bundle was written");
     }
-    exits(&e.km(&soft, &["migrate", "mv", "--from", "softhsm", "--to", "kryoptic"]), 15, said);
+    exits(&e.run(&soft, &["migrate", "mv", "--from", "softhsm", "--to", "kryoptic"]), 15, said);
 }
 
 /// Checks that a token names its transport key (`transportWith`, docs/CAMIGRATE.md D3), and that
@@ -1996,7 +1999,7 @@ fn exports_to_a_token_need_only_the_lock() {
     e.config(&body);
     assert_eq!(code(&e.cakeys(kry, &["create", "--spec", "tk-kryoptic", "--token", "kryoptic"])), 22);
     assert_eq!(code(&e.cakeys(soft, &["create", "--spec", "mv", "--token", "softhsm"])), 22);
-    let o = e.km(soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--dry-run"]);
+    let o = e.run(soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--dry-run"]);
     assert_eq!(code(&o), 15, "{}", stdout(&o));
     assert!(stdout(&o).contains("transportWith"), "{}", stdout(&o));
     // The key was realised before transportWith named it, so the lock has no public key yet, and
@@ -2004,7 +2007,7 @@ fn exports_to_a_token_need_only_the_lock() {
     names_transport(&e, &body, |r| r.name == "kryoptic");
     let away = format!("kryoptic={}", e.dir.join("absent.so").display());
     let plan = |e: &Env| {
-        e.km(soft, &["--module", &away, "export", "mv", "--from", "softhsm", "--to", "kryoptic", "--dry-run"])
+        e.run(soft, &["--module", &away, "export", "mv", "--from", "softhsm", "--to", "kryoptic", "--dry-run"])
     };
     let o = plan(&e);
     exits(&o, 15, "records no public key");
@@ -2012,10 +2015,10 @@ fn exports_to_a_token_need_only_the_lock() {
     // and says so. `transport --trust-on` takes the key only from the lock, and it has none to
     // take.
     let early = e.dir.join("early.bundle.toml");
-    let o = e.km(soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--out", early.to_str().unwrap()]);
+    let o = e.run(soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--out", early.to_str().unwrap()]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(stderr(&o).contains("the lock records no public key for it yet"), "{}", stderr(&o));
-    let o = e.km(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--trust-on", "softhsm"]);
+    let o = e.run(kry, &["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--trust-on", "softhsm"]);
     exits(&o, 14, "records no public key for transport key");
     assert_eq!(code(&e.cakeys(kry, &["lock", "--spec", "tk-kryoptic", "--token", "kryoptic"])), 22);
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
@@ -2027,7 +2030,7 @@ fn exports_to_a_token_need_only_the_lock() {
     assert_eq!(tk["ids"]["rfc7093m4"].as_str(), Some(cakeys_core::id::sri(&spki).as_str()));
     assert_eq!(code(&plan(&e)), 0);
     let out = e.dir.join("mv.bundle.toml");
-    let o = e.km(
+    let o = e.run(
         soft,
         &["--module", &away, "export", "mv", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()],
     );
@@ -2070,7 +2073,7 @@ fn exports_to_a_token_need_only_the_lock() {
     e.config_with(&body, &|r| {
         if r.name == "kryoptic" { "migrate = { transportWith = \"mv\" }\n".into() } else { String::new() }
     });
-    assert_eq!(code(&e.km(soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--dry-run"])), 17);
+    assert_eq!(code(&e.run(soft, &["export", "mv", "--from", "softhsm", "--to", "kryoptic", "--dry-run"])), 17);
 }
 
 /// Checks the sealed path with OAEP SHA-256, which `SoftHSM` cannot do. The move runs between two
@@ -2134,12 +2137,12 @@ fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
         assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
     }
     let args = ["migrate", "k", "--from", "kryoptic", "--to", "kryoptic2"];
-    let o = e.km(kry, &[&args[..], &["--dry-run", "--json"]].concat());
+    let o = e.run(kry, &[&args[..], &["--dry-run", "--json"]].concat());
     let plan: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     // The dry run's exit code is its plan's exit code.
     assert_eq!((code(&o), plan["plans"][0]["ready"].as_bool()), (0, Some(true)), "{plan}");
     assert_eq!(plan["plans"][0]["method"].as_str(), Some("rsa-oaep-sha256+aes-kwp"), "{plan}");
-    let o = e.km(kry, &args);
+    let o = e.run(kry, &args);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(code(&e.cakeys(two, &["check", "--spec", "k-two", "--token", "kryoptic2"])), 0);
 }
@@ -2177,7 +2180,7 @@ fn per_use_pin_targets_move_as_planned() {
         assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
     }
     // The dry-run twin requires the move to match the plan's verdict.
-    let o = e.km(kry, &["migrate", "a", "--from", "kryoptic", "--to", "softhsm"]);
+    let o = e.run(kry, &["migrate", "a", "--from", "kryoptic", "--to", "softhsm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
     assert_eq!(lock["realisations"]["a-dst"]["softhsm"]["binding"].as_str(), Some("pop-sign-pin"), "{lock}");
@@ -2230,7 +2233,7 @@ fn enforced_moves_wrap_only_under_the_trusted_transport_key() {
     }
     // The dry run's exit code is its plan's exit code: 0 when ready, and 15 when blocked.
     let plan = |o: &str, from: &Ref, to: &Ref| -> serde_json::Value {
-        let out = e.km(from, &["migrate", o, "--from", from.name, "--to", to.name, "--dry-run", "--json"]);
+        let out = e.run(from, &["migrate", o, "--from", from.name, "--to", to.name, "--dry-run", "--json"]);
         let p: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
         let want = if p["plans"][0]["ready"].as_bool() == Some(true) { 0 } else { 15 };
         assert_eq!(code(&out), want, "{p}");
@@ -2242,17 +2245,17 @@ fn enforced_moves_wrap_only_under_the_trusted_transport_key() {
     assert!(p["plans"][0]["reasons"][0].as_str().unwrap().contains("--trust-on softhsm"), "{p}");
     // The SO trusts the transport key, from the public key the lock records; again, nothing to do.
     let trust = ["transport", "--spec", "tk-kryoptic", "--token", "kryoptic", "--trust-on", "softhsm"];
-    let o = e.km(soft, &trust);
+    let o = e.run(soft, &trust);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     // The trusted copy is the only trusted object there, so the export has nothing to warn about.
     let narrow = e.dir.join("narrow.bundle.toml");
-    let o = e.km(soft, &["export", "ek", "--from", "softhsm", "--to", "kryoptic", "--out", narrow.to_str().unwrap()]);
+    let o = e.run(soft, &["export", "ek", "--from", "softhsm", "--to", "kryoptic", "--out", narrow.to_str().unwrap()]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(!stderr(&o).contains("are CKA_TRUSTED"), "{}", stderr(&o));
     // When the SO trusts another key, `enforced` is only as narrow as the set of trusted keys, and
     // both the trust step and the export say so.
     plant_trusted_key(soft);
-    let o = e.km(soft, &trust);
+    let o = e.run(soft, &trust);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(stderr(&o).contains("already trusts"), "{}", stderr(&o));
     assert!(stderr(&o).contains("1 other object(s) on 'softhsm' are CKA_TRUSTED"), "{}", stderr(&o));
@@ -2267,7 +2270,7 @@ fn enforced_moves_wrap_only_under_the_trusted_transport_key() {
     // One bundle holds each enforced key with its own key-encryption key, and no KEK is shared.
     let out = e.dir.join("enforced.bundle.toml");
     let exported =
-        e.km(soft, &["export", "ek", "sk", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
+        e.run(soft, &["export", "ek", "sk", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
     assert_eq!(code(&exported), 0, "{}", stderr(&exported));
     assert!(stderr(&exported).contains("1 other object(s) on 'softhsm' are CKA_TRUSTED"), "{}", stderr(&exported));
     let bundle: toml::Value = toml::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
@@ -2275,7 +2278,7 @@ fn enforced_moves_wrap_only_under_the_trusted_transport_key() {
     for k in bundle["keys"].as_array().unwrap() {
         assert_eq!((k["exposure"].as_str(), k.get("kek").is_some()), (Some("enforced"), true), "{k}");
     }
-    let o = e.km(kry, &["import", "--to", "kryoptic", "--in", out.to_str().unwrap()]);
+    let o = e.run(kry, &["import", "--to", "kryoptic", "--in", out.to_str().unwrap()]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     for spec in ["ek-dst", "sk-dst"] {
         assert_eq!(code(&e.cakeys(kry, &["check", "--spec", spec, "--token", "kryoptic"])), 0, "{spec}");
@@ -2335,20 +2338,20 @@ fn rsa_aes_key_wrap_stands_in_for_rfc_5649() {
         assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
     }
     // Into the side without RFC 5649, the composed method is unwrapped by CKM_RSA_AES_KEY_WRAP.
-    let o = e.km(kry, &["migrate", "in", "--from", "kryoptic", "--to", "softhsm", "--spec", "in-dst"]);
+    let o = e.run(kry, &["migrate", "in", "--from", "kryoptic", "--to", "softhsm", "--spec", "in-dst"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert!(stderr(&o).contains("rsa-oaep-sha1+aes-kwp"), "{}", stderr(&o));
     assert_eq!(code(&e.cakeys(soft, &["check", "--spec", "in-dst", "--token", "softhsm"])), 0);
     // Out of that side, through a file, the sealed key carries its own KEK, and no KEK is shared.
     let out = e.dir.join("rsa-aes.bundle.toml");
     let exported =
-        e.km(soft, &["export", "out", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
+        e.run(soft, &["export", "out", "--from", "softhsm", "--to", "kryoptic", "--out", out.to_str().unwrap()]);
     assert_eq!(code(&exported), 0, "{}", stderr(&exported));
     let bundle: toml::Value = toml::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
     assert!(bundle.get("kek").is_none(), "{bundle}");
     let k = &bundle["keys"][0];
     assert_eq!((k["exposure"].as_str(), k.get("kek").is_some()), (Some("sealed"), true), "{k}");
-    let o = e.km(kry, &["import", "--to", "kryoptic", "--in", out.to_str().unwrap()]);
+    let o = e.run(kry, &["import", "--to", "kryoptic", "--in", out.to_str().unwrap()]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(code(&e.cakeys(kry, &["check", "--spec", "out-dst", "--token", "kryoptic"])), 0);
 }
@@ -2434,14 +2437,14 @@ fn host_moves_do_what_the_plan_says() {
     for (k, s, d) in &pairs {
         let (spec, o) = (target_spec(k, s, d), object(k, s));
         let args = ["migrate", o.as_str(), "--from", s.name, "--to", d.name, "--spec", &spec, "--allow-host-plaintext"];
-        let out = e.km(s, &[&args[..], &["--dry-run", "--json"]].concat());
+        let out = e.run(s, &[&args[..], &["--dry-run", "--json"]].concat());
         let plan: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
         let ready = plan["plans"][0]["ready"].as_bool().unwrap();
         assert_eq!(code(&out) == 0, ready, "{spec}: the dry run's exit and its plan disagree");
         let method = plan["plans"][0]["method"].as_str().unwrap_or("-").to_owned();
         let through_host = method.starts_with("host-") || method == "tpm2-ptool";
         let before = std::fs::read(&lock_path).unwrap();
-        let out = e.km(s, &args);
+        let out = e.run(s, &args);
         let row =
             format!("{spec}: {method}, plan {}, move exit {}", if ready { "ready" } else { "blocked" }, code(&out));
         rows.push(row.clone());
@@ -2463,7 +2466,7 @@ fn host_moves_do_what_the_plan_says() {
         assert_eq!(code(&v), 0, "{row}: cakeys check: {}", stderr(&v));
         // A re-run finds the key there, verifies it, and changes nothing.
         let again = std::fs::read(&lock_path).unwrap();
-        let out = e.km(s, &args);
+        let out = e.run(s, &args);
         assert_eq!(code(&out), 0, "{row}: the re-run: {}", stderr(&out));
         assert_eq!(std::fs::read(&lock_path).unwrap(), again, "{row}: the re-run changed the lock");
     }
@@ -2514,13 +2517,13 @@ fn tpm2_ptool_imports_under_the_locator_id() {
     let migrate = |spec: &'static str| {
         ["migrate", "pid", "--from", "softhsm", "--to", "tpm2", "--spec", spec, "--allow-host-plaintext"]
     };
-    let o = e.km(soft, &migrate("pid-tpm"));
+    let o = e.run(soft, &migrate("pid-tpm"));
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let v = e.cakeys(tpm, &["check", "--spec", "pid-tpm", "--token", "tpm2"]);
     assert_eq!(code(&v), 0, "the key is not under CKA_ID 0a01: {}", stderr(&v));
     // No text spells the byte ff, so the ID is refused before the tool runs, and nothing lands
     // under the label.
-    let o = e.km_alone(soft, &migrate("pid-bad"));
+    let o = e.run_alone(soft, &migrate("pid-bad"));
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert!(stderr(&o).contains("takes CKA_ID as text"), "{}", stderr(&o));
     let lock = std::fs::read_to_string(e.dir.join("keys.lock")).unwrap();
@@ -2563,7 +2566,7 @@ fn a_failed_reopen_after_ptool_says_what_is_in_the_tpm() {
             ("P11_FAULT_TRACE", &trace.display().to_string()),
         ]);
         let args = ["migrate", "pr", "--from", "softhsm", "--to", "tpm2", "--spec", spec, "--allow-host-plaintext"];
-        let o = e.km_alone(&Ref { env, ..soft.clone() }, &args);
+        let o = e.run_alone(&Ref { env, ..soft.clone() }, &args);
         let logins =
             std::fs::read_to_string(&trace).unwrap_or_default().lines().filter(|l| l.contains("\"C_Login\"")).count();
         (o, logins)
@@ -2630,7 +2633,7 @@ fn landing_checks_follow_the_spec_named() {
             args.extend(["--spec", s]);
         }
         args.extend(["--dry-run", "--json"]);
-        let o = e.km_alone(soft, &args);
+        let o = e.run_alone(soft, &args);
         let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap_or_default();
         (code(&o), v["plans"][0]["reasons"].to_string())
     };
@@ -2641,7 +2644,7 @@ fn landing_checks_follow_the_spec_named() {
     assert_eq!(c, 15, "{reasons}");
     assert!(reasons.contains("several specs"), "{reasons}");
     // The move itself refuses before anything reaches the target.
-    let o = e.km_alone(
+    let o = e.run_alone(
         soft,
         &["migrate", "ls", "--from", "softhsm", "--to", "piv", "--spec", "ls-attested", "--allow-host-plaintext"],
     );
@@ -2682,16 +2685,16 @@ fn host_moves_refuse_what_they_cannot_check() {
     let o = e.cakeys(soft, &["create", "--spec", "hg-src", "--token", "softhsm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let migrate = |spec: &str, to: &str| {
-        e.km(soft, &["migrate", "hg", "--from", "softhsm", "--to", to, "--spec", spec, "--allow-host-plaintext"])
+        e.run(soft, &["migrate", "hg", "--from", "softhsm", "--to", to, "--spec", spec, "--allow-host-plaintext"])
     };
     // A bundle carries only sealed keys and public objects, so the host path belongs to migrate,
     // and the plan of an export says so, as the export refuses.
     let export = ["export", "hg", "--from", "softhsm", "--to", "p11kit", "--allow-host-plaintext"];
-    let plan = e.km(soft, &[&export[..], &["--dry-run"]].concat());
+    let plan = e.run(soft, &[&export[..], &["--dry-run"]].concat());
     assert_eq!(code(&plan), 15, "{}", stdout(&plan));
     assert!(stdout(&plan).contains("not host-pkcs8: move it with `camigrate migrate`"), "{}", stdout(&plan));
     let out = e.dir.join("hg.bundle.toml");
-    assert_eq!(code(&e.km(soft, &[&export[..], &["--out", out.to_str().unwrap()]].concat())), 15);
+    assert_eq!(code(&e.run(soft, &[&export[..], &["--out", out.to_str().unwrap()]].concat())), 15);
     assert!(!out.exists());
     // Open the target token directly (the p11-kit forwarder serves this SoftHSM token).
     let direct = std::env::var("CAKEYS_TEST_MODULE").unwrap();
@@ -2806,7 +2809,7 @@ fn key_file_dry_run(e: &Env, kry: &Ref, p12: &std::path::Path, pass: &std::path:
     let dry = |extra: &[&str]| {
         let (file, pass) = (p12.to_str().unwrap(), pass.to_str().unwrap());
         let args = ["import", "--to", "kryoptic", "--in", file, "--passphrase-file", pass];
-        e.km(kry, &[&args[..], &["--allow-host-plaintext", "--dry-run"], extra].concat())
+        e.run(kry, &[&args[..], &["--allow-host-plaintext", "--dry-run"], extra].concat())
     };
     let o = dry(&[]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
@@ -2860,7 +2863,7 @@ fn key_files_carry_one_key_and_its_certificate() {
     std::fs::write(&wrong, "battery staple\n").unwrap();
     let export = |format: &str| {
         let out = e.dir.join(format!("fk.{format}"));
-        let o = e.km(
+        let o = e.run(
             soft,
             &[
                 "export",
@@ -2887,7 +2890,7 @@ fn key_files_carry_one_key_and_its_certificate() {
     let (p8, p12) = (export("pkcs8"), export("pkcs12"));
     assert!(std::fs::read_to_string(&p8).unwrap().starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----"));
     let import = |file: &std::path::Path, pass: &std::path::Path| {
-        e.km(
+        e.run(
             kry,
             &[
                 "import",
@@ -2928,9 +2931,9 @@ fn key_files_carry_one_key_and_its_certificate() {
     if let Some(der) = named("kryoptic-der") {
         let (file, pass) = (p12.to_str().unwrap(), pass.to_str().unwrap());
         let args = ["import", "--to", "kryoptic-der", "--in", file, "--passphrase-file", pass];
-        let o = e.km(der, &[&args[..], &["--allow-host-plaintext", "--dry-run"]].concat());
+        let o = e.run(der, &[&args[..], &["--allow-host-plaintext", "--dry-run"]].concat());
         assert!(stderr(&o).contains("the file's certificate would not be imported"), "{}", stderr(&o));
-        let o = e.km(der, &[&args[..], &["--allow-host-plaintext"]].concat());
+        let o = e.run(der, &[&args[..], &["--allow-host-plaintext"]].concat());
         assert_eq!(code(&o), 22, "{}", stderr(&o));
         assert!(stderr(&o).contains("the file's certificate is not imported"), "{}", stderr(&o));
         assert_eq!(code(&e.cakeys(der, &["check", "--spec", "fk-der", "--token", "kryoptic-der"])), 0);

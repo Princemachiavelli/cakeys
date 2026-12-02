@@ -76,7 +76,7 @@ impl Tool for Probe {
     }
 
     fn run(&self, args: &[&str], env: &[(&str, &Path)]) -> Output {
-        self.w.km_env(args, env)
+        self.w.run_env(args, env)
     }
 
     fn state(&self) -> Snapshot {

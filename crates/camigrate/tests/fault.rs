@@ -97,7 +97,7 @@ fn faulted(e: &Env, name: &str, plan: &str, args: &[&str]) -> (i32, String, usiz
     std::fs::write(&path, plan).unwrap();
     let env = ref_env(&[("P11_FAULT_PLAN", path.to_str().unwrap()), ("P11_FAULT_TRACE", trace.to_str().unwrap())]);
     let r = Ref { env, ..e.refs[0].clone() };
-    let o = e.km_alone(&r, args);
+    let o = e.run_alone(&r, args);
     let text = std::fs::read_to_string(&trace).unwrap_or_default();
     let fired = text.lines().filter(|l| !l.contains("\"rule\":null")).count();
     (code(&o), stderr(&o), fired)
@@ -206,7 +206,7 @@ fn a_move_the_module_fails_is_refused_and_undone() {
     // left half-done go through, and each lands where it was sent, recorded and verified (a check
     // of exit 0 alone once passed a move that recorded nothing).
     for args in [out, host, cert] {
-        let o = e.km_alone(&e.refs[0], args);
+        let o = e.run_alone(&e.refs[0], args);
         assert_eq!(common::code(&o), 22, "{args:?}: {}", stderr(&o));
         let (spec, to) = (format!("{}-dst", args[1]), args[5]);
         let o = e.cakeys(&e.refs[0], &["check", "--spec", &spec, "--token", to]);
@@ -224,7 +224,7 @@ fn a_source_that_hands_over_another_key_writes_nothing() {
     let Some((e, real)) = tokens("fault-other-key") else { return };
     let (soft, kry) = (&e.refs[0], &e.refs[1]);
     // Put a second extractable P-256 key on the shimmed token, to hand over in place of `ek`.
-    let o = e.km_alone(soft, &["migrate", "kk", "--from", "kryoptic", "--to", "softhsm"]);
+    let o = e.run_alone(soft, &["migrate", "kk", "--from", "kryoptic", "--to", "softhsm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let (out, pass, lock) = (e.dir.join("ek.p8"), e.dir.join("pass"), e.dir.join("keys.lock"));
     std::fs::write(&pass, "correct horse\n").unwrap();
@@ -279,7 +279,7 @@ fn an_so_step_that_was_done_is_said_to_be_done() {
     assert_ne!(code, 0, "{said}");
     assert_eq!(fired, 1, "{said}");
     assert!(said.contains("marking the transport key trusted on 'softhsm' was done"), "{said}");
-    let o = e.km_alone(&e.refs[0], trust);
+    let o = e.run_alone(&e.refs[0], trust);
     assert_eq!(common::code(&o), 0, "{}", stderr(&o));
     assert!(stderr(&o).contains("already trusts"), "{}", stderr(&o));
 }
@@ -294,20 +294,20 @@ fn an_import_killed_part_way_has_recorded_what_it_made() {
     let bundle = e.dir.join("killed.bundle.toml");
     let path = bundle.to_str().unwrap();
     let export = ["export", "kk", "crt", "--from", "kryoptic", "--to", "softhsm", "--out", path];
-    let o = e.km_alone(&e.refs[1], &export);
+    let o = e.run_alone(&e.refs[1], &export);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let import: &[&str] = &["import", "--to", "softhsm", "--in", path];
     let plan = e.dir.join("killed.toml");
     std::fs::write(&plan, "[[rule]]\nfn = \"C_CreateObject\"\ncall = 2\nabort = true\n").unwrap();
     let env = ref_env(&[("P11_FAULT_PLAN", plan.to_str().unwrap())]);
-    let o = e.km_alone(&Ref { env, ..e.refs[0].clone() }, import);
+    let o = e.run_alone(&Ref { env, ..e.refs[0].clone() }, import);
     assert_eq!(o.status.code(), None, "the plan did not end the run: {}", stderr(&o));
     let on_target = |label: &str| open_session(&real, "kmtest", "1234").labelled(label).len();
     assert_eq!((on_target("f-kk"), on_target("f-crt")), (2, 0), "kk and its public half, no certificate");
     let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
     assert!(lock["realisations"]["kk-dst"].get("softhsm").is_some(), "made before the kill, not recorded: {lock}");
     assert!(lock["realisations"].get("crt-dst").is_none(), "{lock}");
-    let o = e.km_alone(&e.refs[0], import);
+    let o = e.run_alone(&e.refs[0], import);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert!(stderr(&o).contains("already realised and verifies"), "{}", stderr(&o));
     assert_eq!(on_target("f-crt"), 1);
@@ -321,15 +321,15 @@ fn an_import_killed_part_way_has_recorded_what_it_made() {
 fn a_transport_key_never_leaves() {
     let Some((e, real)) = tokens("transport-stays") else { return };
     let soft = &e.refs[0];
-    let o = e.km_alone(soft, &["migrate", "tk-kryoptic", "--from", "kryoptic", "--to", "softhsm", "--dry-run"]);
+    let o = e.run_alone(soft, &["migrate", "tk-kryoptic", "--from", "kryoptic", "--to", "softhsm", "--dry-run"]);
     assert_eq!(code(&o), 15, "{}", stdout(&o));
     assert!(stdout(&o).contains("the transport key of token 'kryoptic'"), "{}", stdout(&o));
     let out = e.dir.join("all.bundle.toml");
-    let o = e.km_alone(soft, &["export", "--from", "kryoptic", "--to", "softhsm", "--out", out.to_str().unwrap()]);
+    let o = e.run_alone(soft, &["export", "--from", "kryoptic", "--to", "softhsm", "--out", out.to_str().unwrap()]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(!stderr(&o).contains("tk-kryoptic"), "{}", stderr(&o));
     assert!(!std::fs::read_to_string(&out).unwrap().contains("tk-kryoptic"));
-    let o = e.km_alone(soft, &["migrate", "--from", "kryoptic", "--to", "softhsm", "--allow-host-plaintext"]);
+    let o = e.run_alone(soft, &["migrate", "--from", "kryoptic", "--to", "softhsm", "--allow-host-plaintext"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     let on_target = |label: &str| open_session(&real, "kmtest", "1234").labelled(label).len();
     assert_eq!(on_target("tk-kryoptic"), 0);
@@ -425,7 +425,7 @@ fn a_write_protected_target_is_refused_by_each_dry_run_as_by_its_run() {
         &["export", "kk", "--from", "kryoptic", "--to", "softhsm", "--out", bundle][..],
         &[&["export", "kk", "--from", "kryoptic", "--to-key-file", "pkcs8", "--out", file][..], &plaintext].concat(),
     ] {
-        let o = e.km_alone(kry, args);
+        let o = e.run_alone(kry, args);
         assert_eq!(code(&o), 0, "{args:?}: {}", stderr(&o));
     }
     let protected = "[[rule]]\nfn = \"C_GetTokenInfo\"\nset_flags = [\"CKF_WRITE_PROTECTED\"]\n";

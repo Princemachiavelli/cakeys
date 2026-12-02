@@ -38,7 +38,7 @@ fn check_pem_is_a_key_file_for_pkcs11_provider() {
     let (public, data) = (e.dir.join("public.der"), data.to_str().unwrap());
 
     for (i, extra) in [&["--uri-pin", "source"][..], &["--uri-pin", "value", "--uri-module"]].into_iter().enumerate() {
-        let out = e.km(&[&["check", "signing.id.rfc7093m4", "--format", "pkcs11-provider-pem"][..], extra].concat());
+        let out = e.run(&[&["check", "signing.id.rfc7093m4", "--format", "pkcs11-provider-pem"][..], extra].concat());
         assert_eq!(code(&out), 0);
         assert!(stdout(&out).starts_with("-----BEGIN PKCS#11 PROVIDER URI-----"), "{}", stdout(&out));
         assert!(!stderr(&out).contains("CKA_ID"), "{}", stderr(&out));
@@ -53,16 +53,16 @@ fn check_pem_is_a_key_file_for_pkcs11_provider() {
         openssl(&["dgst", "-sha256", "-verify", public, "-keyform", "DER", "-signature", sig, data]);
     }
     // The URI holds what was asked for, and the plain check still prints the bare locator.
-    let value = stdout(&e.km(&["check", "signing", "--uri-pin", "value", "--uri-module"]));
+    let value = stdout(&e.run(&["check", "signing", "--uri-pin", "value", "--uri-module"]));
     assert!(value.ends_with(&format!("?module-path={}&pin-value=1234", e.module)), "{value}");
-    let source = stdout(&e.km(&["check", "signing", "--uri-pin", "source", "--format", "uri"]));
+    let source = stdout(&e.run(&["check", "signing", "--uri-pin", "source", "--format", "uri"]));
     assert!(source.ends_with(&format!("?pin-source=file:{}", e.dir.join("pin").display())), "{source}");
-    assert!(!stdout(&e.km(&["check", "signing"])).contains('?'));
+    assert!(!stdout(&e.run(&["check", "signing"])).contains('?'));
 
     // A key without CKA_ID (which is common among existing keys) still gets its key file, but
     // with a warning, because OpenSSL may get no public key from the file.
     assert_eq!(e.code(&["create", "--spec", "signing-noid-soft", "--token", "ref"]), 22);
-    let noid = e.km(&["check", "signing-noid", "--format", "pkcs11-provider-pem"]);
+    let noid = e.run(&["check", "signing-noid", "--format", "pkcs11-provider-pem"]);
     assert_eq!(code(&noid), 0, "{}", stderr(&noid));
     assert!(stdout(&noid).starts_with("-----BEGIN PKCS#11 PROVIDER URI-----"), "{}", stdout(&noid));
     assert!(stderr(&noid).contains("'signing-noid' on 'ref' has no CKA_ID"), "{}", stderr(&noid));
@@ -86,7 +86,7 @@ fn a_pin_from_the_environment_is_a_pin_source_env() {
     assert!(text.contains(&pin_file), "{text}");
     e.write_config(&text.replacen(&pin_file, "pinEnv = \"CAKEYS_TEST_URI_PIN\"", 1));
     let pin = [("CAKEYS_TEST_URI_PIN", std::path::Path::new("1234"))];
-    let o = e.km_env(&["check", "signing", "--uri-pin", "source", "--format", "uri"], &pin);
+    let o = e.run_env(&["check", "signing", "--uri-pin", "source", "--format", "uri"], &pin);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(stdout(&o).trim_end().ends_with("?pin-source=env:CAKEYS_TEST_URI_PIN"), "{}", stdout(&o));
 }
@@ -135,15 +135,15 @@ tokens.ref = { locator = { CKA_LABEL = "no-cmac" }, origin = "create" }
     );
     // The spec allows cmac, but this token cannot compute it, so the check is refused (15) and
     // nothing is created.
-    assert_eq!(code(&e.km_env(&["check", "k.id.cmac"], &env)), 15);
+    assert_eq!(code(&e.run_env(&["check", "k.id.cmac"], &env)), 15);
     assert_eq!(e.session().labelled("no-cmac"), []);
     // kw is still available. `check` finds nothing (11), because it never creates. `create`
     // makes the key, and the first use exits 18 with the `got:` line, because the lock holds no
     // hash yet (trust on first use).
-    assert_eq!(code(&e.km_env(&["check", "k.id.kw"], &env)), 11);
-    assert_eq!(code(&e.km_env(&["create", "--spec", "k", "--token", "ref", "--no-update-lock"], &env)), 18);
-    assert_eq!(code(&e.km_env(&["check", "k.id.kw"], &env)), 18);
-    let o = e.km_env(&["lock", "--spec", "k", "--token", "ref"], &env);
+    assert_eq!(code(&e.run_env(&["check", "k.id.kw"], &env)), 11);
+    assert_eq!(code(&e.run_env(&["create", "--spec", "k", "--token", "ref", "--no-update-lock"], &env)), 18);
+    assert_eq!(code(&e.run_env(&["check", "k.id.kw"], &env)), 18);
+    let o = e.run_env(&["lock", "--spec", "k", "--token", "ref"], &env);
     assert_eq!(code(&o), 22);
     assert_eq!(scheme_names(&lock_result(&o)), ["kw"]);
     // This run saw the configuration that hides CMAC (the lock's observation records the
@@ -164,7 +164,7 @@ tokens.ref = { locator = { CKA_LABEL = "no-cmac" }, origin = "create" }
         "{text}\n[specs.k-sign]\nobject = \"k\"\nattributes = {{ CKA_SIGN = true }}\n\
          tokens.ref = {{ locator = {{ CKA_LABEL = \"no-cmac\" }}, origin = \"adopt\" }}\n"
     ));
-    let o = e.km_env(&["check", "--spec", "k-sign", "--token", "ref"], &env);
+    let o = e.run_env(&["check", "--spec", "k-sign", "--token", "ref"], &env);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("CKM_AES_CMAC"), "names what the token lacks: {}", stderr(&o));
 }
@@ -214,13 +214,13 @@ fn check_token_checks_every_object_on_it() {
     let Some(e) = env("check_token") else { return };
     e.config(ON_TOKEN);
     assert_eq!(e.code(&["create"]), 22);
-    let all = e.km(&["check", "--token", "ref"]);
+    let all = e.run(&["check", "--token", "ref"]);
     assert_eq!(code(&all), 0, "{}", stderr(&all));
     let module = stdout(&all);
     let module = module.trim_end();
     assert!(!module.is_empty() && !module.contains('\n'), "{module}");
     // It is the same file that a URI's `module-path` names.
-    let uri = stdout(&e.km(&["check", "tok-a", "--uri-module"]));
+    let uri = stdout(&e.run(&["check", "tok-a", "--uri-module"]));
     assert!(uri.trim_end().ends_with(&format!("?module-path={module}")), "{uri} / {module}");
 
     // tok-b is gone from the token although the lock pins it (11). tok-c is on the token, but
@@ -233,7 +233,7 @@ fn check_token_checks_every_object_on_it() {
     let pinned = std::fs::read(e.dir.join("keys.lock")).unwrap();
     assert_eq!(e.code(&["delete", "tok-b"]), 22);
     std::fs::write(e.dir.join("keys.lock"), pinned).unwrap();
-    let failed = e.km(&["check", "--token", "ref"]);
+    let failed = e.run(&["check", "--token", "ref"]);
     assert_eq!(code(&failed), 20, "{}", stderr(&failed));
     assert!(stdout(&failed).is_empty(), "{}", stdout(&failed));
     let err = stderr(&failed);
@@ -263,13 +263,13 @@ fn check_judges_attestation_dates_at_the_time_asked() {
     e.config(&EC.replace("ec-lifecycle", "check-validity"));
     assert_eq!(e.code(&["create", "--spec", "signing-soft", "--token", "ref"]), 22);
     assert_eq!(e.code(&["check", "signing", "--at", "2030-01-01T00:00:00Z"]), 0);
-    let o = e.km(&["check", "signing", "--ignore-validity"]);
+    let o = e.run(&["check", "signing", "--ignore-validity"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(stderr(&o).contains("certificate dates are not checked"), "{}", stderr(&o));
-    let o = e.km(&["check", "signing", "--at", "2030-01-01"]);
+    let o = e.run(&["check", "signing", "--at", "2030-01-01"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert!(stderr(&o).contains("not an RFC 3339 time in UTC"), "{}", stderr(&o));
     // The test asserts a usage error (2), whatever clap's wording is.
-    let o = e.km(&["check", "signing", "--at", "2030-01-01T00:00:00Z", "--ignore-validity"]);
+    let o = e.run(&["check", "signing", "--at", "2030-01-01T00:00:00Z", "--ignore-validity"]);
     assert_eq!(code(&o), 2, "{}", stderr(&o));
 }

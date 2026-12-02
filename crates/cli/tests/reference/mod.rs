@@ -109,7 +109,7 @@ fn assert_swapped_key_conflict(o: &Output) {
 
 impl Suite {
     /// Writes this test's copy of the module configuration with `mechanism` hidden, and returns
-    /// the variable name and the file path for [`Workdir::km_env`].
+    /// the variable name and the file path for [`Workdir::run_env`].
     fn hiding(&self, mechanism: &str) -> (&'static str, std::path::PathBuf) {
         let conf = std::fs::read_to_string(std::env::var(REF.conf_var).unwrap()).unwrap();
         let hidden = self.dir.join(format!("no-{mechanism}.conf"));

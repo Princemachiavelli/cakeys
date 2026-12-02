@@ -38,7 +38,7 @@ fn an_override_that_cannot_apply_is_invalid() {
     ] {
         let mut cmd: Vec<&str> = args.iter().flat_map(|a| ["--module", a]).collect();
         cmd.push("validate");
-        let o = w.km(&cmd);
+        let o = w.run(&cmd);
         assert!(code(&o) == 17 && stderr(&o).contains(why), "{args:?}: {}", stderr(&o));
     }
 }
@@ -81,14 +81,14 @@ fn gc_says_what_it_did_through_the_notes() {
     std::fs::copy(format!("{FIXTURES}/keys.lock"), &lock).unwrap();
     w.write_config("");
     let before = std::fs::read(&lock).unwrap();
-    let looked = w.km(&["gc", "--dry-run"]);
+    let looked = w.run(&["gc", "--dry-run"]);
     assert_eq!(code(&looked), 0, "{}", stderr(&looked));
     let stale = stdout_lines(&looked);
     assert!(stale.iter().any(|l| l == "objects.signing"), "{stale:?}");
     assert_eq!(std::fs::read(&lock).unwrap(), before, "gc --dry-run changed the lock");
-    let json = w.km(&["--json", "gc", "--dry-run"]);
+    let json = w.run(&["--json", "gc", "--dry-run"]);
     assert_eq!(serde_json::from_slice::<Vec<String>>(&json.stdout).unwrap(), stale);
-    let applied = w.km(&["gc"]);
+    let applied = w.run(&["gc"]);
     assert_eq!(code(&applied), 22, "{}", stderr(&applied));
     assert_eq!(stdout_lines(&applied), stale);
     let updated = format!("updated {}", lock.display());
@@ -97,7 +97,7 @@ fn gc_says_what_it_did_through_the_notes() {
     let empty = |k: &str| left.get(k).is_none_or(|t| t.as_table().is_some_and(toml::Table::is_empty));
     assert!(empty("objects") && empty("realisations") && empty("observations"), "{left:?}");
     let collected = std::fs::read(&lock).unwrap();
-    let again = w.km(&["gc"]);
+    let again = w.run(&["gc"]);
     assert_eq!(code(&again), 0, "{}", stderr(&again));
     assert_eq!(stdout_lines(&again), Vec::<String>::new());
     assert_eq!(std::fs::read(&lock).unwrap(), collected, "a gc with nothing to collect changed the lock");

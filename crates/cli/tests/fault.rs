@@ -118,7 +118,7 @@ fn a_delete_the_module_does_not_do_keeps_the_lock() {
     assert_eq!(w.code(&["create", "--spec", "k", "--token", "ref"]), 22, "no plan: transparent");
     let lock = w.dir.join("keys.lock");
     let before = std::fs::read(&lock).unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["delete", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)],
     );
@@ -142,7 +142,7 @@ fn a_login_the_session_does_not_show_is_unavailable() {
     let lock = w.dir.join("keys.lock");
     let before = std::fs::read(&lock).unwrap();
     for verb in [["delete", "--spec", "k", "--token", "ref"], ["check", "--spec", "k", "--token", "ref"]] {
-        let o = w.km_env(&verb, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(&verb, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
         assert_eq!(code(&o), 16, "{verb:?}: {}", stderr(&o));
         assert!(stderr(&o).contains("the session is not logged in"), "{verb:?}: {}", stderr(&o));
     }
@@ -162,7 +162,7 @@ fn a_failing_module_call_is_unavailable() {
                 [[rule]]\nfn = \"C_Login\"\nwhen = \"after\"\nrv = \"CKR_PIN_INCORRECT\"\n";
     let Some((w, plan_path, trace)) = faulted("fault-module-fails", plan) else { return };
     assert_eq!(w.code(&["create", "--spec", "k", "--token", "ref"]), 22, "no plan: transparent");
-    let o = w.km_env(
+    let o = w.run_env(
         &["check", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)],
     );
@@ -176,7 +176,7 @@ fn a_failing_module_call_is_unavailable() {
     // When the login is not refused, the search fails instead.
     let find_only = w.dir.join("find.toml");
     std::fs::write(&find_only, "[[rule]]\nfn = \"C_FindObjects\"\nrv = \"CKR_DEVICE_ERROR\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["check", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &find_only), ("P11_FAULT_TRACE", &trace)],
     );
@@ -185,7 +185,7 @@ fn a_failing_module_call_is_unavailable() {
     assert_eq!(fired(&trace).last().unwrap()["rv"].as_str(), Some("CKR_DEVICE_ERROR"));
     let refused = w.dir.join("refused.toml");
     std::fs::write(&refused, "[[rule]]\nfn = \"C_SignInit\"\nrv = \"CKR_MECHANISM_INVALID\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["check", "--spec", "k", "--token", "ref"],
         &[("P11_FAULT_PLAN", &refused), ("P11_FAULT_TRACE", &trace)],
     );
@@ -223,7 +223,7 @@ fn lying(name: &str) -> Option<Workdir> {
         .concat(),
     );
     for spec in ["k", "d", "r", "u", "a"] {
-        let o = w.km(&["create", "--spec", spec, "--token", "ref"]);
+        let o = w.run(&["create", "--spec", spec, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{spec}, no plan: {}", stderr(&o));
     }
     // The other keys are made on the real module itself.
@@ -263,8 +263,10 @@ fn a_substitution_of_nothing_is_the_plans_mistake() {
         return;
     };
     assert_eq!(w.code(&["create", "--spec", "k", "--token", "ref"]), 22);
-    let o = w
-        .km_env(&["check", "--spec", "k", "--token", "ref"], &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(
+        &["check", "--spec", "k", "--token", "ref"],
+        &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
+    );
     // The shim returns CKR_GENERAL_ERROR, which is unavailable (16) like any failed call
     // (docs/FAULT_SHIM.md).
     assert_eq!(code(&o), 16, "{}", stderr(&o));
@@ -285,7 +287,7 @@ fn an_ecdh_proof_falls_back_to_the_extractable_secret() {
     let run = |name: &str, plan: &str| {
         let (path, trace) = (w.dir.join(format!("{name}.toml")), w.dir.join(format!("{name}.jsonl")));
         std::fs::write(&path, plan).unwrap();
-        let o = w.km_env(
+        let o = w.run_env(
             &["check", "--spec", "d", "--token", "ref"],
             &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)],
         );
@@ -327,7 +329,8 @@ fn an_oaep_proof_tries_the_next_hash_only_when_refused_before_it_began() {
     let run = |name: &str, spec: &str, plan: &str| {
         let (path, trace) = (w.dir.join(format!("{name}.toml")), w.dir.join(format!("{name}.jsonl")));
         std::fs::write(&path, plan).unwrap();
-        let o = w.km_env(&["check", spec, "--token", "ref"], &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
+        let o =
+            w.run_env(&["check", spec, "--token", "ref"], &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
         (code(&o), stderr(&o), calls(&trace, "C_DecryptInit"), calls(&trace, "C_UnwrapKey"))
     };
     // The rule refuses every hash, not only the first, so the exit code comes from the rule,
@@ -355,7 +358,7 @@ fn a_creation_that_cannot_be_identified_is_undone_or_reported() {
     let run = |name: &str, plan: &str| {
         let (path, trace) = (w.dir.join(format!("{name}.toml")), w.dir.join(format!("{name}.jsonl")));
         std::fs::write(&path, plan).unwrap();
-        let o = w.km_env(
+        let o = w.run_env(
             &["create", "--spec", "new", "--token", "ref", "--no-update-lock"],
             &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)],
         );
@@ -379,7 +382,7 @@ fn a_creation_that_cannot_be_identified_is_undone_or_reported() {
     // pair and this run's pair (a retry that generated again once also ended in 11).
     let (hidden, trace) = (w.dir.join("hidden.toml"), w.dir.join("hidden.jsonl"));
     std::fs::write(&hidden, "[[rule]]\nfn = \"C_FindObjects\"\nhide_label = \"new\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["create", "--spec", "new", "--token", "ref", "--no-update-lock"],
         &[("P11_FAULT_PLAN", &hidden), ("P11_FAULT_TRACE", &trace)],
     );
@@ -414,13 +417,13 @@ fn a_create_killed_part_way_has_recorded_what_it_made() {
     let real = std::env::var(REF.module_var).unwrap();
     let on_token = |n: &str| open_session(&real, "kmtest", "1234").labelled(&format!("killed-{n}")).len();
     let create = ["create", "--token", "ref"];
-    let o = w.km_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
     assert_eq!(o.status.code(), None, "the plan did not end the run: {}", stderr(&o));
     assert_eq!((on_token("k1"), on_token("k2")), (2, 0), "the first pair's key, both halves");
     let lock = w.lock();
     assert!(lock["realisations"]["k1"].get("ref").is_some(), "made before the kill, not recorded: {lock}");
     assert!(lock["realisations"].get("k2").is_none(), "{lock}");
-    let o = w.km(&create);
+    let o = w.run(&create);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!((on_token("k1"), on_token("k2")), (2, 2));
 }
@@ -436,14 +439,14 @@ fn a_creation_that_fails_after_the_write_is_undone() {
     let real = std::env::var(REF.module_var).unwrap();
     let left = || open_session(&real, "kmtest", "1234").labelled("fault-late-error").len();
     let create = ["create", "--spec", "k", "--token", "ref"];
-    let o = w.km_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
     // The module's CKR_DEVICE_ERROR is returned after the undo.
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert_eq!(fired(&trace).len(), 1, "the generation, once");
     assert!(stderr(&o).contains("removed 2 object(s) just created"), "{}", stderr(&o));
     assert_eq!(left(), 0, "the pair the module made is still under the locator");
     // Nothing is left under the locator, so the next run creates the key.
-    let o = w.km(&create);
+    let o = w.run(&create);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(left(), 2);
 }
@@ -462,7 +465,7 @@ fn a_refused_curve_is_tried_by_name_only_where_the_profile_says_so() {
                [specs.k]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
                tokens.ref = { locator = { CKA_LABEL = \"fault-by-name\" }, origin = \"create\" }\n"),
     );
-    let o = w.km_env(
+    let o = w.run_env(
         &["create", "--spec", "k", "--token", "ref", "--no-update-lock"],
         &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
     );
@@ -502,7 +505,7 @@ fn a_curve_the_lock_records_by_name_is_tried_by_name() {
     let by_name: toml::Table = toml::from_str("answer = \"yes\"\nvia = \"by-name\"").unwrap();
     answers.as_table_mut().unwrap().insert(row.into(), by_name.into());
     std::fs::write(&lock_path, toml::to_string(&lock).unwrap()).unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["create", "--spec", "e", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
     );
@@ -537,7 +540,7 @@ fn a_resolve_reads_the_public_key_once() {
         [(&["check", "--spec", "k", "--token", "ref"][..], 5), (&["check", "k", "--token", "ref"][..], 5)]
     {
         let _ = std::fs::remove_file(&trace);
-        let o = w.km_env(args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
         assert_eq!(code(&o), 0, "{args:?}: {}", stderr(&o));
         let text = std::fs::read_to_string(&trace).unwrap();
         let point_reads = text
@@ -589,7 +592,7 @@ fn a_failed_attribute_read_is_never_an_answer() {
                     let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join(format!("trace-{verb}-{spec}-{n}.jsonl")));
                     let rule = format!("[[rule]]\nfn = \"C_GetAttributeValue\"\ncall = {n}\nrv = \"{rv}\"\n");
                     std::fs::write(&plan, rule).unwrap();
-                    let o = w.km_env(&args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+                    let o = w.run_env(&args, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
                     let Some(hit) = fired(&trace).pop() else {
                         assert!(n > 5, "{verb} {spec}: only {n} reads");
                         break;
@@ -649,7 +652,7 @@ fn told(name: &str) -> Option<(Workdir, String)> {
         .concat(),
     );
     for spec in TOLD {
-        let o = w.km(&["create", "--spec", spec, "--token", "ref"]);
+        let o = w.run(&["create", "--spec", spec, "--token", "ref"]);
         assert_eq!(code(&o), 22, "{spec}, no plan: {}", stderr(&o));
     }
     Some((w, real))
@@ -795,7 +798,7 @@ fn public_values_recorded(w: &Workdir, real: &str) -> Vec<String> {
     let values = w.dir.join("values.jsonl");
     let record = |value: &'static str| {
         let env = [("P11_FAULT_TRACE", values.as_path()), ("P11_FAULT_RECORD_VALUES", std::path::Path::new(value))];
-        w.km_env(&told_check("k"), &env)
+        w.run_env(&told_check("k"), &env)
     };
     let o = record("public");
     let text = std::fs::read_to_string(&values).unwrap_or_default();
@@ -914,7 +917,7 @@ fn each_lie_kind_fires() {
     // Find the run's first `C_SignInit` in a run without faults. The calls up to it are the same
     // under a plan.
     let honest = w.dir.join("honest.jsonl");
-    assert_eq!(code(&w.km_env(&check("k"), &[("P11_FAULT_TRACE", &honest)])), 0);
+    assert_eq!(code(&w.run_env(&check("k"), &[("P11_FAULT_TRACE", &honest)])), 0);
     let lines = std::fs::read_to_string(&honest).unwrap();
     let lines = lines.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap());
     let signs = lines.filter(|l| l["fn"] == "C_SignInit").map(|l| l["seq"].as_u64().unwrap()).next().unwrap();
@@ -925,7 +928,7 @@ fn each_lie_kind_fires() {
     for (i, Lie { rule, run, exit, says, fires, n, from_seq }) in rows.enumerate() {
         let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join(format!("lie-{i}.jsonl")));
         std::fs::write(&plan, format!("[[rule]]\n{rule}\n")).unwrap();
-        let o = w.km_env(&run, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(&run, &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
         let lines = fired(&trace);
         let fired: Vec<String> = lines.iter().map(|l| l["fn"].as_str().unwrap_or("?").to_owned()).collect();
         let said = stderr(&o);
@@ -952,7 +955,7 @@ fn each_lie_kind_fires() {
     wrong.extend(public_values_recorded(&w, &real));
     // With no plan, the same token still verifies, so every effect above came from the fault.
     for spec in TOLD {
-        let o = w.km(&check(spec));
+        let o = w.run(&check(spec));
         if code(&o) != 0 {
             wrong.push(format!("{spec} with no plan: exit {}: {}", code(&o), stderr(&o)));
         }
@@ -962,7 +965,7 @@ fn each_lie_kind_fires() {
     // last, because the lock may change. The test does not check the exit code of cakeys here.
     let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join("destroy.jsonl"));
     std::fs::write(&plan, "[[rule]]\nfn = \"C_DestroyObject\"\nof_label = \"k2\"\nrv = \"CKR_OK\"\n").unwrap();
-    let o = w.km_env(
+    let o = w.run_env(
         &["delete", "--spec", "k2", "--token", "ref"],
         &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)],
     );

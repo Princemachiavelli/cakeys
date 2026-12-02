@@ -124,7 +124,7 @@ tokens.fwd = { locator = { CKA_LABEL = "fwd-hmac" }, origin = "adopt" }
 
     // AES: p11-kit forwards CMAC and ECB but not key wrap, so the forwarded path computes two of
     // the three commitments. Those two still match the direct path, which computes all three.
-    let o = e.km(&["lock", "--spec", "aes", "--token", "fwd"]);
+    let o = e.run(&["lock", "--spec", "aes", "--token", "fwd"]);
     assert_eq!(code(&o), 22);
     assert_eq!(ids(&o).as_object().unwrap().keys().collect::<Vec<_>>(), ["cmac", "kcv-ecb"]);
     assert_eq!(e.code(&["lock", "--spec", "aes", "--token", "direct"]), 22);
@@ -175,7 +175,7 @@ tokens.fwd = { locator = { CKA_LABEL = "fwd-refused-kek" }, origin = "create" }
 "#,
     );
     for (spec, label) in [("ed", "fwd-refused-ed"), ("aes-x", "fwd-refused-aes-x"), ("aes-kek", "fwd-refused-kek")] {
-        let o = e.km(&["create", "--spec", spec, "--token", "fwd", "--no-update-lock"]);
+        let o = e.run(&["create", "--spec", spec, "--token", "fwd", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{spec}");
         assert!(stderr(&o).contains("forwarded by p11-kit"), "{spec}: hint");
         let left = session(&direct).find_objects(&[Attribute::Label(label.as_bytes().to_vec())]).unwrap();
@@ -197,7 +197,7 @@ fn p11kit_login_is_per_client() {
     let held = session(&e.module);
     // ...but a client without the PIN still cannot see the private key, and cakeys says so (16,
     // `needs-login`; it once reported the key as not found, 11). The public half works.
-    let o = e.km(&["lock", "--spec", "k", "--token", "fwd-anon", "--dry-run"]);
+    let o = e.run(&["lock", "--spec", "k", "--token", "fwd-anon", "--dry-run"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert!(stderr(&o).contains("a session without login cannot see private objects"), "{}", stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "k-pub", "--token", "fwd-anon"]), 22);

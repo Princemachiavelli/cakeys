@@ -38,7 +38,7 @@ fn probed(w: &Workdir, name: &str, plan: &str, more: &[&str]) -> (i32, String, S
     std::fs::write(&path, plan).unwrap();
     let _ = std::fs::remove_file(&trace);
     let args = [&["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "4096"][..], more].concat();
-    let o = w.km_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
+    let o = w.run_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
     let mut fired = vec![0; rules(plan).len()];
     for line in std::fs::read_to_string(&trace).unwrap_or_default().lines() {
         let call: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -463,7 +463,7 @@ fn the_probe_clears_what_an_interrupted_run_left() {
         [Attribute::Token(true), Attribute::Label(b"cakeys-probe-stale".to_vec()), Attribute::ValueLen(32.into())];
     s.generate_key(&Mechanism::AesKeyGen, &stale).unwrap();
     drop(s);
-    let o = w.km(&["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "4096"]);
+    let o = w.run(&["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "4096"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert!(stderr(&o).contains("destroyed objects an interrupted probe left: cakeys-probe-stale"), "{}", stderr(&o));
     assert_eq!(open_session(&real, "kmtest", "1234").labelled("cakeys-probe-stale").len(), 0);
@@ -528,7 +528,7 @@ fn a_slot_run_writes_its_mark_last() {
         std::fs::write(&path, plan).unwrap();
         let _ = std::fs::remove_file(&trace);
         let args = ["probe", "--token", token, "--write-probes", "--rsa-max-bits", "2048"];
-        let o = w.km_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
+        let o = w.run_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
         let text = std::fs::read_to_string(&trace).unwrap_or_default();
         let calls: Vec<serde_json::Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         (code(&o), stderr(&o), calls)

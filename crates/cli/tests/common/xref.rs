@@ -119,14 +119,14 @@ impl Env {
     }
 
     /// Runs the package's own binary ([`BIN`]) against reference `r`.
-    pub fn km(&self, r: &Ref, args: &[&str]) -> Output {
-        self.run(std::path::Path::new(BIN), r, args)
+    pub fn run(&self, r: &Ref, args: &[&str]) -> Output {
+        self.run_bin(std::path::Path::new(BIN), r, args)
     }
 
-    /// Does what [`Self::km`] does, with `NIX_BUILD_TOP` set, as inside a Nix build sandbox. It
+    /// Does what [`Self::run`] does, with `NIX_BUILD_TOP` set, as inside a Nix build sandbox. It
     /// runs no dry-run twin, because the test is about what the run itself refuses there. `env`
     /// is set in addition.
-    pub fn km_in_nix_build(&self, r: &Ref, env: &[(&str, &str)], args: &[&str]) -> Output {
+    pub fn run_in_nix_build(&self, r: &Ref, env: &[(&str, &str)], args: &[&str]) -> Output {
         self.command(std::path::Path::new(BIN), r)
             .note("in a Nix build")
             .env("NIX_BUILD_TOP", "/build")
@@ -134,24 +134,24 @@ impl Env {
             .output(args)
     }
 
-    /// Does what [`Self::km`] does, without the dry-run twin, for a run whose input is wrong
+    /// Does what [`Self::run`] does, without the dry-run twin, for a run whose input is wrong
     /// before any plan (a missing flag, an empty passphrase file). A plan has nothing to report
     /// about such input.
-    pub fn km_alone(&self, r: &Ref, args: &[&str]) -> Output {
+    pub fn run_alone(&self, r: &Ref, args: &[&str]) -> Output {
         self.run_once(std::path::Path::new(BIN), r, args)
     }
 
     /// Runs `cakeys` itself ([`sibling`]) from a package whose own binary is another one.
     /// `camigrate`'s tests use it to record the realisations from which they plan.
     pub fn cakeys(&self, r: &Ref, args: &[&str]) -> Output {
-        self.run(&sibling("cakeys"), r, args)
+        self.run_bin(&sibling("cakeys"), r, args)
     }
 
     /// Runs `bin` against reference `r`. Before a run that writes (`camigrate`'s `export`,
     /// `import`, `migrate`; `cakeys`' `create`, `delete`, `lock`, `gc`; each without
     /// `--dry-run`), it runs the dry-run twin: the same arguments with `--dry-run`. The twin must
     /// change nothing, and the real run must keep the twin's verdict ([`Self::dry_run_twin`]).
-    fn run(&self, bin: &std::path::Path, r: &Ref, args: &[&str]) -> Output {
+    fn run_bin(&self, bin: &std::path::Path, r: &Ref, args: &[&str]) -> Output {
         let twin = self.dry_run_twin(bin, r, args);
         let out = self.run_once(bin, r, args);
         if let Some(dry) = twin {

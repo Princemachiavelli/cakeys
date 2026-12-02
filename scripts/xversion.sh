@@ -26,7 +26,7 @@ fixtures=$(dirname "$(realpath "$0")")/../crates/cli/tests/fixtures
 specs=(ec ecpub rsa ed aes hmac wrapped cert data)
 export SOFTHSM2_CONF=$dir/softhsm2.conf
 
-km() { "$bin" --config "$dir/keys.toml" --lock "$dir/keys.lock" "$@"; }
+run() { "$bin" --config "$dir/keys.toml" --lock "$dir/keys.lock" "$@"; }
 
 # The exit code that the table at the end of `$bin --help` lists with a meaning that starts with
 # $1. The script reads the codes from the build under test, as nix/demo.sh reads them from
@@ -48,7 +48,7 @@ written=$(code_of "done, and the lock was written")
 # $written (the lock written). Any other exit code is a failure, which this returns.
 recorded() {
   local rc=0
-  km "$@" || rc=$?
+  run "$@" || rc=$?
   [ "$rc" = "$ok" ] || [ "$rc" = "$written" ] || return "$rc"
 }
 
@@ -145,7 +145,7 @@ EOF
   recorded --new-lock create --token soft >/dev/null
   for s in "${specs[@]}"; do
     recorded lock --spec "$s" --token soft >/dev/null
-    km resolve --spec "$s" --token soft >"$dir/resolve.$s.json"
+    run resolve --spec "$s" --token soft >"$dir/resolve.$s.json"
   done
   cp "$dir/keys.lock" "$dir/base.lock"
   echo "recorded ${#specs[@]} specs with $bin into $dir/base.lock"
@@ -155,16 +155,16 @@ check() {
   local rc
   cp "$dir/base.lock" "$dir/keys.lock"
   for s in "${specs[@]}"; do
-    km check --spec "$s" --token soft >/dev/null
-    km lock --spec "$s" --token soft --dry-run >/dev/null
-    km resolve --spec "$s" --token soft | diff -u "$dir/resolve.$s.json" - || {
+    run check --spec "$s" --token soft >/dev/null
+    run lock --spec "$s" --token soft --dry-run >/dev/null
+    run resolve --spec "$s" --token soft | diff -u "$dir/resolve.$s.json" - || {
       echo "resolve output of $s changed" >&2
       exit 1
     }
     # Re-recording must exit with $ok, which means that nothing changed. The code $written
     # would mean that this build writes the lock differently.
     rc=0
-    km lock --spec "$s" --token soft >/dev/null || rc=$?
+    run lock --spec "$s" --token soft >/dev/null || rc=$?
     if [ "$rc" != "$ok" ]; then
       echo "re-recording $s failed or changed the lock (exit $rc)" >&2
       exit 1

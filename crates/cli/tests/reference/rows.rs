@@ -41,13 +41,13 @@ fn every_pair_has_a_row_of_one_shape() {
     };
 
     // create: a passing pair, then a pair that the token refuses, and its dry run.
-    let o = e.km(&["create", "--spec", "a", "--token", "ref"]);
+    let o = e.run(&["create", "--spec", "a", "--token", "ref"]);
     assert_eq!((code(&o), rows(&o)), (22, vec![row("a", "created", 0, None)]), "{}", stderr(&o));
-    let o = e.km(&["create", "--spec", "a", "--token", "ref"]);
+    let o = e.run(&["create", "--spec", "a", "--token", "ref"]);
     assert_eq!((code(&o), rows(&o)), (0, vec![row("a", "verified", 0, None)]), "{}", stderr(&o));
     for dry in [true, false] {
         let args = ["create", "--spec", "taken", "--token", "ref"];
-        let o = e.km(if dry { [&args[..], &["--dry-run"]].concat() } else { args.to_vec() }.as_slice());
+        let o = e.run(if dry { [&args[..], &["--dry-run"]].concat() } else { args.to_vec() }.as_slice());
         let want = row("taken", if dry { "refuse" } else { "failed" }, 13, Some("locator-free"));
         assert_eq!((code(&o), rows(&o)), (13, vec![want]), "dry {dry}: {}", stderr(&o));
     }
@@ -55,18 +55,18 @@ fn every_pair_has_a_row_of_one_shape() {
     // lock: two pairs, with the passing pair's row before the failing pair's row.
     for dry in [true, false] {
         let args = ["lock", "a", "lost", "--token", "ref"];
-        let o = e.km(if dry { [&args[..], &["--dry-run"]].concat() } else { args.to_vec() }.as_slice());
+        let o = e.run(if dry { [&args[..], &["--dry-run"]].concat() } else { args.to_vec() }.as_slice());
         let got = rows(&o);
         assert_eq!(code(&o), 11, "dry {dry}: {}", stderr(&o));
         assert_eq!(got.iter().map(|r| (r.0.as_str(), r.2)).collect::<Vec<_>>(), [("a", 0), ("lost", 11)], "{got:?}");
     }
 
     // delete: first refused by If-Match, and then carried out.
-    let o = e.km(&["delete", "--spec", "a", "--token", "ref", "--if-match", "sha256-AAAA"]);
+    let o = e.run(&["delete", "--spec", "a", "--token", "ref", "--if-match", "sha256-AAAA"]);
     assert_eq!((code(&o), rows(&o)), (14, vec![row("a", "failed", 14, Some("if-match"))]), "{}", stderr(&o));
-    let o = e.km(&["delete", "--spec", "a", "--token", "ref", "--dry-run"]);
+    let o = e.run(&["delete", "--spec", "a", "--token", "ref", "--dry-run"]);
     assert_eq!((code(&o), rows(&o)), (0, vec![row("a", "would-delete", 0, None)]), "{}", stderr(&o));
-    let o = e.km(&["delete", "--spec", "a", "--token", "ref"]);
+    let o = e.run(&["delete", "--spec", "a", "--token", "ref"]);
     assert_eq!((code(&o), rows(&o)), (22, vec![row("a", "deleted", 0, None)]), "{}", stderr(&o));
 }
 
@@ -137,7 +137,7 @@ fn a_run_that_wrote_the_lock_exits_22_whatever_failed_after() {
         let args = [&verb[..], &["--token", "ref"]].concat();
         let lock = || std::fs::read(e.dir.join("keys.lock")).unwrap();
         let before = lock();
-        let o = e.km(&[&args[..], &["--dry-run"]].concat());
+        let o = e.run(&[&args[..], &["--dry-run"]].concat());
         if (code(&o), rows(&o)) != (dry_exit, dry_rows.clone()) || lock() != before {
             wrong.push(format!(
                 "{verb:?} --dry-run: exit {}, rows {:?}, the lock written: {}",
@@ -146,7 +146,7 @@ fn a_run_that_wrote_the_lock_exits_22_whatever_failed_after() {
                 lock() != before
             ));
         }
-        let o = e.km(&args);
+        let o = e.run(&args);
         if (code(&o), rows(&o)) != (22, run_rows.clone()) || lock() == before {
             wrong.push(format!(
                 "{verb:?}: exit {}, rows {:?}, the lock written: {}",

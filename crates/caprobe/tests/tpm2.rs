@@ -21,7 +21,7 @@ fn env(test: &str) -> Option<Workdir> {
 #[test]
 fn caps_names_the_provider_and_what_the_module_offers() {
     let Some(w) = env("caps") else { return };
-    let o = w.km(&["caps", "--token", "tpm"]);
+    let o = w.run(&["caps", "--token", "tpm"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let caps: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(caps["provider"], "tpm2-pkcs11");
@@ -41,5 +41,5 @@ fn the_committed_profile_is_what_the_probe_observes() {
         return;
     }
     let (name, path) = ("tpm2-pkcs11/1.10+swtpm", "modules/tpm2-pkcs11/1.10+swtpm.toml");
-    assert_profile_conforms(|args| w.km(args), "tpm", name, path, &w.dir.join("profile.toml"));
+    assert_profile_conforms(|args| w.run(args), "tpm", name, path, &w.dir.join("profile.toml"));
 }

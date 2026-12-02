@@ -586,7 +586,7 @@ pub fn committed_profile(path: &str) -> std::path::PathBuf {
 
 /// The conformance check that every reference token runs (docs/CAPROBE.md). The committed module
 /// profile `name` (at `path` under profiles/) must be exactly what a new probe of token `token`
-/// observes, and regenerating it (the maintenance flow) must change no byte. `km` runs the CLI
+/// observes, and regenerating it (the maintenance flow) must change no byte. `run` runs the CLI
 /// against the test's keys.toml, and `scratch` is a file that the regeneration may write.
 ///
 /// The check runs only one write probe, which compares and regenerates in the same run. A second
@@ -598,7 +598,7 @@ pub fn committed_profile(path: &str) -> std::path::PathBuf {
 /// (profiles/LEDGER.toml, `[regen]`). The verb sets the flags, so the test regenerates in the same
 /// way as the scripts do.
 pub fn assert_profile_conforms(
-    km: impl Fn(&[&str]) -> Output,
+    run: impl Fn(&[&str]) -> Output,
     token: &str,
     name: &str,
     path: &str,
@@ -610,7 +610,7 @@ pub fn assert_profile_conforms(
     // With `--accept`, the scratch copy is replaced, so the comparison below checks the bytes that
     // the probe made. Without `--accept`, a profile that drifted would be written next to the
     // copy, and the unchanged copy would then compare equal.
-    let probe = km(&["regenerate", name, "--token", token, "--out", out, "--accept"]);
+    let probe = run(&["regenerate", name, "--token", token, "--out", out, "--accept"]);
     assert_eq!(code(&probe), 0, "a fresh probe drifts from {name}: {}", String::from_utf8_lossy(&probe.stderr));
     assert!(
         std::fs::read(scratch).unwrap() == committed,
@@ -618,8 +618,8 @@ pub fn assert_profile_conforms(
          never by hand"
     );
     // A read-only probe conforms on what it observes, and it may never overwrite the file (17).
-    assert_eq!(code(&km(&["probe", "--token", token, "--diff", name])), 0);
-    assert_eq!(code(&km(&["probe", "--token", token, "--out", out])), 17);
+    assert_eq!(code(&run(&["probe", "--token", token, "--diff", name])), 0);
+    assert_eq!(code(&run(&["probe", "--token", token, "--out", out])), 17);
     assert_eq!(std::fs::read(scratch).unwrap(), committed, "a read-only probe overwrote the file");
 }
 
@@ -698,26 +698,26 @@ impl Workdir {
         std::fs::write(self.dir.join("keys.toml"), text).unwrap();
     }
 
-    pub fn km(&self, args: &[&str]) -> Output {
-        self.km_env(args, &[])
+    pub fn run(&self, args: &[&str]) -> Output {
+        self.run_env(args, &[])
     }
 
     /// Runs `cakeys --config keys.toml <args>` with `envs` set, and logs the run in the test's
     /// output. The suites themselves run inside a Nix build, so `NIX_BUILD_TOP` is removed
     /// ([`SCRUBBED`]), and a run sees it only when a test sets it.
-    pub fn km_env(&self, args: &[&str], envs: &[(&str, &Path)]) -> Output {
-        self.run().envs(envs.iter().copied()).output(args)
+    pub fn run_env(&self, args: &[&str], envs: &[(&str, &Path)]) -> Output {
+        self.command().envs(envs.iter().copied()).output(args)
     }
 
     /// Returns a run on this keys.toml ([`Run`]), for a run that removes a variable or has a time
     /// limit.
-    pub fn run(&self) -> Run {
+    pub fn command(&self) -> Run {
         Run::new(BIN, &self.dir.join("keys.toml"))
     }
 
-    /// Returns the exit code of [`Self::km`].
+    /// Returns the exit code of [`Self::run`].
     pub fn code(&self, args: &[&str]) -> i32 {
-        code(&self.km(args))
+        code(&self.run(args))
     }
 
     pub fn lock(&self) -> toml::Value {

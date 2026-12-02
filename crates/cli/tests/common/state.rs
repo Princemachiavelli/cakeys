@@ -102,7 +102,7 @@ impl Workdir {
         let lock = args.iter().position(|a| *a == "--lock").and_then(|i| args.get(i + 1));
         let lock = lock.map_or_else(|| self.dir.join("keys.lock"), PathBuf::from);
         let args = [&["--json"], args].concat();
-        refused_run(&[&lock], tokens, &format!("cakeys {}", args.join(" ")), || self.km(&args), exit, rule)
+        refused_run(&[&lock], tokens, &format!("cakeys {}", args.join(" ")), || self.run(&args), exit, rule)
     }
 }
 

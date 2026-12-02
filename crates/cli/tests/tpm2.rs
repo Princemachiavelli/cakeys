@@ -115,14 +115,14 @@ tokens.tpm = { locator = { CKA_LABEL = "refusal-des3" }, origin = "create" }
     // A TPM has no Triple DES (TPM2 symmetric keys are AES), so neither the check value nor the
     // generation is possible. cakeys refuses the spec, based on the mechanisms that the module
     // lists, before anything is created.
-    let o = e.km(&["create", "--spec", "des3", "--token", "tpm", "--no-update-lock"]);
+    let o = e.run(&["create", "--spec", "des3", "--token", "tpm", "--no-update-lock"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("CKM_DES3_ECB"), "{}", stderr(&o));
     assert_eq!(labelled(&e.session(), "refusal-des3"), 0);
     // Secret-key generation is refused before it starts, with the provider's advice, and it
     // creates nothing.
     for (spec, label) in [("aes-gen", "refusal-aes-gen"), ("hmac-gen", "refusal-hmac-gen")] {
-        let o = e.km(&["create", "--spec", spec, "--token", "tpm", "--no-update-lock"]);
+        let o = e.run(&["create", "--spec", spec, "--token", "tpm", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{spec}");
         assert!(stderr(&o).contains("tpm2_ptool addkey"), "{spec}");
         assert_eq!(labelled(&e.session(), label), 0, "{spec}");
@@ -160,10 +160,10 @@ fn tpm2_generated_keys_match_der_oracle() {
     e.config(&body);
     for (k, _) in kinds {
         let spec = format!("{k}-gen");
-        let first = e.km(&["create", "--spec", &spec, "--token", "tpm", "--no-update-lock"]);
+        let first = e.run(&["create", "--spec", &spec, "--token", "tpm", "--no-update-lock"]);
         assert_eq!(code(&first), 18, "{k}");
         assert_eq!(
-            got_hash(&e.km(&["lock", "--spec", &spec, "--token", "tpm", "--dry-run"])),
+            got_hash(&e.run(&["lock", "--spec", &spec, "--token", "tpm", "--dry-run"])),
             got_hash(&first),
             "{k}: no duplicate"
         );
@@ -193,7 +193,7 @@ fn tpm2_identity_failure_after_create_leaves_nothing() {
     let plan = e.dir.join("plan.toml");
     let rule = "fn = \"C_GetAttributeValue\"\nof_label = \"orphan-p256\"\nattribute = \"CKA_EC_POINT\"\ntruncate = 10";
     std::fs::write(&plan, format!("[[rule]]\n{rule}\n")).unwrap();
-    let o = e.km_env(
+    let o = e.run_env(
         &["create", "--spec", "p", "--token", "tpm", "--no-update-lock"],
         &[("P11_FAULT_MODULE", std::path::Path::new(&e.module)), ("P11_FAULT_PLAN", &plan)],
     );
@@ -223,7 +223,7 @@ fn tpm2_delete_is_refused_where_the_module_keeps_keys() {
         } else {
             vec!["delete", "--spec", "p", "--token", "tpm"]
         };
-        let o = e.km(&args);
+        let o = e.run(&args);
         assert_eq!(code(&o), 15, "{}", stderr(&o));
         assert!(stderr(&o).contains("delete.CKO_PRIVATE_KEY"), "{}", stderr(&o));
     }
@@ -243,10 +243,10 @@ fn tpm2_proves_possession_by_deriving() {
          [specs.p]\nobject = \"p\"\nattributes = { CKA_DERIVE = true }\n\
          tokens.tpm = { locator = { CKA_LABEL = \"ecdh-p256\" }, origin = \"create\", binding = \"pop-ecdh\" }\n",
     );
-    let o = e.km(&["create", "--spec", "p", "--token", "tpm"]);
+    let o = e.run(&["create", "--spec", "p", "--token", "tpm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(e.lock()["realisations"]["p"]["tpm"]["binding"].as_str(), Some("pop-ecdh"));
-    let o = e.km(&["check", "--spec", "p", "--token", "tpm"]);
+    let o = e.run(&["check", "--spec", "p", "--token", "tpm"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
 }
 
@@ -355,9 +355,9 @@ fn tpm2_aes_key_is_identified_by_its_kcv() {
          tokens.tpm = { locator = { CKA_LABEL = \"kcv-aes\" }, origin = \"adopt\" }\n",
     );
     let r = ["lock", "--spec", "aes", "--token", "tpm", "--dry-run"];
-    let first = e.km(&r);
+    let first = e.run(&r);
     assert_eq!(code(&first), 18);
-    assert_eq!(got_hash(&e.km(&r)), got_hash(&first));
+    assert_eq!(got_hash(&e.run(&r)), got_hash(&first));
     assert_eq!(e.code(&recording(&r)), 22);
     assert_eq!(e.code(&["check", "aes.id.kcv-ecb"]), 0);
 
@@ -395,10 +395,10 @@ fn tpm2_private_data_object_is_identified_by_its_value() {
     );
     // When the spec does not declare `CKA_PRIVATE = true`, the hash would let anyone test guesses
     // of the value offline, which nobody agreed to, so cakeys refuses the spec (15).
-    let o = e.km(&["lock", "--spec", "blob-undeclared", "--token", "tpm"]);
+    let o = e.run(&["lock", "--spec", "blob-undeclared", "--token", "tpm"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("declare CKA_PRIVATE = true"), "{}", stderr(&o));
-    let o = e.km(&["lock", "--spec", "blob", "--token", "tpm"]);
+    let o = e.run(&["lock", "--spec", "blob", "--token", "tpm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(e.locked_id("blob", "valuehash"), sri(&value));
     assert_eq!(e.code(&["check", "blob", "--spec", "blob"]), 0);
@@ -422,10 +422,10 @@ fn tpm2_keys_attest_their_tpm_residence() {
          tokens.tpm = { locator = { CKA_LABEL = \"attest-p256\" }, origin = \"create\", attestation = true }\n",
     );
     let r = ["lock", "--spec", "p256", "--token", "tpm", "--dry-run"];
-    let first = e.km(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
+    let first = e.run(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
     assert_eq!(code(&first), 18, "first use: got the ID, the lock is written by review");
     let got: serde_json::Value =
-        serde_json::from_str(&stdout(&e.km(&["resolve", "--spec", "p256", "--token", "tpm"]))).unwrap();
+        serde_json::from_str(&stdout(&e.run(&["resolve", "--spec", "p256", "--token", "tpm"]))).unwrap();
     let ids = got["ids"].as_object().unwrap();
     assert_eq!(ids.len(), 1, "only the portable rfc7093m4 is an object ID: {ids:?}");
     assert!(got["attestation"]["id"].as_str().unwrap().starts_with("sha256-"));
@@ -444,7 +444,7 @@ fn tpm2_keys_attest_their_tpm_residence() {
     assert_eq!(e.code(&["check", "p256.id.tpm-certify", "--token", "tpm"]), 0);
     // The AK is persistent at the default handle, so a second run reuses it, and the root does not
     // change.
-    let again = e.km(&["resolve", "--spec", "p256", "--token", "tpm"]);
+    let again = e.run(&["resolve", "--spec", "p256", "--token", "tpm"]);
     let got: serde_json::Value = serde_json::from_str(&stdout(&again)).unwrap();
     assert_eq!(got["attestation"]["root"].as_str(), att["root"].as_str());
 
@@ -461,7 +461,7 @@ fn tpm2_keys_attest_their_tpm_residence() {
     };
     std::fs::write(e.dir.join("keys.toml"), alt("0x81000017")).unwrap();
     for _ in 0..2 {
-        let o = e.km(&["check", "--spec", "p256", "--token", "tpm"]);
+        let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
         assert!(stderr(&o).contains("no Attestation Key at 0x81000017"));
     }
@@ -470,7 +470,7 @@ fn tpm2_keys_attest_their_tpm_residence() {
     // still missing.
     let before = persistent_handles();
     for _ in 0..2 {
-        let o = e.km(&["check", "p256.id.tpm-certify", "--token", "tpm"]);
+        let o = e.run(&["check", "p256.id.tpm-certify", "--token", "tpm"]);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
         assert!(stderr(&o).contains("no Attestation Key at 0x81000017"));
     }
@@ -483,7 +483,7 @@ fn tpm2_keys_attest_their_tpm_residence() {
     tpm2_tool("createprimary", &["-C", "o", "-G", "ecc", "-c", ctx]);
     tpm2_tool("evictcontrol", &["-C", "o", "-c", ctx, "0x81000018"]);
     std::fs::write(e.dir.join("keys.toml"), alt("0x81000018")).unwrap();
-    let o = e.km(&r);
+    let o = e.run(&r);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert!(stderr(&o).contains("is not a cakeys Attestation Key"));
     std::fs::write(e.dir.join("keys.toml"), &base).unwrap();
@@ -510,7 +510,7 @@ fn tpm2_keys_attest_their_tpm_residence() {
         // A certified secret key that the TPM holds gets a fresh proof (`assurance = proof`), and
         // not only a commitment, which is a fingerprint that can be replayed.
         let got: serde_json::Value =
-            serde_json::from_str(&stdout(&e.km(&["resolve", "--spec", "hmac", "--token", "tpm"]))).unwrap();
+            serde_json::from_str(&stdout(&e.run(&["resolve", "--spec", "hmac", "--token", "tpm"]))).unwrap();
         assert_eq!(got["assurance"].as_str(), Some("proof"), "{got}");
     }
 }
@@ -557,12 +557,12 @@ fn tpm2_attestation_activates_a_credential_to_the_certified_ek() {
     assert_eq!(e.code(&lock), 22);
     let first_use = e.locked_attestation("a", "tpm")["root"].clone();
     ek("ek-ecc.pem", "other-ca.pem");
-    refused(&e.km(&lock), 13, "signed by no pinned root");
+    refused(&e.run(&lock), 13, "signed by no pinned root");
     // Anchoring that attestation at the manufacturer changes its anchor, which even `lock`
     // refuses (14). When the locked attestation is removed, by a reviewed edit of keys.lock, `lock`
     // records the new one (docs/DESIGN.md §3.7).
     ek("ek-ecc.pem", "ca.pem");
-    refused(&e.km(&lock), 14, "attestation anchor");
+    refused(&e.run(&lock), 14, "attestation anchor");
     let mut edited = e.lock();
     edited["realisations"]["a"]["tpm"].as_table_mut().unwrap().remove("attestation").unwrap();
     e.write_lock(&edited);
@@ -581,11 +581,11 @@ fn tpm2_attestation_activates_a_credential_to_the_certified_ek() {
     assert_eq!(e.code(&verify), 0);
     // A certificate that the CA issued for a key that is not this TPM's EK is refused (13).
     ek("ek-stranger.pem", "ca.pem");
-    refused(&e.km(&verify), 13, "the EK certificate names another key than this TPM's endorsement key");
+    refused(&e.run(&verify), 13, "the EK certificate names another key than this TPM's endorsement key");
     // Without an EK certificate (the swtpm keeps none in NV), the anchor is the AK on first use,
     // which differs from the locked anchor (14).
     config("");
-    refused(&e.km(&verify), 14, "anchor");
+    refused(&e.run(&verify), 14, "anchor");
     // Activation leaves no persistent object behind, because the EK is created again and flushed
     // every time.
     assert_eq!(persistent_handles(), handles);
@@ -646,7 +646,7 @@ fn tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire() {
         bytes
     };
     let resolve = || {
-        let o = e.km(&["resolve", "--spec", "a", "--token", "tpm"]);
+        let o = e.run(&["resolve", "--spec", "a", "--token", "tpm"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
     };
     let has = |bytes: &[u8], needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
@@ -878,7 +878,7 @@ fn tpm2_attested_material_travels_to_a_second_hsm() {
     assert_eq!(e.code(&["check", "--spec", "hmac-soft", "--token", "soft"]), 0);
     assert_eq!(e.code(&["check", "--spec", "hmac-tpm", "--token", "tpm"]), 0);
     // A request for attestation on a module that attests nothing is refused before any work (15).
-    let o = e.km(&["lock", "--spec", "hmac-attest-soft", "--token", "soft", "--dry-run"]);
+    let o = e.run(&["lock", "--spec", "hmac-attest-soft", "--token", "soft", "--dry-run"]);
     assert_eq!(code(&o), 15);
     assert!(stderr(&o).contains("attests nothing"), "{}", stderr(&o));
 }
@@ -895,7 +895,7 @@ fn unwrap_only_keys_are_refused_before_generation() {
          [specs.u]\nobject = \"u\"\nattributes = { CKA_UNWRAP = true, CKA_EXTRACTABLE = false }\n\
          tokens.tpm = { locator = { CKA_LABEL = \"refusal-unwrap\" }, origin = \"create\", binding = \"pop-unwrap\" }\n",
     );
-    let o = e.km(&["lock", "--spec", "u", "--token", "tpm", "--dry-run"]);
+    let o = e.run(&["lock", "--spec", "u", "--token", "tpm", "--dry-run"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert!(stderr(&o).contains("never unwraps") && !stderr(&o).contains("created"), "{}", stderr(&o));
 }
@@ -953,10 +953,10 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
          tokens.tpm = { locator = { CKA_LABEL = \"store-a\" }, origin = \"adopt\", attestation = true, binding = \"token-asserted\" }\n",
     );
     let r = ["lock", "--spec", "a", "--token", "tpm", "--dry-run"];
-    let o = e.km(&r);
+    let o = e.run(&r);
     assert_eq!(code(&o), 18, "{}", stderr(&o));
     let refused = |why: &str| {
-        let o = e.km(&r);
+        let o = e.run(&r);
         assert_eq!(code(&o), 13, "{}", stderr(&o));
         assert!(stderr(&o).contains(why), "expected {why:?} in {}", stderr(&o));
     };
@@ -969,7 +969,7 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
     });
     refused("the module does not report what the TPM holds");
     edit_private_row("store-a", |_| original.clone());
-    assert_eq!(code(&e.km(&r)), 18);
+    assert_eq!(code(&e.run(&r)), 18);
 
     // store-b's blobs and auth (CKA_TPM2_OBJAUTH_ENC, _PUB_BLOB, _PRIV_BLOB) under store-a's
     // attributes: the module shows store-a's point, and the TPM loads and certifies store-b.
@@ -1020,7 +1020,7 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
         e.module,
         e.dir.join("pin").display()
     ));
-    let o = e.km(&["lock", "--spec", "t", "--token", "trans", "--dry-run"]);
+    let o = e.run(&["lock", "--spec", "t", "--token", "trans", "--dry-run"]);
     assert!(stderr(&o).contains("the token's primary is transient"), "{}", stderr(&o));
     assert_eq!(code(&o), 16, "{}", stderr(&o));
 }
@@ -1080,7 +1080,7 @@ fn tpm2_a_secret_keys_attestation_is_bound_to_its_material() {
             e.dir.join("pin").display()
         ));
     };
-    let lock = |spec: &str| e.km(&["lock", "--spec", spec, "--token", "tpm", "--dry-run"]);
+    let lock = |spec: &str| e.run(&["lock", "--spec", spec, "--token", "tpm", "--dry-run"]);
     // With the module's own store, the certified object computes the key's commitment again.
     config("");
     let o = lock("mac");
@@ -1122,7 +1122,7 @@ fn tpm2_attests_each_key_type() {
         .concat(),
     );
     for spec in ["p384", "p521", "rsa"] {
-        let o = e.km(&["create", "--spec", spec, "--token", "tpm"]);
+        let o = e.run(&["create", "--spec", spec, "--token", "tpm"]);
         assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
         assert_eq!(e.locked_attestation(spec, "tpm")["kind"].as_str(), Some("tpm-certify"), "{spec}");
         assert_eq!(e.code(&["check", "--spec", spec, "--token", "tpm"]), 0, "{spec}");
@@ -1182,10 +1182,10 @@ fn tpm2_vendor_module_attests_as_the_store_path_does() {
             + &token_of(&e, "store", &store_module, "")
             + &p256_spec("vendor-p256", &["store"])),
     );
-    let first = e.km(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
+    let first = e.run(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
     assert_eq!(code(&first), 18, "{}", stderr(&first));
     let resolve = |token: &str| -> serde_json::Value {
-        let o = e.km(&["resolve", "--spec", "p256", "--token", token]);
+        let o = e.run(&["resolve", "--spec", "p256", "--token", token]);
         assert_eq!(code(&o), 0, "{token}: {}", stderr(&o));
         // The persistent AK is read from the TPM, so cakeys prints no caveat about the signer,
         // unlike for akLabel.
@@ -1224,7 +1224,7 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     };
     config(&format!("akLabel = \"cakeys-ak\", {none}"));
     let before = on_swtpm().then(persistent_handles);
-    let first = e.km(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
+    let first = e.run(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
     assert_eq!(code(&first), 18, "{}", stderr(&first));
     assert_eq!(e.code(&recording(&["lock", "--spec", "p256", "--token", "tpm", "--dry-run"])), 22);
     let att = e.locked_attestation("p256", "tpm");
@@ -1232,7 +1232,7 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     for _ in 0..2 {
         // Each run reports what this signer cannot establish: only the module vouches for it (no
         // run reported this before).
-        let o = e.km(&["check", "--spec", "p256", "--token", "tpm"]);
+        let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
         assert_eq!(code(&o), 0, "{}", stderr(&o));
         assert!(stderr(&o).contains("its tpm-certify signer (akLabel) is a key only the module vouches for"));
         assert_eq!(e.code(&["check", "p256.id.tpm-certify", "--token", "tpm"]), 0);
@@ -1242,7 +1242,7 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     // The Attestation Key is on the token, and the next run reuses it, so the root does not
     // change.
     assert!(labelled(&e.session(), "cakeys-ak") >= 1);
-    let again = e.km(&["resolve", "--spec", "p256", "--token", "tpm"]);
+    let again = e.run(&["resolve", "--spec", "p256", "--token", "tpm"]);
     let got: serde_json::Value = serde_json::from_str(&stdout(&again)).unwrap();
     assert_eq!(got["attestation"]["root"].as_str(), att["root"].as_str());
 
@@ -1250,13 +1250,13 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     // names the label.
     config(&format!("akLabel = \"other-ak\", {none}"));
     for _ in 0..2 {
-        let o = e.km(&["check", "--spec", "p256", "--token", "tpm"]);
+        let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
         assert_eq!(code(&o), 14, "{}", stderr(&o));
         assert!(stderr(&o).contains("no Attestation Key labelled \"other-ak\""), "{}", stderr(&o));
     }
     // An ordinary key is not an Attestation Key, because it could sign a forged statement (13).
     config(&format!("akLabel = \"vendor-ak-p256\", {none}"));
-    let o = e.km(&["check", "--spec", "p256", "--token", "tpm"]);
+    let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert!(stderr(&o).contains("is not a cakeys Attestation Key"), "{}", stderr(&o));
     // Both an `akLabel` and an `akHandle` give two answers to one question, so the configuration
@@ -1272,7 +1272,7 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
         &(token_of(&e, "tpm", &store_module, "options = { akLabel = \"cakeys-ak\" }")
             + &p256_spec("vendor-ak-p256", &[])),
     );
-    let o = e.km(&["check", "--spec", "p256", "--token", "tpm"]);
+    let o = e.run(&["check", "--spec", "p256", "--token", "tpm"]);
     assert_eq!(code(&o), 14, "{}", stderr(&o));
     assert!(stderr(&o).contains("CKM_TPM2_AK_PAIR_GEN"), "{}", stderr(&o));
 }
@@ -1306,7 +1306,7 @@ fn tpm2_attestation_finds_its_store_and_tpm_as_configured() {
     let home = e.dir.join("home");
     std::fs::create_dir_all(&home).unwrap();
     std::os::unix::fs::symlink(&store, home.join(".tpm2_pkcs11")).unwrap();
-    let o = e.run().env_remove("TPM2_PKCS11_STORE").env("HOME", &home).output(&r);
+    let o = e.command().env_remove("TPM2_PKCS11_STORE").env("HOME", &home).output(&r);
     assert_eq!(code(&o), 18, "the store under $HOME: {}", stderr(&o));
 
     // The options name a store of another token.
@@ -1316,7 +1316,7 @@ fn tpm2_attestation_finds_its_store_and_tpm_as_configured() {
     ptool_in(other_store, &["init"]);
     ptool_in(other_store, &["addtoken", "--pid=1", "--label=other", "--sopin=5678", "--userpin=1234"]);
     config(&format!("options = {{ tpm2Store = \"{}\" }}", other.display()));
-    let o = e.km(&r);
+    let o = e.run(&r);
     assert_eq!(code(&o), 11, "{}", stderr(&o));
     assert!(stderr(&o).contains("token 'kmtest' in the tpm2-pkcs11 store"), "{}", stderr(&o));
 }
@@ -1431,7 +1431,7 @@ fn tpm2_attestation_says_what_it_lacks() {
     };
 
     config(&format!("{pin}\noptions = {{ tpm2Store = \"~/no-store\" }}"));
-    let o = e.run().env_remove("HOME").output(&r);
+    let o = e.command().env_remove("HOME").output(&r);
     refused(&o, 16, "opening tpm2-pkcs11 store ~/no-store");
 
     config(&pin);
@@ -1443,7 +1443,7 @@ fn tpm2_attestation_says_what_it_lacks() {
         let rule =
             format!("fn = \"C_GetAttributeValue\"\nof_label = \"lacks-a\"\nattribute = \"{attribute}\"\ndrop = true");
         std::fs::write(&plan, format!("[[rule]]\n{rule}\n")).unwrap();
-        e.km_env(&r, &[("P11_FAULT_MODULE", std::path::Path::new(&e.module)), ("P11_FAULT_PLAN", &plan)])
+        e.run_env(&r, &[("P11_FAULT_MODULE", std::path::Path::new(&e.module)), ("P11_FAULT_PLAN", &plan)])
     };
     refused(&withheld("CKA_ID"), 15, "the key object exposes no CKA_ID to find its store row by");
     let o = withheld("CKA_LABEL");
@@ -1458,12 +1458,12 @@ fn tpm2_attestation_says_what_it_lacks() {
     tpm2_tool("createprimary", &["-C", "o", "-G", "rsa2048", "-c", primary]);
     tpm2_tool("evictcontrol", &["-C", "o", "-c", primary, "0x81000017"]);
     config(&format!("{pin}\noptions = {{ akHandle = \"0x81000017\" }}"));
-    refused(&e.km(&r), 13, "the object at akHandle 0x81000017 is not a cakeys Attestation Key");
+    refused(&e.run(&r), 13, "the object at akHandle 0x81000017 is not a cakeys Attestation Key");
 
     // A free handle, and an owner hierarchy for which cakeys has no auth value.
     tpm2_tool("changeauth", &["-c", "owner", "an owner password"]);
     config(&format!("{pin}\noptions = {{ akHandle = \"0x81000018\" }}"));
-    refused(&e.km(&r), 16, "creating the Attestation Key in the owner hierarchy (is owner auth empty?)");
+    refused(&e.run(&r), 16, "creating the Attestation Key in the owner hierarchy (is owner auth empty?)");
 }
 
 /// False results of the module's own attestation (`CKM_TPM2_CERTIFY`) (`tests/liars/tpm2.toml`).

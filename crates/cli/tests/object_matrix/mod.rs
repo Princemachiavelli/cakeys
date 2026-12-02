@@ -686,7 +686,7 @@ fn create(s: &Session, row: &Row, label: &str) -> Result<(), String> {
 /// true), which distinguishes an imported private key from a generated one with the same
 /// identity.
 fn outcome(w: &Workdir, spec: &str, token: &str, immutables: bool) -> Result<String, (i32, String)> {
-    let o = w.km(&["lock", "--spec", spec, "--token", token]);
+    let o = w.run(&["lock", "--spec", spec, "--token", token]);
     // 22 means that the row was recorded, so the lock was written. 0 means that the lock already
     // held it.
     if !matches!(code(&o), 0 | 22) {

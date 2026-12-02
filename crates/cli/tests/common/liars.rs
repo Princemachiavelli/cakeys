@@ -923,7 +923,7 @@ impl Tool for Fixture {
     /// Each run sets the shim's module itself ([`Fixture::module`]).
     fn run(&self, args: &[&str], env: &[(&str, &Path)]) -> Output {
         let env: Vec<(&str, &Path)> = std::iter::once(self.module()).chain(env.iter().copied()).collect();
-        self.w.km_env(args, &env)
+        self.w.run_env(args, &env)
     }
 
     /// Returns a snapshot of the lock and the token as they are now.
