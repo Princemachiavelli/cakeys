@@ -1466,15 +1466,15 @@ fn tpm2_attestation_says_what_it_lacks() {
     refused(&e.run(&r), 16, "creating the Attestation Key in the owner hierarchy (is owner auth empty?)");
 }
 
-/// False results of the module's own attestation (`CKM_TPM2_CERTIFY`) (`tests/liars/tpm2.toml`).
+/// False results of the module's own attestation (`CKM_TPM2_CERTIFY`) (`tests/fault_matrix/tpm2.toml`).
 /// The vendor module runs behind p11-fault on the suite's swtpm. Each injected fault produces a
 /// statement that passes every check of it except one (another signature, another run's nonce,
 /// another public area, another certified object), and cakeys refuses each one (13). A secret key
 /// and an `ekCertificate` are refused (15) before any certify. Every cell runs in the same way as
-/// `tests/liars.rs` runs the table of cakeys ([`liars::run_cells`]).
+/// `tests/fault_matrix.rs` runs the table of cakeys ([`fault_matrix::run_cells`]).
 #[test]
-fn tpm2_vendor_attestation_liars() {
-    let name = "vendor-liars";
+fn tpm2_vendor_attestation_fault_matrix() {
+    let name = "vendor-fault-matrix";
     let Some(module) = suite_var("CAKEYS_TPM_VENDOR_MODULE", "CAKEYS_TPM_VENDOR_REQUIRE", name) else { return };
     if !swtpm_or_skip(
         name,
@@ -1482,10 +1482,10 @@ fn tpm2_vendor_attestation_liars() {
     ) {
         return;
     }
-    let table = liars::Table::tpm2();
-    let (f, mut wrong) = vendor_liars(module, &table);
+    let table = fault_matrix::Table::tpm2();
+    let (f, mut wrong) = vendor_fault_matrix(module, &table);
     let cells = table.cells();
-    wrong.extend(liars::run_cells(&table, &cells, &f));
+    wrong.extend(fault_matrix::run_cells(&table, &cells, &f));
     assert!(
         wrong.is_empty(),
         "{} wrong in the {} cells and their runs:\n{}",
@@ -1495,7 +1495,7 @@ fn tpm2_vendor_attestation_liars() {
     );
 }
 
-/// Builds the fixture of `tests/liars/tpm2.toml` on the vendor `module`. `tpm2_ptool` makes each
+/// Builds the fixture of `tests/fault_matrix/tpm2.toml` on the vendor `module`. `tpm2_ptool` makes each
 /// object next to its decoy `<name>-other`. The tokens `tpm`, `tpm-b` and `tpm-ek` all name the
 /// one token behind the shim, and each is configured with a store that does not exist (so the
 /// module certifies); `tpm-ek` also has an `ekCertificate`. The objects `ec-sign` and `ec-adopt`
@@ -1503,9 +1503,9 @@ fn tpm2_vendor_attestation_liars() {
 /// one token, so a run with two specs has two pairs. Both pairs of `ec-sign` are locked, which
 /// provisions the Attestation Key. The function also returns each invariant of the runner that a
 /// setup run broke.
-fn vendor_liars(module: String, table: &liars::Table) -> (liars::Fixture, Vec<String>) {
+fn vendor_fault_matrix(module: String, table: &fault_matrix::Table) -> (fault_matrix::Fixture, Vec<String>) {
     use std::fmt::Write as _;
-    let w = Workdir::new("tpm2-vendor-liars");
+    let w = Workdir::new("tpm2-vendor-fault-matrix");
     let token = |name: &str, options: &str| {
         format!(
             "[tokens.{name}]\nmodule = \"{}\"\ntokenLabel = \"kmtest\"\npinFile = \"{}\"\n\
@@ -1551,7 +1551,7 @@ fn vendor_liars(module: String, table: &liars::Table) -> (liars::Fixture, Vec<St
     }
     no_attestation_off_swtpm(&config);
     w.write_config(&config);
-    let f = liars::Fixture { w, real: module, planted: Vec::new() };
+    let f = fault_matrix::Fixture { w, real: module, planted: Vec::new() };
     let mut wrong = Vec::new();
     for spec in ["ec-sign", "ec-sign-b"] {
         let (out, problems) = f.held(&["lock", "--spec", spec], None, None);
@@ -1559,5 +1559,5 @@ fn vendor_liars(module: String, table: &liars::Table) -> (liars::Fixture, Vec<St
         wrong.extend(problems);
     }
     let planted = std::fs::read(f.lock()).unwrap();
-    (liars::Fixture { planted, ..f }, wrong)
+    (fault_matrix::Fixture { planted, ..f }, wrong)
 }

@@ -170,7 +170,7 @@ pub fn assert_unchanged(before: &Snapshot, after: &Snapshot, context: &str) {
 
 /// Returns what changed from `before` to `after` in `context` (the run): each item's name (a
 /// file's path, or `token <name>`) and the lines that differ. It is for a caller that judges each
-/// item separately, or that names every wrong cell of a table before it fails ([`super::liars`]).
+/// item separately, or that names every wrong cell of a table before it fails ([`super::fault_matrix`]).
 ///
 /// # Panics
 ///

@@ -1,7 +1,7 @@
 # tpm2-pkcs11's own attestation told lies: the module that certifies a key itself (CKM_TPM2_CERTIFY:
 # the vendor module, nix/tpm2-pkcs11-vendor.nix) behind p11-fault, on the suite's swtpm.
-# tests/tpm2.rs's tpm2_vendor_attestation_liars plants it and runs every cell (tests/common/liars.rs
-# says what a cell asserts, cakeys.toml's head what an `expect` holds); tests/liar_lint.rs holds it
+# tests/tpm2.rs's tpm2_vendor_attestation_fault_matrix plants it and runs every cell (tests/common/fault_matrix.rs
+# says what a cell asserts, cakeys.toml's head what an `expect` holds); tests/fault_matrix_lint.rs holds it
 # to its rules with no token.
 #
 # Each lie is a statement that passes every check cakeys makes of it but one (attest/vendor.rs's
@@ -17,7 +17,7 @@
 
 # ── Objects: each a P-256 key or an AES key made by tpm2_ptool, its spec of its name adopted with
 # `attestation = true` (and `binding = "token-asserted"`: certify is a run's one C_Sign), its
-# locator's CKA_LABEL the name, beside a decoy "<name>-other" (tests/tpm2.rs's vendor_liars).
+# locator's CKA_LABEL the name, beside a decoy "<name>-other" (tests/tpm2.rs's vendor_fault_matrix).
 # Tokens `tpm`, `tpm-b` and `tpm-ek` are the one token, told no store exists: the module certifies.
 
 [objects.ec-sign]

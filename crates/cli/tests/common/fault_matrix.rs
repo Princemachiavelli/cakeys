@@ -1,4 +1,4 @@
-//! The liar matrix. A liar table lists the false answers that a module can give, each as a
+//! The fault matrix. A fault table lists the false answers that a module can give, each as a
 //! p11-fault plan (`docs/FAULT_SHIM.md`), the verbs into whose runs each fault is injected, and the
 //! objects that the fault concerns. The runner expands the table into cells, with one expectation
 //! for each block of cells.
@@ -12,10 +12,10 @@
 //! exits 22, never 0"), and a `check` changes nothing, whatever the table says (CAKEYS.md: "it
 //! never writes").
 //!
-//! `tests/liars.rs` runs the cakeys table, with one test for each fault class ([`run_class`]). The
-//! `tests/liars.rs` files of camigrate and caprobe run their own tables through the same runner
+//! `tests/fault_matrix.rs` runs the cakeys table, with one test for each fault class ([`run_class`]). The
+//! `tests/fault_matrix.rs` files of camigrate and caprobe run their own tables through the same runner
 //! ([`run_table`]). Each tool provides its own fixture, which is the only part of a cell's run
-//! that is specific to the tool ([`Tool`]). The lint (`tests/liar_lint.rs`) checks every table
+//! that is specific to the tool ([`Tool`]). The lint (`tests/fault_matrix_lint.rs`) checks every table
 //! against its rules without a token: every rule of the plan has a cell that fires it, a unit test
 //! that fires it, or an exemption ([`Table::uncovered`]); every (fault class, verb, object class)
 //! is covered by a cell or decided ([`Table::gaps`]); and the table has the correct form
@@ -35,7 +35,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-/// The fault classes. Each class is the name of one test (`liars_<class>`).
+/// The fault classes. Each class is the name of one test (`fault_matrix_<class>`).
 pub const CLASSES: [&str; 8] = ["OK", "OTHER", "FLAG", "CHANGE", "FORGE", "BLOB", "DEV", "LOSS"];
 
 /// The parts of the state that a cell's state check can name, unless the table lists its own
@@ -98,7 +98,7 @@ fn state_parts() -> Vec<String> {
     STATE.map(str::to_owned).to_vec()
 }
 
-/// One liar table, as [`Table::load`] reads it.
+/// One fault table, as [`Table::load`] reads it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Table {
@@ -409,22 +409,22 @@ impl Table {
 
     /// cakeys' own table.
     pub fn cakeys() -> Table {
-        Table::load("tests/liars/cakeys.toml")
+        Table::load("tests/fault_matrix/cakeys.toml")
     }
 
     /// camigrate's table.
     pub fn camigrate() -> Table {
-        Table::load("../camigrate/tests/liars/camigrate.toml")
+        Table::load("../camigrate/tests/fault_matrix/camigrate.toml")
     }
 
     /// caprobe's table.
     pub fn caprobe() -> Table {
-        Table::load("../caprobe/tests/liars/caprobe.toml")
+        Table::load("../caprobe/tests/fault_matrix/caprobe.toml")
     }
 
     /// The table of tpm2-pkcs11's own attestation (`CKM_TPM2_CERTIFY`), run by `tests/tpm2.rs`.
     pub fn tpm2() -> Table {
-        Table::load("tests/liars/tpm2.toml")
+        Table::load("tests/fault_matrix/tpm2.toml")
     }
 
     /// Every cell, in the table's order.
@@ -799,7 +799,7 @@ impl Fixture {
                 token.clone(),
                 Attribute::Private(private),
                 label(name),
-                Attribute::Application(b"liars".to_vec()),
+                Attribute::Application(b"fault-matrix".to_vec()),
                 Attribute::Value(format!("{name}: a value of its own, 7c1e0a9b4d2f").into_bytes()),
             ])
             .unwrap();
@@ -872,7 +872,7 @@ impl Fixture {
     }
 
     /// Returns the `P11_FAULT_MODULE` setting that each run passes to the shim: the fixture's
-    /// module. Each run sets it, because the process's own `P11_FAULT_MODULE` names the liar
+    /// module. Each run sets it, because the process's own `P11_FAULT_MODULE` names the fault-matrix
     /// suite's module only, and a fixture such as the one in `tests/tpm2.rs` has another module.
     fn module(&self) -> (&'static str, &Path) {
         ("P11_FAULT_MODULE", Path::new(&self.real))
@@ -1257,7 +1257,7 @@ pub fn run_table<T: Tool>(table: &Table, class: &str, plant: impl FnOnce(&str, &
     let cells = table.cells_of(class);
     assert!(!cells.is_empty(), "no cell of class {class}: its points are na, and its test goes");
     let mut wrong = Vec::new();
-    let Some(f) = plant(&format!("liars-{}", class.to_lowercase()), &mut wrong) else { return };
+    let Some(f) = plant(&format!("fault-matrix-{}", class.to_lowercase()), &mut wrong) else { return };
     wrong.extend(run_cells(table, &cells, &f));
     assert!(
         wrong.is_empty(),

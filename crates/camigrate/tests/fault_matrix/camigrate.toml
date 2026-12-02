@@ -1,16 +1,16 @@
-# camigrate's liar matrix: the lies a source or a target module can tell a move (p11-fault plans,
+# camigrate's fault matrix: the lies a source or a target module can tell a move (p11-fault plans,
 # docs/FAULT_SHIM.md), each told to the verbs and the objects of its blocks, every (lie, verb,
-# object) a cell. tests/liars.rs runs it through cakeys' runner (crates/cli/tests/common/liars.rs,
-# which says what a cell asserts); crates/cli/tests/liar_lint.rs holds it to its rules with no
+# object) a cell. tests/fault_matrix.rs runs it through cakeys' runner (crates/cli/tests/common/fault_matrix.rs,
+# which says what a cell asserts); crates/cli/tests/fault_matrix_lint.rs holds it to its rules with no
 # token.
 #
-# The fixture (tests/liars.rs): SoftHSM behind the shim (`softhsm`), kryoptic beside it
+# The fixture (tests/fault_matrix.rs): SoftHSM behind the shim (`softhsm`), kryoptic beside it
 # (`kryoptic`, and `kryoptic-u`: the same token, its profile a copy of kryoptic's whose sealed
 # rows say `by = "unverified"`). The keys are born on softhsm and move to kryoptic; `ec-in` is
 # born on kryoptic and imported into softhsm from a bundle exported at planting. Each
 # object's label is its name; beside each key softhsm holds a decoy, "<name>-other".
 #
-# A cell's `expect`, beyond cakeys' table's (crates/cli/tests/liars/cakeys.toml):
+# A cell's `expect`, beyond cakeys' table's (crates/cli/tests/fault_matrix/cakeys.toml):
 #   method_not, exposure_not   what the dry run's plan must not name;
 #   changed                    of "lock", "softhsm", "kryoptic" and "out" (the bundle or key file).
 # `rule` is a plan rule (cakeys_core::Rule) or, where no rule refused, the check that did
