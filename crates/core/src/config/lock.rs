@@ -96,8 +96,8 @@ impl Lock {
         self.check_pairs().map_err(invalid)
     }
 
-    /// Checks each object: its IDs must be SRI digests under the scheme names that the lock uses
-    /// (not an input alias or an attestation scheme), an object with IDs must have a type, an
+    /// Checks each object: its IDs must be under the scheme names that the lock uses (not an
+    /// input alias or an attestation scheme), an object with IDs must have a type, an
     /// object with commitment IDs must have a printable label, and a recorded public key must
     /// hash to the object's `rfc7093m4` ID.
     fn check_objects(&self) -> std::result::Result<(), String> {
@@ -198,9 +198,9 @@ impl Lock {
         Ok(())
     }
 
-    /// Checks that each observation is keyed by an SRI digest and that each realisation names an
-    /// observation that the lock has. The key is not computed again here, because an entry may
-    /// hold fields of a newer cakeys (`extra`) that this version cannot hash.
+    /// Checks that each realisation names an observation that the lock has. The key is not
+    /// computed again here, because an entry may hold fields of a newer cakeys (`extra`) that this
+    /// version cannot hash.
     fn check_observations(&self) -> std::result::Result<(), String> {
         for (spec, by_token) in &self.realisations {
             for (token, r) in by_token {
@@ -894,6 +894,39 @@ pub(super) mod tests {
             .collect(),
         );
         lock
+    }
+
+    /// A scheme from a newer cakeys loads, is known to be unknown, and is written back where it
+    /// was: the IDs and the schemes are in the order of their names, whether this version knows
+    /// them or not, so a rewrite never reorders a lock that a newer cakeys wrote.
+    #[test]
+    fn schemes_of_a_newer_cakeys_are_written_back_in_name_order() {
+        let path = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../cli/tests/fixtures/keys.lock"));
+        let sri = crate::id::sri(b"");
+        let text = std::fs::read_to_string(path)
+            .unwrap()
+            .replacen(
+                "[objects.signing.ids]\n",
+                &format!("[objects.signing.ids]\nzzz = \"{sri}\"\nkcv-zzz = \"{sri}\"\naaa-new = \"{sri}\"\n"),
+                1,
+            )
+            .replacen("schemes = [\"rfc7093m4\"]", "schemes = [\"zzz\", \"rfc7093m4\", \"kcv-zzz\"]", 1);
+        let lock = parse_lock(&text, path).unwrap();
+        let ids = &lock.objects["signing"].ids;
+        let names: Vec<_> = ids.keys().map(|k| (k.name(), k.scheme())).collect();
+        assert_eq!(
+            names,
+            [("aaa-new", None), ("kcv-zzz", None), ("rfc7093m4", Some(Scheme::Rfc7093m4)), ("zzz", None)]
+        );
+        let schemes: Vec<_> =
+            lock.realisations["signing-soft"]["softhsm"].schemes.iter().map(SchemeKey::name).collect();
+        assert_eq!(schemes, ["kcv-zzz", "rfc7093m4", "zzz"]);
+        let written = toml::to_string_pretty(&lock).unwrap();
+        let rfc = &ids["rfc7093m4"];
+        let want = format!("aaa-new = \"{sri}\"\nkcv-zzz = \"{sri}\"\nrfc7093m4 = \"{rfc}\"\nzzz = \"{sri}\"\n");
+        assert!(written.contains(&want), "{written}");
+        assert!(written.contains("schemes = [\n    \"kcv-zzz\",\n    \"rfc7093m4\",\n    \"zzz\",\n]"), "{written}");
+        assert_eq!(toml::to_string_pretty(&parse_lock(&written, path).unwrap()).unwrap(), written);
     }
 
     /// An attestation ID belongs to one device and is never the only scheme (docs/DESIGN.md §3.7).

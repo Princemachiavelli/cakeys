@@ -140,7 +140,7 @@ impl Bundle {
     /// bundle. The shared KEK must be present exactly when a composed method needs it, and all the
     /// keys under it must use one OAEP hash. A transport key must be present exactly when a key is
     /// wrapped. Each exposure must be one that its method can have. The blobs must be valid
-    /// base64, and the IDs must be SRI digests. A commitment label may appear only on a secret
+    /// base64 (the IDs read only as SRI digests). A commitment label may appear only on a secret
     /// key, and a public key only on a private key, where its hash must be the `rfc7093m4` that the
     /// entry claims. The import later checks that the IDs are the lock's, that the bundle's target
     /// is the importing token, and that its transport key is that target's (`trust::BoundBundle`).
