@@ -187,23 +187,47 @@ pub(super) fn so_outcome<T>(what: &str, token: &str, step: Result<T>, after: Res
     }
 }
 
-/// Returns whether `access` opens a read-write session on the token `name`, given whether the
-/// token is `write_protected`. A session is read-write only for a write, or for scratch objects
-/// when the token allows it. A write on a write-protected token is refused (exit 15). Its dry run
-/// is refused too, although it opens read-only, because a dry run refuses what its real run
-/// refuses.
-fn read_write(access: Access, write_protected: bool, name: &str) -> Result<bool> {
-    match access {
-        Access::Write | Access::DryWrite if write_protected => Err(KmError::Unsupported(
+/// Resolves provider session policy without allowing writes on a write-protected token.
+pub(super) fn session_mode(
+    provider: &dyn Provider,
+    name: &str,
+    access: Access,
+    write_protected: bool,
+) -> Result<SessionMode> {
+    if write_protected && matches!(access, Access::Write | Access::DryWrite) {
+        return Err(KmError::Unsupported(
             format!(
                 "token '{name}' is write-protected (CKF_WRITE_PROTECTED): it can be read, never created on or \
                  deleted from"
             )
             .into(),
-        )),
-        Access::Write => Ok(true),
-        Access::Scratch => Ok(!write_protected),
-        Access::Read | Access::DryWrite => Ok(false),
+        ));
+    }
+    let mode =
+        if access == Access::DryWrite { SessionMode::ReadOnly } else { provider.session_mode(access, write_protected) };
+    if access == Access::Write && mode != SessionMode::ReadWrite {
+        return Err(KmError::Unsupported(
+            format!("token '{name}': provider {} selected a read-only session for a write operation", provider.name())
+                .into(),
+        ));
+    }
+    if write_protected && mode == SessionMode::ReadWrite {
+        return Err(KmError::Unsupported(
+            format!(
+                "token '{name}' is write-protected (CKF_WRITE_PROTECTED): provider {} requires a read-write session \
+                 for {access:?}",
+                provider.name()
+            )
+            .into(),
+        ));
+    }
+    Ok(mode)
+}
+
+pub(super) fn open_session(ctx: &Pkcs11, slot: cryptoki::slot::Slot, mode: SessionMode) -> Result<Session> {
+    match mode {
+        SessionMode::ReadOnly => ctx.open_ro_session(slot).map_err(ck("C_OpenSession (read-only)")),
+        SessionMode::ReadWrite => ctx.open_rw_session(slot).map_err(ck("C_OpenSession")),
     }
 }
 
@@ -216,15 +240,13 @@ pub(super) fn session(
     slot: cryptoki::slot::Slot,
     name: &str,
     cfg: &TokenCfg,
+    provider: &dyn Provider,
     access: Access,
     write_protected: bool,
     pins: PinState,
 ) -> Result<(Session, Option<Zeroizing<String>>)> {
-    let session = if read_write(access, write_protected, name)? {
-        ctx.open_rw_session(slot).map_err(ck("C_OpenSession"))?
-    } else {
-        ctx.open_ro_session(slot).map_err(ck("C_OpenSession (read-only)"))?
-    };
+    let mode = session_mode(provider, name, access, write_protected)?;
+    let session = open_session(ctx, slot, mode)?;
     let pin = read_pin(name, cfg)?;
     if let Some(pin) = pin.as_deref() {
         pins.user.guard(name, "user")?;
@@ -285,36 +307,43 @@ pub(super) fn read_so_credential(name: &str, cfg: &TokenCfg) -> Result<Option<Ze
 mod tests {
     use super::*;
 
-    /// Tests every access on a write-protected token and on a token that is not. A dry run of a
-    /// write refuses exactly what the write refuses (exit 15), and it never opens a read-write
-    /// session. Only a write and scratch work open read-write sessions, and scratch work never
-    /// does so on a write-protected token. A read refuses nothing (`create --dry-run` and
-    /// `delete --dry-run` used to pass on a write-protected token).
+    struct RwReads;
+
+    impl Provider for RwReads {
+        fn name(&self) -> &'static str {
+            "rw-reads"
+        }
+
+        fn matches(&self, _: &ModuleInfo) -> bool {
+            false
+        }
+
+        fn session_mode(&self, _: Access, _: bool) -> SessionMode {
+            SessionMode::ReadWrite
+        }
+    }
+
+    /// Dry writes remain read-only and refuse the same write-protected tokens as real writes.
     #[test]
-    fn a_dry_run_refuses_the_token_its_write_refuses() {
+    fn session_policy_respects_access_and_providers() {
+        let generic = crate::provider::Generic;
         for access in [Access::Read, Access::Write, Access::Scratch, Access::DryWrite] {
-            let writes = match access {
-                Access::Write | Access::DryWrite => true,
-                Access::Read | Access::Scratch => false,
-            };
             for protected in [false, true] {
-                let got = read_write(access, protected, "t").map_err(|e| e.exit_code());
-                let want = match access {
-                    _ if writes && protected => Err(15),
-                    Access::Write => Ok(true),
-                    Access::Scratch => Ok(!protected),
-                    Access::Read | Access::DryWrite => Ok(false),
+                let got = session_mode(&generic, "t", access, protected)
+                    .map(|mode| mode == SessionMode::ReadWrite)
+                    .map_err(|e| e.exit_code());
+                let want = match (access, protected) {
+                    (Access::Write | Access::DryWrite, true) => Err(15),
+                    (Access::Write, false) | (Access::Scratch, false) => Ok(true),
+                    (Access::Read | Access::DryWrite, false) | (Access::Scratch, true) => Ok(false),
+                    (Access::Read, true) => Ok(false),
                 };
                 assert_eq!(got, want, "{access:?}, write-protected {protected}");
             }
         }
-        for protected in [false, true] {
-            assert_eq!(
-                read_write(Access::DryWrite, protected, "t").is_err(),
-                read_write(Access::Write, protected, "t").is_err(),
-                "write-protected {protected}"
-            );
-        }
+        assert_eq!(session_mode(&RwReads, "t", Access::Read, false).unwrap(), SessionMode::ReadWrite);
+        assert!(session_mode(&RwReads, "t", Access::Read, true).is_err());
+        assert_eq!(session_mode(&RwReads, "t", Access::DryWrite, false).unwrap(), SessionMode::ReadOnly);
     }
 
     /// `as_so` reports the step's result first. When a step succeeded and the logout or the login

@@ -16,7 +16,7 @@ use cakeys_core::config::{Binding, Config, Locator, Lock, ModuleInfo, Object, Op
 use cakeys_core::types::ObjectClass as Class;
 use cakeys_pkcs11::ops::{self, LockWrite, Notes, Rule, Target};
 use cakeys_pkcs11::provider::{AttestationCap, PlaintextVia, SECURITY};
-use cakeys_pkcs11::token::{Access, CreateNote};
+use cakeys_pkcs11::token::{Access, CreateNote, SessionMode};
 use cakeys_pkcs11::{
     Attributes, BoundKey, CODE_FAMILIES, ChainTime, Checked, Create, Declared, Destroy, Generation, Half, Provider,
     Registry, SessionKey, Template, Token, Topic, Via, keygen_mechanism, templates,
@@ -39,6 +39,7 @@ enum Hook {
     Hint,
     CheckOptions,
     ManagesAsSo,
+    SessionMode,
     EcPoint,
     KeyType,
     Repairs,
@@ -57,12 +58,13 @@ enum Hook {
 }
 
 impl Hook {
-    const ALL: [Hook; 20] = [
+    const ALL: [Hook; 21] = [
         Hook::Name,
         Hook::Matches,
         Hook::Hint,
         Hook::CheckOptions,
         Hook::ManagesAsSo,
+        Hook::SessionMode,
         Hook::EcPoint,
         Hook::KeyType,
         Hook::Repairs,
@@ -88,6 +90,7 @@ impl Hook {
             Hook::Hint => "hint",
             Hook::CheckOptions => "check_options",
             Hook::ManagesAsSo => "manages_as_so",
+            Hook::SessionMode => "session_mode",
             Hook::EcPoint => "ec_point",
             Hook::KeyType => "key_type",
             Hook::Repairs => "repairs",
@@ -113,7 +116,7 @@ impl Hook {
             Hook::Name | Hook::Matches => "k4_a_code_family_is_its_codes_alone",
             // Each provider opens the token, in the session in which it manages objects, through
             // its own check of the options.
-            Hook::CheckOptions | Hook::ManagesAsSo => "k2_session_keys_read_back_as_built",
+            Hook::CheckOptions | Hook::ManagesAsSo | Hook::SessionMode => "k2_session_keys_read_back_as_built",
             // The repairs of a read are declared and idempotent, and they do not change a compliant
             // answer.
             Hook::EcPoint | Hook::KeyType | Hook::Repairs | Hook::PolicyFlag | Hook::StandIn => {
@@ -198,6 +201,10 @@ impl Provider for Spy {
     fn manages_as_so(&self) -> bool {
         self.saw(Hook::ManagesAsSo);
         self.inner.manages_as_so()
+    }
+    fn session_mode(&self, access: Access, write_protected: bool) -> SessionMode {
+        self.saw(Hook::SessionMode);
+        self.inner.session_mode(access, write_protected)
     }
     fn ec_point<'a>(&self, raw: &'a [u8]) -> Cow<'a, [u8]> {
         self.saw(Hook::EcPoint);
@@ -561,6 +568,7 @@ fn k2_session_keys_read_back_as_built() {
         let spy = Spy::new(&p, false);
         let tok = open(&cfg, &Registry::new().with(spy.clone()));
         assert!(spy.asked().contains(&Hook::CheckOptions), "{name}: opened without its options checked");
+        assert!(spy.asked().contains(&Hook::SessionMode), "{name}: opened without its session mode selected");
         let copy = templates::rebind_copy(aes, &[]).unwrap();
         let built = SESSION_KEYS.iter().map(|k| templates::session(*k)).chain([copy]);
         for t in built {

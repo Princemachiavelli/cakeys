@@ -7,6 +7,9 @@
   lib,
   callPackage,
   craneLib,
+  rustPlatform,
+  runCommand,
+  cargo,
   rustc,
   stdenv,
   cargo-mutants,
@@ -19,11 +22,62 @@
   kani ? null,
   # See nix/package-common.nix.
   withTpm2 ? null,
+  plugins ? [ ],
 }:
 let
   common = callPackage ./package-common.nix (
     lib.optionalAttrs (withTpm2 != null) { inherit withTpm2; }
   );
+  workspaceDeps = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.dependencies // {
+    cakeys.path = "crates/cli";
+    caprobe.path = "crates/caprobe";
+    camigrate.path = "crates/camigrate";
+  };
+  vendor = rustPlatform.importCargoLock {
+    lockFile = ../Cargo.lock;
+    allowBuiltinFetchGit = true;
+  };
+  pluginSource = if plugins == [ ] then null else runCommand "cakeys-with-plugins-source" {
+    nativeBuildInputs = [ cargo ];
+  } ''
+    cp -r ${common.args.src}/. "$out"
+    chmod -R u+w "$out"
+    ${lib.concatMapStrings (
+      plugin:
+      let
+        deps = (builtins.fromTOML (builtins.readFile (plugin.src + /Cargo.toml))).dependencies;
+        replacements = lib.concatMapStrings (
+          name:
+          let
+            dep = deps.${name} or null;
+            path = workspaceDeps.${name}.path;
+          in
+          lib.optionalString (builtins.isAttrs dep && dep ? git) ''
+            substituteInPlace "$out/crates/${plugin.package}/Cargo.toml" \
+              --replace-fail '${name} = { git = "${dep.git}", branch = "${dep.branch}"' \
+                             '${name} = { path = "../${lib.removePrefix "crates/" path}"'
+          ''
+        ) (builtins.attrNames workspaceDeps);
+      in
+      ''
+        cp -r ${plugin.src}/. "$out/crates/${plugin.package}"
+        chmod -R u+w "$out/crates/${plugin.package}"
+        sed -i '/"crates\/p11-fault",/a\  "crates/${plugin.package}",' "$out/Cargo.toml"
+        ${replacements}
+        printf '\n%s = { path = "../%s", default-features = false }\n' \
+          '${plugin.package}' '${plugin.package}' >> "$out/crates/cli-common/Cargo.toml"
+        printf '\nextern crate %s as _;\n' \
+          '${lib.replaceStrings [ "-" ] [ "_" ] plugin.package}' >> "$out/crates/cli-common/src/lib.rs"
+      ''
+    ) plugins}
+    mkdir -p "$out/.cargo"
+    printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "%s"\n' \
+      ${vendor} > "$out/.cargo/config.toml"
+    cd "$out"
+    cargo generate-lockfile --offline
+    rm "$out/.cargo/config.toml"
+  '';
+  source = if plugins == [ ] then common.args.src else pluginSource;
   features = "--features ${lib.concatStringsSep "," common.features}";
   scope = lib.escapeShellArgs (
     common.cargoScope ++ lib.optional common.noDefaultFeatures "--no-default-features"
@@ -32,7 +86,7 @@ let
   # The cryptoki patches (nix/package-common.nix), on crane's checkout of the rust-cryptoki
   # repository the lock names (a git source: the patches are relative to its cryptoki/ crate).
   cargoVendorDir = craneLib.vendorCargoDeps {
-    inherit (common.args) src;
+    src = source;
     overrideVendorGitCheckout =
       ps: drv:
       if lib.any (p: p.name == "cryptoki" && p.version == common.cryptoki.version) ps then
@@ -57,10 +111,10 @@ let
     inherit (common.args)
       pname
       version
-      src
       nativeBuildInputs
       buildInputs
       ;
+    src = source;
     inherit cargoVendorDir;
     # What nixpkgs' Rust builder sets: libsqlite3-sys links the system sqlite (buildInputs).
     LIBSQLITE3_SYS_USE_PKG_CONFIG = 1;
@@ -296,6 +350,7 @@ craneLib.buildPackage (
   common.args
   // base
   // {
+    doCheck = plugins == [ ];
     inherit cargoArtifacts;
     # cargo-nextest: one process per test, each through nix/test-tokens.sh (cargo's target
     # runner), which gives it a token set of its own: the suites run in parallel, and no test
@@ -323,6 +378,23 @@ craneLib.buildPackage (
         // {
           inherit cargoArtifacts;
           doCheck = false;
+          postInstall = common.args.postInstall + lib.optionalString (plugins != [ ]) ''
+            mkdir -p "$out/share/cakeys/profiles" "$caprobe/share/cakeys" "$camigrate/share/cakeys"
+            ${lib.concatMapStrings (plugin: ''
+              dir=${plugin.src}/profiles
+              if [ -d "$dir" ]; then
+                while IFS= read -r -d "" file; do
+                  relative=''${file#"$dir"/}
+                  target="$out/share/cakeys/profiles/$relative"
+                  [ ! -e "$target" ] || { echo "duplicate profile: $relative" >&2; exit 1; }
+                  mkdir -p "''${target%/*}"
+                  cp "$file" "$target"
+                done < <(find "$dir" -type f -name '*.toml' -print0)
+              fi
+            '') plugins}
+            ln -s "$out/share/cakeys/profiles" "$caprobe/share/cakeys/profiles"
+            ln -s "$out/share/cakeys/profiles" "$camigrate/share/cakeys/profiles"
+          '';
           # The cryptoki version and patches, and the features that need them, for builds outside
           # Nix: scripts/local-tests.sh reads them with `nix eval --json .#cakeys.patchedCryptoki`,
           # so its lists are these, not a copy. Each patch interpolated: a store path of its own,

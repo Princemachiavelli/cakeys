@@ -1,8 +1,8 @@
 //! The code that the `cakeys`, `caprobe` and `camigrate` command lines share (README.md, "Three
 //! tools"): the providers that this build links, the opening of a token that keys.toml names, the
 //! printing of a run's notes, and the documented exit codes. Each binary is a library on top of
-//! this crate, so a downstream binary can link extra provider crates:
-//! `cakeys::main(&cakeys::default_registry().with(P))`.
+//! this crate, so a downstream binary can link provider crates registered through
+//! `cakeys_pkcs11::provider::Registration`.
 
 use cakeys_core::config::{
     Config, Lock, Observation, TokenCfg, TokenObservation, UpdateGuard, load_config, load_lock, lock_for_update,
@@ -26,7 +26,7 @@ pub use outcome::{DeferredRow, Outcome, refused};
 /// profiles.
 #[must_use]
 pub fn default_registry() -> Registry {
-    let registry = Registry::new().with(cakeys_kmsp11::Kmsp11).with(cakeys_aws_cloudhsm::AwsCloudHsm);
+    let registry = Registry::linked().with(cakeys_kmsp11::Kmsp11).with(cakeys_aws_cloudhsm::AwsCloudHsm);
     #[cfg(feature = "ykcs11")]
     let registry = registry.with(cakeys_ykcs11::Ykcs11);
     #[cfg(feature = "tpm2")]

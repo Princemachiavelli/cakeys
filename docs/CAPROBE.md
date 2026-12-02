@@ -238,11 +238,20 @@ otherwise the module profile decides. The binary embeds the profiles that this r
 
 - **`caprobe --profiles <dir>`** adds profiles or replaces existing ones, because a regeneration
   must replace a profile.
+- **Installed profiles** under `share/cakeys/profiles/` beside a binary are loaded by all three
+  tools, including offline `supports`. `CAKEYS_PROFILE_DIR` selects an aggregate directory when
+  binaries and profile packages have separate outputs. Installed profiles only add observed
+  module profiles; duplicates, layers and baselines are refused.
 - **keys.toml's `profileDirs`** add module profiles at run time for all three tools. They let a
-  user add a new vendor and its provider without a rebuild. They can only add profiles: they may
-  not replace an embedded profile, a layer or the baseline. Those belong to this repository, and
-  each was measured as `profiles/LEDGER.toml` records. The run says which profiles came from
-  `profileDirs`.
+  user add a new vendor and its provider without a rebuild. They also only add profiles and may
+  not replace an embedded profile, a layer or the baseline.
+
+The `cakeys-crane` Nix package accepts `plugins = [ { src = hsmSource; package =
+"cakeys-marvell-ls2"; } ... ]` through `.override`; use its `unchecked` output for the packaged
+tools. Each entry is a provider-only Cargo crate whose `package` is its Cargo package name; its
+`profiles/` directory is optional. The build links every provider and installs its profiles
+beside the three binaries. Workspace dependencies are redirected to this checkout; other
+registry dependencies must already be in the vendored lockfile.
 
 ## What the probe measures
 
@@ -385,9 +394,11 @@ A test pins it in the same way as the baseline:
 
 ## The probe
 
-- **Read-only probes** are safe on any token: `C_GetInfo`, `C_GetTokenInfo` (the profile never
-  records the serial number, so a profile regenerates identically), `C_GetMechanismList`, and
-  `C_GetMechanismInfo` for the RSA sizes.
+- **Read-only probes** read `C_GetInfo`, `C_GetTokenInfo` (the profile never records the serial
+  number, so a profile regenerates identically), `C_GetMechanismList` and `C_GetMechanismInfo`
+  for the RSA sizes. A provider may require an RW session for these nonmutating calls; that
+  provider cannot probe a write-protected token. The ECDH read-only check always opens an RO
+  session, regardless of provider policy.
 - **Write probes** run only with `--write-probes`, only on a token that keys.toml marks
   `probe.scratch = true`, and only when logged in; otherwise caprobe refuses with 17. They generate
   a key pair per baseline curve, and per RSA size from 512 to 16384 bits (512, 1024, 1536, 2048,
