@@ -125,7 +125,7 @@ pub(crate) fn supports(cfg: &Config, set: &Set, q: &Query) -> Result<Support> {
         }
     }
     let stack: Vec<&Profile> = resolved.iter().collect();
-    let baseline = set.baseline().map_err(|e| KmError::Validation(e.into()))?;
+    let baseline = set.baseline();
     let eff = Effective::new(baseline, module.as_ref(), &stack);
     let verdicts = match q.ask {
         Ask::Class(class) => eff.class(class).ok_or_else(|| {

@@ -45,8 +45,13 @@ static ACTIVE: OnceLock<Set> = OnceLock::new();
 pub struct Set {
     /// The one baseline that the set uses: the embedded baseline, or a baseline of the same name
     /// from a directory. Only one baseline is ever allowed, so the set stores only one.
-    baseline: Option<Baseline>,
+    baseline: Baseline,
+    /// The loaded profiles: the embedded profiles first, in file order, and then the profiles
+    /// that directories added.
     profiles: Vec<Profile>,
+    /// How many of `profiles` are the embedded profiles. A directory replaces a profile in place
+    /// or appends one, so the profiles after these are the profiles that directories added.
+    embedded: usize,
 }
 
 impl Set {
@@ -60,11 +65,12 @@ impl Set {
     pub fn embedded() -> Result<Set, String> {
         let (path, text) = embedded::BASELINE_FILE;
         let baseline = Baseline::from_toml(text).map_err(|e| format!("{path}: {e}"))?;
-        let mut set = Set { baseline: Some(baseline), profiles: Vec::new() };
+        let mut set = Set { baseline, profiles: Vec::new(), embedded: 0 };
         for (path, text) in embedded::PROFILE_FILES {
             let p = Profile::from_toml(text).map_err(|e| format!("{path}: {e}"))?;
             set.add(p);
         }
+        set.embedded = set.profiles.len();
         Ok(set)
     }
 
@@ -114,16 +120,13 @@ impl Set {
                 // pkcs11-3.2). A baseline of another name is refused, because it would otherwise
                 // be loaded and never read.
                 let b = Baseline::from_toml(&text).map_err(|e| at(&e))?;
-                match &mut self.baseline {
-                    Some(loaded) if loaded.baseline == b.baseline => *loaded = b,
-                    loaded => {
-                        return Err(at(&format!(
-                            "baseline '{}': only one baseline is used ({}); a directory may replace it, not add another",
-                            b.baseline,
-                            loaded.as_ref().map_or("", |l| l.baseline.as_str())
-                        )));
-                    }
+                if b.baseline != self.baseline.baseline {
+                    return Err(at(&format!(
+                        "baseline '{}': only one baseline is used ({}); a directory may replace it, not add another",
+                        b.baseline, self.baseline.baseline
+                    )));
                 }
+                self.baseline = b;
             } else if value.get("profile").is_some() {
                 let p = Profile::from_toml(&text).map_err(|e| at(&e))?;
                 if !replace {
@@ -223,12 +226,9 @@ impl Set {
 
     /// Returns the baseline: the embedded baseline, or the file of the same name with which a
     /// [`Set::with_dir`] directory replaced it. A directory cannot add a second baseline.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when no baseline was loaded.
-    pub fn baseline(&self) -> Result<&Baseline, String> {
-        self.baseline.as_ref().ok_or_else(|| "no baseline loaded".to_owned())
+    #[must_use]
+    pub fn baseline(&self) -> &Baseline {
+        &self.baseline
     }
 
     /// Returns every loaded profile, in load order. Resolution iterates over this list to match
@@ -236,6 +236,14 @@ impl Set {
     #[must_use]
     pub fn all(&self) -> &[Profile] {
         &self.profiles
+    }
+
+    /// Returns the profiles that directories added after the embedded ones, in load order. A
+    /// directory that replaces an embedded profile (`--profiles`) replaces it in place, so the
+    /// replacement is not among these.
+    #[must_use]
+    pub fn added(&self) -> &[Profile] {
+        &self.profiles[self.embedded..]
     }
 
     /// Returns the families of the module profiles (`mode = "observed"`) whose
@@ -347,7 +355,7 @@ mod tests {
     #[test]
     fn embedded_profiles_load_and_answer() {
         let set = Set::embedded().unwrap();
-        assert!(set.baseline.is_some());
+        assert!(set.added().is_empty(), "the embedded set adds nothing");
         let names: Vec<_> = set.profiles.iter().map(|p| p.profile.as_str()).collect();
         assert_eq!(
             names,
@@ -373,7 +381,7 @@ mod tests {
         assert!(set.find("yubikey").unwrap_err().starts_with("no profile 'yubikey' (loaded: "));
         assert!(set.find("").is_err());
 
-        let b = set.baseline().unwrap();
+        let b = set.baseline();
         let softhsm = set.find("softhsm/2.7").unwrap();
         let p11 = set.find("p11-kit/0.26").unwrap();
         let layers = [p11];
@@ -430,7 +438,7 @@ mod tests {
     #[test]
     fn probed_empty_is_not_unprobed() {
         let set = Set::embedded().unwrap();
-        let b = set.baseline().unwrap();
+        let b = set.baseline();
         let none = Profile::from_toml(
             "profile = \"m/1\"\nmode = \"observed\"\n[capabilities]\n\"wrap.rsa-oaep.SHA-1\" = { answer = \"no\" }\n",
         )
@@ -542,16 +550,16 @@ mod tests {
         assert_ne!(newer, committed);
         std::fs::write(&file, &newer).unwrap();
         let set = Set::embedded().unwrap().with_dir(dir.path()).unwrap();
-        assert!(set.baseline.is_some());
-        assert!(set.baseline().unwrap().mechanisms.contains_key("CKM_FROM_A_DIRECTORY"));
+        assert!(set.baseline().mechanisms.contains_key("CKM_FROM_A_DIRECTORY"));
         std::fs::write(&file, committed.replacen("baseline = \"pkcs11-3.2\"", "baseline = \"pkcs11-9.9\"", 1)).unwrap();
         let e = Set::embedded().unwrap().with_dir(dir.path()).err().unwrap();
         assert!(e.contains("baseline 'pkcs11-9.9': only one baseline is used (pkcs11-3.2)"), "{e}");
     }
 
     /// A `--profiles` directory is read recursively. A baseline replaces the embedded baseline,
-    /// a profile with a loaded name replaces the loaded profile, a new profile is added, and a
-    /// file that is neither a baseline nor a profile is refused with its name in the error.
+    /// a profile with a loaded name replaces the loaded profile in place, a new profile is added
+    /// after the embedded ones ([`Set::added`]), and a file that is neither a baseline nor a
+    /// profile is refused with its name in the error.
     #[test]
     fn a_directory_adds_and_replaces() {
         let dir = std::env::temp_dir().join(format!("cakeys-profile-dir-{}", std::process::id()));
@@ -563,7 +571,8 @@ mod tests {
         std::fs::write(nested.join("m.toml"), "profile = \"m/1\"\nmode = \"observed\"\n").unwrap();
         std::fs::write(nested.join("notes.txt"), "not toml at all").unwrap();
         let set = Set::embedded().unwrap().with_dir(&dir).unwrap();
-        assert!(set.baseline.is_some(), "the baseline of its name is replaced");
+        let added: Vec<&str> = set.added().iter().map(|p| p.profile.as_str()).collect();
+        assert_eq!(added, ["m/1"], "a replaced profile stays in place, and a new one is added");
         assert!(set.find("softhsm/2.7").unwrap().partial);
         assert_eq!(set.all().iter().filter(|p| p.profile == "softhsm/2.7").count(), 1);
         assert!(set.find("m").is_ok());
@@ -607,7 +616,7 @@ mod tests {
     #[test]
     fn a_secret_keys_generation_is_decided_by_lengths_in_bytes() {
         let set = Set::embedded().unwrap();
-        let b = set.baseline().unwrap();
+        let b = set.baseline();
         let module = |rows: &str| {
             Profile::from_toml(&format!("profile = \"m/1\"\nmode = \"observed\"\n[capabilities]\n{rows}")).unwrap()
         };

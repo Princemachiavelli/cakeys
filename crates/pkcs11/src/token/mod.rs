@@ -179,7 +179,7 @@ fn usable_mechanisms(
         return Ok(usable);
     }
     let baseline =
-        cakeys_profile::Set::active().and_then(|s| s.baseline()).map_err(|e| KmError::Validation(e.into()))?;
+        cakeys_profile::Set::active().map(cakeys_profile::Set::baseline).map_err(|e| KmError::Validation(e.into()))?;
     for name in added {
         let id = baseline.mechanisms.get(name).and_then(|id| MechanismType::try_from(*id).ok());
         if let Some(m) = id.filter(|m| !usable.contains(m)) {

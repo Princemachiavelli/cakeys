@@ -85,7 +85,7 @@ fn rows(p: &Profile) -> String {
 }
 
 fn answers(set: &Set) -> String {
-    let baseline = set.baseline().unwrap();
+    let baseline = set.baseline();
     let mut out = String::new();
     for p in set.all() {
         let layers = [p];
