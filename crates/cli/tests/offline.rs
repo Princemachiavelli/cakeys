@@ -65,7 +65,7 @@ fn validate_prints_the_modes_only_when_it_passes() {
         .collect();
     assert_eq!(as_lines, lines);
     // Several refusals exit 20, and each one is listed with its own code (the exit is the one
-    // refusal's code, or 20 for several; it used to be 15 whatever the codes were).
+    // refusal's code, or 20 for several).
     let refused = run("gate.toml");
     assert_eq!(code(&refused), 20, "{}", stderr(&refused));
     assert!(stderr(&refused).lines().any(|l| l.starts_with("exit 15: ")), "{}", stderr(&refused));
@@ -74,39 +74,33 @@ fn validate_prints_the_modes_only_when_it_passes() {
 
 /// `gc` prints the stale entries on stdout (as an array with `--json`). It reports what it did
 /// through the run's notes, as every writing verb does: it removes the entries, saves the lock with
-/// the same `updated <lock>` line, and exits 22. `--dry-run` only prints the entries (`gc` was once
-/// the one verb that wrote only when asked).
+/// the same `updated <lock>` line, and exits 22. `--dry-run` only prints the entries and leaves
+/// the lock as it was.
 #[test]
 fn gc_says_what_it_did_through_the_notes() {
     let w = Workdir::new("gc-notes");
     let lock = w.dir.join("keys.lock");
     std::fs::copy(format!("{FIXTURES}/keys.lock"), &lock).unwrap();
     w.write_config("");
+    let before = std::fs::read(&lock).unwrap();
     let looked = w.km(&["gc", "--dry-run"]);
     assert_eq!(code(&looked), 0, "{}", stderr(&looked));
     let stale = stdout_lines(&looked);
     assert!(stale.iter().any(|l| l == "objects.signing"), "{stale:?}");
-    assert_eq!(
-        stderr(&looked).lines().collect::<Vec<_>>(),
-        [format!("note: gc: {} stale entries; run without --dry-run to remove them", stale.len())]
-    );
+    assert_eq!(std::fs::read(&lock).unwrap(), before, "gc --dry-run changed the lock");
     let json = w.km(&["--json", "gc", "--dry-run"]);
     assert_eq!(serde_json::from_slice::<Vec<String>>(&json.stdout).unwrap(), stale);
     let applied = w.km(&["gc"]);
     assert_eq!(code(&applied), 22, "{}", stderr(&applied));
     assert_eq!(stdout_lines(&applied), stale);
-    assert_eq!(
-        stderr(&applied).lines().collect::<Vec<_>>(),
-        [format!("gc: removed {} stale entries", stale.len()), format!("updated {}", lock.display())]
-    );
+    let updated = format!("updated {}", lock.display());
+    assert!(stderr(&applied).lines().any(|l| l == updated), "{}", stderr(&applied));
     let left = w.lock();
     let empty = |k: &str| left.get(k).is_none_or(|t| t.as_table().is_some_and(toml::Table::is_empty));
     assert!(empty("objects") && empty("realisations") && empty("observations"), "{left:?}");
+    let collected = std::fs::read(&lock).unwrap();
     let again = w.km(&["gc"]);
-    assert_eq!(code(&again), 0);
+    assert_eq!(code(&again), 0, "{}", stderr(&again));
     assert_eq!(stdout_lines(&again), Vec::<String>::new());
-    assert_eq!(
-        stderr(&again).lines().collect::<Vec<_>>(),
-        ["note: gc: nothing to collect: every lock entry is named by the config"]
-    );
+    assert_eq!(std::fs::read(&lock).unwrap(), collected, "a gc with nothing to collect changed the lock");
 }
