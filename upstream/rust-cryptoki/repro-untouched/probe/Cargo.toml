@@ -1,0 +1,13 @@
+[package]
+name = "get-attributes-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Its own workspace: not a member of cakeys' (run.sh builds it on its own).
+
+[dependencies]
+# CRYPTOKI_REV is replaced by run.sh: cakeys' pinned 2e4ff5d, or main.
+cryptoki = { git = "https://github.com/parallaxsecond/rust-cryptoki", rev = "CRYPTOKI_REV" }
+
+[workspace]

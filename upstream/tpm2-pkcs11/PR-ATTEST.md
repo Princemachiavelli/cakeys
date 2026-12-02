@@ -70,7 +70,7 @@ docs/VENDOR.md describes it and what the client verifies.
 The first commit is #962's fix (`test: tls-tests: let the client end the TLS session`), prepended
 as suggested on #957 so the ubuntu-26.04 job passes; it drops out when #962 merges.
 
-### 1. sign: add the vendor mechanism CKM_TPM2_CERTIFY
+## 1. sign: add the vendor mechanism CKM_TPM2_CERTIFY
 
 `TPM2_Certify` answers "is this object a key of this TPM" with a statement the TPM signs, which the
 client verifies without trusting the module.
