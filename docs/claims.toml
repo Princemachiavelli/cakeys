@@ -372,12 +372,6 @@ tests = [
   "sealed_moves_do_what_the_plan_says",
 ]
 
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "the source never exports, or the target lacks a type or a proof"
-kind = "descriptive"
-why = "names a kind of source (one whose profile says it exports nothing), a row of the plan's vocabulary"
-
 # The host path is no export's, a private data object never moves, and the bundle's fields are pinned
 [[claim]]
 doc = "docs/CAMIGRATE.md"
@@ -394,12 +388,6 @@ doc = "docs/CAMIGRATE.md"
 says = "Import recomputes every identity on the target and proves the binding"
 kind = "enforced"
 tests = ["bundles_are_checked_against_the_lock", "a_bundle_files_unproven_ec_key_is_refused"]
-
-[[claim]]
-doc = "docs/CAMIGRATE.md"
-says = "whose bundle never leaves the process, moves it."
-kind = "descriptive"
-why = "migrate's bundle is a value inside its one process (no file or socket on its way): the structure of the code, not an outcome a run shows"
 
 [[claim]]
 doc = "docs/CAMIGRATE.md"

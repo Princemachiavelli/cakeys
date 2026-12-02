@@ -136,7 +136,7 @@ weakest.** The names are frozen.
 | `sealed` | The material leaves the source only in wrapped form, under a key that is stored on the target, and the target unwraps it. The host never sees the material. This is the default. |
 | `host` | The plaintext is in camigrate's memory, in buffers that are wiped when they are dropped (`Zeroizing`, `cakeys_core::plaintext`). camigrate hands it only to the target's import: `C_CreateObject`, which crosses p11-kit's socket when the module is forwarded, or `tpm2_ptool` through an in-memory file (phase 4 in Results, below). This level is used wherever the target imports only plaintext (a YubiKey, `tpm2_ptool`). It is allowed only with `--allow-host-plaintext`, and only within `migrate`. |
 | `file` | A passphrase-protected file (PKCS#8 or PKCS#12) for a target that camigrate cannot reach, or the file in which an object is born, plain or encrypted ([FILE.md](FILE.md)). At rest, such a file is equivalent to plaintext. It is allowed only with `--allow-host-plaintext`, and a passphrase is used only for an encrypted file. |
-| `impossible` | The key is not extractable, the source never exports, or the target lacks a type or a proof that the move needs. The plan gives the reasons. |
+| `impossible` | The key is not extractable, the source exports nothing, or the target lacks a type or a proof that the move needs. The plan gives the reasons. |
 
 `enforced` is a separate level because any logged-in session can wrap a key that has only
 `CKA_EXTRACTABLE = true` under a key that the session made. `sealed` describes what camigrate
@@ -218,7 +218,7 @@ blob fails, and the bundle may cross untrusted channels. The exception is a key 
 proves. For an EC or Edwards private key under `binding = "token-asserted"`, the identity would
 come from the public half that the bundle's own `publicKey` creates (a target such as SoftHSM
 keeps no point with the private key), so `import --in` refuses such a key (14). `migrate`,
-whose bundle never leaves the process, moves it. A wrapped private key is the PKCS#8 that
+whose bundle stays inside its process, moves it. A wrapped private key is the PKCS#8 that
 `C_WrapKey` produces. PKCS#12 or a CMS key package would need the plaintext on the host, which a
 sealed move avoids. Named objects export all or nothing. Without names, export takes the objects
 that can move and warns about the rest. A spec's `migrate.noExport = true` keeps its object on
