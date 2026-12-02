@@ -25,6 +25,25 @@ Fuzz targets and the cloud scripts' jq usage are clean.
 | P5 | caprobe `bound.rs` `dedup()` before sort | done, 3b9b44e: not a bug (set_generation keys rows by capability); the dead `dedup()` calls removed |
 | P6 | `(R9)` allow-reasons and `T2, profiles/LEDGER.toml` in a user message | done, 9ec169b; ledger acknowledged in 868cc84 |
 
+## Outcome
+
+Every finding below is closed on branch `worktree-slop-fixes`. The plan further down is kept as
+written; its ledger steps were superseded by phase G3.
+
+| Phase | What | Where |
+|---|---|---|
+| A, B, C5, E2, E4–E6 (wave 1) | Typed config (`Object::parse`, `Sri`, `SchemeKey`, `CkaId`, `Locator`), deprecation register removed, `Realisation` fully typed (row keys in declaration order, approved); `UntestedTable`, `BASELINE_FILE`, `Row.rv`, `BTreeSet` rows; p11-fault `Hook`/`Reads` enums; script edits by table, not regex | up to 2a9b763 |
+| C, D, E1, E3, F2 (wave 2) | `MechanismInfo`, `Derived`, `Library`, rv by value, ykcs11 placement; camigrate destinations/transport/verdict types, no `unreachable!`; `refused(first, rest)`; source-text tests replaced by a lint and rule tables | up to e57b84d |
+| F3 | `km` → `run`, liars → fault matrix, `landing.rs` → `rules.rs`, "twin" wording | a760719–6617989 |
+| G1 | `cargo xtask` (syn, `nextest list`, cargo-mutants' config) replaces the Python lexer, source lint, test count, claims, doc references and mutants scripts; `Reason::malformed` via clippy `disallowed-methods` | d98fdf4, 3693633 |
+| G2 | insta snapshots for the tools' prose (229 asserts), expect-test for golden files; oracle-count removed | 5e25617 |
+| G3 | `profiles/LEDGER.toml` and its scripts replaced by in-toto provenance records, `profiles/REPROBE.toml`, CODEOWNERS | 33d855c |
+| G4 | `docs/claims.toml` as a test plan (111 → 77 entries), a smaller scanner | 56f0d42 |
+| F1, F4, residue | 122 history comments restated; `Set::added`, non-optional baseline, typed `requires-provider`, `pem_certs` markers; object matrix and coverage on expect-test; stale docs | 1b07016 |
+| Kani | tpm2-pkcs11's `fix_ec_point` proof dropped (fuzzing and proptest cover it; the proof outgrew memory); core's proofs stay | 37e267c |
+
+Owed: the hardware and cloud re-probes that `profiles/REPROBE.toml` lists (T2, by the owner).
+
 ## Findings
 
 ### 2 — Validate, don't parse
