@@ -230,8 +230,8 @@ pub fn objects(t: &TokenView) -> String {
 /// the kryoptic reference (`module` is `$CAKEYS_KRYOPTIC_MODULE`) has them: every `dbargs` of its
 /// `KRYOPTIC_CONF`, which is the one that `env` sets for its runs, or else the process's
 /// (nix/package-common.nix). It returns the files of every slot, because the configuration does not
-/// say which slot holds the token's label. For a reference with a configuration of its own, the
-/// process's database was once compared instead of its own.
+/// say which slot holds the token's label. A reference with a configuration of its own has its own
+/// database, not the process's.
 pub fn database(module: &str, env: &[(&str, &str)]) -> Vec<PathBuf> {
     if std::env::var_os("CAKEYS_KRYOPTIC_MODULE").is_none_or(|k| k != module) {
         return vec![];

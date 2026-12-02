@@ -42,8 +42,8 @@ fn the_write_probe_conforms_and_regenerates_the_committed_profile() {
     w.write_config(&yubikey_token(&module, &pin, &mgm, "probe = { scratchId = \"17\" }"));
     let config = w.dir.join("keys.toml");
     // The shared conformance check runs one write probe, which compares and regenerates in the
-    // same run. (There used to be two probes, and each generated every curve and RSA size on the
-    // device.) Findings made by hand belong in the profile's [manual].
+    // same run, so each curve and RSA size is generated on the device once. Findings made by hand
+    // belong in the profile's [manual].
     assert_profile_conforms(
         |args| turn.checked(run_within(&config, args, PROBE_LIMIT)),
         "yubikey",

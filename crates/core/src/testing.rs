@@ -29,8 +29,8 @@ impl<T: std::fmt::Debug> Refused for crate::Result<T> {
 }
 
 /// Asserts that `result` is a refusal by `check`: an error whose [`KmError::check`] is `check`.
-/// The lint in `crates/cli/tests/liar_lint.rs` accepts a unit test as the test that fires a check
-/// when the test's body calls this function with that check.
+/// The liar tables' lint (checks.source-lint, nix/source-lint.py) accepts a unit test as the test
+/// that fires a check when the test's body calls this function with that check.
 ///
 /// # Panics
 ///

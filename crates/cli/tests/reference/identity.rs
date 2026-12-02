@@ -114,8 +114,8 @@ tokens.ref = {{ locator = {{ CKA_LABEL = "locked" }}, origin = "create"{extra} }
     assert!(stderr(&v).contains("declare a usage bit"), "{}", stderr(&v));
     assert_eq!(e.code(&["lock", "--spec", "locked-down", "--token", "ref", "--dry-run"]), 17);
     assert_eq!(e.session().labelled("locked"), []);
-    // The per-token opt-in to weaker modes is no longer in the schema (docs/DESIGN.md §3.4). On a
-    // spec that is otherwise valid, the old key is refused as unknown.
+    // keys.toml has no per-token opt-in to weaker modes (docs/DESIGN.md §3.4). On a spec that is
+    // otherwise valid, such a key is refused as unknown.
     e.config(&spec(true, ""));
     assert_eq!(e.code(&["validate"]), 0);
     e.config(&spec(true, r#", identity.allow = ["host-at-import"]"#));
@@ -461,7 +461,7 @@ fn aes_128_192_and_decrypt_only_match_host_oracles() {
             assert_eq!(e.locked_id(name, scheme), aes_commitment(key, scheme), "{name} {scheme}");
         }
     }
-    // The decrypt-only key can now be identified (before kcv-ecb-dec, it needed an opt-in mode).
+    // The decrypt-only key is identified (by kcv-ecb-dec), with no opt-in mode.
     assert_eq!(e.code(&["check", "adec"]), 0);
 }
 
