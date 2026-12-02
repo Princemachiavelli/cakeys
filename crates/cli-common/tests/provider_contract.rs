@@ -2,9 +2,9 @@
 //! whatever its module. The providers are the code providers of [`default_registry`], `generic`,
 //! and the data provider of each module profile family. Each provider is named on the `SoftHSM`
 //! reference token, so that its overrides run without its hardware, and p11-fault simulates a
-//! module that returns false answers (K-5, Linux). There is one test for each case, K-1 to K-7, and
-//! [`Hook`] is the table of every `Provider` method with the case that checks it, so a hook that is
-//! added to the trait fails here until it has a case. The `SoftHSM` tests skip without
+//! module that returns false answers (K-5, Linux). There is one test for each case, K-1 to K-6, and
+//! [`Hook`] is the table of the `Provider` methods with the case that checks each, so a hook that
+//! is added to the trait fails here until it has a case. The `SoftHSM` tests skip without
 //! `CAKEYS_TEST_MODULE`, and K-5 skips without `P11_FAULT_MODULE` (nix/test-tokens.sh sets both).
 
 #[path = "../../test-skip.rs"]
@@ -29,12 +29,14 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-/// Every `Provider` method (`crates/pkcs11/src/provider.rs`), each with the test of this file that
-/// checks it ([`Hook::case`]). `k7_every_hook_has_a_case` reads the trait and fails when a method
-/// is missing here, and the `match` does not compile until a new hook has its case.
+/// Every `Provider` method (`crates/pkcs11/src/provider.rs`) that the [`Spy`] records, each with
+/// the test of this file that checks it ([`Hook::case`]). `name` is not recorded, because every
+/// lookup asks it: `k4_a_code_family_is_its_codes_alone` checks it. The spy overrides every method
+/// of the trait (`clippy::missing_trait_methods`), so a method added to the trait fails clippy
+/// until the spy overrides it; the override records its hook here, and the `match` does not compile
+/// until the hook has its case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hook {
-    Name,
     Matches,
     Hint,
     CheckOptions,
@@ -57,79 +59,31 @@ enum Hook {
 }
 
 impl Hook {
-    const ALL: [Hook; 20] = [
-        Hook::Name,
-        Hook::Matches,
-        Hook::Hint,
-        Hook::CheckOptions,
-        Hook::ManagesAsSo,
-        Hook::EcPoint,
-        Hook::KeyType,
-        Hook::Repairs,
-        Hook::PolicyFlag,
-        Hook::StandIn,
-        Hook::Template,
-        Hook::Generation,
-        Hook::Placement,
-        Hook::Deletion,
-        Hook::Create,
-        Hook::Destroy,
-        Hook::PlaintextImport,
-        Hook::Attestation,
-        Hook::BoundKeys,
-        Hook::ScratchCompanion,
-    ];
-
-    /// Returns the name of the trait method.
-    fn method(self) -> &'static str {
-        match self {
-            Hook::Name => "name",
-            Hook::Matches => "matches",
-            Hook::Hint => "hint",
-            Hook::CheckOptions => "check_options",
-            Hook::ManagesAsSo => "manages_as_so",
-            Hook::EcPoint => "ec_point",
-            Hook::KeyType => "key_type",
-            Hook::Repairs => "repairs",
-            Hook::PolicyFlag => "policy_flag",
-            Hook::StandIn => "stand_in",
-            Hook::Template => "template",
-            Hook::Generation => "generation",
-            Hook::Placement => "placement",
-            Hook::Deletion => "deletion",
-            Hook::Create => "create",
-            Hook::Destroy => "destroy",
-            Hook::PlaintextImport => "plaintext_import",
-            Hook::Attestation => "attestation",
-            Hook::BoundKeys => "bound_keys",
-            Hook::ScratchCompanion => "scratch_companion",
-        }
-    }
-
     /// Returns the test of this file that checks the hook for every registered provider.
-    fn case(self) -> &'static str {
+    #[expect(dead_code, reason = "nothing calls it: it is the table of the cases, which must compile")]
+    fn case(self) -> fn() {
         match self {
             // Each provider has its own name, and only a provider's own code claims its family.
-            Hook::Name | Hook::Matches => "k4_a_code_family_is_its_codes_alone",
+            Hook::Matches => k4_a_code_family_is_its_codes_alone,
             // Each provider opens the token, in the session in which it manages objects, through
             // its own check of the options.
-            Hook::CheckOptions | Hook::ManagesAsSo => "k2_session_keys_read_back_as_built",
+            Hook::CheckOptions | Hook::ManagesAsSo => k2_session_keys_read_back_as_built,
             // The repairs of a read are declared and idempotent, and they do not change a compliant
             // answer.
             Hook::EcPoint | Hook::KeyType | Hook::Repairs | Hook::PolicyFlag | Hook::StandIn => {
-                "k3_repairs_are_declared_and_idempotent"
+                k3_repairs_are_declared_and_idempotent
             }
             // The templates, including a module's own templates, change no security attribute.
-            Hook::Template | Hook::Generation | Hook::BoundKeys => "k2_templates_keep_their_security_attributes",
+            Hook::Template | Hook::Generation | Hook::BoundKeys => k2_templates_keep_their_security_attributes,
             // Placement comes before creation on every path that creates an object.
-            Hook::Placement | Hook::Create | Hook::PlaintextImport => "k1_placement_comes_before_create_on_every_path",
+            Hook::Placement | Hook::Create | Hook::PlaintextImport => k1_placement_comes_before_create_on_every_path,
             // A destroy that the module reported as done but did not do is detected.
-            Hook::Destroy => "k5_a_destroy_the_module_did_not_do_keeps_the_lock",
+            Hook::Destroy => k5_a_destroy_the_module_did_not_do_keeps_the_lock,
             // A profile's "no" answer refuses the delete before the provider is asked to destroy
             // the object.
-            Hook::Deletion => "k6_a_profile_no_refuses_the_delete_before_any_destroy",
+            Hook::Deletion => k6_a_profile_no_refuses_the_delete_before_any_destroy,
             // Hints and reported facts change no outcome.
-            Hook::Hint | Hook::Attestation | Hook::ScratchCompanion => "what_a_provider_only_says_changes_no_outcome",
+            Hook::Hint | Hook::Attestation | Hook::ScratchCompanion => what_a_provider_only_says_changes_no_outcome,
         }
     }
 }
@@ -179,6 +133,7 @@ fn spied(p: &dyn Provider) -> &'static str {
     }
 }
 
+#[deny(clippy::missing_trait_methods, reason = "the spy passes every hook through, and records it")]
 impl Provider for Spy {
     fn name(&self) -> &'static str {
         spied(self.inner.as_ref())
@@ -843,27 +798,7 @@ fn k6_a_profile_no_refuses_the_delete_before_any_destroy() {
     }
 }
 
-// ── K-7, and the rest ────────────────────────────────────────────────────────────────────────
-
-/// K-7: every `Provider` method is in [`Hook`], and the case of each hook is a test of this file.
-#[test]
-fn k7_every_hook_has_a_case() {
-    let source = |path: &str| {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path);
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-    };
-    let provider = source("../pkcs11/src/provider.rs");
-    let body = provider.split("\npub trait Provider").nth(1).expect("the trait").split("\n}\n").next().unwrap();
-    let methods: Vec<&str> =
-        body.lines().filter_map(|l| l.strip_prefix("    fn ")).map(|l| l.split(['(', '<']).next().unwrap()).collect();
-    let hooks: Vec<&str> = Hook::ALL.iter().map(|h| h.method()).collect();
-    assert_eq!(methods, hooks, "the trait's methods, in order, and this file's hooks");
-    let own = source("tests/provider_contract.rs");
-    for h in Hook::ALL {
-        let test = format!("#[test]\nfn {}()", h.case());
-        assert!(own.contains(&test), "{h:?}: no test {}", h.case());
-    }
-}
+// ── The rest ─────────────────────────────────────────────────────────────────────────────────
 
 /// What a provider only reports (its hint, its attestation, and a scratch companion) changes no
 /// outcome. A refusal with a hint keeps its kind, its exit code and its rule. An attestation names

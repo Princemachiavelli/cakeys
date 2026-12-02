@@ -25,7 +25,7 @@
 //! misspelt key is an error that names its line. Wherever a table gives a list, it may give one
 //! string in its place.
 
-use super::state::{Row, Snapshot, TokenView, changes, snapshot};
+use super::state::{MovePlans, Row, Snapshot, TokenView, changes, snapshot};
 use super::{Workdir, code, fault_shim, open_session, stderr, stdout, suite_var};
 use cryptoki::mechanism::Mechanism;
 use cryptoki::object::{Attribute, KeyType, ObjectClass};
@@ -1165,27 +1165,25 @@ fn judge_rows(e: &Expect, out: &Output, refusal: Option<i32>, pairs: usize) -> V
 /// Checks the one plan of camigrate's dry run (`--json`): the methods and exposures that it must
 /// not name, and the rule that it must defer.
 fn judge_plan(e: &Expect, out: &Output) -> Vec<String> {
-    let report: serde_json::Value = match serde_json::from_slice(&out.stdout) {
+    let report: MovePlans = match serde_json::from_slice(&out.stdout) {
         Ok(r) => r,
         Err(err) => return vec![format!("no plan on stdout ({err})")],
     };
-    let Some([plan]) = report["plans"].as_array().map(Vec::as_slice) else {
-        return vec![format!("not one plan: {}", report["plans"])];
+    let [plan] = report.plans.as_slice() else {
+        return vec![format!("not one plan: {:?}", report.plans)];
     };
     let mut wrong = Vec::new();
-    let named =
-        |key: &str, not: &[String]| plan[key].as_str().filter(|m| not.iter().any(|n| n == m)).map(str::to_owned);
-    if let Some(m) = named("method", &e.method_not) {
+    let named = |said: &Option<String>, not: &[String]| said.clone().filter(|m| not.contains(m));
+    if let Some(m) = named(&plan.method, &e.method_not) {
         wrong.push(format!("the plan's method is {m}"));
     }
-    if let Some(x) = named("exposure", &e.exposure_not) {
+    if let Some(x) = named(&plan.exposure, &e.exposure_not) {
         wrong.push(format!("the plan's exposure is {x}"));
     }
-    if let Some(d) = &e.deferred {
-        let deferred = plan["deferred"].as_array().cloned().unwrap_or_default();
-        if !deferred.iter().any(|r| r.as_str() == Some(d)) {
-            wrong.push(format!("the plan defers {deferred:?}, not {d}"));
-        }
+    if let Some(d) = &e.deferred
+        && !plan.deferred.contains(d)
+    {
+        wrong.push(format!("the plan defers {:?}, not {d}", plan.deferred));
     }
     wrong
 }

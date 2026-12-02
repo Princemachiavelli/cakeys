@@ -2,7 +2,7 @@
 //! tests). It collects every reference token whose suite variables are set, writes one keys.toml
 //! that names them all, and runs either binary against that keys.toml.
 
-use super::state::{Row, TokenView, assert_unchanged, database, snapshot};
+use super::state::{MovePlans, Row, TokenView, assert_unchanged, database, snapshot};
 use super::{BIN, REQUIRE_ALL, Run, required_var, sibling, skip};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -182,7 +182,7 @@ impl Env {
 
     /// Returns the tokens that a run with `args` reaches, each once. A reference that reads another
     /// reference's token ([`Plant::Shared`], `kryoptic-der`) stands for that token, and never for
-    /// no token (a move to `kryoptic-der` once compared no token).
+    /// no token.
     pub fn compared(&self, args: &[&str]) -> Vec<&Ref> {
         let mut named: Vec<&Ref> = Vec::new();
         for t in self.refs.iter().filter(|t| args.contains(&t.name)) {
@@ -199,8 +199,7 @@ impl Env {
     /// Runs the dry-run twin of a run that writes, in JSON, and returns its verdict. Before it
     /// returns, it asserts that the twin left the lock, the output file and every token that the
     /// run names (for `cakeys` without `--token`, every token) as they were. It returns `None` for
-    /// any other run. `cakeys`' dry runs once had no twin, and `create --dry-run` passed where the
-    /// run refused.
+    /// any other run.
     fn dry_run_twin(&self, bin: &std::path::Path, r: &Ref, args: &[&str]) -> Option<Dry> {
         let verb = |v: &[&str]| args.first().is_some_and(|a| v.contains(a));
         let writes = match bin.file_name().and_then(|n| n.to_str()) {
@@ -286,15 +285,15 @@ impl Dry {
         Dry { compares: true, ..self }
     }
 
+    /// Reads a dry run's verdict: its exit code, and the rules that its rows (cakeys', and
+    /// camigrate's `import` and `migrate`), or its plans (camigrate's `export`), defer. A dry run
+    /// that prints neither defers nothing.
     fn of(o: &Output) -> Dry {
-        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
-        let plans = v.get("plans").and_then(serde_json::Value::as_array).cloned();
-        let entries = plans.or_else(|| v.as_array().cloned()).unwrap_or_default();
-        let deferred = entries
-            .iter()
-            .flat_map(|e| e.get("deferred").and_then(serde_json::Value::as_array).cloned().unwrap_or_default())
-            .filter_map(|d| d.as_str().or_else(|| d.get("rule").and_then(serde_json::Value::as_str)).map(str::to_owned))
-            .collect();
+        let deferred = match serde_json::from_slice(&o.stdout) {
+            Ok(DryOutput::Rows(rows)) => rows.into_iter().flat_map(|r| r.deferred).map(|d| d.rule).collect(),
+            Ok(DryOutput::Plans(MovePlans { plans })) => plans.into_iter().flat_map(|p| p.deferred).collect(),
+            Err(_) => vec![],
+        };
         Dry::new(o.status.code().unwrap(), deferred)
     }
 
@@ -304,8 +303,7 @@ impl Dry {
     /// something for the lock to record (18 or 14), a real `lock` that writes the lock (22) keeps
     /// the verdict. And a row may end with a failure of the device, which no dry run foresees, or
     /// with a rule that this dry run named as deferred. The decision never depends on the text that
-    /// the run prints (a phrase of stderr once allowed a 16 after a dry run that exited 0). A run
-    /// that wrote the lock and then failed exits 22, so in that case the exit code of its failed
+    /// the run prints. A run that wrote the lock and then failed exits 22, so in that case the exit code of its failed
     /// row is compared instead of 22.
     pub fn kept_by(&self, real: i32, rows: &[Row]) -> bool {
         let real = match rows.iter().find(|r| r.exit != 0) {
@@ -319,6 +317,14 @@ impl Dry {
         let recorded = self.compares && matches!(self.exit, 14 | 18) && real == 22;
         real == self.exit || (succeeded(real) && succeeded(self.exit)) || recorded || rows.iter().any(admitted)
     }
+}
+
+/// What a dry run prints on stdout: rows, or camigrate's plans.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum DryOutput {
+    Rows(Vec<Row>),
+    Plans(MovePlans),
 }
 
 /// Returns whether `o` printed rows (a JSON array), as `import` and `migrate` do. An export

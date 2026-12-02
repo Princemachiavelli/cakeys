@@ -595,9 +595,9 @@ fn reconcile_refines_the_lock_model() {
 
 /// Every lock check of the Rust code (a `Check` whose name starts with `lock.`) is either a rule of
 /// the model or listed in `LEFT_OUT` with its reason, and never both. Every rule with which the
-/// model refuses is a lock check, `identity.material` or `FirstUse`. Every check that
-/// `reconcile.rs` names is a lock check or `identity.material`, so each refusal of `reconcile` maps
-/// to the model through its check. A refusal that the model leaves out fails the replay and is
+/// model refuses is a lock check, `identity.material` or `FirstUse`. That every check that
+/// `reconcile.rs` names is a lock check or `identity.material`, so that each refusal of `reconcile`
+/// maps to the model through its check, is checks.source-lint's (nix/source-lint.py). A refusal that the model leaves out fails the replay and is
 /// never counted as a modelled rule. For example, when a second spec of one token object records
 /// the object with less than the first spec established, the refusal names `lock.same-object`,
 /// although its message ends with the message of the rule that it extends.
@@ -624,15 +624,6 @@ fn every_lock_rule_is_modelled_or_left_out() {
         let verdict = ["compared", "recorded", "unchanged", "mismatch", "first-use"].contains(&rule.as_str());
         if !verdict && !lock_checks.iter().any(|c| c.name() == format!("lock.{rule}")) {
             wrong.push(format!("the model's rule {rule} is no lock check"));
-        }
-    }
-    let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/reconcile.rs")).unwrap();
-    let code = source.split("#[cfg(test)]").next().unwrap_or_default();
-    for named in code.split("Check::").skip(1) {
-        let variant: String = named.chars().take_while(char::is_ascii_alphanumeric).collect();
-        match Check::ALL.iter().find(|c| format!("{c:?}") == variant) {
-            Some(c) if lock_checks.contains(c) || *c == Check::IdentityMaterial => {}
-            _ => wrong.push(format!("reconcile.rs refuses by Check::{variant}, which is no lock check")),
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

@@ -180,8 +180,7 @@ fn the_gate_refuses_what_it_can_decide_and_says_what_it_cannot() {
     w.write_config(&(text + &tpm));
     let out = w.km(&["validate"]);
     let err = stderr(&out);
-    // Refusals with 15 and 17 give exit 20, and each refusal line starts with its own code (it
-    // used to be 15, whatever the codes were).
+    // Refusals with 15 and 17 give exit 20, and each refusal line starts with its own code.
     assert_eq!(code(&out), 20, "{err}");
     assert!(
         err.lines().any(|l| l.starts_with("exit 17: ")) && err.lines().any(|l| l.starts_with("exit 15: ")),
@@ -238,8 +237,7 @@ fn a_provider_known_only_at_open_defers_its_rules_by_name() {
     let out = w.km(&["create", "--dry-run"]);
     assert_eq!(code(&out), 16, "{}", stderr(&out));
     assert_eq!(code(&w.km(&["create"])), 16, "the run, the same");
-    let rows: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    let rules: Vec<&str> =
-        rows[0]["deferred"].as_array().unwrap().iter().map(|d| d["rule"].as_str().unwrap()).collect();
-    assert_eq!(rules, ["placement", "own-generation", "templates", "capability"], "{rows}");
+    let rows = state::rows(&out);
+    let rules: Vec<&str> = rows[0].deferred.iter().map(|d| d.rule.as_str()).collect();
+    assert_eq!(rules, ["placement", "own-generation", "templates", "capability"], "{rows:?}");
 }

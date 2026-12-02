@@ -54,8 +54,7 @@ pub fn tool(bin: impl AsRef<OsStr>) -> Command {
 
 /// A run of a tool on a keys.toml: [`tool`] with `--config`, plus the environment that a test gives
 /// it (variables set and removed). The run's output is logged in the test's output. Every helper
-/// that runs a tool against a keys.toml builds a `Run` (each helper once had its own copy, and the
-/// copies removed different variables).
+/// that runs a tool against a keys.toml builds a `Run`, so every run removes the same variables.
 pub struct Run {
     command: Command,
     /// The name of the run in the log: the binary, and a note (the reference, for xref).
@@ -452,25 +451,29 @@ pub fn run_within(config: &Path, args: &[&str], limit: Duration) -> Output {
 }
 
 /// Returns whether the linked cryptoki has the HMAC key type fix (nix/patches/), which the Nix
-/// build has. Without the fix, tests that need SHA-224/384/512 HMAC keys skip, unless `require` is
-/// true, in which case they fail. A suite that may skip names the variable that requires it
-/// through [`hmac_types_fixed`]. Pass `true` for a suite that never skips (a hardware suite, after
-/// it is opted in).
+/// build has. Tests that need SHA-224/384/512 HMAC keys ask through [`hmac_types_fixed`], which
+/// skips without the fix, or through [`require_hmac_types_fixed`], which fails.
+fn cryptoki_hmac_types_fixed() -> bool {
+    std::os::raw::c_ulong::from(cryptoki::object::KeyType::SHA384_HMAC) == 0x2c
+}
+
+/// Fails without the HMAC key type fix ([`cryptoki_hmac_types_fixed`]): for a suite that never
+/// skips (a hardware suite, after it is opted in).
 ///
 /// # Panics
 ///
-/// Panics when `require` is true and the fix is missing.
-pub fn cryptoki_hmac_types_fixed(require: bool) -> bool {
-    let fixed = std::os::raw::c_ulong::from(cryptoki::object::KeyType::SHA384_HMAC) == 0x2c;
-    assert!(fixed || !require, "cryptoki lacks the HMAC key type fix (nix/patches/cryptoki-hmac-key-types.patch)");
-    fixed
+/// Panics when the fix is missing.
+pub fn require_hmac_types_fixed() {
+    assert!(
+        cryptoki_hmac_types_fixed(),
+        "cryptoki lacks the HMAC key type fix (nix/patches/cryptoki-hmac-key-types.patch)"
+    );
 }
 
-/// Calls [`cryptoki_hmac_types_fixed`], and skips ([`skip`]) when the fix is missing, unless the
-/// run requires the suite through `require_var` (callers that computed the flag themselves passed
-/// `false`, or another suite's variable).
+/// Returns whether the HMAC key type fix is there ([`cryptoki_hmac_types_fixed`]), and skips
+/// ([`skip`]) when it is missing, unless the run requires the suite through `require_var`.
 pub fn hmac_types_fixed(require_var: &str) -> bool {
-    let fixed = cryptoki_hmac_types_fixed(false);
+    let fixed = cryptoki_hmac_types_fixed();
     if !fixed {
         skip("", require_var, "cryptoki lacks the HMAC key type fix; run through the Nix build");
     }
@@ -626,12 +629,25 @@ pub fn recording<'a>(args: &[&'a str]) -> Vec<&'a str> {
     args.iter().copied().filter(|a| *a != "--dry-run").collect()
 }
 
-/// Returns what a one-object `lock` run printed: the one row of the JSON array that `lock` prints
-/// (one row per object).
-pub fn lock_result(o: &Output) -> serde_json::Value {
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&o.stdout).unwrap();
-    let [row] = <[serde_json::Value; 1]>::try_from(rows).unwrap_or_else(|rows| panic!("not one lock result: {rows:?}"));
+/// A row of `lock` for a pair that it recorded, with the realisation.
+pub type LockedRow = cakeys_cli_common::Outcome<cakeys_cli_common::Realisation>;
+
+/// Returns what a one-object `lock` run that recorded its pair printed: the one row of the JSON
+/// array that `lock` prints (one row per object).
+///
+/// # Panics
+///
+/// Panics when stdout holds no such rows, or more than one.
+pub fn lock_result(o: &Output) -> LockedRow {
+    let rows: Vec<LockedRow> =
+        serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("stdout is no recorded rows ({e}): {}", stdout(o)));
+    let [row] = <[LockedRow; 1]>::try_from(rows).unwrap_or_else(|rows| panic!("not one lock result: {rows:?}"));
     row
+}
+
+/// Returns the names of the schemes of `row`'s IDs, in the order of their names.
+pub fn scheme_names(row: &LockedRow) -> Vec<&str> {
+    row.more.ids.keys().map(cakeys_core::id::SchemeKey::name).collect()
 }
 
 pub fn got_hash(o: &Output) -> String {
@@ -725,7 +741,7 @@ impl Workdir {
     }
 }
 
-/// A token suite's test (each suite once had its own copy): its [`Workdir`], the module that its
+/// A token suite's test: its [`Workdir`], the module that its
 /// tokens load, and the token tables at the start of every keys.toml that it writes. A suite's gate
 /// makes one after the module is known ([`suite_var`], [`opted_in`]). What only one suite does with
 /// it is in an `impl Suite` in that suite.
@@ -925,9 +941,8 @@ pub const ED25519: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x70];
 pub const ED448: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x71];
 
 /// Replaces the private key under `label` with another key of the same kind, as a token that
-/// swapped the key would hold (this code was once written five times). The function generates a
-/// pair with `mechanism` from `public` (the curve or modulus) and `private` (usage and policy). The
-/// new public half is a session object, so the public key object under the label is still the
+/// swapped the key would hold. The function generates a pair with `mechanism` from `public` (the
+/// curve or modulus) and `private` (usage and policy). The new public half is a session object, so the public key object under the label is still the
 /// original's. The original private key is destroyed, and the new private key takes the label,
 /// together with `extra` (for example, a forged `CKA_PUBLIC_KEY_INFO`).
 pub fn swap_private_key(
@@ -1197,8 +1212,7 @@ impl xref::Env {
     }
 
     /// Returns the references `names`, in that order, or `None` when the test is skipped
-    /// ([`skip`]), with a message that names all of them (each test once had its own copy of the
-    /// same lookup and skip). When the run requires a missing reference ([`xref::require_var_of`],
+    /// ([`skip`]), with a message that names all of them. When the run requires a missing reference ([`xref::require_var_of`],
     /// [`required`]), the function fails instead, as [`suite_var`] does. [`xref::env`] already
     /// fails in that case, but [`Self::over`] or a test's own set of references does not.
     ///
