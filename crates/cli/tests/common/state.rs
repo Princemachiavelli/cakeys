@@ -1,5 +1,5 @@
 //! Checks that nothing changed, and the rows and plans that the tools print. A [`Snapshot`] records the files and the tokens that a run must leave as they were, and
-//! [`assert_unchanged`] names what changed. The dry-run twin ([`super::xref`]) takes its snapshots
+//! [`assert_unchanged`] names what changed. The dry-run check ([`super::xref`]) takes its snapshots
 //! here, and so does the refusal check ([`Workdir::refused`]), which asserts the exit code, the
 //! rule that the refused row names, and that the lock and the token are as they were. The refusal
 //! check takes only one more argument than an assertion of an exit code and a phrase of stderr, so
@@ -192,7 +192,7 @@ pub fn changes(before: &Snapshot, after: &Snapshot, context: &str) -> Vec<(Strin
 /// Returns what a run must leave as it was on token `t`: every object as `pkcs11-tool` lists it
 /// after a login. `pkcs11-tool` runs in a process of its own, so no module is initialized twice in
 /// the test's process. kryoptic's login alone takes over a second (because of its PIN's key
-/// derivation \[run\]), which made the dry-run twin cost ten times as much time as the suite. For
+/// derivation \[run\]), which made the dry-run check cost ten times as much time as the suite. For
 /// kryoptic, the token is therefore its one database file ([`TokenView::db`]), which is compared by
 /// content instead.
 ///

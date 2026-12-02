@@ -124,7 +124,7 @@ impl Env {
     }
 
     /// Does what [`Self::run`] does, with `NIX_BUILD_TOP` set, as inside a Nix build sandbox. It
-    /// runs no dry-run twin, because the test is about what the run itself refuses there. `env`
+    /// runs no dry-run check, because the test is about what the run itself refuses there. `env`
     /// is set in addition.
     pub fn run_in_nix_build(&self, r: &Ref, env: &[(&str, &str)], args: &[&str]) -> Output {
         self.command(std::path::Path::new(BIN), r)
@@ -134,7 +134,7 @@ impl Env {
             .output(args)
     }
 
-    /// Does what [`Self::run`] does, without the dry-run twin, for a run whose input is wrong
+    /// Does what [`Self::run`] does, without the dry-run check, for a run whose input is wrong
     /// before any plan (a missing flag, an empty passphrase file). A plan has nothing to report
     /// about such input.
     pub fn run_alone(&self, r: &Ref, args: &[&str]) -> Output {
@@ -149,12 +149,12 @@ impl Env {
 
     /// Runs `bin` against reference `r`. Before a run that writes (`camigrate`'s `export`,
     /// `import`, `migrate`; `cakeys`' `create`, `delete`, `lock`, `gc`; each without
-    /// `--dry-run`), it runs the dry-run twin: the same arguments with `--dry-run`. The twin must
-    /// change nothing, and the real run must keep the twin's verdict ([`Self::dry_run_twin`]).
+    /// `--dry-run`), it runs the dry-run check: the same arguments with `--dry-run`. The dry run must
+    /// change nothing, and the real run must keep the dry run's verdict ([`Self::dry_run_first`]).
     fn run_bin(&self, bin: &std::path::Path, r: &Ref, args: &[&str]) -> Output {
-        let twin = self.dry_run_twin(bin, r, args);
+        let dry_run = self.dry_run_first(bin, r, args);
         let out = self.run_once(bin, r, args);
-        if let Some(dry) = twin {
+        if let Some(dry) = dry_run {
             let real = out.status.code().unwrap();
             // Read the rows when the exit codes alone do not show whether the run kept the dry
             // run's result, and also after exit 22, because a pair may have failed after the
@@ -196,11 +196,11 @@ impl Env {
         named
     }
 
-    /// Runs the dry-run twin of a run that writes, in JSON, and returns its verdict. Before it
-    /// returns, it asserts that the twin left the lock, the output file and every token that the
+    /// Runs the dry-run check of a run that writes, in JSON, and returns its verdict. Before it
+    /// returns, it asserts that the dry run left the lock, the output file and every token that the
     /// run names (for `cakeys` without `--token`, every token) as they were. It returns `None` for
     /// any other run.
-    fn dry_run_twin(&self, bin: &std::path::Path, r: &Ref, args: &[&str]) -> Option<Dry> {
+    fn dry_run_first(&self, bin: &std::path::Path, r: &Ref, args: &[&str]) -> Option<Dry> {
         let verb = |v: &[&str]| args.first().is_some_and(|a| v.contains(a));
         let writes = match bin.file_name().and_then(|n| n.to_str()) {
             Some("camigrate") => verb(&["export", "import", "migrate"]),

@@ -203,7 +203,7 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   given, so a mistyped `--lock` never starts a second lock.
 - **Every pair that a verb reaches gets a row, and all rows have one shape** (`Outcome`,
   cli-common). The row holds the pair's outcome, its exit code, the rule
-  that refused it, and whether the device failed. A caller, and the dry-run twin of the test
+  that refused it, and whether the device failed. A caller, and the dry-run check of the test
   harness, can therefore read what happened to each pair from the rows alone. The run's exit code
   follows from the rows. It is 22 when the lock was written, even if a pair failed after the
   write. The failed pair's row then shows the failure's code, and a note on stderr says why the
@@ -212,7 +212,7 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   print the same rows (with the `method`). They exit with the code of the first failure, or
   with 22 when they recorded a move.
 - **A test checks each dry run against its run.** The test
-  harness's twin runs camigrate's moves and cakeys' `create`, `delete`, `lock` and `gc` first as
+  harness runs camigrate's moves and cakeys' `create`, `delete`, `lock` and `gc` first as
   a dry run, which must leave the lock and the tokens unchanged, and then for real. The real run
   must end as the dry run did, unless a row ends with a device failure or with a rule that the dry
   run named as deferred (in a plan's or a row's `deferred`; for example, a sealed import defers

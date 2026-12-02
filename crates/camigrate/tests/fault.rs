@@ -90,7 +90,7 @@ fn tokens(name: &str) -> Option<(Env, String)> {
 }
 
 /// Runs camigrate under the fault plan `plan`, and returns its exit code, its standard error, and
-/// the number of rules that fired. It runs no dry-run twin, because the plan's calls are counted
+/// the number of rules that fired. It runs no dry-run check, because the plan's calls are counted
 /// for this run.
 fn faulted(e: &Env, name: &str, plan: &str, args: &[&str]) -> (i32, String, usize) {
     let (path, trace) = (e.dir.join(format!("{name}.toml")), e.dir.join(format!("{name}.jsonl")));

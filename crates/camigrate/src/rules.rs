@@ -215,7 +215,7 @@ fn static_checks(p: &mut plan::Plan, dst: &Target, provider: &str, registry: &Re
 /// own checks (`ops::check_import`); a locator with which nothing would collide
 /// ([`public::free_locator`]; only the run once checked it, and it refused with 13 after a ready
 /// plan); and, for a public half on the token that the import reuses, that it holds the spec's
-/// `publicAttributes`, which the run's record checks (13; the exact twin saw a ready plan refused
+/// `publicAttributes`, which the run's record checks (13; the dry-run check saw a ready plan refused
 /// in this way on p11-kit). A pair that the lock already records on the token is verified by the
 /// run and moves nothing, so it is not checked here.
 fn landed_checks(p: &mut plan::Plan, dst: &Target, to: &Token, lock: &Lock) {
