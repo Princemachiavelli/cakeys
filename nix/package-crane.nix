@@ -443,8 +443,8 @@ craneLib.buildPackage (
           ${runner} = "bash ${./test-tokens.sh}";
           # Not traced: the coverage test, and the fault suites (nix/test-tokens.sh leaves them
           # untraced, with the other tests it names). The rewrite is accepted (CAKEYS_ACCEPT): the
-          # file it replaces is this build's copy; copying the result over the committed one is
-          # the change profiles/LEDGER.toml records.
+          # file it replaces is this build's copy; copying the result over the committed one is a
+          # change for review.
           buildPhaseCargoCommand = ''
             export CAKEYS_TRACE_DIR=$TMPDIR/coverage-trace
             ${cargoTestCommandFor "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))"}

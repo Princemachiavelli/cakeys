@@ -86,7 +86,7 @@ impl Set {
     /// `profileDirs` names at run time. A file there may add a new module profile, and with it a
     /// new family. It may not add a baseline, a layer profile or a hardware profile, and it may
     /// not use a name that is already loaded. The embedded profiles belong to this repository,
-    /// and profiles/LEDGER.toml records the measurement of each one, so a file from outside the
+    /// which records how each one was measured, so a file from outside the
     /// build must not silently replace one of them.
     ///
     /// # Errors
