@@ -10,8 +10,12 @@ use super::{Suite, Workdir, code, stderr, stdout};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A row of a per-object verb (`lock`, `create`, `delete`), as the verb prints it.
+/// A row of a per-object verb (`lock`, `create`, `delete`), as the verb prints it, without the
+/// verb's own fields.
 pub type Row = cakeys_cli_common::Outcome;
+
+/// A row of `create --dry-run`, with the pair's plan.
+pub type PlanRow = cakeys_cli_common::Outcome<cakeys_cli_common::DryPlan>;
 
 /// Returns the rows that a per-object verb printed on stdout (a JSON array), or no rows when it
 /// printed nothing.
@@ -42,6 +46,18 @@ pub fn refusal(
     exit: i32,
     rule: &str,
 ) -> Vec<Row> {
+    rows(&refused_run(files, tokens, what, run, exit, rule))
+}
+
+/// Does what [`refusal`] does, and returns the run's output.
+fn refused_run(
+    files: &[&Path],
+    tokens: &[TokenView],
+    what: &str,
+    run: impl FnOnce() -> Output,
+    exit: i32,
+    rule: &str,
+) -> Output {
     let before = snapshot(files, tokens);
     let out = run();
     let rows = rows(&out);
@@ -50,7 +66,7 @@ pub fn refusal(
     let got = (i32::from(refused.exit), refused.rule.as_deref());
     assert_eq!(got, (exit, Some(rule)), "{what}: the refused row: {refused:?}");
     assert_unchanged(&before, &snapshot(files, tokens), what);
-    rows
+    out
 }
 
 impl Workdir {
@@ -63,10 +79,15 @@ impl Workdir {
 
     /// Does what [`Self::refused`] does, and also checks that `tokens` are as they were.
     pub fn refused_on(&self, tokens: &[TokenView], args: &[&str], exit: i32, rule: &str) -> Vec<Row> {
+        rows(&self.refused_run(tokens, args, exit, rule))
+    }
+
+    /// Does what [`Self::refused_on`] does, and returns the run's output.
+    fn refused_run(&self, tokens: &[TokenView], args: &[&str], exit: i32, rule: &str) -> Output {
         let lock = args.iter().position(|a| *a == "--lock").and_then(|i| args.get(i + 1));
         let lock = lock.map_or_else(|| self.dir.join("keys.lock"), PathBuf::from);
         let args = [&["--json"], args].concat();
-        refusal(&[&lock], tokens, &format!("cakeys {}", args.join(" ")), || self.km(&args), exit, rule)
+        refused_run(&[&lock], tokens, &format!("cakeys {}", args.join(" ")), || self.km(&args), exit, rule)
     }
 }
 
@@ -81,6 +102,17 @@ impl Suite {
     /// ([`Self::token_view`]) is as it was. It shadows [`Workdir::refused`].
     pub fn refused(&self, args: &[&str], exit: i32, rule: &str) -> Vec<Row> {
         self.refused_on(&[self.token_view()], args, exit, rule)
+    }
+
+    /// Does what [`Self::refused`] does for a `create --dry-run` (in `args`), and returns its rows
+    /// with each pair's plan.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the refusal check fails, or when stdout holds no plan rows.
+    pub fn refused_plan(&self, args: &[&str], exit: i32, rule: &str) -> Vec<PlanRow> {
+        let out = self.refused_run(&[self.token_view()], args, exit, rule);
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is no plan rows ({e}): {}", stdout(&out)))
     }
 }
 
