@@ -4,6 +4,7 @@
 
 use crate::Token;
 use crate::chain_time::ChainTime;
+use crate::token::{Access, SessionMode};
 use cakeys_core::config::{Binding, Locator, ModuleInfo, Object, ObjectCfg, Options, SpecCfg, TokenCfg};
 use cakeys_core::id::Scheme;
 use cakeys_core::plan::Target;
@@ -15,6 +16,7 @@ use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectHandle};
 use cryptoki::session::Session;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 /// A key that is bound to one purpose when it is created ([`Provider::bound_keys`]).
 pub struct BoundKey {
@@ -44,6 +46,15 @@ pub struct Generation {
     /// The complete template of the private or secret key.
     pub template: Vec<Attribute>,
 }
+
+/// A provider registered by a linked external crate.
+pub struct Registration {
+    /// Creates the provider for this process.
+    pub build: fn() -> Arc<dyn Provider>,
+}
+
+pub use inventory;
+inventory::collect!(Registration);
 
 /// Returns the parameterless generation mechanism that `keygen` names, and whether it makes a
 /// key pair. A generation that the module chooses ([`Generation`], [`BoundKey`]) runs this
@@ -87,7 +98,8 @@ pub enum Topic {
 ///   computation).
 ///
 /// The trait also says how to recognize the module, what its settings and advice are, and the
-/// facts that a caller must know before it acts ([`Self::manages_as_so`], [`Self::generation`]).
+/// facts that a caller must know before it acts ([`Self::manages_as_so`], [`Self::session_mode`],
+/// [`Self::generation`]).
 /// Only the probe reads two hooks: [`Self::bound_keys`] lists what the probe generates on a
 /// module whose keys are bound to one purpose, and [`Self::scratch_companion`] protects the
 /// probe's scratch slot. A provider that seems to need a new hook overrides an operation in its
@@ -144,6 +156,16 @@ pub trait Provider: Send + Sync {
     /// and the probe's scratch guard also read it.
     fn manages_as_so(&self) -> bool {
         false
+    }
+
+    /// Chooses the session mode for an operation. The core rejects writes on write-protected
+    /// tokens and refuses a read-write session there, regardless of this choice.
+    fn session_mode(&self, access: Access, write_protected: bool) -> SessionMode {
+        match access {
+            Access::Read | Access::DryWrite => SessionMode::ReadOnly,
+            Access::Scratch if write_protected => SessionMode::ReadOnly,
+            Access::Write | Access::Scratch => SessionMode::ReadWrite,
+        }
     }
 
     // ── Repairs ──────────────────────────────────────────────────────────────────────────

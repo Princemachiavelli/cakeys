@@ -1,0 +1,13 @@
+--- a/src/context/info.rs
++++ b/src/context/info.rs
+@@ -51,9 +51,7 @@
+ impl TryFrom<CK_INFO> for Info {
+     type Error = Error;
+     fn try_from(val: CK_INFO) -> Result<Self> {
+-        if val.flags != 0 {
+-            return Err(Error::InvalidValue);
+-        }
++        // PKCS#11 reserves these flags, but some vendor modules populate them.
+         Ok(Self {
+             cryptoki_version: val.cryptokiVersion.into(),
+             manufacturer_id: string_from_blank_padded(&val.manufacturerID),

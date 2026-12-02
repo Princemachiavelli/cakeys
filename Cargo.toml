@@ -107,6 +107,7 @@ pkcs12 = { version = "=0.2.0-rc.0", default-features = false, features = ["kdf"]
 der = { version = "0.8", features = ["alloc", "pem", "oid"] }
 zeroize = "1"
 libc = "0.2"
+inventory = "0.3"
 rustix = { version = "1", features = ["fs"] }
 tempfile = "3"
 # Snapshot tests (docs/DEVELOPMENT.md, "Snapshots"). insta holds what a tool said: its pending
