@@ -97,7 +97,7 @@ and the others need a second step that fails or a second spelling of a module pa
 | Q25 | `host.rs` shares `source_key` and `hand_over`; `public::origin` builds the provenance record; camigrate has `Run::save` |
 | Q26, in part | The probe's `Oaep` and `Refused` wrappers are plain options |
 | Q29 | ykcs11 reads a certificate's value in one helper |
-| Q30 | `Mode::rank` and `name`, `Binding::name`; `keeps_destroyed_keys` returns a `String`; the lone serde alias is gone |
+| Q30 | `Mode::rank` and `name`, `Binding::name`; ykcs11's deletion message is a `String` (`cka_ids_map_to_piv_slots`); the lone serde alias is gone |
 | Q31 | The planner collects `Candidate`s in a `Ways`; the CLI's enum is `Destination` (merged into `tokens::Dest` since); the capability source is the `Known` enum, not a string |
 | Q15, in part | `target_target` is `import_target` |
 | Stale comments | `profile/src/lib.rs`, `core/src/migrate.rs`, `camigrate/src/tokens.rs` (the removed `migration` hook), `Cargo.toml` (two `unsafe` exemptions) |
