@@ -48,7 +48,7 @@ test_env() {
   # is here too, apart from the routing that sets their module.
   export CAKEYS_REQUIRE_ALL=1 CAKEYS_FAULT_REQUIRE=1
   # Each skip that may happen, one line each (binary, test, require variable, why): the runner
-  # reports them per binary with what ran (nix/test-count.py --skips).
+  # reports them per binary with what ran (`cargo xtask test-count --skips`).
   export CAKEYS_SKIP_LOG=$dir/skips.log
   : >"$CAKEYS_SKIP_LOG"
   softhsm_conf "$dir"

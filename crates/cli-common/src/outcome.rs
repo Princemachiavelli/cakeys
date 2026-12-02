@@ -246,6 +246,7 @@ mod tests {
     /// rule returns names the rule. A first use compared nothing, and a malformed input is not a
     /// refusal by a check, so neither names a rule or a check.
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "the row of a malformed input, which names no check")]
     fn a_refusal_row_names_its_check() {
         let rule = |e: KmError| Outcome::failed("o", "s", "t", &anyhow::Error::from(e)).rule;
         let mismatch = KmError::HashMismatch {

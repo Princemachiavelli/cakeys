@@ -96,7 +96,7 @@ git_url=$(jq -r '.packages[] | select(.name == "cryptoki") | .source // "" | sel
 
 tree=$work/tree
 # Not the tree: build output, git's own, and other sessions' worktrees (.claude), which change underfoot.
-rsync -a --delete --exclude /target --exclude /.git --exclude '/result*' --exclude /.cargo --exclude /.claude "$repo/" "$tree/"
+rsync -a --delete --exclude /target --exclude /.git --exclude '/result*' --exclude /.cargo/config.toml --exclude /.claude "$repo/" "$tree/"
 mkdir -p "$tree/.cargo"
 printf '[patch."%s"]\ncryptoki = { path = "%s/cryptoki" }\ncryptoki-sys = { path = "%s/cryptoki-sys" }\n' \
   "$git_url" "$patched" "$patched" >"$tree/.cargo/config.toml"
@@ -144,9 +144,10 @@ junit=$tree/target/nextest/default/junit.xml
 rm -f "$junit"
 code=0
 cargo nextest run --workspace --features "$features" --no-fail-fast --no-tests=fail "$@" || code=$?
-# What ran and what skipped, per test binary, as the check phase reports it (nix/test-count.py,
-# docs/DEVELOPMENT.md "Testing"): a binary that ran other tests than its source has fails the
-# run; a run narrowed by arguments only reports.
-python3 -I nix/test-count.py . --junit "$junit" --skips "$CAKEYS_SKIP_LOG" ${1:+--partial} \
-  -- --workspace --features "$features" || [ "$code" -ne 0 ] || code=1
+# What ran and what skipped, per test binary, as the check phase reports it (`cargo xtask
+# test-count`, docs/DEVELOPMENT.md "Testing"): a binary that ran other tests than its list has
+# fails the run; a run narrowed by arguments only reports.
+cargo nextest list --workspace --features "$features" --message-format json >"$T/nextest-list.json" &&
+  cargo run --quiet --package xtask -- test-count --root . --list "$T/nextest-list.json" \
+    --junit "$junit" --skips "$CAKEYS_SKIP_LOG" ${1:+--partial} || [ "$code" -ne 0 ] || code=1
 exit "$code"
