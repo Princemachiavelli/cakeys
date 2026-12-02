@@ -1,8 +1,7 @@
 //! The liar matrix. A liar table lists the false answers that a module can give, each as a
 //! p11-fault plan (`docs/FAULT_SHIM.md`), the verbs into whose runs each fault is injected, and the
 //! objects that the fault concerns. The runner expands the table into cells, with one expectation
-//! for each block of cells (faults were once injected into only 3 of 7 verbs and one class of
-//! object).
+//! for each block of cells.
 //!
 //! A cell is judged by what the run did, never by an exit code and a phrase alone. The runner
 //! checks the exit code; the rule and the device bit that the cell's row names (when `rule` is
@@ -21,11 +20,16 @@
 //! that fires it, or an exemption ([`Table::uncovered`]); every (fault class, verb, object class)
 //! is covered by a cell or decided ([`Table::gaps`]); and the table has the correct form
 //! ([`Table::problems`]).
+//!
+//! A table file is read with serde into the types below, each with `deny_unknown_fields`, so a
+//! misspelt key is an error that names its line. Wherever a table gives a list, it may give one
+//! string in its place.
 
 use super::state::{Row, Snapshot, TokenView, changes, snapshot};
 use super::{Workdir, code, fault_shim, open_session, stderr, stdout, suite_var};
 use cryptoki::mechanism::Mechanism;
 use cryptoki::object::{Attribute, KeyType, ObjectClass};
+use serde::{Deserialize, Deserializer};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -38,47 +42,130 @@ pub const CLASSES: [&str; 8] = ["OK", "OTHER", "FLAG", "CHANGE", "FORGE", "BLOB"
 /// (`state`): the lock file and the token.
 pub const STATE: [&str; 2] = ["lock", "token"];
 
+/// One value or a list of them, as a table may write a list of one.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OneOrMany<T> {
+    One(T),
+    Many(Vec<T>),
+}
+
+impl<T> From<OneOrMany<T>> for Vec<T> {
+    fn from(v: OneOrMany<T>) -> Vec<T> {
+        match v {
+            OneOrMany::One(x) => vec![x],
+            OneOrMany::Many(xs) => xs,
+        }
+    }
+}
+
+/// Reads a list, or one value as a list of one.
+fn many<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+    OneOrMany::deserialize(d).map(Vec::from)
+}
+
+/// Reads a list that may be left out (`None`), or one value as a list of one.
+fn some_many<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
+    many(d).map(Some)
+}
+
+/// Reads `*` (any, returned as `None`) or a list.
+fn any_of<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
+    Ok(match OneOrMany::deserialize(d)? {
+        OneOrMany::One(s) if s == "*" => None,
+        v => Some(v.into()),
+    })
+}
+
+/// Reads each `before` step: a list of arguments, or one argument.
+fn steps<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<String>>, D::Error> {
+    Vec::<OneOrMany<String>>::deserialize(d).map(|s| s.into_iter().map(Vec::from).collect())
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn one() -> usize {
+    1
+}
+
+fn ref_token() -> String {
+    "ref".to_owned()
+}
+
+fn state_parts() -> Vec<String> {
+    STATE.map(str::to_owned).to_vec()
+}
+
 /// One liar table, as [`Table::load`] reads it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Table {
     /// The path of the table file, which the messages about the table name.
+    #[serde(skip)]
     pub path: PathBuf,
     /// The objects that a cell may name, by name. The name is both the spec and the `CKA_LABEL`
     /// of the spec's locator.
+    #[serde(default)]
     pub objects: BTreeMap<String, Object>,
     /// The verbs (entry paths), by name.
+    #[serde(default)]
     pub verbs: BTreeMap<String, Verb>,
     /// The faults (the table's `lies`), by name.
+    #[serde(default)]
     pub lies: BTreeMap<String, Lie>,
-    /// The blocks of cells.
+    /// The blocks of cells (`[[block]]`).
+    #[serde(default, rename = "block")]
     pub blocks: Vec<Block>,
     /// The (fault class, verb, object class) points that are decided without a cell.
+    #[serde(default)]
     pub na: Vec<Na>,
-    /// The rules that a unit test fires instead of a cell.
+    /// The rules that a unit test fires instead of a cell (`[[unit]]`).
+    #[serde(default, rename = "unit")]
     pub units: Vec<Unit>,
-    /// The rules that no cell or unit test fires, each with the reason.
-    pub exempt: BTreeMap<String, String>,
-    /// The maximum number of exemptions. A table that raises it shows the change in its diff.
-    pub exempt_max: usize,
+    /// The rules that no cell or unit test fires, and how many there may be.
+    #[serde(default)]
+    pub exempt: Exempt,
     /// The parts of the state that a cell's state check names ([`STATE`], unless the table lists
     /// its own).
+    #[serde(default = "state_parts", deserialize_with = "many")]
     pub state: Vec<String>,
     /// The checks (`cakeys_core::Check`) that the table's cells must name as a rule or as
     /// deferred. These are the checks that only the tool's runs decide.
+    #[serde(default, deserialize_with = "many")]
     pub covers: Vec<String>,
 }
 
+/// The rules that no cell or unit test fires (`[exempt]`).
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exempt {
+    /// The maximum number of exemptions. A table that raises it shows the change in its diff.
+    #[serde(default)]
+    pub max: usize,
+    /// Each exempt rule, with the reason.
+    #[serde(default)]
+    pub rules: BTreeMap<String, String>,
+}
+
 /// An object of the fixture.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Object {
     /// The object's class in the completeness grid: `private`, `secret`, `certificate`, `data`
     /// or `public`.
     pub class: String,
-    /// The token on which the object's spec is placed.
+    /// The token on which the object's spec is placed (default `ref`).
+    #[serde(default = "ref_token")]
     pub token: String,
-    /// Whether the fixture makes the object. When the fixture does not make it, only `create`
-    /// makes it.
+    /// Whether the fixture makes the object (default true). When the fixture does not make it,
+    /// only `create` makes it.
+    #[serde(default = "yes")]
     pub made: bool,
     /// Whether the object is put on the token through the module and recorded by `lock`, and
     /// never created by cakeys (a certificate, a data object, a public key).
+    #[serde(default)]
     pub adopted: bool,
     /// The exit code of a run on this object when the fault shim injects no fault, if that code
     /// differs from the default that [`Fixture::honest_exit`] expects (22 for `delete` and for
@@ -86,10 +173,13 @@ pub struct Object {
     /// token's configuration makes the verb refuse, because no injected fault changes that
     /// refusal, or when the object is not locked yet, because `lock` then writes the lock and
     /// exits 22.
+    #[serde(default)]
     pub honest: Option<i32>,
 }
 
 /// A verb: an entry path that a cell runs.
+#[derive(Debug, Deserialize)]
+#[serde(from = "VerbEntry")]
 pub struct Verb {
     /// The verb's arguments. `{spec}` and `{token}` are filled in for each object, and a tool's
     /// fixture may fill in other placeholders ([`Tool::fill`]).
@@ -104,11 +194,38 @@ pub struct Verb {
     pub pairs: usize,
 }
 
+/// A verb as the table writes it, before the defaults of [`Verb`] that depend on its form.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VerbEntry {
+    #[serde(deserialize_with = "many")]
+    args: Vec<String>,
+    /// `rows = true` is short for `form = "rows"`. A `form` wins.
+    #[serde(default)]
+    rows: bool,
+    #[serde(default)]
+    form: Option<Form>,
+    #[serde(default)]
+    json: Option<bool>,
+    #[serde(default = "one")]
+    pairs: usize,
+}
+
+impl From<VerbEntry> for Verb {
+    fn from(v: VerbEntry) -> Verb {
+        let form = v.form.unwrap_or(if v.rows { Form::Rows } else { Form::Nothing });
+        Verb { args: v.args, form, json: v.json.unwrap_or(form == Form::Rows), pairs: v.pairs }
+    }
+}
+
 /// What a verb prints for the runner to check (`rows = true`, or `form = "<form>"` in the table).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Form {
     /// The verb prints nothing that the runner checks, and when it is refused, it prints nothing
-    /// at all (`check`, or an `export` without `--dry-run`).
+    /// at all (`check`, or an `export` without `--dry-run`). A verb has this form when it gives
+    /// neither `rows` nor `form`.
+    #[serde(skip_deserializing)]
     Nothing,
     /// One row for each pair (`cakeys_cli_common::Outcome`), which holds the rule and the device
     /// bit.
@@ -122,95 +239,136 @@ pub enum Form {
 
 /// A profile row that a cell expects (`row`): either `answer` and `by` exactly as written, or
 /// `absent`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RowWant {
     pub cap: String,
+    #[serde(default)]
     pub answer: Option<String>,
+    #[serde(default)]
     pub by: Option<String>,
+    #[serde(default)]
     pub absent: bool,
 }
 
 /// A fault: its class and its p11-fault plan. The runner fills in `{label}`, `{other}`
 /// (`{label}-other`) and `{seq:C_X}` for each cell. `{seq:C_X}` becomes the process's first call
 /// of `C_X` in the cell's run, which the runner finds with a probe run that fails that call.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Lie {
     pub class: String,
     pub plan: String,
 }
 
 /// The expected result of a cell.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Expect {
     /// The allowed exit codes. The run must exit with one of them.
+    #[serde(deserialize_with = "many")]
     pub exit: Vec<i32>,
     /// The exit code that the refused pair's row must show when the run itself exits 22. This
     /// applies when an earlier pair of the same run wrote the lock and a later pair is refused.
     /// When it is `None`, the refused row's exit code is the run's.
+    #[serde(default)]
     pub refused: Option<i32>,
     /// The rule that the refused row names. When it is `None`, the row must name no rule.
+    #[serde(default)]
     pub rule: Option<String>,
     /// A rule that the row of the passing dry run lists as deferred.
+    #[serde(default)]
     pub deferred: Option<String>,
     /// Whether the refused row reports that the device failed.
+    #[serde(default)]
     pub device: bool,
     /// The passing row's outcome.
+    #[serde(default)]
     pub outcome: Option<String>,
-    /// Whether the fault fires (the trace has a line that its rule changed).
+    /// Whether the fault fires (the trace has a line that its rule changed). The default is true.
+    #[serde(default = "yes")]
     pub fired: bool,
     /// The parts of the state that the run changes ([`STATE`]). The runner asserts that each of
     /// them changed, and that the other parts did not change.
+    #[serde(default, deserialize_with = "many")]
     pub changed: Vec<String>,
     /// The reason why the run changes the parts in `changed`.
+    #[serde(default)]
     pub why: Option<String>,
     /// For a cell that is known to fail its expectation, the finding that the fix waits on. The
     /// expectation still describes what cakeys should do. The cell's run must still fail
     /// ([`run_class`]), and when it passes, the mark must be removed.
+    #[serde(default)]
     pub red: Option<String>,
     /// The methods that the plan's row must not name ([`Form::Plan`]). A plan that names none of
     /// them passes.
+    #[serde(default, deserialize_with = "many")]
     pub method_not: Vec<String>,
     /// The exposures that the plan's row must not name ([`Form::Plan`]).
+    #[serde(default, deserialize_with = "many")]
     pub exposure_not: Vec<String>,
-    /// The profile rows ([`Form::Profile`]).
+    /// The profile rows ([`Form::Profile`]): `row`, one table or a list of them.
+    #[serde(default, rename = "row", deserialize_with = "many")]
     pub rows: Vec<RowWant>,
     /// The `[untested]` entries that the profile must hold ([`Form::Profile`]).
+    #[serde(default, deserialize_with = "many")]
     pub untested: Vec<String>,
 }
 
 /// A block of cells. Every (fault, verb, object) combination of its lists is a cell with the
 /// block's expectation, except where an override names the cell.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Block {
+    #[serde(default, deserialize_with = "many")]
     pub lies: Vec<String>,
+    #[serde(default, deserialize_with = "many")]
     pub verbs: Vec<String>,
+    #[serde(default, deserialize_with = "many")]
     pub objects: Vec<String>,
     pub expect: Expect,
+    /// The block's overrides (`[[block.override]]`).
+    #[serde(default, rename = "override")]
     pub overrides: Vec<Override>,
     /// Runs under the cell's plan before its verb ([`Tool::before`]). Each entry is a list of
     /// arguments, filled in as a verb's arguments are. The fault is injected into this earlier
     /// step, and the verb then runs on the state that the step left.
+    #[serde(default, deserialize_with = "steps")]
     pub before: Vec<Vec<String>>,
 }
 
 /// A subset of a block's cells with their own expectation. When the override leaves out a list,
 /// the block's list applies.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Override {
+    #[serde(default, deserialize_with = "some_many")]
     pub lies: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some_many")]
     pub verbs: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some_many")]
     pub objects: Option<Vec<String>>,
     pub expect: Expect,
 }
 
 /// Grid points that are decided without a cell. The fault classes, the verbs and the object
-/// classes are each `*` (any) or a list.
+/// classes are each `*` (any) or a list, and none of them may be left out.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Na {
+    #[serde(deserialize_with = "any_of")]
     pub classes: Option<Vec<String>>,
+    #[serde(deserialize_with = "any_of")]
     pub verbs: Option<Vec<String>>,
+    #[serde(deserialize_with = "any_of")]
     pub objects: Option<Vec<String>>,
     pub why: String,
 }
 
 /// A rule that a separate test fires (`test`, a `fn` in `crates/`), where no injected fault can
 /// fire it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Unit {
     pub rule: String,
     pub test: String,
@@ -235,136 +393,6 @@ impl Cell {
     }
 }
 
-fn list(v: Option<&toml::Value>, what: &str) -> Vec<String> {
-    match v {
-        None => Vec::new(),
-        Some(toml::Value::String(s)) => vec![s.clone()],
-        Some(toml::Value::Array(a)) => {
-            a.iter().map(|x| x.as_str().unwrap_or_else(|| panic!("{what}: {x} is no string")).to_owned()).collect()
-        }
-        Some(x) => panic!("{what}: {x} is no list"),
-    }
-}
-
-/// Reads `*` (any, returned as `None`) or a list.
-fn any_of(v: Option<&toml::Value>, what: &str) -> Option<Vec<String>> {
-    match v {
-        Some(toml::Value::String(s)) if s == "*" => None,
-        None => panic!("{what}: give a list, or \"*\""),
-        v => Some(list(v, what)),
-    }
-}
-
-fn string(t: &toml::Table, key: &str, what: &str) -> String {
-    t.get(key).and_then(toml::Value::as_str).unwrap_or_else(|| panic!("{what}: no {key}")).to_owned()
-}
-
-fn expect(v: &toml::Value, what: &str) -> Expect {
-    let t = v.as_table().unwrap_or_else(|| panic!("{what}: expect is no table"));
-    let known = [
-        "exit",
-        "refused",
-        "rule",
-        "deferred",
-        "device",
-        "outcome",
-        "fired",
-        "changed",
-        "why",
-        "red",
-        "method_not",
-        "exposure_not",
-        "row",
-        "untested",
-    ];
-    if let Some(k) = t.keys().find(|k| !known.contains(&k.as_str())) {
-        panic!("{what}: expect has no {k}");
-    }
-    let rows = match t.get("row") {
-        None => Vec::new(),
-        Some(toml::Value::Table(r)) => vec![row_want(r, what)],
-        Some(toml::Value::Array(a)) => {
-            a.iter().map(|r| row_want(r.as_table().unwrap_or_else(|| panic!("{what}: row")), what)).collect()
-        }
-        Some(x) => panic!("{what}: row {x} is no table"),
-    };
-    let exit = match t.get("exit") {
-        Some(toml::Value::Integer(n)) => vec![i32::try_from(*n).unwrap()],
-        Some(toml::Value::Array(a)) => a.iter().map(|n| i32::try_from(n.as_integer().unwrap()).unwrap()).collect(),
-        _ => panic!("{what}: expect has no exit"),
-    };
-    let opt = |k: &str| t.get(k).map(|v| v.as_str().unwrap_or_else(|| panic!("{what}: {k}")).to_owned());
-    let flag = |k: &str, default| t.get(k).map_or(default, |v| v.as_bool().unwrap_or_else(|| panic!("{what}: {k}")));
-    Expect {
-        exit,
-        refused: t
-            .get("refused")
-            .map(|n| i32::try_from(n.as_integer().unwrap_or_else(|| panic!("{what}: refused"))).unwrap()),
-        rule: opt("rule"),
-        deferred: opt("deferred"),
-        device: flag("device", false),
-        outcome: opt("outcome"),
-        fired: flag("fired", true),
-        changed: list(t.get("changed"), what),
-        why: opt("why"),
-        red: opt("red"),
-        method_not: list(t.get("method_not"), what),
-        exposure_not: list(t.get("exposure_not"), what),
-        rows,
-        untested: list(t.get("untested"), what),
-    }
-}
-
-/// Reads a `row` of an expectation: `{ cap, answer, by }` or `{ cap, absent = true }`.
-fn row_want(t: &toml::Table, what: &str) -> RowWant {
-    if let Some(k) = t.keys().find(|k| !["cap", "answer", "by", "absent"].contains(&k.as_str())) {
-        panic!("{what}: a row has no {k}");
-    }
-    let opt = |k: &str| t.get(k).and_then(toml::Value::as_str).map(str::to_owned);
-    RowWant {
-        cap: string(t, "cap", what),
-        answer: opt("answer"),
-        by: opt("by"),
-        absent: t.get("absent").and_then(toml::Value::as_bool).unwrap_or(false),
-    }
-}
-
-/// Reads block `what` of a table.
-fn block(v: &toml::Value, what: &str) -> Block {
-    let t = v.as_table().unwrap_or_else(|| panic!("{what}"));
-    let overrides = t
-        .get("override")
-        .and_then(toml::Value::as_array)
-        .map(|a| {
-            a.iter()
-                .map(|o| {
-                    let o = o.as_table().unwrap_or_else(|| panic!("{what}: override"));
-                    let some = |k: &str| o.get(k).map(|v| list(Some(v), what));
-                    Override {
-                        lies: some("lies"),
-                        verbs: some("verbs"),
-                        objects: some("objects"),
-                        expect: expect(o.get("expect").unwrap_or_else(|| panic!("{what}: override")), what),
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let before = t
-        .get("before")
-        .and_then(toml::Value::as_array)
-        .map(|a| a.iter().map(|step| list(Some(step), what)).collect())
-        .unwrap_or_default();
-    Block {
-        lies: list(t.get("lies"), what),
-        verbs: list(t.get("verbs"), what),
-        objects: list(t.get("objects"), what),
-        expect: expect(t.get("expect").unwrap_or_else(|| panic!("{what}: no expect")), what),
-        overrides,
-        before,
-    }
-}
-
 impl Table {
     /// Reads the table at `path` (relative to the cakeys crate, `crates/cli`).
     ///
@@ -375,82 +403,8 @@ impl Table {
     pub fn load(path: &str) -> Table {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("cli").join(path);
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let doc: toml::Table = toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let section = |k: &str| doc.get(k).and_then(toml::Value::as_table).cloned().unwrap_or_default();
-        let array = |k: &str| doc.get(k).and_then(toml::Value::as_array).cloned().unwrap_or_default();
-        let objects = section("objects")
-            .into_iter()
-            .map(|(name, v)| {
-                let t = v.as_table().unwrap_or_else(|| panic!("objects.{name}"));
-                let token = t.get("token").and_then(toml::Value::as_str).unwrap_or("ref").to_owned();
-                let made = t.get("made").and_then(toml::Value::as_bool).unwrap_or(true);
-                let adopted = t.get("adopted").and_then(toml::Value::as_bool).unwrap_or(false);
-                let honest = t.get("honest").and_then(toml::Value::as_integer).map(|n| i32::try_from(n).unwrap());
-                let class = string(t, "class", &format!("objects.{name}"));
-                (name, Object { class, token, made, adopted, honest })
-            })
-            .collect();
-        let verbs = section("verbs")
-            .into_iter()
-            .map(|(name, v)| {
-                let t = v.as_table().unwrap_or_else(|| panic!("verbs.{name}"));
-                let args = list(t.get("args"), &format!("verbs.{name}"));
-                let rows = t.get("rows").and_then(toml::Value::as_bool).unwrap_or(false);
-                let form = match (rows, t.get("form").and_then(toml::Value::as_str)) {
-                    (true, None) | (_, Some("rows")) => Form::Rows,
-                    (false, None) => Form::Nothing,
-                    (_, Some("plan")) => Form::Plan,
-                    (_, Some("profile")) => Form::Profile,
-                    (_, Some(f)) => panic!("verbs.{name}: no form {f}"),
-                };
-                let json = t.get("json").and_then(toml::Value::as_bool).unwrap_or(form == Form::Rows);
-                let pairs = t.get("pairs").and_then(toml::Value::as_integer).map_or(1, |n| usize::try_from(n).unwrap());
-                (name, Verb { args, form, json, pairs })
-            })
-            .collect();
-        let lies = section("lies")
-            .into_iter()
-            .map(|(name, v)| {
-                let t = v.as_table().unwrap_or_else(|| panic!("lies.{name}"));
-                let what = format!("lies.{name}");
-                (name, Lie { class: string(t, "class", &what), plan: string(t, "plan", &what) })
-            })
-            .collect();
-        let blocks = array("block").iter().enumerate().map(|(i, v)| block(v, &format!("block {}", i + 1))).collect();
-        let na = array("na")
-            .iter()
-            .enumerate()
-            .map(|(i, v)| {
-                let what = format!("na {}", i + 1);
-                let t = v.as_table().unwrap_or_else(|| panic!("{what}"));
-                Na {
-                    classes: any_of(t.get("classes"), &what),
-                    verbs: any_of(t.get("verbs"), &what),
-                    objects: any_of(t.get("objects"), &what),
-                    why: string(t, "why", &what),
-                }
-            })
-            .collect();
-        let units = array("unit")
-            .iter()
-            .enumerate()
-            .map(|(i, v)| {
-                let what = format!("unit {}", i + 1);
-                let t = v.as_table().unwrap_or_else(|| panic!("{what}"));
-                Unit { rule: string(t, "rule", &what), test: string(t, "test", &what), why: string(t, "why", &what) }
-            })
-            .collect();
-        let exempt_table = section("exempt");
-        let exempt_max =
-            exempt_table.get("max").and_then(toml::Value::as_integer).map_or(0, |n| usize::try_from(n).unwrap());
-        let exempt = exempt_table
-            .get("rules")
-            .and_then(toml::Value::as_table)
-            .map(|t| t.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_owned())).collect())
-            .unwrap_or_default();
-        let state = doc.get("state").map_or_else(|| STATE.map(str::to_owned).to_vec(), |v| list(Some(v), "state"));
-        let covers = list(doc.get("covers"), "covers");
-        Table { path, objects, verbs, lies, blocks, na, units, exempt, exempt_max, state, covers }
+        let table: Table = toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        Table { path, ..table }
     }
 
     /// cakeys' own table.
@@ -559,16 +513,20 @@ impl Table {
                 out.push(format!("{at}: no why"));
             }
         }
-        if self.exempt.len() > self.exempt_max {
-            out.push(format!("{} exemptions, and exempt.max is {}", self.exempt.len(), self.exempt_max));
+        if self.exempt.rules.len() > self.exempt.max {
+            out.push(format!("{} exemptions, and exempt.max is {}", self.exempt.rules.len(), self.exempt.max));
         }
         out.extend(
-            self.exempt.iter().filter(|(_, why)| why.trim().is_empty()).map(|(r, _)| format!("exempt {r}: no why")),
+            self.exempt
+                .rules
+                .iter()
+                .filter(|(_, why)| why.trim().is_empty())
+                .map(|(r, _)| format!("exempt {r}: no why")),
         );
         // An exemption for a rule that a cell or a unit row now names is stale. The exemption
         // must be removed, and `max` must be lowered with it.
         let cells = self.cells();
-        for r in self.exempt.keys() {
+        for r in self.exempt.rules.keys() {
             let rule = |c: &Cell| c.expect.rule.as_ref() == Some(r) || c.expect.deferred.as_ref() == Some(r);
             if cells.iter().any(rule) || self.units.iter().any(|u| &u.rule == r) {
                 out.push(format!("exempt {r}: a cell or a unit row names it"));
@@ -709,7 +667,7 @@ impl Table {
         let named = |r: &str| {
             cells.iter().any(|c| c.expect.rule.as_deref() == Some(r) || c.expect.deferred.as_deref() == Some(r))
                 || self.units.iter().any(|u| u.rule == r)
-                || self.exempt.contains_key(r)
+                || self.exempt.rules.contains_key(r)
         };
         rules.iter().copied().filter(|r| !named(r)).collect()
     }
@@ -718,7 +676,7 @@ impl Table {
     /// lint can check that each name is a rule or a check.
     pub fn named_rules(&self) -> BTreeSet<String> {
         let cells = self.cells().into_iter().flat_map(|c| [c.expect.rule, c.expect.deferred]).flatten();
-        cells.chain(self.units.iter().map(|u| u.rule.clone())).chain(self.exempt.keys().cloned()).collect()
+        cells.chain(self.units.iter().map(|u| u.rule.clone())).chain(self.exempt.rules.keys().cloned()).collect()
     }
 }
 
