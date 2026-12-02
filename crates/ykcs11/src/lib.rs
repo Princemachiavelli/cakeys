@@ -57,50 +57,6 @@ pub mod fuzzing {
     }
 }
 
-impl Ykcs11 {
-    /// Checks the locator of a key to create. ykcs11 generates into the slot that the template's
-    /// `CKA_ID` names and gives each slot fixed labels, so a key to create is located by
-    /// `CKA_ID` alone.
-    ///
-    /// # Errors
-    ///
-    /// `Validation` for a locator with a label, or for a locator whose `CKA_ID` names no PIV
-    /// slot.
-    fn check_create(loc: &Locator) -> Result<()> {
-        if loc.label().is_some() {
-            return Err(KmError::Validation(
-                "ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key \
-                 to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)"
-                    .into(),
-            ));
-        }
-        match loc.id().and_then(|id| piv_slot(id.as_bytes())) {
-            Some(_) => Ok(()),
-            None => Err(KmError::Validation(
-                format!(
-                    "ykcs11 generates into the PIV slot named by CKA_ID; {:?} names none (01-04: slots \
-                 9a/9c/9d/9e, 05-18: retired slots 82-95)",
-                    loc.id().map(ToString::to_string).unwrap_or_default()
-                )
-                .into(),
-            )),
-        }
-    }
-
-    /// Returns the message for a key that ykcs11 does not destroy. ykcs11's `C_DestroyObject`
-    /// writes an empty certificate to the slot and hides the slot's objects for the rest of the
-    /// session. The key stays, and the next session lists it again (verified on a `YubiKey` 5,
-    /// firmware 5.7.4, ykcs11 2.7.3).
-    #[must_use]
-    fn keeps_destroyed_keys(loc: &Locator) -> String {
-        let slot = loc.id().and_then(|id| piv_slot(id.as_bytes())).map_or("<slot>".to_owned(), |s| format!("{s:02x}"));
-        format!(
-            "ykcs11 clears only the slot's certificate and leaves the key in the slot; delete it with \
-             `ykman piv keys delete {slot}`"
-        )
-    }
-}
-
 impl Provider for Ykcs11 {
     fn name(&self) -> &'static str {
         "ykcs11"
@@ -126,15 +82,51 @@ impl Provider for Ykcs11 {
     /// A key, whether generated or imported, goes into the PIV slot that its locator's `CKA_ID`
     /// names, and the `CKA_ID` alone decides the slot. A key never goes into slot f9, which holds
     /// the attestation key (`CKA_ID` 19), because that key cannot be restored.
+    ///
+    /// ykcs11 generates into the slot that the template's `CKA_ID` names and gives each slot fixed
+    /// labels, so a key to create is located by `CKA_ID` alone.
+    ///
+    /// # Errors
+    ///
+    /// `Validation` for a locator with a label, or for a locator whose `CKA_ID` names no PIV
+    /// slot.
     fn placement(&self, loc: &Locator) -> Result<()> {
-        Self::check_create(loc)
+        if loc.label().is_some() {
+            return Err(KmError::Validation(
+                "ykcs11 ignores CKA_LABEL when generating and fixes each slot's labels; locate a key \
+                 to create by CKA_ID alone (01-04: slots 9a/9c/9d/9e, 05-18: retired slots 82-95)"
+                    .into(),
+            ));
+        }
+        match loc.id().and_then(|id| piv_slot(id.as_bytes())) {
+            Some(_) => Ok(()),
+            None => Err(KmError::Validation(
+                format!(
+                    "ykcs11 generates into the PIV slot named by CKA_ID; {:?} names none (01-04: slots \
+                 9a/9c/9d/9e, 05-18: retired slots 82-95)",
+                    loc.id().map(ToString::to_string).unwrap_or_default()
+                )
+                .into(),
+            )),
+        }
     }
 
     /// A key is never reported as deleted, because ykcs11 keeps it (the advice names `ykman`).
-    /// Any other object is removed. The core code asks this before any SO login.
+    /// ykcs11's `C_DestroyObject` writes an empty certificate to the slot and hides the slot's
+    /// objects for the rest of the session. The key stays, and the next session lists it again
+    /// (verified on a `YubiKey` 5, firmware 5.7.4, ykcs11 2.7.3). Any other object is removed.
+    /// The core code asks this before any SO login.
     fn deletion(&self, class: Class, loc: &Locator) -> Result<()> {
         if class.is_key() {
-            return Err(KmError::Unsupported(Self::keeps_destroyed_keys(loc).into()));
+            let slot =
+                loc.id().and_then(|id| piv_slot(id.as_bytes())).map_or("<slot>".to_owned(), |s| format!("{s:02x}"));
+            return Err(KmError::Unsupported(
+                format!(
+                    "ykcs11 clears only the slot's certificate and leaves the key in the slot; delete it with \
+                     `ykman piv keys delete {slot}`"
+                )
+                .into(),
+            ));
         }
         Ok(())
     }
@@ -322,16 +314,16 @@ mod tests {
         }
         let id = |n: u8| Locator::Id(CkaId::new(vec![n]));
         let both = |n: u8| Locator::Both { label: "x".into(), id: CkaId::new(vec![n]) };
-        assert!(Ykcs11::check_create(&id(0x01)).is_ok());
-        assert!(matches!(Ykcs11::check_create(&both(0x01)), Err(KmError::Validation(_))));
-        assert!(matches!(Ykcs11::check_create(&id(0x19)), Err(KmError::Validation(_))));
-        // The same rule is the provider's static placement, which the gate and imports check:
-        // never slot f9 (19), and never by label.
-        assert!(Ykcs11.placement(&id(0x18)).is_ok());
-        for bad in [id(0x19), Locator::Label("k".into()), both(0x05)] {
+        // The provider's static placement, which the gate and imports check: never slot f9 (19),
+        // and never by label.
+        for good in [id(0x01), id(0x18)] {
+            assert!(Ykcs11.placement(&good).is_ok(), "{good:?}");
+        }
+        for bad in [id(0x19), Locator::Label("k".into()), both(0x01), both(0x05)] {
             assert!(matches!(Ykcs11.placement(&bad), Err(KmError::Validation(_))), "{bad:?}");
         }
-        assert!(Ykcs11::keeps_destroyed_keys(&id(0x18)).contains("ykman piv keys delete 95"));
+        let kept = Ykcs11.deletion(Class::PrivateKey, &id(0x18)).unwrap_err();
+        assert!(matches!(&kept, KmError::Unsupported(m) if m.contains("ykman piv keys delete 95")), "{kept:?}");
     }
 
     /// Returns the DER of a PEM fixture that holds one certificate.
