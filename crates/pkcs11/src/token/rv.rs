@@ -105,7 +105,7 @@ pub fn device_failed_rv(rv: u64) -> bool {
 /// return value says that the device, the token or the session failed ([`device_failed_rv`]).
 /// Such a failure gives no answer to the request, so the result is then unavailable (exit 16),
 /// as the row's `device` field says. Every refusal that is made from a module's error goes
-/// through this one mapping (a commitment's device failure was once reported as unsupported).
+/// through this one mapping, a commitment's included.
 pub fn refused_unless_device(msg: Msg, refused: impl FnOnce(Msg) -> KmError) -> KmError {
     if msg.rv().is_some_and(device_failed_rv) { KmError::Unavailable(msg) } else { refused(msg) }
 }
@@ -206,8 +206,7 @@ mod tests {
     /// A refusal made from a module's error gets the requested verdict only when the module
     /// answered. Every return value of a failed device, token or session is unavailable (exit
     /// 16), whatever the caller would say. Every other return value gets the caller's verdict. The
-    /// return value is kept in both cases (a commitment's device failure was once reported as
-    /// unsupported).
+    /// return value is kept in both cases.
     #[test]
     fn a_device_failure_is_never_a_refusal() {
         let unsupported =

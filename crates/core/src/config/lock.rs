@@ -788,10 +788,10 @@ pub(super) mod tests {
     }
 
     /// `gc` leaves a lock that loads. When an object was renamed in keys.toml before `lock` ran,
-    /// `gc` removes the realisation that still names the old object. Earlier, that realisation
-    /// stayed and named an object that `gc` had removed, so every later run refused the lock,
-    /// including `lock` and `gc`. Also, a lock that would not load is never written: `save_lock`
-    /// refuses it and keeps the old file.
+    /// `gc` removes the realisation that still names the old object; a realisation that named an
+    /// object `gc` had removed would make every later run refuse the lock, including `lock` and
+    /// `gc`. Also, a lock that would not load is never written: `save_lock` refuses it and keeps
+    /// the old file.
     #[test]
     fn gc_and_save_leave_a_lock_that_loads() {
         let path = Path::new("test.lock");

@@ -118,9 +118,8 @@ pub(super) fn write_probes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     if labels {
         match probed {
             Ok(()) => destroy_all(made, profile),
-            // The probe also destroys what the probes made before the error. Before that fix, those
-            // objects stayed for the next run's stale check, on a token that keys.toml offers as
-            // scratch.
+            // The probe also destroys what the probes made before the error, so that nothing stays
+            // for the next run's stale check on a token that keys.toml offers as scratch.
             Err(_) => made.scratch.destroy_after_failure(made.session),
         }
     }

@@ -161,9 +161,9 @@
       touch $out
     '';
   # No test binary has fewer tests than nix/test-count.toml says (`cargo xtask test-count`): a test
-  # that goes fails here unless the diff lowers the manifest (8aaba2e lost 8 tests and no check
-  # saw it). The tests are cargo-nextest's list from the crane build's check phase (its `testlist`
-  # output), macro-made tests included. The manifest is the full build's: a build without every
+  # that goes fails here unless the diff lowers the manifest, so no test is lost unseen. The
+  # tests are cargo-nextest's list from the crane build's check phase (its `testlist` output),
+  # macro-made tests included. The manifest is the full build's: a build without every
   # feature (darwin, without tpm2) lists fewer, and only reports its counts.
   test-count = pkgs.runCommand "cakeys-test-count" { } ''
     set -o pipefail

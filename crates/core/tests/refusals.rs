@@ -223,8 +223,7 @@ fn token_and_creation_rules_are_checked_at_load() {
     refused(with_token("probe = { scratchId = \"zz\" }"), "is not a hex CKA_ID");
     refused(with_token("probe = { scratchId = \"\" }"), "is not a hex CKA_ID");
     // The probe's scratch slot must not be a slot in which keys.toml keeps a key on that token, in
-    // either case of the hex. With an ID that differed by one digit, the probe once overwrote a
-    // real key.
+    // either case of the hex; an ID that differs by one digit is another slot.
     let at_id = |scratch: &str| {
         with_token(&format!("probe = {{ scratchId = \"{scratch}\" }}"))
             .replace("locator = { CKA_LABEL = \"o\" }", "locator = { CKA_ID = \"0a\" }")
@@ -320,7 +319,7 @@ fn locks_that_contradict_themselves_are_invalid() {
         "\"md5-x\" is not a sha256 SRI digest",
     );
     // The load checks the module hash of every observation, not only of the first one with a
-    // hash. Before, a valid hash that sorted first allowed an invalid hash after it to load.
+    // hash: a valid hash that sorts first does not let an invalid hash after it load.
     let (first, second) = {
         let (a, b) = (cakeys_core::id::sri(b"a").to_string(), cakeys_core::id::sri(b"b").to_string());
         if a < b { (a, b) } else { (b, a) }
@@ -767,9 +766,9 @@ fn a_certificate_names_its_key_and_an_ed25519_proof_its_signer() {
 }
 
 /// A secret's length has an upper bound so that its commitment label cannot overflow. The
-/// largest length that fits loads, and a length one larger is refused (17). Over the full `u64`
-/// range, `commitment_labels_are_injective` (tests/properties.rs) failed with an overflow panic,
-/// so its range is now the range that keys.toml accepts.
+/// largest length that fits loads, and a length one larger is refused (17). The range of
+/// `commitment_labels_are_injective` (tests/properties.rs) is the range that keys.toml accepts,
+/// because the full `u64` range overflows.
 #[test]
 fn the_value_length_bound_is_inclusive() {
     let secret = |len: u64| format!("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_GENERIC_SECRET\"\nvalueLen = {len}");

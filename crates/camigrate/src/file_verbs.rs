@@ -137,8 +137,7 @@ impl Run<'_> {
         if let Err(e) = specs_select(cfg, specs, objects, token, KEY_FILE) {
             return unmoved(&rows_of, token, e.into());
         }
-        // From here on, each refusal is printed as a row, as for the entries of a bundle. The
-        // refusal of a key file once returned before any row was printed.
+        // From here on, each refusal is printed as a row, as for the entries of a bundle.
         let mut tally = Tally::default();
         let dst = match import_target(cfg, &object, token, spec_for(&object), KEY_FILE) {
             Ok(dst) => dst,
@@ -190,9 +189,8 @@ impl Run<'_> {
             match cert_target {
                 Some(t) => match public::create(&t, &target, cert, "file", &mut self.lock, notes) {
                     Ok(public::Moved::Imported) => {
-                        // The lock is saved for the certificate as it was for the key. Before this
-                        // save, the certificate was recorded only in memory, and `check` found a
-                        // realisation that the lock did not record (14).
+                        // The lock is saved for the certificate as it was for the key, so that
+                        // `check` finds the certificate's realisation in the lock.
                         let (public, hint) = (Method::Public.name(), public::unrecorded_hint(&t));
                         if tally.record(self, Of::pair(&t), ("imported", Some(&public)), &hint, notes) {
                             notes.say(format!("imported its certificate into {t}"));
@@ -556,7 +554,7 @@ mod tests {
     }
 
     /// Checks that an empty passphrase is refused (17) with a message that names its source,
-    /// whichever source it is. `passphraseEnv` once skipped the check.
+    /// whichever source it is, `passphraseEnv` included.
     #[test]
     fn an_empty_passphrase_is_refused_by_its_source() {
         let e = non_empty(Zeroizing::new(String::new()), &"object 'k': env var PASS").unwrap_err();

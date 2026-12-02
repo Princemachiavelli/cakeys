@@ -75,8 +75,8 @@ fn another_client_loads_the_shim_and_meets_its_plan() {
 
 /// A copy named `libp11_fault-<tag>.so` reads only its own variables, so shims can be stacked: a
 /// tagged copy in front of the untagged shim in front of `SoftHSM` lists the token and writes a
-/// trace through both. A shim that is configured to forward to itself reports that and fails,
-/// where it used to wait forever.
+/// trace through both. A shim that is configured to forward to itself reports that and fails
+/// instead of waiting forever.
 #[test]
 fn tagged_copies_stack_and_a_shim_cannot_load_itself() {
     let Some((w, _, trace)) = faulted("fault-tagged", "") else { return };
@@ -123,8 +123,8 @@ fn tagged_copies_stack_and_a_shim_cannot_load_itself() {
 
 /// A module whose `C_DestroyObject` returns `CKR_OK` and destroys nothing (the shim returns the
 /// value without forwarding the call). `delete` searches again, finds the key under its locator,
-/// and reports it (`delete-kept`, 16), and the lock keeps the realisation. It once removed the
-/// realisation and exited 22. The key is still there and still passes `check`.
+/// and reports it (`delete-kept`, 16), and the lock keeps the realisation. The key is still there
+/// and still passes `check`.
 #[test]
 fn a_delete_the_module_does_not_do_keeps_the_lock() {
     let plan = "[[rule]]\nfn = \"C_DestroyObject\"\nrv = \"CKR_OK\"\n";
@@ -144,10 +144,10 @@ fn a_delete_the_module_does_not_do_keeps_the_lock() {
 }
 
 /// A module whose `C_Login` returns `CKR_OK` and leaves the session public (the shim returns the
-/// value without forwarding the call) hides every private object. `delete` once read the key as
-/// absent and dropped its realisation (22), and `check` reported it as not found (11). Now the
-/// session's state is read after every login, and a login that the state does not show is
-/// unavailable (16), with the lock unchanged.
+/// value without forwarding the call) hides every private object. The session's state is read
+/// after every login, and a login that the state does not show is unavailable (16), with the lock
+/// unchanged: `delete` does not read the key as absent, and `check` does not report it as not
+/// found.
 #[test]
 fn a_login_the_session_does_not_show_is_unavailable() {
     let plan = "[[rule]]\nfn = \"C_Login\"\nrv = \"CKR_OK\"\n";
@@ -271,9 +271,9 @@ fn lying(name: &str) -> Option<Workdir> {
 }
 
 /// A rule that does nothing is never traced as fired. A `use_label` that names no object fails the
-/// call with an error, as `from_label` does, and no trace line names the rule. The shim once ran
-/// the caller's own key under a rule traced as fired, so a test of an injected fault passed
-/// although no fault was injected.
+/// call with an error, as `from_label` does, and no trace line names the rule. Otherwise the shim
+/// would run the caller's own key under a rule traced as fired, and a test of an injected fault
+/// would pass although no fault was injected.
 #[test]
 fn a_substitution_of_nothing_is_the_plans_mistake() {
     let Some((w, plan, trace)) =
@@ -414,7 +414,7 @@ fn a_creation_that_cannot_be_identified_is_undone_or_reported() {
     assert!(left() == 2 && fired_rules >= 2, "{} left, {fired_rules} fired", left());
     // When the key is hidden from every search after it is made, the result is not found (11), and
     // a second key is never made: the trace shows one generation, and the token holds only the kept
-    // pair and this run's pair (a retry that generated again once also ended in 11).
+    // pair and this run's pair.
     let (hidden, trace) = (w.dir.join("hidden.toml"), w.dir.join("hidden.jsonl"));
     std::fs::write(&hidden, "[[rule]]\nfn = \"C_FindObjects\"\nhide_label = \"new\"\n").unwrap();
     let o = w.run_env(
@@ -599,12 +599,12 @@ fn a_resolve_reads_the_public_key_once() {
 
 /// A failed attribute read is unavailable (16) wherever it happens in the run, and it is never
 /// taken as a value. Each `C_GetAttributeValue` of `resolve`, `check` and `lock` fails in turn with
-/// `CKR_DEVICE_ERROR` until the rule no longer fires, and every run exits 16. Earlier, a policy
-/// flag whose read failed was left out (14, "changed since it was realised", and `lock` would
-/// record it as missing), and a public key object's point whose read failed gave "no key material"
-/// (13). A module that refuses only the attribute (`CKR_ARGUMENTS_BAD`, as ykcs11 refuses
-/// `CKA_PUBLIC_KEY_INFO`) still leaves an optional attribute out: there the run passes, and `lock`
-/// writes what a run without faults writes. (A policy flag that is refused in this way is not
+/// `CKR_DEVICE_ERROR` until the rule no longer fires, and every run exits 16. A policy flag whose
+/// read failed is not left out (that would read as 14, "changed since it was realised", and
+/// `lock` would record it as missing), and a public key object's point whose read failed is not
+/// "no key material" (13). A module that refuses only the attribute (`CKR_ARGUMENTS_BAD`, as
+/// ykcs11 refuses `CKA_PUBLIC_KEY_INFO`) still leaves an optional attribute out: there the run
+/// passes, and `lock` writes what a run without faults writes. (A policy flag that is refused in this way is not
 /// something that the token can show, and `lock` records that.)
 #[test]
 fn a_failed_attribute_read_is_never_an_answer() {

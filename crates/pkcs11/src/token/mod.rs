@@ -82,8 +82,7 @@ pub enum Access {
     /// The dry run of a write (`create --dry-run`, `delete --dry-run`, and camigrate's dry run
     /// into a token). The session is read-only, so the dry run writes nothing. The dry run opens
     /// only a token that [`Access::Write`] would open, so it refuses a write-protected token as
-    /// the real run does (exit 15; the dry runs once opened with [`Access::Read`] and passed such
-    /// a token).
+    /// the real run does (exit 15), where [`Access::Read`] would pass such a token.
     DryWrite,
 }
 

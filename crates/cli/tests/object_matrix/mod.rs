@@ -477,8 +477,8 @@ fn usage_attributes(kind: Kind, set: &[&str]) -> Vec<Attribute> {
     if kind.secret() {
         names.extend(["CKA_UNWRAP", "CKA_DERIVE"]);
     }
-    // Keep each bit once, even where a kind's own list already has it (a bare `dedup` removed only
-    // adjacent duplicates).
+    // Keep each bit once, even where a kind's own list already has it (`dedup` removes only
+    // adjacent duplicates, so the names are sorted first).
     names.sort_unstable();
     names.dedup();
     names.into_iter().map(|n| usage_attribute(n, set.contains(&n))).collect()

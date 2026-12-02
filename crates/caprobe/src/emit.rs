@@ -47,7 +47,7 @@ fn toml_array<'a>(key: &str, items: impl IntoIterator<Item = &'a String>) -> Str
 }
 
 /// Writes one `[[migration.*]]` row for [`profile`], with every field that the parser reads,
-/// including the bit bounds (a `public-accepts` row once lost its bounds).
+/// including the bit bounds of a `public-accepts` row.
 fn accept_toml(s: &mut String, what: &str, row: &AcceptRow) {
     use std::fmt::Write as _;
     let _ = writeln!(s, "\n[[migration.{what}]]");
@@ -367,8 +367,8 @@ mod tests {
         let mut profile = Profile::from_toml("profile = \"t\"\nmode = \"observed\"\n").unwrap();
         // This text has every kind of character that a module's fixed-width fields or error
         // messages can carry: the NUL padding of a C string, embedded quotes, a backslash, and a
-        // control byte. None of them may corrupt the committed TOML (the NUL-padded token model
-        // of tpm2-pkcs11 once made the embedded set unparsable [run]).
+        // control byte (tpm2-pkcs11's token model is NUL-padded [run]). None of them may corrupt
+        // the committed TOML.
         let nasty = "SW\u{0}\u{0}\u{0}TPM \"model's\" \\ \u{1}firm\u{0}ware \u{7f}";
         profile.notes.insert("token".into(), nasty.to_owned());
         let text = super::profile(&profile);

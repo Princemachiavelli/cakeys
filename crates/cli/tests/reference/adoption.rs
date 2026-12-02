@@ -9,8 +9,8 @@ const ADOPT_PUBKEYHASH: &str = "sha256-8DQBv2fMc+z0Q5uxky0+5t9TS6MAHO07fNMqG9thH
 
 /// A certificate's declared attributes are checked against the token as a key's attributes are.
 /// A certificate that the spec declares public, but that the token holds as private, is refused
-/// (13), and a certificate that agrees passes. Certificates were once checked only for their
-/// type, so any declaration passed, including `CKA_TRUSTED`.
+/// (13), and a certificate that agrees passes. Every declared attribute is checked, not only the
+/// type, `CKA_TRUSTED` included.
 #[test]
 fn a_certificates_declared_attributes_are_checked() {
     let Some(e) = env("cert_policy") else { return };
@@ -227,9 +227,8 @@ tokens.ref-anon = { locator = { CKA_LABEL = "rsa-paths" }, origin = "adopt", pub
 
 /// A legacy RSA key outside the `rsa` crate's limits (768 bits) has an identity. When it is
 /// adopted, it is locked from its private key and from its public key without login, the two
-/// identities agree, and it verifies. It used to be refused as a conflict (13). A proof of
-/// possession needs a verifier for the key's size, so it is refused on policy (15), and the message
-/// names the size.
+/// identities agree, and it verifies; it is no conflict (13). A proof of possession needs a
+/// verifier for the key's size, so it is refused on policy (15), and the message names the size.
 #[test]
 fn a_legacy_rsa_key_has_an_identity() {
     let Some(e) = env("rsa_legacy") else { return };
@@ -246,7 +245,7 @@ fn a_legacy_rsa_key_has_an_identity() {
         &[Attribute::Token(true), label, Attribute::Sign(true), Attribute::Sensitive(true)],
     );
     // kryoptic makes no RSA key under 1024 bits, so on kryoptic the test asserts that the creation
-    // fails, and then stops (it used to be a skip). The rest of the test runs on the other
+    // fails, and then stops without a skip. The rest of the test runs on the other
     // references, and on any of them a failed creation fails the test.
     if REF.provider == "kryoptic" {
         made.expect_err("kryoptic made an RSA-768 key: let the whole test run there");
