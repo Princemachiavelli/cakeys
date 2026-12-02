@@ -41,7 +41,9 @@ pub fn rv_value(rv: RvError) -> Option<cryptoki_sys::CK_RV> {
 }
 
 /// Derives a name from the variant of `RvError` (`GeneralError` -> `CKR_GENERAL_ERROR`). This
-/// works because every variant is named after its constant.
+/// works because every variant is named after its constant. Only naming a variant uses it: an
+/// unpatched cryptoki has no way back from a variant to its value, and the device-failure checks
+/// compare values instead.
 pub(super) fn derived_name(rv: RvError) -> String {
     let mut out = String::from("CKR");
     for c in format!("{rv:?}").chars() {
@@ -114,7 +116,7 @@ pub fn device_failed(e: &CkError) -> bool {
 /// failure that no dry run can predict.
 #[must_use]
 pub fn device_failed_rv(rv: u64) -> bool {
-    matches!(Rv::from(rv), Rv::Error(e) if device_error(e))
+    device_failure_values().any(|v| v == rv)
 }
 
 /// Returns the error for a module's refusal of a request. `msg` carries the failed call's return
@@ -127,12 +129,17 @@ pub fn refused_unless_device(msg: Msg, refused: impl FnOnce(Msg) -> KmError) -> 
     if msg.rv().is_some_and(device_failed_rv) { KmError::Unavailable(msg) } else { refused(msg) }
 }
 
-/// Returns whether `rv` is one of the return values that [`device_failed`] matches. These are
-/// the values that the names table lists (`cakeys_names::DEVICE_FAILED_RV`), so that a profile
-/// row that cites one of them and the token's own error agree. This crate reads cryptoki's error
-/// only to get its name.
+/// Returns the values of the device-failure return values that the names table lists
+/// (`cakeys_names::DEVICE_FAILED_RV`), so that a profile row that cites one of them and the
+/// token's own error agree. `p11-names` gives each name's value in every build.
+fn device_failure_values() -> impl Iterator<Item = cryptoki_sys::CK_RV> {
+    cakeys_names::DEVICE_FAILED_RV.into_iter().filter_map(p11_names::rv)
+}
+
+/// Returns whether `rv` is one of the return values that [`device_failed`] matches. cryptoki
+/// turns each listed value into its variant (`Rv::from`), and the variants are compared.
 fn device_error(rv: RvError) -> bool {
-    cakeys_names::is_device_failure(&rv_error_name(rv))
+    device_failure_values().any(|v| Rv::from(v) == Rv::Error(rv))
 }
 
 /// Reads an optional attribute. Returns `None` when the object lacks the attribute or when the
@@ -186,7 +193,7 @@ mod tests {
 
     /// Each device-failure name that the profile loader reads (`DEVICE_FAILED_RV`) is a real
     /// `CKR_*` constant for which this build has a variant. Together they are exactly what
-    /// [`device_failed`] matches: the eleven values that the token crate listed by variant before.
+    /// [`device_failed`] matches: the eleven variants pinned here.
     #[test]
     fn the_device_failures_are_one_list() {
         let pinned = [
