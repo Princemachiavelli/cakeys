@@ -3,7 +3,8 @@
 # each differs from the valid `ok` chain in the one rule its test names. The `piv-` chains are a
 # PIV attestation's shape, root -> device -> slot, for the one link checked outside a walk
 # (`chain::link`): `piv-slot` is valid, the others differ from it in one
-# rule. No secret: the keys are thrown away, so a run makes new keys for every chain; copy only
+# rule. The `pathlen0-` chain is the `piv-` shape under a root with `pathlen:0`, which may not
+# have the device CA below it. No secret: the keys are thrown away, so a run makes new keys for every chain; copy only
 # the chains you add, each whole. From the repository root:
 # `crates/core/tests/fixtures/chain-rules/make.sh crates/core/tests/fixtures/chain-rules`.
 set -euo pipefail
@@ -21,6 +22,9 @@ prompt = no
 CN = placeholder
 [ca]
 basicConstraints = critical, CA:TRUE
+keyUsage = critical, keyCertSign
+[ca_pathlen0]
+basicConstraints = critical, CA:TRUE, pathlen:0
 keyUsage = critical, keyCertSign
 [ca_no_certsign]
 basicConstraints = critical, CA:TRUE
@@ -81,8 +85,12 @@ leaf piv-device-no-certsign piv-root ca_no_certsign
 leaf piv-slot piv-device leaf
 leaf piv-slot-critical piv-device leaf_critical
 leaf piv-slot-no-certsign piv-device-no-certsign leaf
+root pathlen0-root ca_pathlen0
+leaf pathlen0-device pathlen0-root ca
+leaf pathlen0-slot pathlen0-device leaf
 
 for f in ok-root ok-leaf no-certsign-root no-certsign-leaf constrained-root constrained-leaf ek-leaf server-leaf \
-  piv-root piv-device piv-device-no-certsign piv-slot piv-slot-critical piv-slot-no-certsign; do
+  piv-root piv-device piv-device-no-certsign piv-slot piv-slot-critical piv-slot-no-certsign \
+  pathlen0-root pathlen0-device pathlen0-slot; do
   cp "$f.pem" "$out/$f.pem"
 done

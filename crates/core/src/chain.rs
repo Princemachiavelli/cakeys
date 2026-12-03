@@ -601,6 +601,29 @@ mod tests {
         assert!(e.to_string().contains("allows 0 CA certificate(s) below it, the chain has 1"), "{e}");
     }
 
+    /// Each CA of the pool that the walk passes counts against the `pathLen` of the issuers above
+    /// it. A root with `pathlen:0` signs the device CA, but it may not have that CA below it on the
+    /// way up from the slot certificate.
+    #[test]
+    fn every_ca_on_the_walk_counts_against_path_length() {
+        let (root, device, slot) = (rule("pathlen0-root"), rule("pathlen0-device"), rule("pathlen0-slot"));
+        link(&slot, Start::EndEntity, &device, None).unwrap();
+        link(&device, Start::EndEntity, &root, None).unwrap();
+        let e = chain_to_anchor(&slot, Start::EndEntity, &[root], &[device], None, 3).unwrap_err();
+        assert!(e.to_string().contains("allows 0 CA certificate(s) below it, the chain has 1"), "{e}");
+    }
+
+    /// An extension's raw value is that of the extension with the OID asked for, and a missing
+    /// extension is an empty value.
+    #[test]
+    fn an_extension_is_found_by_its_oid() {
+        let root = rule("pathlen0-root");
+        let basic_constraints = ObjectIdentifier::new_unwrap("2.5.29.19");
+        // SEQUENCE { cA TRUE, pathLenConstraint 0 }
+        assert_eq!(root.extension(&basic_constraints), [0x30, 0x06, 0x01, 0x01, 0xff, 0x02, 0x01, 0x00]);
+        assert_eq!(root.extension(&ObjectIdentifier::new_unwrap("2.5.29.30")), [0u8; 0]);
+    }
+
     /// Reads the certificates of a file: a PEM bundle of two certificates keeps the bytes of both
     /// blocks, a DER file is one certificate, and anything else is refused.
     #[test]

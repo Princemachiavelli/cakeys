@@ -505,6 +505,25 @@ mod tests {
         }
     }
 
+    /// A message rebuilt with other text keeps the return value, the rule and the check that code
+    /// matches on, and it compares with a text by its text alone.
+    #[test]
+    fn a_new_text_keeps_the_codes_of_the_message() {
+        let r = Reason::rule(Rule::Placement, "said");
+        assert_eq!((r.rule(), r.check()), (Some(Rule::Placement), None));
+        assert_eq!(r, "said");
+        assert_eq!(r, *"said");
+        assert_ne!(r, "other");
+        assert_ne!(r, *"other");
+        let m = Msg::clone(&r).with_check(Check::ObjectType).with_rv(Some(0x30)).with_text("again");
+        assert_eq!((m.rv(), m.rule(), m.check()), (Some(0x30), Some(Rule::Placement), Some(Check::ObjectType)));
+        assert_eq!(m, "again");
+        assert_eq!(m, *"again");
+        assert_ne!(m, "said");
+        assert_ne!(m, *"said");
+        assert_eq!(m.into_text(), "again");
+    }
+
     /// Exit 17 covers keys.toml, keys.lock, token options and addresses. Its prefix names none of
     /// them, and the message says which one is invalid.
     #[test]

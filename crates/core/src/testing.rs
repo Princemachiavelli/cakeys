@@ -64,3 +64,29 @@ pub fn load_config(text: &str) -> crate::Result<crate::config::Config> {
 pub fn config(text: &str) -> crate::config::Config {
     load_config(text).unwrap_or_else(|e| panic!("keys.toml does not load: {e}\n{text}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Reason;
+
+    /// A refusal by the check passes.
+    #[test]
+    fn a_refusal_by_the_check_passes() {
+        assert_fires(&KmError::Conflict(Reason::check(Check::ObjectType, "o")), Check::ObjectType);
+    }
+
+    /// A call that succeeds is no refusal.
+    #[test]
+    #[should_panic(expected = "the call returned ()")]
+    fn a_call_that_succeeds_fails_the_assertion() {
+        assert_fires(&Ok::<(), KmError>(()), Check::ObjectType);
+    }
+
+    /// A refusal by another check is not the check's.
+    #[test]
+    #[should_panic(expected = "the refusal names another check")]
+    fn another_checks_refusal_fails_the_assertion() {
+        assert_fires(&KmError::Conflict(Reason::check(Check::LockSpec, "o")), Check::ObjectType);
+    }
+}

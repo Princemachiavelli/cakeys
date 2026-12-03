@@ -418,6 +418,75 @@ mod tests {
         assert!(said.is_some_and(|s| s.contains("directory")));
     }
 
+    /// The first run that updates a lock creates its sidecar file. A second run, through another
+    /// name for the same lock, says that it waits and takes the guard once the first releases it.
+    #[test]
+    fn a_second_update_waits_for_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, link) = (dir.path().join("keys.lock"), dir.path().join("link.lock"));
+        std::fs::write(&path, "").unwrap();
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        let first = lock_for_update(&path, |_| unreachable!("nothing else holds it")).unwrap();
+        assert!(dir.path().join("keys.lock.lck").exists());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let second = std::thread::spawn(move || {
+            lock_for_update(&link, |sidecar| tx.send(sidecar.to_owned()).unwrap()).map(drop).unwrap();
+        });
+        let sidecar = rx.recv().unwrap();
+        assert_eq!(sidecar, dir.path().canonicalize().unwrap().join("keys.lock.lck"));
+        drop(first);
+        second.join().unwrap();
+        // A sidecar file that exists but cannot be opened is an error, not a missing file to
+        // create. Tested only where the permission applies (root reads a mode-200 file).
+        let sidecar = dir.path().join("keys.lock.lck");
+        std::fs::set_permissions(&sidecar, std::os::unix::fs::PermissionsExt::from_mode(0o200)).unwrap();
+        if std::fs::File::open(&sidecar).is_err() {
+            let e = lock_for_update(&path, |_| unreachable!("nothing else holds it")).map(drop).unwrap_err();
+            assert!(e.to_string().contains("opening"), "{e}");
+        }
+    }
+
+    /// Whether a run is inside a Nix build is read from the environment, which a test cannot change
+    /// in its own process, so the test runs itself again for each case. A sandboxed run may not
+    /// write the lock, and `CAKEYS_ALLOW_NIX_STORE_KEYS=1`, and only `1`, runs it as outside.
+    #[test]
+    fn a_nix_build_is_told_by_its_environment() {
+        const CHILD: &str = "CAKEYS_TEST_IN_NIX_BUILD";
+        const NAME: &str = "config::io::tests::a_nix_build_is_told_by_its_environment";
+        if let Some(expected) = std::env::var_os(CHILD) {
+            let dir = tempfile::tempdir().unwrap();
+            let sandboxed = expected == "true";
+            assert_eq!(in_nix_build(), sandboxed);
+            assert_eq!(
+                lock_unwritable(&dir.path().join("keys.lock")),
+                unwritable(&dir.path().join("keys.lock"), sandboxed)
+            );
+            return;
+        }
+        let cases: [(&[(&str, &str)], bool); 6] = [
+            (&[], false),
+            (&[("IN_NIX_SHELL", "impure")], false),
+            (&[("NIX_BUILD_TOP", "/build")], true),
+            (&[("NIX_BUILD_TOP", "/build"), ("IN_NIX_SHELL", "impure")], false),
+            (&[("NIX_BUILD_TOP", "/build"), (ALLOW_NIX_STORE_KEYS, "1")], false),
+            (&[("NIX_BUILD_TOP", "/build"), (ALLOW_NIX_STORE_KEYS, "0")], true),
+        ];
+        for (env, sandboxed) in cases {
+            let o = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([NAME, "--exact", "--nocapture"])
+                .env_remove("NIX_BUILD_TOP")
+                .env_remove("IN_NIX_SHELL")
+                .env_remove(ALLOW_NIX_STORE_KEYS)
+                .envs(env.iter().copied())
+                .env(CHILD, sandboxed.to_string())
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
+            assert!(o.status.success(), "{env:?}: {said}");
+            assert!(said.contains("1 passed"), "{env:?}: the test did not run: {said}");
+        }
+    }
+
     /// The store guard compares resolved paths component by component. It tells apart a link into
     /// the root, a `..` out of it, and a sibling whose name only starts with the same characters,
     /// whether these paths exist or not.

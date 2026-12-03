@@ -1076,7 +1076,10 @@ mod tests {
     fn rsa_keys_of_any_size_have_an_identity() {
         let f4 = [1u8, 0, 1];
         let big_e = [0x08u8, 0, 0, 0, 1]; // 2^35 + 1, above rsa's 2^33 - 1
-        for (bytes, e) in [(64, &f4[..]), (96, &f4), (128, &f4), (256, &f4), (1024, &f4), (2048, &f4), (256, &big_e)] {
+        // The smallest exponent, 3, is an RSA key too.
+        for (bytes, e) in
+            [(64, &f4[..]), (96, &f4), (128, &f4), (256, &f4), (1024, &f4), (2048, &f4), (256, &big_e), (128, &[3])]
+        {
             let n = vec![0xc5u8; bytes];
             let a = rsa_spki(&n, e).unwrap_or_else(|err| panic!("{} bits: {err}", bytes * 8));
             assert_eq!(spki_canonical(&a).unwrap(), a, "{} bits", bytes * 8);
