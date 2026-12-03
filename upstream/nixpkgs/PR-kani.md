@@ -10,7 +10,31 @@ verified yourself. The commit carries `Assisted-by: Claude Code (Claude Opus 5.5
 
 Title: kani: init at 0.68.0
 
-Opened as draft NixOS/nixpkgs#596902 (branch `kani-init`), body = blank template.
+Opened as draft NixOS/nixpkgs#596902 (branch `kani-init`), with nixpkgs' blank template as the
+body. It was retitled on 2026-12-03 to "kani: init at 0.68.0-unstable-2026-10-12". It has three
+commits; squash them before marking it ready.
+
+**Update 2026-12-03, the rustc 1.100 pin.** nixpkgs staging moves to rustc 1.100 and drops 1.99.
+Kani 0.68.0 fails on 1.100.0 with 31 rustc-internal errors. Kani commits were built on 1.100.0:
+
+| Kani | nightly | errors |
+|---|---|---|
+| main `02261a06` | 2026-11-23 | 70 |
+| `faffcee3b` | 2026-11-12 | 46 |
+| `0aac16ef6` | 2026-10-23 | 7 |
+| `8fe038913` | 2026-10-12 | 5 |
+| `a52785a9c` | 2026-09-25 | 2 |
+
+rustc 1.100 branched on 2026-09-26, between Kani's 09-25 pin and its next bump `08c1e7ca1`. The
+package therefore pins `a52785a9c` as `0.68.0-unstable-2026-10-12`. It applies that bump's
+`resolve.rs` hunk through `fetchpatch` with `includes`, which adapts Kani to rust-lang/rust#161349,
+the HIR `use` tree that shipped in 1.100. It builds with `rustPackages_1_100`, which is present on
+master (1.100.0) and on staging (1.100.1).
+
+On 1.100.0 the version check and `passthru.tests.proofs` pass ("2 successfully verified
+harnesses, 1 failures, 3 total"). Not re-run on the pin: the 153-test sample against the
+reference nightly build. The summary below still describes 0.68.0 on 1.99, so revise the rustc
+paragraph and the test sentence before retyping it.
 
 Draft summary to retype (LLM-written; do not paste as-is):
 
