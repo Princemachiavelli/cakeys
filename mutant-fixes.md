@@ -28,51 +28,25 @@ Branch `mutant-fixes`, draft PR #10. A working note for this branch; delete it b
   over 5.9 hours: shard 8/32 drew `ops/identity.rs`'s survivors and ran out of time, so the run
   could not seed and was cancelled. A second-pass mutant takes about 10 minutes, not 4.
 
-## Running: the sweep that seeds the baseline
+- **Baseline seeded, gate enforcing.** Sweep run 46987167632 (on aab2143) passed every shard on
+  2026-12-03: 4329 examined, 3007 caught, 513 missed, 51 timeouts, 758 unviable. Its
+  `mutants-baseline-seeded` is now `nix/mutants-baseline.toml`, with `enforce = true` and
+  `max = 513`: the 3 reviewed entries and 510 seeded ones (`reviewed = false`). The gate passes
+  over the run's 40 reports. Survivors by tier: unit 312 (the whole tree, not PR #9's diff
+  alone), tokens 214. Token shards took 2.3 to 5.3 hours, the slowest 37 minutes inside the
+  355-minute limit: if the token suites grow, raise the 32 in `set -- 4 4 32`.
 
-- Run 46987167632 (`gh workflow run mutants.yml --ref mutant-fixes -f run=sweep`), on aab2143,
-  started 2026-12-02 about 22:45 UTC.
-- Stages: `unit` ×4 and `tokens-first` ×4 (about 3.5 hours), then `tokens` ×32 (about 20 run at
-  once, so two waves of about 3.5 hours each), then `sweep`.
-- Expected end: roughly 09:00–11:00 UTC on 2026-12-03, from run 46890926532's timings.
-- Check it:
-  `gh run view 46987167632 --json jobs -q '[.jobs[] | "\(.name | split(" ")[0]):\(.status)/\(.conclusion)"] | group_by(.) | map("\(.[0]) x\(length)") | join(", ")'`
-- The job `sweep` runs only when every shard succeeded. It uploads `mutants-baseline-seeded` and
-  `mutants-missed`.
+## Next
 
-## When it finishes
-
-1. **Every shard succeeded:**
-   1. `gh run download 46987167632 -n mutants-baseline-seeded -D /tmp/seed`, then copy
-      `/tmp/seed/mutants-baseline.toml` over `nix/mutants-baseline.toml`. The seed keeps the
-      three reviewed entries and sets `max` to the count.
-   2. Set `enforce = true`, run `nix fmt -- nix/mutants-baseline.toml`, and check that the gate
-      passes over the run's reports. Commit with the run's URL in `Ran:`
-      (docs/DEVELOPMENT.md, "Seeding the baseline", step 3).
-   3. `gh run download 46987167632 -n mutants-missed`: the survivors by file and function. The
-      token tier's survivors are the new information. The 166 first-pass candidates from PR #9
-      were never put through the token suites. Triage them as the unit tier was: a test in a
-      token suite, or a reviewed entry.
-   4. The seed lists the survivors of aab2143. Merge PR #10 before other Rust changes reach main,
-      or seed again.
-2. **A shard failed on its unmutated baseline** (`cargo test failed in an unmutated tree`): a
-   flaky test. Find it in the shard's log, fix it, push, and dispatch the sweep again.
-3. **A shard ran out of the 355 minutes:** raise the third number of the `sweep` case in
-   `.github/workflows/mutants.yml` (`set -- 4 4 32`) and dispatch again.
-
-A job's log while its run is still going is only on the API:
-`curl -L -H "Authorization: Bearer $(gh auth token)" https://api.github.com/repos/Princemachiavelli/cakeys/actions/jobs/<job-id>/logs`.
+1. Merge PR #10 before other Rust changes reach main: the seed lists the survivors of aab2143.
+2. Triage the 510 seeded entries (`gh run download 46987167632 -n mutants-missed`, kept 90
+   days): a test seen failing on the mutant, or a reviewed why; lower `max` as entries go. The
+   most: tpm2-pkcs11 `attest/esys.rs` 52, profile `capability.rs` 39, caprobe `probe/moves.rs`
+   31, tpm2-pkcs11 `attest/vendor.rs` 29, `attest/credential.rs` 22, caprobe `probe/secrets.rs`
+   22 and `probe/bound.rs` 22. The caprobe probes: a test that reads a probe's answer for a
+   token whose answer is known would catch most of them.
 
 ## Not done here
-
-- The token tier's survivors: complete only when this sweep ends. An early look, from the 20
-  token shards of run 46890926532 that finished (`gh run download 46890926532 -p
-  'report-tokens-[0-9]*'`, then each scope's `missed.txt`): 142 survivors, plus 9 in shard 8's
-  log (identity.rs: two Debug impls, `+=` in `check_identity`, and five `host_commit` arms), so
-  likely about 230 in all. By file: caprobe `probe/moves.rs` 22, `probe/bound.rs` 22,
-  `probe/extras.rs` 12, `probe/secrets.rs` 11, camigrate `tokens.rs` 10, then 22 files with 1 to
-  6 each. The caprobe probes are the bulk: a test that reads a probe's answer for a token
-  whose answer is known would catch most of them.
 - magic-nix-cache hit GitHub's cache rate limit on 2026-12-02 (HTTP 418), so builds ran from
   source. Nothing was changed for it.
 - Optional: make `mutants / unit` a required status check for `main`
