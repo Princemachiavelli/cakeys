@@ -10,6 +10,35 @@ verified yourself. The commit carries `Assisted-by: Claude Code (Claude Opus 5.5
 
 Title: kani: init at 0.68.0
 
+Opened as draft NixOS/nixpkgs#596902 (branch `kani-init`), body = blank template.
+
+Draft summary to retype (LLM-written; do not paste as-is):
+
+> Kani is a bit-precise model checker for Rust, backed by CBMC: https://github.com/model-checking/kani
+>
+> This builds Kani from source against nixpkgs' stable rustc. kani-compiler is a rustc driver, so
+> the build sets `RUSTC_BOOTSTRAP=1`, as Kani's own cargo config does. Kani 0.68.0 pins a nightly
+> from six days after rustc 1.99 branched, and it builds against 1.99.1 without patches. Because
+> it uses rustc internals, it has to move in lockstep with nixpkgs' rustc, so there is no
+> `updateScript`.
+>
+> The standard library that Kani rebuilds with `-Z build-std` comes from `rustPlatform.rustLibSrc`
+> and `rustVendorSrc`, so there is no IFD and nothing is downloaded at run time. The install
+> layout matches Kani's release bundle, and `kani`/`cargo-kani` wrap the driver with the
+> toolchain, CBMC and Kissat on PATH.
+>
+> #465718 also packages Kani, but it downloads the release bundle on first run, which its review
+> asked to replace with a source build. This PR is that source build.
+>
+> `passthru.tests.proofs` runs `cargo kani` on three harnesses (two must verify, one must fail).
+> I also ran a sample of 153 of Kani's own tests against this build and a build on Kani's pinned
+> nightly: every exit status matched.
+>
+> Only x86_64-linux is built and tested. The closure is about 2.7 GiB.
+>
+> AI disclosure: the package was written with Claude Code (Claude Opus 5.5), as the commit's
+> `Assisted-by` trailer says. I reviewed and tested it.
+
 Kani is a bit-precise model checker for Rust, backed by CBMC: <https://github.com/model-checking/kani>
 
 Facts for the summary:

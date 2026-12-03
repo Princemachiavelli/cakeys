@@ -1,6 +1,21 @@
 # nixpkgs: the external packages cakeys builds itself
 
-Status (2026-12-02): **branches pushed to Princemachiavelli/nixpkgs, no PR opened.** Each is
+**Decisions, 2026-12-03:**
+
+- **kani:** draft PR NixOS/nixpkgs#596902, opened from the new branch `kani-init`. That branch
+  is `init-kani` with its trailers reduced to `Assisted-by`, and the same tree. The body is
+  nixpkgs' blank PR template; the owner writes the description. NixOS/nixpkgs#465718
+  (`kani: init at 0.67.0`, another contributor) is open but stale since 2026-07-10. Its
+  reviewers asked for a source build, which is what #596902 is. Next, check the package against
+  staging's rustc 1.100.
+- **kmsp11 and aws-cloudhsm-client:** combined into the branch `pkcs11-modules` (three commits,
+  `Assisted-by` only) for the owner to look at. No PR is planned until nixpkgs has consumers of
+  these PKCS#11 modules.
+- **pkcs11-check and softhsm-backports:** not proposed. They are too niche for now, and nixpkgs
+  would take a newer SoftHSM revision rather than hand-picked backports. The branches stay on
+  the fork.
+
+Earlier status (2026-12-02): **branches pushed to Princemachiavelli/nixpkgs, no PR opened.** Each is
 one or two commits on NixOS/nixpkgs master `35fb3ea7289d`, built in the sandbox on x86_64-linux
 with its tests, formatted with the tree's treefmt and checked with `nixpkgs-vet`. The owner is in
 `maintainers/maintainer-list.nix` (`princemachiavelli`) and maintains each package.
