@@ -190,3 +190,29 @@ impl Drop for Secret {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A module creates public key objects as its probed rows say: yes when one answers yes. With
+    /// no such row, its public accept rows decide, and with none of those, it does (the
+    /// specification's default). A module whose rows accept only certificates (ykcs11) does not.
+    #[test]
+    fn a_module_accepts_public_keys_as_its_profile_says() {
+        let profile = |rows: &str| {
+            cakeys_profile::Profile::from_toml(&format!("profile = \"m/1\"\nmode = \"observed\"\n{rows}")).unwrap()
+        };
+        let accepts = |class: &str| format!("[[migration.public-accepts]]\nclass = \"{class}\"\n");
+        let created = |answer: &str| {
+            format!("[capabilities]\n\"create.CKO_PUBLIC_KEY.CKK_RSA.2048\" = {{ answer = \"{answer}\" }}\n")
+        };
+        assert!(accepts_public_keys(None));
+        assert!(accepts_public_keys(Some(&profile(""))));
+        assert!(accepts_public_keys(Some(&profile("[migration]\n"))));
+        assert!(!accepts_public_keys(Some(&profile(&accepts("CKO_CERTIFICATE")))));
+        assert!(accepts_public_keys(Some(&profile(&(accepts("CKO_CERTIFICATE") + &accepts("CKO_PUBLIC_KEY"))))));
+        assert!(!accepts_public_keys(Some(&profile(&(accepts("CKO_PUBLIC_KEY") + &created("no"))))), "the probed row");
+        assert!(accepts_public_keys(Some(&profile(&(accepts("CKO_CERTIFICATE") + &created("yes"))))), "the probed row");
+    }
+}
