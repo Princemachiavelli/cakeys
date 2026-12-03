@@ -409,6 +409,9 @@ mod tests {
         for broken in ["---\n!!map {\n  ? !!int \"3\"\n  : !!str \"6b31\",\n}\n", "!!map {", "- 1\n"] {
             assert!(matches!(parse_tobject(broken), Err(KmError::Unavailable(_))), "{broken}");
         }
+        // A row that is not a map says what a row must be.
+        let e = parse_tobject("- 1\n").err().unwrap();
+        assert!(e.to_string().contains("expected a map from attribute type to value"), "{e}");
     }
 
     /// A value that is present but is not a hex string is a damaged row (16), never an absent

@@ -393,6 +393,7 @@ dependencies = [
  "base64",
  "cakeys-core",
  "cakeys-pkcs11",
+ "cakeys-profile",
  "cryptoki",
  "der",
  "elliptic-curve",
