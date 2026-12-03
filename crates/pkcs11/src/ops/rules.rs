@@ -629,4 +629,33 @@ mod tests {
         assert_eq!(advertised(kw_mechanisms, ""), (vec![], false), "the KW mechanisms alone");
         assert_eq!(advertised("\"CKM_AES_ECB\"", ""), (vec![(Rule::Capability, 15)], false), "neither mechanism");
     }
+
+    /// Without a provider, the plan defers the provider rules that apply to the write: the
+    /// imported-attestation rule only for an import that asks for an attestation, and placement
+    /// only for a key that the write puts on the token. One deferred rule is printed as
+    /// `deferred_lines` prints it.
+    #[test]
+    fn an_unresolved_provider_defers_only_the_rules_that_apply() {
+        use Rule::{AttestationCover, ImportedAttestation, Placement, Templates};
+        cakeys_profile::Set::activate_embedded().unwrap();
+        let cfg = |attestation: bool| {
+            cakeys_core::testing::config(&format!(
+                "[tokens.t]\ntokenLabel = \"t\"\n\n\
+                 [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+                 [specs.s]\nobject = \"k\"\nattributes = {{ CKA_SIGN = true }}\n\
+                 tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"import\", attestation = {attestation} }}\n"
+            ))
+        };
+        let deferred = |attestation: bool, verb: Verb| {
+            let cfg = cfg(attestation);
+            let t = Target::new(&cfg, "s", "t").unwrap();
+            let seat = Seat::Unresolved("no provider".into());
+            let v = static_rules(&t, Mode::Direct, seat, verb, Some(&Profiles::default())).unwrap();
+            assert_eq!(deferred_lines(&v.deferred[..1]), [v.deferred[0].to_string()]);
+            v.deferred.into_iter().map(|d| d.rule).collect::<Vec<_>>()
+        };
+        assert_eq!(deferred(true, Verb::Import), [Placement, AttestationCover, ImportedAttestation, Templates]);
+        assert_eq!(deferred(false, Verb::Import), [Placement, Templates]);
+        assert_eq!(deferred(true, Verb::Lock), [AttestationCover, Templates]);
+    }
 }

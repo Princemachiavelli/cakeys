@@ -376,3 +376,67 @@ pub fn create_selected<'a>(
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// keys.toml with one adopted pair and one pair that `create` makes, on two tokens.
+    fn config() -> Config {
+        cakeys_core::testing::config(
+            "[tokens.t]\ntokenLabel = \"t\"\n\n[tokens.u]\ntokenLabel = \"u\"\n\n\
+             [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
+             tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n\
+             tokens.u = { locator = { CKA_LABEL = \"k\" }, origin = \"create\" }\n",
+        )
+    }
+
+    /// A pair of another origin is refused only when the address names that pair: an object or a
+    /// spec, and its token. A selection that happens to hold only that pair skips it.
+    #[test]
+    fn only_a_named_pair_of_another_origin_is_refused() {
+        cakeys_profile::Set::activate_embedded().unwrap();
+        let cfg = config();
+        let registry = Registry::new();
+        let plan = |object, spec, token| plan_create(&cfg, object, spec, token, &Lock::default(), &registry);
+        for (object, spec) in [(None, None), (Some("k"), None), (None, Some("s"))] {
+            let skipped = plan(object, spec, Some("t")).map(|p| p.iter().map(|p| p.action).collect::<Vec<_>>());
+            if object.is_none() && spec.is_none() {
+                assert_eq!(skipped.unwrap(), [Action::Skip], "the token alone");
+            } else {
+                assert!(matches!(skipped, Err(KmError::Validation(_))), "{object:?} {spec:?}: {skipped:?}");
+            }
+        }
+    }
+
+    /// A failure ends the run at its pair: no later pair is reached, nothing is saved, and the
+    /// run's failure is that pair's.
+    #[test]
+    fn a_failure_ends_the_run_at_its_pair() {
+        let cfg = config();
+        let planned = |token| Planned {
+            spec: "s",
+            token,
+            object: "k",
+            action: Action::Create,
+            refusals: vec![],
+            deferred: vec![],
+            notes: vec![],
+            on_token: false,
+            failed: None,
+        };
+        let both = [planned("u"), planned("u")];
+        let ready: Vec<Ready> = both.iter().filter_map(Planned::ready).collect();
+        let open = |name: &str, _: &mut Notes| -> Result<Token> {
+            Err(KmError::Unavailable(format!("{name} is absent").into()))
+        };
+        let mut persist = |_: &Lock| -> Result<()> { panic!("nothing was made to save") };
+        let mut lock = Lock::default();
+        let done =
+            create_selected(&cfg, &ready, &open, &mut lock, LockWrite::Record, &mut persist, &mut Notes::default());
+        assert_eq!(done.reached.len(), 1);
+        assert!(!done.changed);
+        assert_eq!(done.failed().map(ToString::to_string).as_deref(), Some("unavailable: u is absent"));
+    }
+}

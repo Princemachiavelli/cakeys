@@ -852,8 +852,8 @@ impl Provider for Data {
 mod tests {
     use super::*;
 
-    /// A provider's template keeps one attribute of each type, so `set` replaces an attribute in
-    /// place.
+    /// A provider reads cakeys' template in order, and the template keeps one attribute of each
+    /// type, so `set` replaces an attribute in place.
     #[test]
     fn attributes_hold_one_of_each_type() {
         struct Vendor;
@@ -867,6 +867,8 @@ mod tests {
             // No security attribute ([`SECURITY`]) is changed: a vendor's own attribute, a use and
             // a subject.
             fn template(&self, _: &Template<'_>, attrs: &mut Attributes) -> Result<()> {
+                let built: Vec<_> = attrs.iter().cloned().collect();
+                assert_eq!(built, [Attribute::Token(false), Attribute::Wrap(true), Attribute::Unwrap(true)]);
                 attrs.set(Attribute::Wrap(false));
                 attrs.set(Attribute::Subject(b"v".to_vec()));
                 assert_eq!(attrs.remove(AttributeType::Unwrap), Some(Attribute::Unwrap(true)));
@@ -1000,5 +1002,24 @@ mod tests {
             }
             assert!(adjusted(&Sets(Attribute::Subject(b"s".to_vec()))).is_ok(), "{key:?}: not a security attribute");
         }
+    }
+
+    /// The refusal of a changed security attribute names the template it was refused in: which
+    /// half of which key, under which locator.
+    #[test]
+    fn a_refused_template_is_named_by_its_key_and_locator() {
+        let cfg = cakeys_core::testing::config(
+            "[tokens.t]\ntokenLabel = \"t\"\n\n\
+             [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
+             tokens.t = { locator = { CKA_LABEL = \"the-key\" }, origin = \"create\" }\n",
+        );
+        let t = Target::new(&cfg, "s", "t").unwrap();
+        let on = Declared::from(&t);
+        let built = crate::templates::generation_key(on, vec![]).unwrap();
+        let sets: &dyn Provider = &Sets(Attribute::Token(false));
+        let e = sets.adjusted(&Template::Generate(on, Half::Key), built).unwrap_err();
+        let text = e.to_string();
+        assert!(text.contains("the-key"), "{text}");
     }
 }
