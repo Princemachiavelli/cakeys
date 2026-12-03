@@ -3,10 +3,10 @@
 **Status: implemented on the fork, not filed or opened yet (2026-12-02).** The branch
 `jhoffer/enforced-source` on Princemachiavelli/kryoptic holds two commits on top of the gate-bug
 fix ([ISSUE-TRUSTED-VIA-GENERATE.md](ISSUE-TRUSTED-VIA-GENERATE.md), branch
-`jhoffer/trusted-via-generate`, commit `2f86b36`):
+`jhoffer/trusted-via-generate`, commit `a28d6c3`):
 
-- `ce2c2b9` rsa_aes: implement CKM_RSA_AES_KEY_WRAP
-- `b999fcd` token: let the SO set CKA_TRUSTED on a public or secret key
+- `d4ee07d` rsa_aes: implement CKM_RSA_AES_KEY_WRAP
+- `3b128f7` token: let the SO set CKA_TRUSTED on a public or secret key
 
 The feature depends on that fix: until it lands, a user can still make a trusted key through key
 generation, so an SO-only `CKA_TRUSTED` would not mean much. Open the bug-fix PR first and this one
@@ -34,7 +34,7 @@ Today this works with **SoftHSM as the source**. kryoptic 1.5.x cannot be the so
    `OAFlags::NeverSettable` (`src/object/key.rs`), so nobody could set it on create or on
    `C_SetAttributeValue`.
 
-   *Fix (`b999fcd`, `src/token.rs`):* when the token is logged in as `CKU_SO`,
+   *Fix (`3b128f7`, `src/token.rs`):* when the token is logged in as `CKU_SO`,
    `Token::create_object` and `Token::set_object_attrs` take `CKA_TRUSTED` out of the template for
    a public or secret key, run the rest through the factory's usual checks, and then apply the
    value. Everyone else, and every other object class, still gets the factory's refusal:
@@ -58,7 +58,7 @@ Today this works with **SoftHSM as the source**. kryoptic 1.5.x cannot be the so
    `CKM_AES_KEY_WRAP_KWP` but no RSA-AES composite. (The Rust *binding* is a separate matter,
    rust-cryptoki #377; kryoptic uses its own bindgen bindings and needs nothing from it.)
 
-   *Fix (`ce2c2b9`, new `src/rsa_aes.rs`, registered when both the `rsa` and `aes` features are
+   *Fix (`d4ee07d`, new `src/rsa_aes.rs`, registered when both the `rsa` and `aes` features are
    on):*
    - **Wrap:** make a temporary AES key of `ulAESKeyBits` (128, 192 or 256). Wrap it with
      `CKM_RSA_PKCS_OAEP` and `pOAEPParams`. Wrap the target under it with `CKM_AES_KEY_WRAP_KWP`
@@ -82,7 +82,7 @@ Today this works with **SoftHSM as the source**. kryoptic 1.5.x cannot be the so
   - It also passes on nssdb, CI's other configuration (242 tests,
     `KRYOPTIC_TESTS_DEFAULT_DB=nssdb`, features `nssdb,standard,dynamic`).
   - The 32 ossl tests and the integration targets pass.
-  - The first commit builds and passes on its own (231 tests at `ce2c2b9`).
+  - The first commit builds and passes on its own (231 tests at `d4ee07d`).
 - **The gate tests check the gate:**
   - With the token changes reverted, the `trusted` tests fail.
   - With the `so_authenticates` check removed, `test_nssdb_init_token` fails, because the PIN-less
