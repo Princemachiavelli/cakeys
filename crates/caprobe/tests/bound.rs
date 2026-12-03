@@ -91,9 +91,8 @@ fn untested(profile: &Profile, prefix: &str) -> Vec<String> {
 }
 
 /// The generation rows of the bindings, and the `[untested]` entries of what no binding covers.
-/// RSA 1024 is refused under one binding and generated under none, so it is a `no` row. A
-/// binding of an RSA size or a curve that `SoftHSM` refuses for its empty public template is a
-/// `no` row too.
+/// `SoftHSM` refuses every key pair for its empty public template, so each binding's RSA size or
+/// curve is a `no` row, and none of them is `[untested]`.
 #[test]
 fn each_binding_answers_for_its_own_curve_or_size() {
     let keys = || {
@@ -102,8 +101,7 @@ fn each_binding_answers_for_its_own_curve_or_size() {
             rsa("RSA_1024", 1024),
             rsa("RSA_2048", 2048),
             ec("EC_P256", "secp256r1", P256),
-            // The template names a curve that the module does not know.
-            ec("EC_P384", "secp384r1", &[0x06, 0x03, 0x2a, 0x03, 0x04]),
+            ec("EC_P384", "secp384r1", P384),
         ]
     };
     let Some(profile) = probed("bound-each-binding", keys) else { return };

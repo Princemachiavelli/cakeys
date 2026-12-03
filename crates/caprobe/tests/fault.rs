@@ -639,7 +639,9 @@ fn moves_start(w: &Workdir) -> u64 {
 /// the host decodes nothing. The unwrap row follows the module's refusal: its no, or no row for
 /// the `CKR_GENERAL_ERROR` with which `SoftHSM` refuses a corrupted blob. Either way the key left
 /// the token, so no note says that it left but never came back. In the first case the module
-/// also refuses `CKM_RSA_AES_KEY_WRAP`, so every blob that leaves is one that the host decodes.
+/// also refuses `CKM_RSA_AES_KEY_WRAP`: `SoftHSM` wraps with it under OAEP SHA-256 parameters, and
+/// the host decodes no such blob as SHA-256, so without the refusal a blob that the host does not
+/// decode would leave too.
 #[test]
 fn a_sealed_export_answers_for_the_blob_and_the_unwrap_for_its_return() {
     let Some(w) = scratch("fault-probe-sealed") else { return };
