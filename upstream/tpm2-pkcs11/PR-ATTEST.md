@@ -1,6 +1,11 @@
 # Draft PR for tpm2-software/tpm2-pkcs11: TPM attestation (CKM_TPM2_CERTIFY, attestation key, CKM_TPM2_ACTIVATE_CREDENTIAL)
 
-Status: **draft, not filed.** Branch `jhoffer_tpm2_attestation` of Princemachiavelli/tpm2-pkcs11 (pushed
+Status: **held, 2026-12-03, until #962 and #953 merge.** Then rebase (#953 conflicts in
+`encrypt.c`, `sign.c` and `tpm.c`; #954 and #936 in `sign.c`), add the open attestation requests
+#280 and #852 to the PR text, and ask again before opening. Upstream master has merged nothing
+since 2026-10-10.
+
+Earlier status: draft, not filed. Branch `jhoffer_tpm2_attestation` of Princemachiavelli/tpm2-pkcs11 (pushed
 2026-12-02): four commits on master `a5156c5`. Merges PR-CERTIFY.md, PR-AK.md and PR-ACT.md, which are
 superseded: the series is one PR.
 
