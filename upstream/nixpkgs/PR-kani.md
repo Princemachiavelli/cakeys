@@ -1,50 +1,66 @@
 # nixpkgs PR fact sheet: kani
 
 <!--
-DRAFT NOTE (delete before posting): nixpkgs CONTRIBUTING.md "Use of LLM output in prose" says PR
-descriptions must not contain LLM output, and PR summaries must disclose automation separately
-from commits. The text below was drafted by Claude. Treat it as a fact sheet: rewrite the
-summary in your own words, keep or adjust the disclosure line, and tick only boxes you have
-verified yourself. The commit carries `Assisted-by: Claude Code (Claude Opus 5.5)`.
+DRAFT NOTE (delete before posting): nixpkgs CONTRIBUTING.md "Use of LLM output in prose" bans
+LLM output in PR descriptions and in commit-message bodies (after the first line). Everything
+below was drafted by Claude. Treat it as a fact sheet: write the summary and any commit body in
+your own words, keep or adjust the disclosure line, and tick only the boxes you have verified
+yourself. The commit carries `Assisted-by: Claude Code (Claude Opus 5.5)`.
 -->
 
-Title: kani: init at 0.68.0
+**PR:** draft NixOS/nixpkgs#596902, title "kani: init at 0.68.0-unstable-2026-10-12". The body is
+nixpkgs' blank template; the owner writes the description.
 
-Opened as draft NixOS/nixpkgs#596902 (branch `kani-init`), with nixpkgs' blank template as the
-body. It was retitled on 2026-12-03 to "kani: init at 0.68.0-unstable-2026-10-12". It has three
-commits; squash them before marking it ready.
+**Branch:** `kani-init` on Princemachiavelli/nixpkgs. It is one commit, `25073f26f46e`, on
+master `35fb3ea7289d`, squashed and force-pushed on 2026-12-03. The commit has the subject and
+the `Assisted-by` trailer only.
 
-**Update 2026-12-03, the rustc 1.100 pin.** nixpkgs staging moves to rustc 1.100 and drops 1.99.
-Kani 0.68.0 fails on 1.100.0 with 31 rustc-internal errors. Kani commits were built on 1.100.0:
+**Commit body.** It is deliberately empty, because of the policy above. A body to retype in your
+own words (`git commit --amend`, then `git push --force-with-lease`) could say:
 
-| Kani | nightly | errors |
+> Kani's compiler links rustc's unstable internals, so it only builds with the rustc its pinned
+> nightly corresponds to. This pins the last Kani commit before its toolchain moved past the rustc
+> 1.100 branch point, backports the one upstream change it needs for 1.100, and builds it with
+> stable rustc 1.100 and RUSTC_BOOTSTRAP. Pick the next rev the same way when rustc moves.
+
+## Why a pinned commit instead of release 0.68.0
+
+nixpkgs staging moves to rustc 1.100 and drops 1.99. Kani 0.68.0 pins nightly-2026-08-21 and
+builds on 1.99.1, but fails on 1.100.0 with 31 rustc-internal errors. No Kani release or commit
+builds unchanged on 1.100.0. Each one below was built against `rustPackages_1_100`:
+
+| Kani | nightly | errors on 1.100.0 |
 |---|---|---|
-| main `02261a06` | 2026-11-23 | 70 |
-| `faffcee3b` | 2026-11-12 | 46 |
-| `0aac16ef6` | 2026-10-23 | 7 |
-| `8fe038913` | 2026-10-12 | 5 |
-| `a52785a9c` | 2026-09-25 | 2 |
+| main `02261a06` | 2026-11-23 | 70 (too new) |
+| `faffcee3b` | 2026-11-12 | 46 (too new) |
+| `0aac16ef6` | 2026-10-23 | 7 (too new) |
+| `8fe038913` | 2026-10-12 | 5 (too new) |
+| `a52785a9c` | 2026-09-25 | 2 (too old: `hir::ItemKind::Use`) |
+| 0.68.0 | 2026-08-21 | 31 |
 
-rustc 1.100 branched on 2026-09-26, between Kani's 09-25 pin and its next bump `08c1e7ca1`. The
-package therefore pins `a52785a9c` as `0.68.0-unstable-2026-10-12`. It applies that bump's
-`resolve.rs` hunk through `fetchpatch` with `includes`, which adapts Kani to rust-lang/rust#161349,
-the HIR `use` tree that shipped in 1.100. It builds with `rustPackages_1_100`, which is present on
-master (1.100.0) and on staging (1.100.1).
+rustc 1.100 branched from master on 2026-09-26 (merge base `fd9869585`). That falls between
+Kani's 09-25 pin (`a52785a9c`, the last commit before the bump) and its next toolchain bump,
+`08c1e7ca1` (to nightly-2026-10-11). The package pins `a52785a9c` as
+`0.68.0-unstable-2026-10-12`.
 
-On 1.100.0 the version check and `passthru.tests.proofs` pass ("2 successfully verified
-harnesses, 1 failures, 3 total"). Not re-run on the pin: the 153-test sample against the
-reference nightly build. The summary below still describes 0.68.0 on 1.99, so revise the rustc
-paragraph and the test sentence before retyping it.
+It applies one hunk of `08c1e7ca1` through `fetchpatch` with `includes`:
+`kani-compiler/src/kani_middle/resolve.rs`. That hunk adapts Kani to rust-lang/rust#161349, which
+keeps `use a::{b, c}` as one HIR item, and that change shipped in 1.100.
 
-Draft summary to retype (LLM-written; do not paste as-is):
+`RUSTC_BOOTSTRAP=1` does not widen the window. It only enables feature gates. kani-compiler's
+errors come from rustc-internal APIs that a given compiler either has or lacks.
+
+## Draft summary to retype (LLM-written; do not paste as-is)
 
 > Kani is a bit-precise model checker for Rust, backed by CBMC: https://github.com/model-checking/kani
 >
-> This builds Kani from source against nixpkgs' stable rustc. kani-compiler is a rustc driver, so
-> the build sets `RUSTC_BOOTSTRAP=1`, as Kani's own cargo config does. Kani 0.68.0 pins a nightly
-> from six days after rustc 1.99 branched, and it builds against 1.99.1 without patches. Because
-> it uses rustc internals, it has to move in lockstep with nixpkgs' rustc, so there is no
-> `updateScript`.
+> This builds Kani from source with nixpkgs' stable rustc 1.100 and `RUSTC_BOOTSTRAP=1`.
+> kani-compiler is a rustc driver: it links rustc's internal crates, which have no stable API, so it
+> builds only against a rustc close to the nightly Kani pins. No Kani release or commit builds on
+> 1.100 as is. This pins the last commit before Kani's toolchain passed the 1.100 branch point
+> (nightly-2026-09-25), and backports the one upstream change it needs for 1.100 (the `resolve.rs`
+> part of Kani's next toolchain bump). Kani and rustc must be updated together, so there is no
+> `updateScript`, and the package names `rustPackages_1_100` explicitly.
 >
 > The standard library that Kani rebuilds with `-Z build-std` comes from `rustPlatform.rustLibSrc`
 > and `rustVendorSrc`, so there is no IFD and nothing is downloaded at run time. The install
@@ -55,45 +71,42 @@ Draft summary to retype (LLM-written; do not paste as-is):
 > asked to replace with a source build. This PR is that source build.
 >
 > `passthru.tests.proofs` runs `cargo kani` on three harnesses (two must verify, one must fail).
-> I also ran a sample of 153 of Kani's own tests against this build and a build on Kani's pinned
-> nightly: every exit status matched.
 >
 > Only x86_64-linux is built and tested. The closure is about 2.7 GiB.
 >
 > AI disclosure: the package was written with Claude Code (Claude Opus 5.5), as the commit's
 > `Assisted-by` trailer says. I reviewed and tested it.
 
-Kani is a bit-precise model checker for Rust, backed by CBMC: <https://github.com/model-checking/kani>
+## Facts for the summary
 
-Facts for the summary:
-
-- Built from source against nixpkgs' stable rustc 1.99.1, no nightly toolchain. kani-compiler is a
-  rustc driver (`rustc_private`), so the build uses `RUSTC_BOOTSTRAP=1` (as clippy and
-  cuda-oxide do). Kani's own `.cargo/config.toml` already sets `RUSTC_BOOTSTRAP = "1"`.
-- Kani 0.68.0 pins nightly-2026-08-21 (1.100.0-nightly, 8925ea358). rustc 1.99 branched from
-  master on 2026-08-15 (merge base 0844f35a), six days earlier. kani-compiler 0.68.0 compiles
-  against 1.99.1 without source patches.
-- Kani rebuilds std with `-Z build-std`. Std's sources come from `rustPlatform.rustLibSrc` and its
+- Built from source against nixpkgs' `rustPackages_1_100` (1.100.0 on master; staging's default
+  is 1.100.1), with no nightly toolchain. kani-compiler is a rustc driver (`rustc_private`), so the
+  build uses `RUSTC_BOOTSTRAP=1`, as clippy and cuda-oxide do. Kani's own `.cargo/config.toml`
+  already sets `RUSTC_BOOTSTRAP = "1"`.
+- The package takes `rustPackages_1_100` explicitly instead of the default `rustc`. It builds on
+  master, where the default is still 1.99, and on staging. It also fails at eval, rather than in
+  the build, once 1.100 is removed.
+- Source: `fetchFromGitHub` at rev `a52785a9c3ca12cbf2512dc651440b627ce8792a` with
+  `fetchSubmodules = true`, so the `charon` submodule always matches the rev. Only the `llbc`
+  feature, which is off, uses charon, but cargo reads its manifest. The fetch also pulls the
+  unused `firecracker` and `tests/perf/s2n-quic` test submodules (about 55 of the source's 76 MB).
+- `kani --version` prints 0.68.0, the Cargo.toml version, so `preVersionCheck` checks for that
+  instead of the `-unstable` version.
+- Kani rebuilds std with `-Z build-std`. Std's sources come from `rustPlatform.rustLibSrc`, and its
   dependencies from `rustPlatform.rustVendorSrc`, joined into the cargo vendor dir as
-  vodozemac-wasm does, so there is no IFD.
-- One `substituteInPlace` in Kani's build tool: it adds `--sysroot` to the host rustflags of the
-  sysroot build. Without it, cargo looks for the library sources in rustc.unwrapped, which does
-  not have them.
-- Version coupling: kani-compiler uses rustc's internal APIs, so it must be bumped in lockstep
-  with nixpkgs' rustc. A rustc bump (1.100) may break this package. 0.68.0 is the latest Kani
-  release, and 0.67.0 pins nightly-2025-11-21. Kani main currently pins nightly-2026-11-23, so
-  until a new release ships, no Kani release targets a later rustc than 0.68.0 does. No
-  `updateScript`, because nix-update would not respect this coupling.
-- Runtime layout matches Kani's release bundle (`libexec/kani-<v>/{bin,lib,playback,no_core,
-  library,toolchain}`). `bin/kani` and `bin/cargo-kani` wrap kani-driver with the toolchain,
-  CBMC, Kissat and the C compiler on PATH.
-- CBMC 6.11.0 is what Kani 0.68.0 pins. Kani pins Kissat 4.0.1 and nixpkgs has 4.0.4. Kissat is
-  only used with `--solver kissat`.
-- Not included: kani-cov, cbmc-viewer (`--visualize`), and the LLBC/Aeneas backend (the `llbc`
-  feature is off; the charon submodule is fetched only because cargo reads its manifest).
-- x86_64-linux only: that is the only platform built and tested. Upstream also supports
+  vodozemac-wasm does. There is no IFD.
+- There is one `substituteInPlace` in Kani's build tool. It adds `--sysroot` to the host
+  rustflags of the sysroot build. Without it, cargo looks for the library sources in
+  rustc.unwrapped, which does not have them.
+- The runtime layout matches Kani's release bundle
+  (`libexec/kani-<v>/{bin,lib,playback,no_core,library,toolchain}`). `bin/kani` and
+  `bin/cargo-kani` wrap kani-driver with the toolchain, CBMC, Kissat and the C compiler on PATH.
+- CBMC 6.11.0 is what Kani pins. Kani pins Kissat 4.0.1, and nixpkgs has 4.0.4. Kissat is only
+  used with `--solver kissat`.
+- Not included: kani-cov, cbmc-viewer (`--visualize`) and the LLBC/Aeneas backend.
+- x86_64-linux only, because it is the only platform built and tested. Upstream also supports
   aarch64-linux and darwin.
-- Closure size is about 2.7 GiB (rustc, LLVM, gcc, CBMC).
+- The closure is about 2.7 GiB (rustc, LLVM, gcc, CBMC).
 
 ## Things done
 
@@ -115,27 +128,28 @@ Facts for the summary:
   - [ ] Module addition: when adding a new NixOS module.
   - [ ] Module update: when the change is significant.
 
-Testing done (facts):
+## Testing done (facts)
 
-- `nix-build -A kani -A kani.passthru.tests.proofs` on upstream/master 35fb3ea7289d (rustc
-  1.99.1). versionCheckHook passes (`Kani Rust Verifier 0.68.0`, `CBMC 6.11.0`).
-- `passthru.tests.proofs` runs `cargo kani` on a small crate with three harnesses: an arithmetic
-  property and a `Vec` push/pop with symbolic length (both must verify), and an
-  `Option::unwrap` on overflowing `checked_add` (must fail). Result: "2 successfully verified
-  harnesses, 1 failures, 3 total".
-- A deterministic sample (every 4th file) of 153 of the 610 non-fixme files in Kani 0.68.0's
-  `tests/kani`, run with `kani <file>` and the file's `kani-flags` with this build and with a
-  reference build of the same Kani on its pinned nightly-2026-08-21: every exit status matched.
-  127 verified, 18 `kani-verify-fail` tests exited 1 (17 confirmed as `VERIFICATION:- FAILED`),
-  and 8 failed identically in both for runner reasons: the runner copied single files, so
-  sibling helper files and the edition flag were missing. The verification lines (harness
-  results, `Complete -` summaries, failed checks, unsupported constructs) matched in 152 of
-  153 logs. The exception is `LayoutRandomization/should_fail.rs` (53 vs 50 of 210 checks
-  failed), which randomizes struct layout on each run.
-- For the `passthru.tests` crate, the stable and nightly builds produced the same set of 392
-  property checks and the same unsupported-construct warnings.
-- `ldd` on kani-compiler resolves librustc_driver from the toolchain and libLLVM from
-  `rustc.llvm`.
+- The pinned package, run 2026-12-03 with `nix-build -A kani -A kani.passthru.tests.proofs` on
+  `kani-init`, master `35fb3ea7289d`, `rustPackages_1_100` = rustc 1.100.0:
+  - both wrappers carry `kani-rust-toolchain-1.100.0`;
+  - versionCheckHook passes (`Kani Rust Verifier 0.68.0`);
+  - `passthru.tests.proofs` gives "2 successfully verified harnesses, 1 failures, 3 total";
+  - nixfmt is clean.
+- `passthru.tests.proofs` runs `cargo kani` on a small crate with three harnesses. An arithmetic
+  property and a `Vec` push/pop with symbolic length must both verify. An `Option::unwrap` on an
+  overflowing `checked_add` must fail.
+- Not yet done on the pin:
+  - a build against staging's exact rustc 1.100.1, which is not in the binary cache yet;
+  - `nixpkgs-vet`;
+  - the larger sample of Kani's own tests.
+- Earlier, for release 0.68.0 on rustc 1.99.1 (superseded by the pin):
+  - The sample was 153 of the 610 non-fixme files in `tests/kani` (every 4th file), run with
+    this build and with a reference build of Kani on its pinned nightly. Every exit status
+    matched.
+  - The verification lines matched in 152 of 153 logs. The exception randomizes struct layout
+    on each run.
+  - For the `passthru.tests` crate, both builds produced the same 392 property checks.
 
 Disclosure: drafted with Claude Code (Claude Opus 5.5). <!-- adjust -->
 
