@@ -1,0 +1,13 @@
+== A: kryoptic is the enforced source, SoftHSM holds the transport key
+rsa-pair: ok
+import: ok, CKA_TRUSTED = False
+wrap-refused: ok, refused with WrappingKeyHandleInvalid
+trust: ok, CKA_TRUSTED = True
+wrap sha1: ok, blob sizes (296, 1488)
+unwrap sha1: AES value matches = True, RSA private key modulus matches = True
+== B: SoftHSM wraps, kryoptic holds the transport key and unwraps
+rsa-pair: ok
+trust: ok, CKA_TRUSTED = True
+wrap sha1: ok, blob sizes (296, 1488)
+unwrap sha1: AES value matches = True, RSA private key modulus matches = True
+== all ok
