@@ -135,8 +135,7 @@ result-xcheck/run.sh <libkryoptic_pkcs11.so built from jhoffer/enforced-source>
   - **Already fixed on SoftHSM `main`** by softhsm/SoftHSMv2#833 (`de25233`, configurable OAEP
     parameters); there is no 2.7 maintenance branch. Against a `main` build (`8791ac1`), the
     same probe opens SoftHSM's SHA-256 blob under SHA-256 parameters and refuses it under SHA-1.
-    Upstream had no test for this. softhsm/SoftHSMv2#945 (draft) adds one: it opens the RSA part
-    with stand-alone OAEP and fails when SHA-1 is forced, as 2.7.0 did.
+    Nothing to report upstream; it only matters to users still on 2.7.0.
   - **No effect on cakeys today:** the SoftHSM profile records plain OAEP SHA-256 as refused
     (`wrap.rsa-oaep.SHA-256 = no`, `CKR_ARGUMENTS_BAD`), so camigrate always picks SHA-1 for a pair
     that includes SoftHSM.
