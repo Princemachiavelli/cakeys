@@ -1,8 +1,16 @@
 # kryoptic: SO-gated CKA_TRUSTED and CKM_RSA_AES_KEY_WRAP, so a trusted RSA KEK can wrap keys out
 
-**Status: feature request, not filed yet. Depends on the gate bug in
-[ISSUE-TRUSTED-VIA-GENERATE.md](ISSUE-TRUSTED-VIA-GENERATE.md) being resolved, since the correct
-fix for that bug is the same SO check this feature needs.**
+**Status: implemented on the fork, not filed or opened yet (2026-12-02).** The branch
+`jhoffer/enforced-source` on Princemachiavelli/kryoptic holds two commits on top of the gate-bug
+fix ([ISSUE-TRUSTED-VIA-GENERATE.md](ISSUE-TRUSTED-VIA-GENERATE.md), branch
+`jhoffer/trusted-via-generate`, commit `2f86b36`):
+
+- `c72e0a8` rsa_aes: implement CKM_RSA_AES_KEY_WRAP
+- `c914a47` token: let the SO set CKA_TRUSTED on a public or secret key
+
+The feature depends on that fix: until it lands, a user can still make a trusted key through key
+generation, so an SO-only `CKA_TRUSTED` would not mean much. Open the bug-fix PR first and this one
+after it, or stacked on it.
 
 ## What cakeys needs
 
@@ -10,61 +18,140 @@ camigrate's strongest migration exposure, `enforced`, moves an extractable key o
 token wrapped under the destination's RSA transport key, and only under that key: the source key
 carries `CKA_WRAP_WITH_TRUSTED = true`, and the source SO marks the imported transport public key
 `CKA_TRUSTED`, so no session — not even one holding the user PIN — can wrap the key out under a
-key of its own (docs/CAMIGRATE.md, phase 3b). The wrap itself is `CKM_RSA_AES_KEY_WRAP`
-(RSA-OAEP of a fresh AES KEK, then AES-KWP of the key material), which handles key material larger
-than the RSA modulus.
+key of its own (docs/CAMIGRATE.md, phase 3b). The SO does this with `C_CreateObject` of a
+wrap-only RSA public token object carrying `CKA_TRUSTED = true` (`create_trusted_copy`,
+crates/pkcs11/src/token/mod.rs). The wrap itself is `CKM_RSA_AES_KEY_WRAP` with
+`ulAESKeyBits = 256` (crates/camigrate/src/sealed.rs): RSA-OAEP of a fresh AES KEK, then AES-KWP
+of the key material, which handles key material larger than the RSA modulus.
 
-Today this works with **SoftHSM as the source** (SoftHSM can mark an RSA public key trusted and
-offers `CKM_RSA_AES_KEY_WRAP`). kryoptic cannot be the source of an `enforced` move, for two
-independent reasons, and the cakeys profile therefore records `move.trusted-wrap = no` for it.
+Today this works with **SoftHSM as the source**. kryoptic 1.5.x cannot be the source of an
+`enforced` move, for two independent reasons, and the cakeys profile therefore records
+`move.trusted-wrap = no` for it.
 
-## Two gaps
+## The two gaps, and how the branch closes them
 
-1. **No SO-gated way to mark a wrapping key `CKA_TRUSTED`.** On key factories `CKA_TRUSTED` is
-   `OAFlags::NeverSettable` (`src/object/key.rs`), so the SO cannot set it on create; on
-   certificates the create check rejects it outright "until we implement checking for SO auth"
-   (`src/object/certs.rs`). The one path that currently lets a user set it — key generation — is
-   the bug in the companion report, and must be *closed*, not relied on. What is missing is a
-   path where the **SO** (logged in as `CKU_SO`) may set `CKA_TRUSTED = true` on a wrapping key
-   and everyone else is refused.
+1. **No SO-gated way to mark a wrapping key `CKA_TRUSTED`.** On the key factories `CKA_TRUSTED` is
+   `OAFlags::NeverSettable` (`src/object/key.rs`), so nobody could set it on create or on
+   `C_SetAttributeValue`.
 
-2. **`CKM_RSA_AES_KEY_WRAP` is not implemented in the module.** kryoptic registers
-   `CKM_AES_KEY_WRAP_KWP` (`src/aes.rs`) but no RSA-AES composite wrap; a search of `src/` for
-   `RSA_AES_KEY_WRAP` finds only the binding constant. Without it an RSA transport key cannot wrap
-   arbitrary key material out of kryoptic. This is the *module* side only: the Rust binding for
-   the mechanism is already upstream (rust-cryptoki #377, approved), and SoftHSM already
-   implements the mechanism, so camigrate calls it today with SoftHSM as the source. What is
-   missing is kryoptic's own implementation of the mechanism.
+   *Fix (`c914a47`, `src/token.rs`):* when the token is logged in as `CKU_SO`,
+   `Token::create_object` and `Token::set_object_attrs` take `CKA_TRUSTED` out of the template for
+   a public or secret key, run the rest through the factory's usual checks, and then apply the
+   value. Everyone else, and every other object class, still gets the factory's refusal:
+   `CKR_ATTRIBUTE_TYPE_INVALID` on create, `CKR_ATTRIBUTE_READ_ONLY` on set. Generation, unwrap
+   and derive keep refusing `CKA_TRUSTED` for everyone (the bug fix). Other rules:
+   - the SO may also clear the attribute;
+   - a repeated `CKA_TRUSTED` in a template is `CKR_TEMPLATE_INCONSISTENT`;
+   - a non-modifiable key stays `CKR_ACTION_PROHIBITED`;
+   - the factories and their attribute flags are untouched.
 
-## Why they go together
+   Certificates keep their current behaviour. See the follow-up below, which is a separate gap.
 
-The right fix for the gate bug is a single SO-authorisation check on `CKA_TRUSTED` that applies to
-every path — create, set, generate, unwrap. Once that exists, granting the SO the ability to set
-`CKA_TRUSTED` on a wrapping key is a small extension of it rather than a new surface. Implementing
-`CKM_RSA_AES_KEY_WRAP` is then what turns a trusted RSA key into a usable transport KEK. The two
-together let kryoptic be an `enforced` source, matching SoftHSM, and let cakeys flip
-`move.trusted-wrap` to `yes` for kryoptic.
+2. **`CKM_RSA_AES_KEY_WRAP` was not implemented in the module.** kryoptic registered
+   `CKM_AES_KEY_WRAP_KWP` but no RSA-AES composite. (The Rust *binding* is a separate matter,
+   rust-cryptoki #377; kryoptic uses its own bindgen bindings and needs nothing from it.)
 
-## Scope note
+   *Fix (`c72e0a8`, new `src/rsa_aes.rs`, registered when both the `rsa` and `aes` features are
+   on):*
+   - **Wrap:** make a temporary AES key of `ulAESKeyBits` (128, 192 or 256). Wrap it with
+     `CKM_RSA_PKCS_OAEP` and `pOAEPParams`. Wrap the target under it with `CKM_AES_KEY_WRAP_KWP`
+     (RFC 5649, default IV). Output the RSA part, then the KWP part.
+   - **Unwrap:** split at the modulus length and reverse the two steps.
+   - **Temporary key:** it lives in an object marked for zeroization.
+   - **Sizes:** a size query or a short buffer is answered before anything is encrypted.
+   - **Errors:** an OAEP failure, a temporary key of the wrong size and a KWP failure all return
+     `CKR_WRAPPED_KEY_INVALID`.
+   - **Reuse:** the mechanism calls `RsaPKCSOperation::wrap/unwrap` and
+     `AesOperation::wrap/unwrap`, so a wrap-only RSA key (`CKA_ENCRYPT`/`CKA_DECRYPT` false)
+     works. It is not in the FIPS indicator tables, so it reports as not approved.
 
-This is additive and does not block anything in cakeys now: `enforced` already works with SoftHSM
-as the source, and kryoptic remains a fine `enforced` *destination* (it holds the transport
-private key and unwraps). The request is only about kryoptic being the *source*.
+## Verification (2026-12-02, built from the branch: default features, system OpenSSL 3)
 
-## Draft (file after the gate bug is accepted)
+- **Unit tests:** six new tests in `src/tests/rsa_aes.rs` and `src/tests/trusted.rs`. The full
+  lib suite passes (234 tests), as do the 32 ossl tests and the integration targets. Each of the
+  two commits builds and passes on its own (231 tests at `c72e0a8`).
+- **The gate tests check the gate:** with `src/token.rs` reverted, all three `trusted` tests fail.
+- **The format is checked, not only the roundtrip:**
+  - `test_rsa_aes_key_wrap_secret` opens each blob a second way, using stand-alone
+    `CKM_RSA_PKCS_OAEP` `C_Decrypt` on the first modulus-length bytes and stand-alone
+    `CKM_AES_KEY_WRAP_KWP` `C_UnwrapKey` on the rest.
+  - `test_wrap_with_trusted_rsa_aes` runs camigrate's `enforced` flow end to end:
+    1. The SO creates the trusted wrap-only copy.
+    2. The user's `CKA_WRAP_WITH_TRUSTED` key is refused under the user's own AES key and under
+       the untrusted original.
+    3. Under the trusted copy it moves, and the private half restores the same value.
+- **Interop with SoftHSM 2.7.0, both directions:** see
+  [xcheck-rsa-aes/](xcheck-rsa-aes/), with its recorded output in `run.txt`.
+  - In direction A, kryoptic is the `enforced` source. Its SO marks a copy of SoftHSM's transport
+    key trusted, and SoftHSM unwraps kryoptic's blobs of an AES-256 key and an RSA-2048 private
+    key (PKCS#8).
+  - In direction B, SoftHSM wraps and kryoptic unwraps.
+  - All values match. The untrusted copy is refused with `CKR_WRAPPING_KEY_HANDLE_INVALID`.
 
-**Title:** Allow the SO to mark a wrapping key `CKA_TRUSTED`, and implement `CKM_RSA_AES_KEY_WRAP`
+Running it:
 
-**Body:** Two related capabilities that together let a trusted RSA key wrap keys out of a token
-under PKCS#11's "wrap with trusted" policy:
+```text
+nix build --impure -f upstream/kryoptic/xcheck-rsa-aes/env.nix -o result-xcheck
+result-xcheck/run.sh <libkryoptic_pkcs11.so built from jhoffer/enforced-source>
+```
 
-- a path for the SO (and only the SO) to set `CKA_TRUSTED = true` on a secret or public wrapping
-  key — the same SO check that should gate `CKA_TRUSTED` everywhere once
-  (see the generation-gate bug);
-- an implementation of `CKM_RSA_AES_KEY_WRAP` (RSA-OAEP-wrapped AES KEK + AES-KWP of the
-  payload), so such an RSA key can wrap key material larger than its modulus. SoftHSM already
-  implements this mechanism, so it is a known quantity to match.
+## Findings along the way
 
-Use case: a backup/migration flow where a key marked `CKA_WRAP_WITH_TRUSTED` may only be exported
-under a transport key the SO has blessed, so the authenticated user cannot exfiltrate it under an
-arbitrary KEK.
+- **SoftHSM 2.7.0's `CKM_RSA_AES_KEY_WRAP` ignores `pOAEPParams->hashAlg`.** It uses OAEP SHA-1
+  whatever hash is asked for. This is a SoftHSM bug.
+  - **Evidence** ([xcheck-rsa-aes/hash-probe.txt](xcheck-rsa-aes/hash-probe.txt)): a blob SoftHSM
+    wraps with SHA-256 parameters is refused by kryoptic under those parameters
+    (`CKR_WRAPPED_KEY_INVALID`), and unwraps correctly under SHA-1 parameters. SoftHSM unwraps its
+    own SHA-256 blobs because it makes the same substitution on both sides.
+  - **kryoptic follows the hash it is given:** its SHA-256 RSA part is opened by kryoptic's
+    OpenSSL-backed stand-alone OAEP. So kryoptic and SoftHSM interoperate on RSA-AES only with
+    SHA-1.
+  - **No effect on cakeys today:** the SoftHSM profile records plain OAEP SHA-256 as refused
+    (`wrap.rsa-oaep.SHA-256 = no`, `CKR_ARGUMENTS_BAD`), so camigrate always picks SHA-1 for a pair
+    that includes SoftHSM.
+  - **Why it went unnoticed:** the profile lists `CKM_RSA_AES_KEY_WRAP` as "unprobed", and a probe
+    that wraps and unwraps within one module would not catch this. A cross-module check would.
+- **A user can set `CKA_TRUSTED` on a certificate with `C_SetAttributeValue`.** This is a separate
+  gap from the wrapping one.
+  - **Cause:** the certificate factory declares `CKA_TRUSTED` `Defval` only
+    (`src/object/certs.rs`), and its create check refuses `true` "until we implement checking for
+    SO auth". The set path has no matching check, so the generic `check_set_attributes` lets it
+    through.
+  - **Confirmed at runtime on the branch:** a USER session gets `CKR_OK` and the certificate then
+    reads `CKA_TRUSTED = true`.
+  - **Impact:** this concerns certificate trust (applications that take trusted certificates as
+    anchors), not key wrapping, so this branch leaves it alone.
+  - **Possible fix:** the same `so_trusted` path would close it if `CKO_CERTIFICATE` were added to
+    its classes and `CKA_TRUSTED` were made `NeverSettable` on the certificate factory. It deserves
+    its own issue and PR.
+
+## PR draft (after the gate-bug PR)
+
+**Title:** Allow the SO to set `CKA_TRUSTED` on wrapping keys, and implement
+`CKM_RSA_AES_KEY_WRAP`
+
+**Body:**
+
+This lets a trusted RSA key wrap keys out of a token under PKCS#11's "wrap with trusted" policy.
+That is the setup a backup or migration flow needs when a key marked `CKA_WRAP_WITH_TRUSTED` may
+only leave under a transport key the SO has approved. The authenticated user then cannot export it
+under a key of their own.
+
+- **`token: let the SO set CKA_TRUSTED on a public or secret key`**
+  - PKCS#11 reserves setting `CKA_TRUSTED = CK_TRUE` to the SO. When the SO is logged in,
+    `C_CreateObject` and `C_SetAttributeValue` now accept `CKA_TRUSTED` on public and secret keys.
+  - Everyone else still gets the existing refusal.
+  - Builds on the gate-fix PR (#NNN), which closes generation, unwrap and derive for every user.
+- **`rsa_aes: implement CKM_RSA_AES_KEY_WRAP`**
+  - Implements the composite mechanism: RSA-OAEP of a temporary AES key, then AES-KWP (RFC 5649)
+    of the key material. A trusted RSA key can then wrap private keys and other material larger
+    than its modulus.
+  - Tested against SoftHSM 2.7.0 in both directions (OAEP SHA-1; SoftHSM ignores other hashes for
+    this mechanism).
+
+**Tests:**
+- New unit tests cover the SO and user paths on create and set, for token and session objects.
+- The wrap tests check each AES size and an RSA private key.
+- A decomposed check opens the blob with stand-alone OAEP and KWP.
+- The parameter, key-type, length and tampering refusals are covered.
+- An end-to-end wrap-with-trusted flow is included.

@@ -1,0 +1,7 @@
+rsa-pair: ok
+trust: ok, CKA_TRUSTED = True
+wrap sha256: ok, blob sizes (296, 1480)
+-- kryoptic unwraps SoftHSM's blob with the SHA-256 parameters it was wrapped with:
+pkcs11.exceptions.WrappedKeyInvalid
+-- and with SHA-1 parameters:
+unwrap sha1: AES value matches = True, RSA private key modulus matches = True
