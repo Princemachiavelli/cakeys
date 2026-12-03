@@ -444,8 +444,17 @@ mod tests {
         );
         let e = rsa_encrypt(spki, RsaPadding::OaepSha512, fresh.as_slice()).unwrap_err();
         assert!(matches!(&e, KmError::Unsupported(m) if m.contains("at most 0 bytes")), "{e}");
-        // A message of exactly the maximum length is encrypted.
-        rsa_encrypt(spki, RsaPadding::Oaep(OaepHash::Sha256), &[1u8; 62]).unwrap();
+        // A message of exactly the maximum length is encrypted, and one byte more is refused.
+        for (padding, room) in [
+            (RsaPadding::Pkcs1v15, 117),
+            (RsaPadding::Oaep(OaepHash::Sha1), 86),
+            (RsaPadding::Oaep(OaepHash::Sha256), 62),
+        ] {
+            rsa_encrypt(spki, padding, &vec![1u8; room]).unwrap();
+            let e = rsa_encrypt(spki, padding, &vec![1u8; room + 1]).unwrap_err();
+            let said = format!("carries at most {room} bytes in a 1024-bit modulus, not {}", room + 1);
+            assert!(matches!(&e, KmError::Unsupported(m) if m.contains(&said)), "{padding:?}: {e}");
+        }
         assert_ne!(*fresh, *secret().unwrap(), "a fresh secret each time");
     }
 
@@ -482,6 +491,8 @@ mod tests {
 
         assert_eq!(rsa_modulus_len(spki.as_bytes()).unwrap(), 256);
         assert!(matches!(rsa_modulus_len(b"no key"), Err(KmError::Unsupported(_))));
+        assert!(rsa_computes_with(spki.as_bytes()));
+        assert!(!rsa_computes_with(b"no key"));
     }
 
     /// A key that is bound to another RSA signature makes its proof with that signature. PSS with

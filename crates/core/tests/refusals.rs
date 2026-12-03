@@ -117,6 +117,7 @@ fn every_object_is_typed_at_load() {
     let unused = |object: &str| format!("{}\n[objects.unused]\n{object}\n", keys(EC, SIGN, ""));
     for (object, code, why) in [
         ("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nmodulusBits = 2048", 17, "modulusBits applies to CKK_RSA"),
+        (&format!("{EC}\nmodulusBits = 2048"), 17, "modulusBits applies to CKK_RSA"),
         ("class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"\ncurve = \"secp256r1\"", 17, "curve applies to"),
         ("class = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"P-256\"\nvalueLen = 32", 17, "valueLen applies"),
         ("class = \"CKO_DATA\"\nkeyType = \"CKK_AES\"", 17, "keyType applies to keys only"),
@@ -135,6 +136,12 @@ fn every_object_is_typed_at_load() {
     let des3 = load(&unused("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_DES3\"")).unwrap();
     let kind = des3.object("unused").unwrap().kind();
     assert_eq!(kind, ObjectKind::Secret { key_type: KeyType::Des3, value_len: Some(24) });
+    assert_eq!(des3.object("unused").unwrap().curve(), None);
+    // An EC or Edwards key's curve is parsed with its type.
+    let ed =
+        load(&unused("class = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC_EDWARDS\"\ncurve = \"edwards25519\"")).unwrap();
+    assert_eq!(ed.object("unused").unwrap().curve(), Some(Curve::Ed25519));
+    assert_eq!(ed.object("o").unwrap().curve(), Some(Curve::P256));
 }
 
 /// A configuration that loads is usable. Every rule that needs only keys.toml is checked at load,
@@ -196,6 +203,13 @@ fn names_that_select_nothing_are_refused() {
         let e = cfg.address(object, spec, token).unwrap_err();
         assert!(matches!(&e, KmError::Validation(m) if m.contains(why)), "{why}: {e}");
     }
+    // An address whose parts all exist but select no pair is invalid too, not ambiguous.
+    let other = load(&format!("{}\n[tokens.u]\ntokenLabel = \"u\"\n", keys(EC, SIGN, ""))).unwrap();
+    for (spec, why) in [(None, "no spec places object 'o' on token 'u'"), (Some("s"), "through spec 's' on token 'u'")]
+    {
+        let e = other.address(Some("o"), spec, Some("u")).unwrap_err();
+        assert!(matches!(&e, KmError::Validation(m) if m.contains(why)), "{why}: {e}");
+    }
     let two = keys(EC, SIGN, "")
         + "\n[specs.s2]\nobject = \"o\"\nattributes = { CKA_SIGN = true }\ntokens.t = { locator = { CKA_LABEL = \"o2\" }, origin = \"adopt\" }\n";
     assert!(matches!(load(&two).unwrap().address(Some("o"), None, None), Err(KmError::Ambiguous(_))));
@@ -219,7 +233,12 @@ fn token_and_creation_rules_are_checked_at_load() {
         with_token("provider = \"softhsm\"\nmoduleProfile = \"aws-cloudhsm/5.18+hsm2m-non-fips\""),
         "is not of provider 'softhsm''s family",
     );
-    load(&with_token("moduleProfile = \"aws-cloudhsm/5.18+hsm2m-non-fips\"")).unwrap();
+    // The provider that keys.toml names is `provider`, or else the family of `moduleProfile`, or
+    // else none, and the run detects it.
+    let named = |line: &str| load(&with_token(line)).unwrap().tokens()["t"].named_provider().map(str::to_owned);
+    assert_eq!(named("moduleProfile = \"aws-cloudhsm/5.18+hsm2m-non-fips\""), Some("aws-cloudhsm".into()));
+    assert_eq!(named("provider = \"softhsm\""), Some("softhsm".into()));
+    assert_eq!(named(""), None);
     refused(with_token("probe = { scratchId = \"zz\" }"), "is not a hex CKA_ID");
     refused(with_token("probe = { scratchId = \"\" }"), "is not a hex CKA_ID");
     // The probe's scratch slot must not be a slot in which keys.toml keeps a key on that token, in
