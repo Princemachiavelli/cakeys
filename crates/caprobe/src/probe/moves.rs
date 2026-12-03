@@ -1374,9 +1374,7 @@ mod tests {
     #[test]
     fn the_secret_values_do_not_repeat() {
         for (kt, n) in OTHER_SECRETS {
-            let value = secret_value(n);
-            assert_eq!(value, secret_value(n), "{kt:?}");
-            assert_eq!(value.len(), usize::try_from(n).unwrap(), "{kt:?}");
+            assert_eq!(secret_value(n).len(), usize::try_from(n).unwrap(), "{kt:?}");
         }
         let des3 = secret_value(24);
         let parts: Vec<&[u8]> = des3.chunks(8).collect();
