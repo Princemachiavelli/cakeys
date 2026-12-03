@@ -1,6 +1,18 @@
 # Draft PR for parallaxsecond/rust-cryptoki: tolerate nonzero reserved `CK_INFO.flags`
 
-Status: **draft, not filed.** Branch `jhoffer/Accept-nonzero-reserved-CK_INFO-flags` of Princemachiavelli/rust-cryptoki (pushed):
+Status: **not filing (2026-12-03): no known module needs it.** On 2026-12-03 `C_GetInfo`
+returned `flags = 0` for every module that could be run here: SoftHSM 2.7.0, kryoptic 1.5.4,
+OpenSC 0.27.1 (both libraries), ykcs11 2.7.3, tpm2-pkcs11 1.10.1, p11-kit-proxy and -trust 0.26.5,
+NSS softokn and its test module 3.125, yubihsm_pkcs11 2.8.0 and Belgian eID 5.1.31.
+
+The modules that can't run without live services are kmsp11, AWS CloudHSM and opencryptoki.
+cakeys' live CloudHSM and Cloud KMS profiles were probed at `e15d86c` with the unpatched crate,
+which reads `C_GetInfo`, and they succeeded. kmsp11's own `NewCkInfo()` sets 0.
+
+No report anywhere names a module that sets these flags. The cakeys patch
+`nix/patches/cryptoki-nonzero-info-flags.patch` (dc3c9c4) has no known consumer either.
+
+Earlier status: draft, not filed. Branch `jhoffer/Accept-nonzero-reserved-CK_INFO-flags` of Princemachiavelli/rust-cryptoki (pushed):
 one commit, 9fc9bf6, on main as of 065d17d (2026-11-18). The title and
 body below are the commit message without its trailers.
 
