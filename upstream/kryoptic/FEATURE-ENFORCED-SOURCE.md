@@ -173,13 +173,14 @@ under a key of their own.
   - Everyone else still gets the existing refusal.
   - Only a storage backend whose SO has a PIN of its own takes this path (sqlite). On nssdb, whose
     SO logs in without a PIN, `CKA_TRUSTED` stays unsettable.
-  - Builds on the gate-fix PR (#NNN), which closes generation, unwrap and derive for every user.
+  - Builds on the gate-fix PR (#623), which closes generation, unwrap and derive for every user.
 - **`rsa_aes: implement CKM_RSA_AES_KEY_WRAP`**
   - Implements the composite mechanism: RSA-OAEP of a temporary AES key, then AES-KWP (RFC 5649)
     of the key material. A trusted RSA key can then wrap private keys and other material larger
     than its modulus.
-  - Tested against SoftHSM 2.7.0 in both directions (OAEP SHA-1; SoftHSM ignores other hashes for
-    this mechanism).
+  - Tested against SoftHSM 2.7.0 in both directions with OAEP SHA-1. SoftHSM 2.7.0 ignores the
+    requested hash for this mechanism. SoftHSM main honours it (softhsm/SoftHSMv2#833), and
+    kryoptic opens its SHA-256 blobs.
 
 **Tests:**
 - New unit tests cover the SO and user paths on create and set, for token and session objects.
