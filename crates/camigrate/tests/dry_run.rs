@@ -2647,7 +2647,8 @@ fn tpm2_ptool_imports_under_the_locator_id() {
     let body = "[objects.pid]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n".to_owned()
         + &Env::spec("pid-src", "pid", attributes, &[soft], "pid-src", CREATE)
         + &target("pid-tpm", "0a01")
-        + &target("pid-bad", "ff");
+        + &target("pid-bad", "ff")
+        + &target("pid-path", "0a02");
     e.config(&body);
     let o = e.cakeys(soft, &["create", "--spec", "pid-src", "--token", "softhsm"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
@@ -2683,6 +2684,61 @@ fn tpm2_ptool_imports_under_the_locator_id() {
         .unwrap();
     assert!(list.status.success(), "{}", String::from_utf8_lossy(&list.stderr));
     assert!(!String::from_utf8_lossy(&list.stdout).contains("pid-bad"), "an object was left on the TPM under pid-bad");
+    // Without `tpm2_ptool` on PATH, the path is one that this host cannot take (15), not a
+    // failure of the tool (16), and the lock records nothing.
+    let bare = e.dir.join("no-tools");
+    std::fs::create_dir_all(&bare).unwrap();
+    let mut vars: Vec<(&'static str, &str)> = soft.env.to_vec();
+    vars.push(("PATH", bare.to_str().unwrap()));
+    let o = e.run_alone(&Ref { env: ref_env(&vars), ..soft.clone() }, &migrate("pid-path"));
+    assert_eq!(code(&o), 15, "{}", stderr(&o));
+    assert!(stderr(&o).contains("tpm2_ptool is not on PATH"), "{}", stderr(&o));
+    let lock = std::fs::read_to_string(e.dir.join("keys.lock")).unwrap();
+    assert!(!lock.contains("pid-path"), "{lock}");
+}
+
+/// Checks that `tpm2_ptool import` is refused (13), in the plan and in the run, where the key's
+/// public half already sits under the locator. The tool creates the whole key pair, so it cannot
+/// reuse that public key object as an import through the module would, and the TPM is left as it
+/// was.
+#[test]
+fn tpm2_ptool_refuses_a_locator_that_holds_the_public_half() {
+    let Some(e) = env("ptool-half") else { return };
+    let Some([soft, tpm]) = e.needs("ptool-half", ["softhsm", "tpm2"]) else { return };
+    let attributes = "attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }\n";
+    let body = "[objects.ph]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"\nmodulusBits = 2048\n\n".to_owned()
+        + &Env::spec("ph-src", "ph", attributes, &[soft], "ph-src", CREATE)
+        + &Env::spec("ph-tpm", "ph", attributes, &[tpm], "ph-tpm", IMPORT);
+    e.config(&body);
+    let o = e.cakeys(soft, &["create", "--spec", "ph-src", "--token", "softhsm"]);
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    // The key's public half, planted on the TPM under the target's label.
+    let source = open_session(&soft.module, soft.token_label, "1234");
+    let public = source
+        .find_objects(&[Attribute::Class(ObjectClass::PUBLIC_KEY), Attribute::Label(b"ph-src".to_vec())])
+        .unwrap();
+    let parts = source
+        .get_attributes(
+            public[0],
+            &[cryptoki::object::AttributeType::Modulus, cryptoki::object::AttributeType::PublicExponent],
+        )
+        .unwrap();
+    drop(source);
+    let mut t = vec![
+        Attribute::Class(ObjectClass::PUBLIC_KEY),
+        Attribute::KeyType(KeyType::RSA),
+        Attribute::Token(true),
+        Attribute::Label(b"ph-tpm".to_vec()),
+    ];
+    t.extend(parts);
+    open_session(&tpm.module, tpm.token_label, "1234").create_object(&t).unwrap();
+    let lock = std::fs::read(e.dir.join("keys.lock")).unwrap();
+    let args = ["migrate", "ph", "--from", "softhsm", "--to", "tpm2", "--spec", "ph-tpm", "--allow-host-plaintext"];
+    let o = e.run(soft, &args);
+    assert_eq!(code(&o), 13, "{}", stderr(&o));
+    assert!(stderr(&o).contains("objects already sit under the locator of 'ph'"), "{}", stderr(&o));
+    assert_eq!(std::fs::read(e.dir.join("keys.lock")).unwrap(), lock, "a refused move changed the lock");
+    assert_eq!(open_session(&tpm.module, tpm.token_label, "1234").labelled("ph-tpm").len(), 1, "the tool ran");
 }
 
 /// Checks the reopen after `tpm2_ptool import`, which opens the token again to see the key. A
@@ -3083,6 +3139,10 @@ fn key_files_carry_one_key_and_its_certificate() {
     let o = import(&p8, &pass);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     assert_said!(stderr(&o), @"note: 'fk' (spec 'fk-kry') on token 'kryoptic' is already realised and verifies; nothing to import");
+    // The PKCS#12 again: its key and its certificate are both there, so the plan, as the run,
+    // imports nothing and refuses nothing.
+    let o = import(&p12, &pass);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
     // Where the lock pairs no certificate with the key, the PKCS#12's key is imported and its
     // certificate is not, and both the plan and the run say so.
     if let Some(der) = named("kryoptic-der") {
