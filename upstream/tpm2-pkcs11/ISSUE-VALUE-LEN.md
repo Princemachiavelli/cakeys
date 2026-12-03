@@ -1,5 +1,10 @@
 # tpm2-pkcs11: a secret key made by C_CreateObject has no CKA_VALUE_LEN
 
+**Status: parked, 2026-12-03. Not filing.** cakeys does not use this fix (its vendored
+tpm2-pkcs11 does not apply 0005). If the open, approved #953 merges, the defect remains only for
+readable generic secrets. Those secrets are unusable anyway without `CKA_ALLOWED_MECHANISMS`
+(#956). Look at this again only if that case comes to matter.
+
 **Verdict: reproduced on 1.10.1 (nixpkgs) with swtpm. The cause is in master a5156c5, and a
 small patch is attached and tested.** No issue or PR covers this. Searches for `CKA_VALUE_LEN`,
 "C_CreateObject AES" and "secret key C_CreateObject" found only these neighbours:
