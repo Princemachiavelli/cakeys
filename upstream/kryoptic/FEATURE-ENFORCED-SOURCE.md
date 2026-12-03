@@ -130,8 +130,13 @@ result-xcheck/run.sh <libkryoptic_pkcs11.so built from jhoffer/enforced-source>
     (`CKR_WRAPPED_KEY_INVALID`), and unwraps correctly under SHA-1 parameters. SoftHSM unwraps its
     own SHA-256 blobs because it makes the same substitution on both sides.
   - **kryoptic follows the hash it is given:** its SHA-256 RSA part is opened by kryoptic's
-    OpenSSL-backed stand-alone OAEP. So kryoptic and SoftHSM interoperate on RSA-AES only with
-    SHA-1.
+    OpenSSL-backed stand-alone OAEP. So kryoptic and SoftHSM 2.7.0 interoperate on RSA-AES only
+    with SHA-1.
+  - **Already fixed on SoftHSM `main`** by softhsm/SoftHSMv2#833 (`de25233`, configurable OAEP
+    parameters); there is no 2.7 maintenance branch. Against a `main` build (`8791ac1`), the
+    same probe opens SoftHSM's SHA-256 blob under SHA-256 parameters and refuses it under SHA-1.
+    Upstream had no test for this. softhsm/SoftHSMv2#945 (draft) adds one: it opens the RSA part
+    with stand-alone OAEP and fails when SHA-1 is forced, as 2.7.0 did.
   - **No effect on cakeys today:** the SoftHSM profile records plain OAEP SHA-256 as refused
     (`wrap.rsa-oaep.SHA-256 = no`, `CKR_ARGUMENTS_BAD`), so camigrate always picks SHA-1 for a pair
     that includes SoftHSM.
