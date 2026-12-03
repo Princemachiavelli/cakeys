@@ -1,0 +1,12 @@
+secret: CKA_WRAP_WITH_TRUSTED = True
+FAIL  control: wrap under an untrusted AES key (must fail): WrappingKeyHandleInvalid
+FAIL  C_CreateObject: an AES key with CKA_TRUSTED = true: AttributeTypeInvalid
+OK    C_GenerateKey: an AES key with CKA_TRUSTED = true, as the user
+  its CKA_TRUSTED = True
+OK    wrap the WRAP_WITH_TRUSTED secret under it (CKM_AES_KEY_WRAP)
+  40 bytes of wrapped secret, under a key the user chose
+OK    C_GenerateKey: a generated AES key with CKA_LOCAL = false (a provenance lie)
+  its CKA_LOCAL = True (generation always sets this true)
+OK    C_GenerateKeyPair: an RSA public key with CKA_TRUSTED = true, as the user
+  its CKA_TRUSTED = True
+OK    wrap the secret under it (CKM_RSA_PKCS_OAEP, SHA-1)
