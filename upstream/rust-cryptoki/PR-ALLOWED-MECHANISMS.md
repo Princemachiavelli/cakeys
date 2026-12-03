@@ -1,7 +1,9 @@
 # Draft PR for parallaxsecond/rust-cryptoki: keep unnamed `CKA_ALLOWED_MECHANISMS` entries
 
-Status: **draft, not filed.** Branch `jhoffer/Keep-unnamed-CKA_ALLOWED_MECHANISMS-entries` of Princemachiavelli/rust-cryptoki (pushed):
-one commit, c421b19, on main as of 065d17d (2026-11-18). The title and
+Status: **held, 2026-12-03, until the open rust-cryptoki PRs (#373, #376, #377, #380) are
+reviewed.** Still needed: cakeys applies it as `nix/patches/cryptoki-allowed-mechanisms-unnamed.patch`.
+Branch `jhoffer/Keep-unnamed-CKA_ALLOWED_MECHANISMS-entries` of Princemachiavelli/rust-cryptoki (pushed):
+one commit, c421b19, on main as of 065d17d (committed 2026-12-02). The title and
 body below are the commit message without its trailers.
 
 - Prior art checked 2026-12-02 (`gh pr list` / `gh issue list`, "allowed mechanisms",
