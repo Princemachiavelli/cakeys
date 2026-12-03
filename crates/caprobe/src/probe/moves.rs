@@ -1321,6 +1321,68 @@ mod tests {
         assert_eq!(ways(&[], &[wrong], &["a: refused"]).rows(), SealedRows::UnwrapNo(wrong.into()));
     }
 
+    /// A DER element reads back as what was encoded, with each length form that the mark
+    /// certificate can need: short, one length byte (128 to 255) and two.
+    #[test]
+    fn a_der_element_reads_back_as_encoded() {
+        for n in [0, 127, 128, 200, 255, 256, 1000] {
+            let contents = vec![0x5a; n];
+            let tlv = der_tlv(0x04, &contents).unwrap();
+            let after = [&tlv[..], b"rest"].concat();
+            assert_eq!(der_element(&after), Some((&tlv[..], &b"rest"[..])), "{n}");
+            assert_eq!(der_contents(&tlv), Some(&contents[..]), "{n}");
+        }
+    }
+
+    /// The host decodes a blob in each sealed way, under a KEK of each AES size, when the blob is
+    /// in the standard encoding that another token reads.
+    #[test]
+    fn the_host_decodes_each_sealed_way() {
+        use aes_kw::cipher::KeyInit as _;
+        use rsa::pkcs8::DecodePrivateKey as _;
+        let key = rsa::PrivateKey::from_pkcs8_der(TRANSPORT_KEY).unwrap();
+        let public = key.to_public_key();
+        let oaep = |hash, m: &[u8]| match hash {
+            OaepHash::Sha1 => public.encrypt(&mut getrandom::SysRng, rsa::Oaep::<sha1::Sha1>::new(), m).unwrap(),
+            OaepHash::Sha256 => public.encrypt(&mut getrandom::SysRng, rsa::Oaep::<sha2::Sha256>::new(), m).unwrap(),
+        };
+        let kwp = |kek: &[u8], m: &[u8]| {
+            let mut out = vec![0u8; m.len() + 16];
+            let n = match kek.len() {
+                16 => aes_kw::KwpAes128::new_from_slice(kek).unwrap().wrap_key(m, &mut out).unwrap().len(),
+                24 => aes_kw::KwpAes192::new_from_slice(kek).unwrap().wrap_key(m, &mut out).unwrap().len(),
+                _ => aes_kw::KwpAes256::new_from_slice(kek).unwrap().wrap_key(m, &mut out).unwrap().len(),
+            };
+            out.truncate(n);
+            out
+        };
+        let value = secret_value(32);
+        let decode = |way, kek, blob| host_decode(way, &Wrapped { kek, key: blob }, &key);
+        for hash in [OaepHash::Sha1, OaepHash::Sha256] {
+            assert_eq!(decode(Sealed::Direct(hash), None, oaep(hash, &value)), Some(value.clone()));
+            for kek in AES_KEYS {
+                let composed = decode(Sealed::Composed(hash), Some(oaep(hash, kek)), kwp(kek, &value));
+                assert_eq!(composed, Some(value.clone()), "{} bytes", kek.len());
+                let rsa_aes = decode(Sealed::RsaAes(hash), None, [oaep(hash, kek), kwp(kek, &value)].concat());
+                assert_eq!(rsa_aes, Some(value.clone()), "{} bytes", kek.len());
+            }
+        }
+    }
+
+    /// The other secret keys' values are fixed but not a repeated byte: the three DES keys of
+    /// the triple-DES value differ, as a module may refuse a triple-DES key whose parts repeat.
+    #[test]
+    fn the_secret_values_do_not_repeat() {
+        for (kt, n) in OTHER_SECRETS {
+            let value = secret_value(n);
+            assert_eq!(value, secret_value(n), "{kt:?}");
+            assert_eq!(value.len(), usize::try_from(n).unwrap(), "{kt:?}");
+        }
+        let des3 = secret_value(24);
+        let parts: Vec<&[u8]> = des3.chunks(8).collect();
+        assert!(parts[0] != parts[1] && parts[1] != parts[2] && parts[0] != parts[2], "{parts:?}");
+    }
+
     /// A value that cakeys cannot encode is a host error. The probes record it as undetermined
     /// and do not end the run.
     #[test]
