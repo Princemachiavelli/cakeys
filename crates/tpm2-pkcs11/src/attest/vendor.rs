@@ -486,6 +486,87 @@ mod tests {
         }
     }
 
+    /// A token AK passes only as the module makes it: a restricted P-256 ECDSA-SHA256 signing key,
+    /// fixedTPM and fixedParent, that cannot decrypt. A key that differs in any one of these, or
+    /// that is not ECC, is refused (13) with its label named.
+    #[test]
+    fn check_ak_refuses_every_key_but_the_modules_ak() {
+        use tss_esapi::attributes::ObjectAttributesBuilder;
+        use tss_esapi::interface_types::algorithm::{HashingAlgorithm, PublicAlgorithm, RsaSchemeAlgorithm};
+        use tss_esapi::interface_types::ecc::EccCurve;
+        use tss_esapi::interface_types::key_bits::RsaKeyBits;
+        use tss_esapi::structures::{
+            EccPoint, EccScheme, HashScheme, KeyDerivationFunctionScheme, PublicBuilder, PublicEccParametersBuilder,
+            PublicKeyRsa, PublicRsaParametersBuilder, RsaExponent, RsaScheme,
+        };
+        // The attributes of the module's AK, with the changes that `edit` makes.
+        let attrs = |edit: &dyn Fn(ObjectAttributesBuilder) -> ObjectAttributesBuilder| {
+            let good = ObjectAttributesBuilder::new()
+                .with_fixed_tpm(true)
+                .with_fixed_parent(true)
+                .with_sensitive_data_origin(true)
+                .with_user_with_auth(true)
+                .with_sign_encrypt(true)
+                .with_decrypt(false)
+                .with_restricted(true);
+            edit(good).build().unwrap()
+        };
+        let ecc = |curve, hash, edit: &dyn Fn(ObjectAttributesBuilder) -> ObjectAttributesBuilder| {
+            let params = PublicEccParametersBuilder::new()
+                .with_ecc_scheme(EccScheme::EcDsa(HashScheme::new(hash)))
+                .with_curve(curve)
+                .with_is_signing_key(true)
+                .with_is_decryption_key(false)
+                .with_restricted(true)
+                .with_key_derivation_function_scheme(KeyDerivationFunctionScheme::Null)
+                .build()
+                .unwrap();
+            PublicBuilder::new()
+                .with_public_algorithm(PublicAlgorithm::Ecc)
+                .with_name_hashing_algorithm(HashingAlgorithm::Sha256)
+                .with_object_attributes(attrs(edit))
+                .with_ecc_parameters(params)
+                .with_ecc_unique_identifier(EccPoint::default())
+                .build()
+                .unwrap()
+        };
+        let same = |b: ObjectAttributesBuilder| b;
+        let (p256, sha256) = (EccCurve::NistP256, HashingAlgorithm::Sha256);
+        check_ak(&ecc(p256, sha256, &same), "ak").unwrap();
+        let rsa = PublicBuilder::new()
+            .with_public_algorithm(PublicAlgorithm::Rsa)
+            .with_name_hashing_algorithm(HashingAlgorithm::Sha256)
+            .with_object_attributes(attrs(&same))
+            .with_rsa_parameters(
+                PublicRsaParametersBuilder::new_unrestricted_signing_key(
+                    RsaScheme::create(RsaSchemeAlgorithm::RsaSsa, Some(sha256)).unwrap(),
+                    RsaKeyBits::Rsa2048,
+                    RsaExponent::default(),
+                )
+                .build()
+                .unwrap(),
+            )
+            .with_rsa_unique_identifier(PublicKeyRsa::default())
+            .build()
+            .unwrap();
+        for (what, public) in [
+            ("P-384", ecc(EccCurve::NistP384, sha256, &same)),
+            ("ECDSA-SHA384", ecc(p256, HashingAlgorithm::Sha384, &same)),
+            ("unrestricted", ecc(p256, sha256, &|b| b.with_restricted(false))),
+            ("not signing", ecc(p256, sha256, &|b| b.with_sign_encrypt(false))),
+            ("decrypting", ecc(p256, sha256, &|b| b.with_decrypt(true))),
+            ("not fixedTPM", ecc(p256, sha256, &|b| b.with_fixed_tpm(false))),
+            ("not fixedParent", ecc(p256, sha256, &|b| b.with_fixed_parent(false))),
+            ("RSA", rsa),
+        ] {
+            let e = check_ak(&public, "ak").unwrap_err();
+            assert!(
+                matches!(&e, KmError::Conflict(m) if m.contains("the key labelled \"ak\" is not a cakeys Attestation Key")),
+                "{what}: {e}"
+            );
+        }
+    }
+
     /// The vendor numbers match the module's numbers (`src/tpm2-pkcs11-vendor.h`):
     /// `CKA_VENDOR_DEFINED`, combined with the module's `0x0F000000` range and then with `n`.
     #[test]

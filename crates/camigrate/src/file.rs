@@ -451,6 +451,8 @@ mod tests {
         // scrypt's memory is bounded in the same way: OpenSSL's default passes, and 16 GiB or a p
         // of thousands does not.
         assert!(!too_much_scrypt(1 << 14, 8, 1) && !too_much_scrypt(1 << 20, 8, 1));
+        // The caps themselves pass: N × r of 2²³, and a p of 16.
+        assert!(!too_much_scrypt(1 << 20, 8, 16) && too_much_scrypt(1 << 20, 9, 1) && too_much_scrypt(1 << 14, 8, 17));
         assert!(too_much_scrypt(1 << 24, 8, 1) && too_much_scrypt(1 << 14, 8, 4096) && too_much_scrypt(u64::MAX, 8, 1));
         let params = pbes2::Parameters::generate_pbkdf2_sha256_aes256cbc(MAX_ITERATIONS + 1, &[0; 16], [0; 16]);
         let slow = pkcs8::EncryptedPrivateKeyInfoOwned {
@@ -482,7 +484,7 @@ mod tests {
             .unwrap(),
             ..cert_bag(b"")
         };
-        let got = refusal(&pfx(safe(vec![sdsi, key_bag]), sha256));
+        let got = refusal(&pfx(safe(vec![sdsi, key_bag.clone()]), sha256));
         assert!(got.contains("not an X.509 certificate"), "{got}");
 
         // Every encrypted container runs a KDF, so a file with more than MAX_ENCRYPTED_CONTAINERS
@@ -491,6 +493,31 @@ mod tests {
         let many = vec![encrypted; MAX_ENCRYPTED_CONTAINERS + 1];
         let got = refusal(&pfx(data(many.to_der().unwrap()), sha256));
         assert!(got.contains("3 encrypted containers"), "{got}");
+        // MAX_ENCRYPTED_CONTAINERS themselves are read: here the certificate in one, as OpenSSL 3
+        // writes it, and the key bag in another.
+        let sealed = |bags: Vec<SafeBag>| {
+            let params = pbes2::Parameters::generate_pbkdf2_sha256_aes256cbc(1000, &[7; 16], [9; 16]).unwrap();
+            let scheme = pkcs8::pkcs5::EncryptionScheme::from(params);
+            let content = pkcs12::cms::encrypted_data::EncryptedData {
+                version: pkcs12::cms::content_info::CmsVersion::V0,
+                enc_content_info: pkcs12::cms::enveloped_data::EncryptedContentInfo {
+                    content_type: ID_DATA,
+                    content_enc_alg: AlgorithmIdentifierOwned::from_der(&scheme.to_der().unwrap()).unwrap(),
+                    encrypted_content: Some(
+                        OctetString::new(scheme.encrypt("pass", &bags.to_der().unwrap()).unwrap()).unwrap(),
+                    ),
+                },
+                unprotected_attrs: None,
+            };
+            ContentInfo { content_type: ID_ENCRYPTED_DATA, content: Any::encode_from(&content).unwrap() }
+        };
+        let both = vec![sealed(vec![cert_bag(b"leaf")]), sealed(vec![key_bag])];
+        assert_eq!(both.len(), MAX_ENCRYPTED_CONTAINERS);
+        let r = read(&pfx(data(both.to_der().unwrap()), sha256), "pass").unwrap();
+        assert_eq!(
+            (r.pkcs8.as_slice(), r.certificates.as_slice()),
+            (p256_pkcs8().as_slice(), [b"leaf".to_vec()].as_slice())
+        );
     }
 
     /// Checks that an encrypted PKCS#8 PEM is read wherever its block starts: after a byte-order
