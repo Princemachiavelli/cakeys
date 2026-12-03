@@ -20,7 +20,9 @@ body below are the commit message without its trailers.
   (`DES_KEY_GEN`, `DES2_KEY_GEN`, `DES_ECB`, `DES_CBC`, `DES_CBC_PAD`, `DES3_CBC`,
   `DES3_CBC_PAD`, `ECDSA_SHA224`, `SHA224`, `SHA224_RSA_PKCS`, `HASH_ML_DSA_SHAKE256`,
   `HASH_SLH_DSA_SHAKE256`), so `get_mechanism_list` drops them too. That would be a separate
-  small PR (12 arms), not filed or prepared.
+  small PR (12 arms), not filed or prepared. **Parked 2026-12-03:** cakeys doesn't need it.
+  Revisit after #376/#377 merge, since they edit the same `match`. Before drafting, check
+  whether DES was left out on purpose.
 - Checks (nixpkgs rustc/cargo, SoftHSM 2.7.0): `cargo fmt --all -- --check`,
   `cargo clippy --all-targets -- -D clippy::all -D clippy::cargo` and
   `RUSTDOCFLAGS=-Dwarnings cargo doc --document-private-items --no-deps` are clean;
