@@ -246,6 +246,12 @@ mod tests {
         assert!(!sized.covers(&rsa(1024)) && !sized.covers(&rsa(4096)));
         // A size range never covers an object that has no size.
         assert!(!Accept { modulus_bits: Some((0, u32::MAX)), ..Accept::class(private) }.covers(&p256));
+
+        // A length covers only a key of that length, and never a key without one.
+        let aes = |len: &str| object(&format!("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\n{len}"));
+        let aes256 = Accept { value_len: Some(32), ..Accept::key(ObjectClass::SecretKey, &[KeyType::Aes]) };
+        assert!(aes256.covers(&aes("valueLen = 32")));
+        assert!(!aes256.covers(&aes("valueLen = 16")) && !aes256.covers(&aes("")));
     }
 
     /// Checks that a side offers the mechanisms that it lists, and that RFC 5649 is found under

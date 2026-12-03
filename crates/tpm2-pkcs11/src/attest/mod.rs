@@ -572,6 +572,21 @@ mod tests {
         assert_eq!(normalize_tcti("tabrmd:bus_type=session"), "tabrmd:bus_type=session");
     }
 
+    /// An attestation that the module performs never activates a credential with the EK, so either
+    /// EK option alone is refused for it (15), and a token without them is not.
+    #[test]
+    fn the_modules_certify_refuses_each_ek_option() {
+        let opts = |s: &str| Tpm2Options::of("tpm", &toml::from_str(s).unwrap()).unwrap();
+        opts("").refuse_ek_for_module("tpm").unwrap();
+        for set in ["ekCertificate = \"/ek.pem\"", "ekRoots = \"/roots.pem\""] {
+            let err = opts(set).refuse_ek_for_module("tpm").unwrap_err();
+            assert!(
+                matches!(&err, KmError::Unsupported(m) if m.contains("tokens.tpm.options.ekCertificate/ekRoots")),
+                "{set}: {err}"
+            );
+        }
+    }
+
     /// The provider's options are checked when the token opens. Known names parse, and a typo or
     /// a malformed AK handle is invalid (17), with the token named.
     #[test]

@@ -236,6 +236,55 @@ mod tests {
         assert!(name_of(&[0x00]).is_err());
     }
 
+    /// The holder of the EK's private key recovers the seed from the credential's secret, as
+    /// `TPM2_ActivateCredential` does: by OAEP-SHA256 with the label `IDENTITY` for RSA, and for
+    /// P-256 by ECDH with the ephemeral point and `KDFe`, recomputed here. The blob is the one that
+    /// seed wraps for the object's Name, so only that EK opens it. Each credential has its own
+    /// seed.
+    #[test]
+    fn the_ek_recovers_the_seed_that_wraps_the_blob() {
+        use elliptic_curve::sec1::ToSec1Point as _;
+        use p256::pkcs8::EncodePublicKey as _;
+        use rsa::pkcs1::DecodeRsaPrivateKey as _;
+        let ak_public = [0x00, 0x23, 0x00, 0x0B, 0xAA];
+        let name = name_of(&ak_public).unwrap();
+        let opened = |spki: &[u8], recover: &dyn Fn(&[u8]) -> Vec<u8>| {
+            let (one, two) = (
+                make_credential(spki, &ak_public, b"secret").unwrap(),
+                make_credential(spki, &ak_public, b"secret").unwrap(),
+            );
+            let seed = recover(&one.secret);
+            assert_eq!(seed.len(), 32);
+            assert_eq!(one.blob, wrap(&seed, &name, b"secret").unwrap());
+            assert_ne!(recover(&two.secret), seed, "a seed of its own");
+        };
+
+        let rsa_ek = rsa::PrivateKey::from_pkcs1_der(include_bytes!(
+            "../../../camigrate/tests/fixtures/keyfiles/rsa2048.pkcs1.der"
+        ))
+        .unwrap();
+        let rsa_spki = rsa_ek.to_public_key().to_public_key_der().unwrap();
+        opened(rsa_spki.as_bytes(), &|secret| {
+            rsa_ek.decrypt(rsa::Oaep::<Sha256>::new_with_label(IDENTITY), secret).unwrap()
+        });
+
+        let ec_ek = p256::SecretKey::from_slice(&[3; 32]).unwrap();
+        let ec_spki = ec_ek.public_key().to_public_key_der().unwrap();
+        let ek_point = ec_ek.public_key().to_sec1_point(false);
+        opened(ec_spki.as_bytes(), &|secret| {
+            // A TPMS_ECC_POINT: x and y, each a 32-byte TPM2B.
+            assert_eq!((secret.len(), &secret[..2], &secret[34..36]), (68, &[0, 32][..], &[0, 32][..]));
+            let (x, y) = (&secret[2..34], &secret[36..]);
+            let eph = p256::PublicKey::from_sec1_bytes(&[&[4][..], x, y].concat()).unwrap();
+            let z = elliptic_curve::ecdh::diffie_hellman(ec_ek.to_nonzero_scalar(), eph.as_affine());
+            let mut kdfe = Sha256::new();
+            for part in [&1u32.to_be_bytes()[..], z.raw_secret_bytes(), IDENTITY, x, &ek_point.as_bytes()[1..33]] {
+                kdfe.update(part);
+            }
+            kdfe.finalize().to_vec()
+        });
+    }
+
     /// The blob is `TPM2B(HMAC) ‖ encIdentity`, with the HMAC over encIdentity and the Name, so a
     /// credential bound to one Name does not verify for another Name.
     #[test]
