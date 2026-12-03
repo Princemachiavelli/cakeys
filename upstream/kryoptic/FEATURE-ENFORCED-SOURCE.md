@@ -1,6 +1,7 @@
 # kryoptic: SO-gated CKA_TRUSTED and CKM_RSA_AES_KEY_WRAP, so a trusted RSA KEK can wrap keys out
 
-**Status: implemented on the fork, not filed or opened yet (2026-12-02).** The branch
+**Status: reviewed 2026-12-03; waiting for latchset/kryoptic#623 to merge.** After it merges,
+rebase onto main and ask again before opening as a draft. Implemented on the fork 2026-12-02. The branch
 `jhoffer/enforced-source` on Princemachiavelli/kryoptic holds two commits on top of the gate-bug
 fix ([ISSUE-TRUSTED-VIA-GENERATE.md](ISSUE-TRUSTED-VIA-GENERATE.md), branch
 `jhoffer/trusted-via-generate`, commit `a28d6c3`):
