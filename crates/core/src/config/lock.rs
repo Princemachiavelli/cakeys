@@ -231,9 +231,14 @@ impl Lock {
                 .next()
                 .and_then(|k| self.observations.get(*k))
                 .map_or(TokenObservation::None, TokenObservation::One),
-            _ => TokenObservation::Several(
-                named.into_values().map(|specs| specs.into_iter().map(str::to_owned).collect()).collect(),
-            ),
+            _ => {
+                // By the specs' names: the observation keys are digests of what the run saw (a
+                // fresh token's serial), so their order changes from run to run.
+                let mut groups: Vec<Vec<String>> =
+                    named.into_values().map(|specs| specs.into_iter().map(str::to_owned).collect()).collect();
+                groups.sort();
+                TokenObservation::Several(groups)
+            }
         }
     }
 
@@ -760,6 +765,14 @@ pub(super) mod tests {
         lock.check(path).unwrap();
         assert!(matches!(lock.token_observation("t"), TokenObservation::One(_)));
         assert!(matches!(lock.token_observation("other"), TokenObservation::None));
+        // Two observations on one token: the specs are grouped in name order, not in the order of
+        // the observations' digests ('a' names the later digest), which change from run to run.
+        let mut two = lock.clone();
+        let mut r = two.realisations["s"]["t"].clone();
+        r.observation = Some("sha256-LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564=".parse().unwrap());
+        two.realisations.entry("a".into()).or_default().insert("t".into(), r);
+        let TokenObservation::Several(groups) = two.token_observation("t") else { panic!("one observation") };
+        assert_eq!(groups, [["a"], ["s"]]);
 
         let mut bad = lock.clone();
         let origin = Origin {

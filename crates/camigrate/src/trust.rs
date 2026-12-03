@@ -607,6 +607,8 @@ mod tests {
         };
         let b = bind(file("tok", "t", &key)).unwrap();
         assert_eq!(b.spki(), Some(&key[..]));
+        // The file that passes names the target that the bundle is made for.
+        assert_eq!(file("tok", "t", &key).check_target(path, "tok").unwrap().to(), "tok");
         let e = file("tok", "t", &key).check_target(path, "other").unwrap_err();
         assert!(e.exit_code() == 17 && e.to_string().contains("a transport file of 'tok', not of 'other'"), "{e}");
         let e = bind(file("tok", "u", &key)).unwrap_err();

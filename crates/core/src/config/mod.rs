@@ -451,4 +451,37 @@ mod tests {
         let want = [("unsaid", true), ("public", false), ("mixed", true), ("private", true), ("specless", true)];
         assert_eq!(secret, want);
     }
+
+    /// The load keeps every object by name, and each object's `migrate` table apart under the
+    /// object's name. It resolves each `$NAME` in `profileDirs` and keeps the directories in
+    /// their order.
+    #[test]
+    fn the_load_keeps_objects_migrate_tables_and_profile_dirs() {
+        let text = "profileDirs = [\"/p\", \"$EXTRA\"]\n\n\
+                    [objects.a]\nclass = \"CKO_DATA\"\nmigrate = { file = \"/a\" }\n\n\
+                    [objects.b]\nclass = \"CKO_DATA\"\n";
+        let env = |name: &str| (name == "EXTRA").then(|| "/extra".to_owned());
+        let cfg = parse_config_with(text, Path::new("keys.toml"), &env).unwrap();
+        assert_eq!(cfg.objects().map(|(name, _)| name).collect::<Vec<_>>(), ["a", "b"]);
+        let migrate: Vec<(&str, Option<&str>)> =
+            cfg.object_migrate().iter().map(|(o, m)| (o.as_str(), m.file.as_deref())).collect();
+        assert_eq!(migrate, [("a", Some("/a"))]);
+        assert_eq!(cfg.profile_dirs(), [PathBuf::from("/p"), PathBuf::from("/extra")]);
+    }
+
+    /// A locator reads from its table and is shown in the same form. Its `CKA_ID` reads from hex
+    /// in either case, and is shown in lower case.
+    #[test]
+    fn a_locator_reads_and_shows_its_label_and_id() {
+        let id: &[u8] = &[0x0a, 0x01];
+        for (text, label, cka_id, shown) in [
+            ("CKA_LABEL = \"k\"", Some("k"), None, "{ CKA_LABEL = \"k\" }"),
+            ("CKA_ID = \"0A01\"", None, Some(id), "{ CKA_ID = \"0a01\" }"),
+            ("CKA_LABEL = \"k\"\nCKA_ID = \"0a01\"", Some("k"), Some(id), "{ CKA_LABEL = \"k\", CKA_ID = \"0a01\" }"),
+        ] {
+            let l: Locator = toml::from_str(text).unwrap();
+            assert_eq!((l.label(), l.id().map(CkaId::as_bytes)), (label, cka_id), "{text}");
+            assert_eq!(l.to_string(), shown);
+        }
+    }
 }

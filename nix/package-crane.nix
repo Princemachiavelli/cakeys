@@ -195,7 +195,10 @@ let
   #
   # For the gate (`cargo xtask mutants-baseline`; .github/workflows/mutants.yml):
   # - `inDiff`, a diff (a path): only the mutants in the lines it touches (`--in-diff`).
-  # - `shard`, "k/n" with k from 0: the k-th of n parts of the mutants (`--shard`), one per job.
+  # - `shard`, "k/n" with k from 0: the k-th of n parts of the mutants (`--shard`), one per job,
+  #   dealt round-robin. cargo-mutants' default, `slice`, gives each shard a run of consecutive
+  #   mutants before `iterate` drops the caught ones, so a file the first pass barely touches
+  #   lands on one shard: sweep run 46890926532's token shards took 2.3 to over 5.9 hours.
   # - `iterate`, earlier reports of the same scopes (a path or a list): the mutants they caught
   #   or found unviable are skipped (`--iterate`), so the token run tests only what the package's
   #   own tests left.
@@ -249,7 +252,9 @@ let
           cargo mutants ${select} ${lib.optionalString (workspace || tokens) "--test-workspace=true"} \
             --no-shuffle --colors never ${if tokens then "--in-place" else "--jobs ${toString jobs}"} \
             ${lib.optionalString (inDiff != null) "--in-diff ${inDiff}"} \
-            ${lib.optionalString (shard != null) "--shard ${lib.escapeShellArg shard}"} \
+            ${
+              lib.optionalString (shard != null) "--shard ${lib.escapeShellArg shard} --sharding round-robin"
+            } \
             ${lib.optionalString (iterate != null) "--iterate"} \
             ${lib.optionalString (timeout != null) "--timeout ${toString timeout}"} \
             ${
@@ -289,6 +294,10 @@ let
           else
             touch $out/${name}/{caught,missed,timeout,unviable}.txt
           fi
+          ${lib.optionalString (re != null) ''
+            # The gate applies `re` again: cargo-mutants lets its "delete field" mutants past it.
+            printf '%s\n' ${lib.escapeShellArg re} >$out/${name}/re.txt
+          ''}
           cargo mutants ${select} --list --json \
             | ${python3}/bin/python3 -I -c 'import json, sys; json.dump([{k: v for k, v in m.items() if k != "diff"} for m in json.load(sys.stdin)], sys.stdout)' \
             >$out/${name}/all-mutants.json
