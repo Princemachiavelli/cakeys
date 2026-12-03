@@ -1178,6 +1178,26 @@ mod tests {
                     .any(|r| r.contains("its export.host.* row says no; its export.sealed.* row says no")),
             "{p:?}"
         );
+        // The source claims to export nothing, but its export.host row for P-256 says yes, so the
+        // key may leave.
+        let host_only = Side {
+            exports: false,
+            probed: ProbedWays { export_host: p256_rows(true, None), ..ProbedWays::default() },
+            ..softhsm()
+        };
+        let p = plan_of(&p256(), &ext, &host_only, &To::Token(&kryoptic()), host);
+        assert!(p.is_ready(), "{:?}", p.reasons());
+        // The target claims to unwrap, but its unwrap row for P-256 says no, so the move is not
+        // sealed, and the plan says which row refused it.
+        let no_unwrap =
+            Side { probed: ProbedWays { unwrap: p256_rows(false, None), ..ProbedWays::default() }, ..softhsm() };
+        let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&no_unwrap), Allow::default());
+        assert!(
+            !p.is_ready()
+                && p.notes.iter().any(|n| n.starts_with("not sealed: softhsm (softhsm) does not unwrap a")
+                    && n.ends_with("(its unwrap.* row says no)")),
+            "{p:?}"
+        );
         // For a public object, the create row decides before the claimed classes.
         let cert = obj(ObjectClass::Certificate, None);
         let creates = |yes, public_import| Side {
