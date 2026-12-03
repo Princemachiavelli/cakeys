@@ -28,10 +28,13 @@ independent reasons, and the cakeys profile therefore records `move.trusted-wrap
    path where the **SO** (logged in as `CKU_SO`) may set `CKA_TRUSTED = true` on a wrapping key
    and everyone else is refused.
 
-2. **`CKM_RSA_AES_KEY_WRAP` is not implemented.** kryoptic registers `CKM_AES_KEY_WRAP_KWP`
-   (`src/aes.rs`) but no RSA-AES composite wrap; a search of `src/` for `RSA_AES_KEY_WRAP` finds
-   only the binding constant. Without it an RSA transport key cannot wrap arbitrary key material
-   out of kryoptic.
+2. **`CKM_RSA_AES_KEY_WRAP` is not implemented in the module.** kryoptic registers
+   `CKM_AES_KEY_WRAP_KWP` (`src/aes.rs`) but no RSA-AES composite wrap; a search of `src/` for
+   `RSA_AES_KEY_WRAP` finds only the binding constant. Without it an RSA transport key cannot wrap
+   arbitrary key material out of kryoptic. This is the *module* side only: the Rust binding for
+   the mechanism is already upstream (rust-cryptoki #377, approved), and SoftHSM already
+   implements the mechanism, so camigrate calls it today with SoftHSM as the source. What is
+   missing is kryoptic's own implementation of the mechanism.
 
 ## Why they go together
 
@@ -58,8 +61,9 @@ under PKCS#11's "wrap with trusted" policy:
 - a path for the SO (and only the SO) to set `CKA_TRUSTED = true` on a secret or public wrapping
   key — the same SO check that should gate `CKA_TRUSTED` everywhere once
   (see the generation-gate bug);
-- `CKM_RSA_AES_KEY_WRAP` (RSA-OAEP-wrapped AES KEK + AES-KWP of the payload), so such an RSA key
-  can wrap key material larger than its modulus.
+- an implementation of `CKM_RSA_AES_KEY_WRAP` (RSA-OAEP-wrapped AES KEK + AES-KWP of the
+  payload), so such an RSA key can wrap key material larger than its modulus. SoftHSM already
+  implements this mechanism, so it is a known quantity to match.
 
 Use case: a backup/migration flow where a key marked `CKA_WRAP_WITH_TRUSTED` may only be exported
 under a transport key the SO has blessed, so the authenticated user cannot exfiltrate it under an
