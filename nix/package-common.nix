@@ -62,7 +62,13 @@ in
   # itself, not a local copy: an RvError converts back to its CK_RV and names its CKR_* constant
   # (upstream/rust-cryptoki/PR-RV-VALUE.md). Drop each as the main in Cargo.toml gets it. The
   # patches are relative to the crate (cryptoki/), a subdirectory of the vendored git checkout.
-  # The sixth tolerates nonzero reserved CK_INFO.flags reported by some HSM modules.
+  #
+  # Kept but not applied: ./patches/cryptoki-nonzero-info-flags.patch, which tolerates nonzero
+  # reserved CK_INFO.flags. No known module sets them. On 2026-12-03 every module that could run
+  # here returned 0, and the live CloudHSM and Cloud KMS probes passed without the patch
+  # (upstream/rust-cryptoki/PR-INFO-FLAGS.md on the upstream-docs branch). It is a low-priority
+  # upstream fix, for spec robustness only. Add it back to the list if a module turns up that
+  # needs it.
   cryptoki = {
     version = "0.12.0";
     patches = [
@@ -71,7 +77,6 @@ in
       ./patches/cryptoki-rsa-aes-key-wrap.patch
       ./patches/cryptoki-allowed-mechanisms-unnamed.patch
       ../upstream/rust-cryptoki/0003-Add-RvError-to-CK_RV-and-its-name.patch
-      ./patches/cryptoki-nonzero-info-flags.patch
     ];
   };
 
