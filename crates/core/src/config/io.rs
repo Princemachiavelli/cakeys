@@ -118,13 +118,25 @@ pub(super) fn lock_dir(path: &Path) -> &Path {
 
 /// Returns the file that `path` names, however it is named (through a symlink or with `..`). A file
 /// that does not exist yet is resolved through its directory, and a path that does not resolve is
-/// returned as given. Writing, checking and guarding a lock all use this file. So a lock behind a
-/// symlink is written through the symlink and never replaced by a copy, and two names for the same
-/// lock share one guard.
+/// returned as given. A symlink whose target does not exist yet resolves to that target, so the
+/// first save writes the target and keeps the link. Writing, checking and guarding a lock all use
+/// this file. So a lock behind a symlink is written through the symlink and never replaced by a
+/// copy, and two names for the same lock share one guard.
 fn resolved(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path)
-        .or_else(|_| std::fs::canonicalize(lock_dir(path)).map(|d| d.join(path.file_name().unwrap_or_default())))
-        .unwrap_or_else(|_| path.to_path_buf())
+    // canonicalize fails on a dangling symlink, so the links are followed here, as the kernel
+    // does (at most 40), until one names an existing file or a file that is not a link.
+    let mut path = path.to_path_buf();
+    for _ in 0..40 {
+        if let Ok(real) = std::fs::canonicalize(&path) {
+            return real;
+        }
+        // A relative target is relative to the link's directory; an absolute one replaces it.
+        match std::fs::read_link(&path) {
+            Ok(target) => path = lock_dir(&path).join(target),
+            Err(_) => break,
+        }
+    }
+    std::fs::canonicalize(lock_dir(&path)).map(|d| d.join(path.file_name().unwrap_or_default())).unwrap_or(path)
 }
 
 /// The advisory lock that is held while a run reads, changes and writes the lock file. A run that
@@ -325,6 +337,29 @@ mod tests {
         let text = |p: &Path| std::fs::read_to_string(p).unwrap();
         assert_eq!(text(&real), toml::to_string_pretty(&attestable_lock()).unwrap(), "the target was not written");
         assert_eq!(unwritable(&link, false), None);
+    }
+
+    /// A symlink to a lock that does not exist yet names that lock: the first save creates the
+    /// target and keeps the link, and the link and the target share one guard.
+    #[test]
+    fn a_dangling_symlinked_lock_is_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("repo")).unwrap();
+        let (real, link) = (dir.path().join("repo/keys.lock"), dir.path().join("keys.lock"));
+        // A relative target, as `ln -s repo/keys.lock keys.lock` makes.
+        std::os::unix::fs::symlink("repo/keys.lock", &link).unwrap();
+        assert_eq!(resolved(&link), resolved(&real));
+        let _guard = lock_for_update(&link, |_| {}).unwrap();
+        let names: Vec<_> =
+            std::fs::read_dir(dir.path().join("repo")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, ["keys.lock.lck"], "the guard is the target's");
+        save_lock(&link, &attestable_lock()).unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link was replaced");
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), toml::to_string_pretty(&attestable_lock()).unwrap());
+        // A link to itself never resolves, and is taken as written.
+        let looped = dir.path().join("loop.lock");
+        std::os::unix::fs::symlink("loop.lock", &looped).unwrap();
+        assert_eq!(resolved(&looped), dir.path().canonicalize().unwrap().join("loop.lock"));
     }
 
     /// A missing lock is an empty lock of the current version. What is saved loads back unchanged,
