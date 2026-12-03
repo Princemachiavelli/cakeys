@@ -12,7 +12,8 @@
 # - `files` are the files it mutates (`--file`), as paths from the repository root. `**` matches
 #   any number of directories and `*` any part of one name.
 # - `re`, if present, keeps only the mutants whose name matches this regular expression (`--re`),
-#   so only some functions of the files are mutated.
+#   so only some functions of the files are mutated. cargo-mutants 27.1 lets its "delete field"
+#   mutants past `--re`, so the gate applies `re` again to the scope's report (re.txt).
 # - `name`, if present, is the scope's directory in the report. It defaults to the package, so a
 #   second scope of one package needs a name.
 # A [[unit]] scope's mutants meet only the tests of their own package. A [[tokens]] scope's

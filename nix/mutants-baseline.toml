@@ -13,7 +13,648 @@
 # `enforce = false` is report mode: the gate prints what would fail and exits 0. The gate stays
 # in report mode until the first sweep seeds this file. The commit that adds the seeded file sets
 # `enforce = true` (docs/DEVELOPMENT.md, "Mutation testing", lists the steps).
-enforce = false
+enforce = true
 # The most entries this file may have. Only a hand edit raises it, so each raise is a visible diff
 # with the new entry's reason.
-max = 0
+max = 513
+
+["crates/core/src/id.rs"]
+# The debug forms print a digest and a scheme name as plain quoted text, for readable assertion
+# messages; no output or decision reads them, so a test of their text would only restate them.
+"replace <impl std::fmt::Debug for Sri>::fmt -> std::fmt::Result with Ok(Default::default())" = "debug form only: no output or decision reads it"
+"replace <impl std::fmt::Debug for SchemeKey>::fmt -> std::fmt::Result with Ok(Default::default())" = "debug form only: no output or decision reads it"
+"replace < with <= in rsa_key" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/lib.rs"]
+# The fuzz target's oracle: it only panics when fix_ec_point is wrong, so with fix_ec_point right,
+# an oracle that checks nothing passes the same inputs.
+"replace fuzzing::ec_point_fix with ()" = "a fuzz oracle: only a wrong fix_ec_point, which the proptest and fuzz target drive, makes it fire"
+"replace <impl Provider for Tpm2Pkcs11>::attestation -> Option<AttestationCap> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::check_options -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::ec_point -> Cow<'a, [u8]> with Cow::Borrowed(Vec::leak(Vec::new()))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::ec_point -> Cow<'a, [u8]> with Cow::Borrowed(Vec::leak(vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::ec_point -> Cow<'a, [u8]> with Cow::Borrowed(Vec::leak(vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::ec_point -> Cow<'a, [u8]> with Cow::Owned(Vec::leak(Vec::new()).to_owned())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::ec_point -> Cow<'a, [u8]> with Cow::Owned(Vec::leak(vec![0]).to_owned())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::ec_point -> Cow<'a, [u8]> with Cow::Owned(Vec::leak(vec![1]).to_owned())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::hint -> Option<&'static str> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::hint -> Option<&'static str> with Some(\"\")" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::hint -> Option<&'static str> with Some(\"xyzzy\")" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::matches -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::matches -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::name -> &'static str with \"\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for Tpm2Pkcs11>::name -> &'static str with \"xyzzy\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in <impl Provider for Tpm2Pkcs11>::hint" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in <impl Provider for Tpm2Pkcs11>::matches" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/aws-cloudhsm/src/lib.rs"]
+"replace <impl Provider for AwsCloudHsm>::name -> &'static str with \"\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl Provider for AwsCloudHsm>::name -> &'static str with \"xyzzy\"" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/bundle.rs"]
+"replace == with != in Bundle::is_bundle" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Bundle::is_bundle -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Bundle::is_bundle -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/file.rs"]
+"replace > with >= in read" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with >= in too_much_scrypt #2" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/file_verbs.rs"]
+"delete ! in Run<'_>::plan_key_file #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in Run<'_>::import_files" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in from_its_file #5" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/host.rs"]
+"replace ptool_free -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/lib.rs"]
+"delete match arm (_, true) in refuse_admin_in_nix_build" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (true, _) in refuse_admin_in_nix_build" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in refuse_admin_in_nix_build" = { why = "seeded 2026-12-03", reviewed = false }
+"replace refuse_admin_in_nix_build -> cakeys_core::Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in refuse_admin_in_nix_build" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in refuse_admin_in_nix_build #2" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/plan.rs"]
+"replace match guard !r.yes with false in sealed" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard l.contains(&Some(true)) with false in stays" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/rules.rs"]
+"replace limit_token_plans with ()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/sealed.rs"]
+"replace && with || in export" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in import" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard rfc5649(to).is_some() with true in create" = { why = "seeded 2026-12-03", reviewed = false }
+"replace rsa_aes_key_wrap -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace rsa_aes_unwrap -> std::result::Result<ObjectHandle, cryptoki::error::Error> with Ok(Default::default()) #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace rsa_aes_wrap -> std::result::Result<Vec<u8>, cryptoki::error::Error> with Ok(vec![0]) #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace rsa_aes_wrap -> std::result::Result<Vec<u8>, cryptoki::error::Error> with Ok(vec![1]) #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in check_against_lock #2" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/side.rs"]
+"replace == with != in Accept::covers #2" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/tokens.rs"]
+"delete field modulus_bits from struct Accept expression in covers_of" = { why = "seeded 2026-12-03", reviewed = false }
+"delete field provider from struct TokenCfg expression in side_from_lock" = { why = "seeded 2026-12-03", reviewed = false }
+"delete field value_len from struct Accept expression in covers_of" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Create{class, key} in probed_of" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Export{way:Way::Host, key_type, on} in probed_of" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Import{key_type, on} in probed_of" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Method::Tpm2Ptool | Method::Vendor{..} in target_refusal" = { why = "seeded 2026-12-03", reviewed = false }
+'replace refusals_of -> Vec<String> with vec!["xyzzy".into()]' = { why = "seeded 2026-12-03", reviewed = false }
+"replace refusals_of -> Vec<String> with vec![String::new()]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace refusals_of -> Vec<String> with vec![]" = { why = "seeded 2026-12-03", reviewed = false }
+'replace unwrap_refusals -> Vec<String> with vec!["xyzzy".into()]' = { why = "seeded 2026-12-03", reviewed = false }
+"replace unwrap_refusals -> Vec<String> with vec![String::new()]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace unwrap_refusals -> Vec<String> with vec![]" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/camigrate/src/trust.rs"]
+"replace != with == in BoundBundle<'a>::made" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in BoundTransport::warn_decrypting" = { why = "seeded 2026-12-03", reviewed = false }
+"replace BoundTransport::warn_decrypting with ()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe.rs"]
+"replace && with || in Ops::finish" = { why = "seeded 2026-12-03", reviewed = false }
+"replace += with *= in check_slot" = { why = "seeded 2026-12-03", reviewed = false }
+"replace += with -= in check_slot" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Draft::found_wrong with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard matches!(key_type, KeyKind::Rsa) with true in Draft::generation_refused" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in Draft::finish #3" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe/asymmetric.rs"]
+"delete ! in operate" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_curves" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_curves #4" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_curves #7" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Some(Attribute::Value(_)) in try_extractable" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in operate" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in try_sealed" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in derive" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with < in probe_curves" = { why = "seeded 2026-12-03", reviewed = false }
+"replace >= with < in probe_rsa" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard e.rv().is_none() with false in rsa_ops" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard is_sealed with false in try_sealed" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard is_sealed with true in try_sealed" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard pop::ct_eq(&d.ch.secret, &v) with true in try_extractable" = { why = "seeded 2026-12-03", reviewed = false }
+"replace record_stand_in with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace record_unlisted with ()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe/bound.rs"]
+"delete ! in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_bound #2" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_bound #3" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_bound #4" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_bound #5" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_unbound" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_unbound #2" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_unbound #3" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_unbound #4" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in probe_unbound #5" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (KeyKind::Aes, On::Bytes(_)) in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (KeyKind::Aes, On::Bytes(n)) in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (KeyKind::Ec, On::Item(_)) in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound #2" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (KeyKind::Rsa, On::Bits(_)) in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (KeyKind::Rsa, On::Bits(b)) in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in probe_unbound" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in probe_unbound #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace probe_bound with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace probe_unbound with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in probe_bound" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe/extras.rs"]
+"delete ! in kem_row" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in kem_row #2" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (Some(_), Some(_)) in kem_row" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (_, _, true) in probe_attributes" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in raw_point" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !from_module(&e) with false in kem_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !from_module(&e) with false in kem_row #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !from_module(&e) with true in kem_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !from_module(&e) with true in kem_row #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard ours == theirs with true in kem_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard usize::from(*n) == rest.len() with false in raw_point" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard usize::from(*n) == rest.len() with true in raw_point" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard x == y with true in montgomery_ecdh" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe/moves.rs"]
+"delete ! in sealed_rows" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in sealed_rows #5" = { why = "seeded 2026-12-03", reviewed = false }
+"delete field locator from struct Declared expression in import_private" = { why = "seeded 2026-12-03", reviewed = false }
+"delete field modulus_bits from struct ObjectCfg expression in host_transport" = { why = "seeded 2026-12-03", reviewed = false }
+"delete field modulus_bits from struct ObjectCfg expression in private_keys" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (Sealed::RsaAes(hash), None) in host_decode" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm 0x81 in der_contents" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm 0x81 in der_element" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm 16 in host_decode" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm 24 in host_decode" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Attribute::Value(der) in slot_keys" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Kt::Aes in import_secret" = { why = "seeded 2026-12-03", reviewed = false }
+"replace % with + in secret_value" = { why = "seeded 2026-12-03", reviewed = false }
+"replace % with / in secret_value" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in sealed_rows" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in sealed_rows #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in slot_keys" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in slot_keys #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in slot_keys #3" = { why = "seeded 2026-12-03", reviewed = false }
+"replace < with <= in der_tlv" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !exported with true in sealed_rows" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !host with false in sealed_rows" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !ways.undecoded.is_empty() with true in sealed_rows" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard &v == first with true in import_secret" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard so_login(&e) with false in create_public" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard so_login(&e) with false in import_private" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard so_login(&e) with false in import_private #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard so_login(&e) with false in mark_slot" = { why = "seeded 2026-12-03", reviewed = false }
+"replace same_aes -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in sealed_rows" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in sealed_rows #2" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe/scratch.rs"]
+"delete ! in destroy_all" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in Scratch::clear_stale" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe/secrets.rs"]
+"delete ! in probe_bound_aes" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in probe_bound_aes" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in probe_modes" = { why = "seeded 2026-12-03", reviewed = false }
+"replace + with * in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace + with - in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace < with <= in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace < with == in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace < with > in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in base_key" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with < in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with == in hmac_sha256" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with >= in hmac_sha256" = { why = "seeded 2026-12-03", reviewed = false }
+"replace ^ with & in probe_kdfs" = { why = "seeded 2026-12-03", reviewed = false }
+"replace ^ with | in probe_kdfs" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard e.rv().is_none() with false in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard e.rv().is_none() with true in crypt_row" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard token::rv_is(e.rv(), RvError::MechanismParamInvalid) && i + 1 < variants.len() with false in crypt_…" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard token::rv_is(e.rv(), RvError::MechanismParamInvalid) && i + 1 < variants.len() with true in crypt_r…" = { why = "seeded 2026-12-03", reviewed = false }
+"replace probe_bound_aes with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace round_trip -> std::result::Result<(), Msg> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in probe_modes" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/caprobe/src/probe/wraps.rs"]
+"replace probe_key_wraps with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace rsa_aes_key_wrap -> Option<Mechanism<'a>> with Some(Default::default()) #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace same_key -> Option<bool> with Some(true)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace wrapping_kek -> Option<ObjectHandle> with None" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/cli-common/src/outcome.rs"]
+"delete field outcome from struct Outcome expression in Outcome::failed" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/chain.rs"]
+"replace + with * in issuer_chain #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in Cert::extension" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Cert::extension -> Vec<u8> with vec![0]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Cert::extension -> Vec<u8> with vec![1]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Cert::extension -> Vec<u8> with vec![]" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/config/address.rs"]
+"delete match arm [] in Config::address" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/config/io.rs"]
+"delete ! in in_nix_build" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in in_nix_build" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in in_nix_build #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in lock_for_update" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in nix_store_keys_allowed" = { why = "seeded 2026-12-03", reviewed = false }
+"replace in_nix_build -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace in_nix_build -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace lock_unwritable -> Option<String> with None" = { why = "seeded 2026-12-03", reviewed = false }
+'replace lock_unwritable -> Option<String> with Some("xyzzy".into())' = { why = "seeded 2026-12-03", reviewed = false }
+"replace lock_unwritable -> Option<String> with Some(String::new())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard e.kind() == std::io::ErrorKind::NotFound with false in lock_for_update" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard e.kind() == std::io::ErrorKind::NotFound with true in lock_for_update" = { why = "seeded 2026-12-03", reviewed = false }
+"replace nix_store_keys_allowed -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/config/lock.rs"]
+"replace Binding::proof_name -> Option<&'static str> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Binding::proof_name -> Option<&'static str> with Some(\"\")" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Binding::proof_name -> Option<&'static str> with Some(\"xyzzy\")" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/config/object.rs"]
+"delete match arm ObjectKind::Asymmetric{key:AsymmetricKey::Ec(c) | AsymmetricKey::Edwards(c), ..} in ObjectKind::curve" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in ObjectCfg::kind #7" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Object<'a>::curve -> Option<crate::id::Curve> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace ObjectKind::curve -> Option<crate::id::Curve> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !k.is_asymmetric() with true in ObjectCfg::kind" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard c.is_asymmetric() with true in ObjectCfg::kind" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard c.is_asymmetric() with true in ObjectCfg::kind #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard c.is_asymmetric() with true in ObjectCfg::kind #3" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/config/observe.rs"]
+'delete match arm "yes" in <impl From<String> for Said>::from' = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl From<Said> for String>::from -> Self with Default::default()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/config/token.rs"]
+"replace TokenCfg::named_provider -> Option<&str> with None" = { why = "seeded 2026-12-03", reviewed = false }
+'replace TokenCfg::named_provider -> Option<&str> with Some("")' = { why = "seeded 2026-12-03", reviewed = false }
+'replace TokenCfg::named_provider -> Option<&str> with Some("xyzzy")' = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/error.rs"]
+"delete field rule from struct Msg expression in Reason::rule" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<&str> for Msg>::eq -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<&str> for Msg>::eq -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<&str> for Reason>::eq -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<&str> for Reason>::eq -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<str> for Msg>::eq -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<str> for Msg>::eq -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<str> for Reason>::eq -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl PartialEq<str> for Reason>::eq -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in <impl PartialEq<&str> for Msg>::eq" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in <impl PartialEq<&str> for Reason>::eq" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in <impl PartialEq<str> for Msg>::eq" = { why = "seeded 2026-12-03", reviewed = false }
+'replace Msg::into_text -> String with "xyzzy".into()' = { why = "seeded 2026-12-03", reviewed = false }
+"replace Msg::into_text -> String with String::new()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Msg::with_rv -> Self with Default::default()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Msg::with_text -> Self with Default::default()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/fuzzing.rs"]
+"replace <= with > in proofs::bytes" = { why = "seeded 2026-12-03", reviewed = false }
+"replace attest_encoding_reads_back with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace hex_round_trips with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace lock_round_trips with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace only_hex_decodes with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace proofs::bytes -> ([u8; N], usize) with ([0; N], 0)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace proofs::bytes -> ([u8; N], usize) with ([0; N], 1)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace proofs::bytes -> ([u8; N], usize) with ([1; N], 0)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace proofs::bytes -> ([u8; N], usize) with ([1; N], 1)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace proofs::hex_round_trips with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace proofs::only_hex_decodes with ()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/known.rs"]
+"replace <impl std::fmt::Display for Known<bool>>::fmt -> std::fmt::Result with Ok(Default::default())" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/pop.rs"]
+"replace * with + in rsa_encrypt" = { why = "seeded 2026-12-03", reviewed = false }
+"replace * with / in rsa_encrypt" = { why = "seeded 2026-12-03", reviewed = false }
+"replace + with * in rsa_encrypt" = { why = "seeded 2026-12-03", reviewed = false }
+"replace + with - in rsa_encrypt" = { why = "seeded 2026-12-03", reviewed = false }
+"replace rsa_computes_with -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace rsa_computes_with -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/reconcile.rs"]
+"delete field streaming from struct Notes expression in Notes::streaming" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Notes::streaming -> Notes with Default::default()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/core/src/testing.rs"]
+"replace assert_fires with ()" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/binding.rs"]
+"replace && with || in patched" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in patched #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace patched -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/ops/capabilities.rs"]
+"delete ! in session_templates" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Some(b @cakeys_core::config::Binding::PopUnwrap) in session_templates" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_imported_attestation" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in session_templates" = { why = "seeded 2026-12-03", reviewed = false }
+"replace own_generation -> Result<bool> with Ok(false)" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/ops/identity.rs"]
+"delete match arm 16 in host_commit" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm 24 in host_commit" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Commit::Hmac(HmacHash::Sha224) in host_commit" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Commit::Hmac(HmacHash::Sha384) in host_commit" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Commit::Hmac(HmacHash::Sha512) in host_commit" = { why = "seeded 2026-12-03", reviewed = false }
+"replace += with -= in check_identity" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl std::fmt::Debug for Checked>::fmt -> std::fmt::Result with Ok(Default::default())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl std::fmt::Debug for Extracted>::fmt -> std::fmt::Result with Ok(Default::default())" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/ops/mod.rs"]
+"replace == with != in resolve_with" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with >= in delete" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/ops/planner.rs"]
+"replace && with || in create_selected" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in plan_create #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in plan_on_tokens" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Created<'_>::failed -> Option<&KmError> with None" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/ops/rules.rs"]
+"replace && with || in static_rules #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace <impl std::fmt::Display for Deferred>::fmt -> std::fmt::Result with Ok(Default::default())" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/provider.rs"]
+"replace <impl Provider for Generic>::matches -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Attributes::iter -> impl Iterator<Item =&Attribute> with ::std::iter::empty()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Provider::bound_keys -> Vec<BoundKey> with vec![]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Provider::hint -> Option<&'static str> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Provider::repairs -> &'static[(AttributeType, KeyType)] with Vec::leak(Vec::new())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Template<'_>::purpose -> String with \"xyzzy\".into()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Template<'_>::purpose -> String with String::new()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard c.is_asymmetric() with false in AttestCtx<'_>::required_spki" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/templates.rs"]
+"delete ! in rebind_copy" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in kind" = { why = "seeded 2026-12-03", reviewed = false }
+"replace kind -> Vec<Attribute> with vec![]" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/token/generate.rs"]
+"replace > with < in Token::destroy_plain" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with == in Token::destroy_plain" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with >= in Token::destroy_plain" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Token::generate_own -> Result<Option<CreateNote>> with Ok(None)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard i > 0 with false in Token::destroy_plain" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard i > 0 with true in Token::destroy_plain" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/token/host.rs"]
+"replace <impl Drop for Secret>::drop with ()" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in accepts_public_keys" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Token::accepts_public_key_objects -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace accepts_public_keys -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in accepts_public_keys" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/token/identity.rs"]
+"delete match arm Some(Attribute::KeyType(KeyType::RSA)) in Token::check_kind" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/token/policy.rs"]
+"delete !" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard *m != CK_UNAVAILABLE_INFORMATION with true in Token::immutables" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard Curve::from_params(&p) == Some(want) with true in Token::check" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard repairs.contains(&(t, kt)) with true in Token::repaired" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/pkcs11/src/token/possession.rs"]
+"replace + with * in Token::prove_decrypt" = { why = "seeded 2026-12-03", reviewed = false }
+"replace + with * in Token::prove_unwrap" = { why = "seeded 2026-12-03", reviewed = false }
+"replace < with <= in Token::prove_decrypt" = { why = "seeded 2026-12-03", reviewed = false }
+"replace < with <= in Token::prove_unwrap" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Token::ecdh_seals -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard raw(m) with true in rsa_signature" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard rw.is_none() with false in Token::prove_unwrap" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard rw.is_none() with true in Token::prove_unwrap" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/profile/src/baseline.rs"]
+"replace Baseline::table -> Option<&BTreeMap<String, u64>> with None" = { why = "seeded 2026-12-03", reviewed = false }
+'replace Baseline::table -> Option<&BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([("xyzzy".in…' = { why = "seeded 2026-12-03", reviewed = false }
+'replace Baseline::table -> Option<&BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([("xyzzy".in… #2' = { why = "seeded 2026-12-03", reviewed = false }
+"replace Baseline::table -> Option<&BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([(String::ne…" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Baseline::table -> Option<&BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([(String::ne… #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Baseline::table -> Option<&BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::new())))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Baseline::table_mut -> Option<&mut BTreeMap<String, u64>> with None" = { why = "seeded 2026-12-03", reviewed = false }
+'replace Baseline::table_mut -> Option<&mut BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([("x…' = { why = "seeded 2026-12-03", reviewed = false }
+'replace Baseline::table_mut -> Option<&mut BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([("x… #2' = { why = "seeded 2026-12-03", reviewed = false }
+"replace Baseline::table_mut -> Option<&mut BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([(St…" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Baseline::table_mut -> Option<&mut BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::from_iter([(St… #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Baseline::table_mut -> Option<&mut BTreeMap<String, u64>> with Some(Box::leak(Box::new(BTreeMap::new())))" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/profile/src/capability.rs"]
+'delete match arm "CKK_AES" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_DES2" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_DES3" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_EC" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_EC_EDWARDS" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_EC_MONTGOMERY" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_GENERIC_SECRET" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_HKDF" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_ML_DSA" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_ML_KEM" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_RSA" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_SHA224_HMAC" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_SHA256_HMAC" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_SHA384_HMAC" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_SHA512_HMAC" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_SHA_1_HMAC" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm "CKK_SLH_DSA" in generation_mechanism' = { why = "seeded 2026-12-03", reviewed = false }
+'delete match arm ("create", "CKO_PUBLIC_KEY") in Capability::parse' = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Commit{kind, key_type, ..} in Capability::mechanisms" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Crypt{mechanism, ..} | Capability::Kdf{mechanism, ..} | Capability::Sign{mechanism, ..} in…" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::DeriveSealed | Capability::DeriveReadOnly | Capability::DeriveEcdh{..} in Capability::mech…" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Encapsulate{..} in Capability::mechanisms" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Generate{key_type, ..} in Capability::mechanisms" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::Prove{binding:Proof::PopEcdh, ..} in Capability::mechanisms" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Capability::WrapOaep(_) | Capability::DecryptOaep(_) in Capability::mechanisms" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with >= in Capability::parse #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Answer::name -> &'static str with \"\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Answer::name -> &'static str with \"xyzzy\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace By::name -> &'static str with \"\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace By::name -> &'static str with \"xyzzy\"" = { why = "seeded 2026-12-03", reviewed = false }
+'replace Capability::mechanisms -> Vec<String> with vec!["xyzzy".into()]' = { why = "seeded 2026-12-03", reviewed = false }
+"replace Capability::mechanisms -> Vec<String> with vec![String::new()]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Capability::mechanisms -> Vec<String> with vec![]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace commit_mechanism -> Option<&'static str> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace commit_mechanism -> Option<&'static str> with Some(\"\")" = { why = "seeded 2026-12-03", reviewed = false }
+"replace commit_mechanism -> Option<&'static str> with Some(\"xyzzy\")" = { why = "seeded 2026-12-03", reviewed = false }
+"replace generation_mechanism -> Option<&'static str> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace generation_mechanism -> Option<&'static str> with Some(\"\")" = { why = "seeded 2026-12-03", reviewed = false }
+"replace generation_mechanism -> Option<&'static str> with Some(\"xyzzy\")" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/profile/src/effective.rs"]
+"delete ! in Effective<'a>::generate #9" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in Effective<'a>::measured_commit" = { why = "seeded 2026-12-03", reviewed = false }
+"replace < with <= in between_working" = { why = "seeded 2026-12-03", reviewed = false }
+"replace > with >= in between_working" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Effective<'a>::measured_commit -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Effective<'a>::measured_commit -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !tried.is_empty() with true in Effective<'a>::generate_secret" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/profile/src/lib.rs"]
+"replace || with && in Set::activate_replacing" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/profile/src/profile.rs"]
+"replace == with != in Profile::set_generation" = { why = "seeded 2026-12-03", reviewed = false }
+"replace PlaintextKind::name -> &'static str with \"\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace PlaintextKind::name -> &'static str with \"xyzzy\"" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::any_of -> Option<bool> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::any_of -> Option<bool> with Some(false)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::any_of -> Option<bool> with Some(true)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::creates_public_keys -> Option<bool> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::creates_public_keys -> Option<bool> with Some(false)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::creates_public_keys -> Option<bool> with Some(true)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::unwraps -> Option<bool> with None" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::unwraps -> Option<bool> with Some(false)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Profile::unwraps -> Option<bool> with Some(true)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in Profile::set_generation" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/profile/src/regenerate.rs"]
+"delete ! in Written::holds" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Written::holds -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Written::holds -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard e.kind() != std::io::ErrorKind::NotFound with false in write_with" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard e.kind() == std::io::ErrorKind::NotFound with true in write_with" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/attest/credential.rs"]
+"replace < with <= in kdfa" = { why = "seeded 2026-12-03", reviewed = false }
+"replace kdfe -> Vec<u8> with vec![0]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace kdfe -> Vec<u8> with vec![1]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace kdfe -> Vec<u8> with vec![]" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![0]), vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![0]), vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![0]), vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![1]), vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![1]), vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![1]), vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![]), vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![]), vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::from(vec![]), vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![0]), vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![0]), vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![0]), vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![1]), vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![1]), vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![1]), vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![]), vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![]), vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace seed_for -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> with Ok((Zeroizing::new(vec![]), vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/attest/ek.rs"]
+"replace read_certs -> Result<Vec<Cert>> with Ok(vec![])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace trusted -> Result<Option<Trusted>> with Ok(None)" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/attest/esys.rs"]
+"delete ! in attestation_key" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm (Public::Ecc{object_attributes:a, name_hashing_algorithm:n, auth_policy:p, parameters:q, ..}, Public::…" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Ok(id::KeyAlg::Ec(id::Curve::P256)) in endorsement_key" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Ok(id::KeyAlg::Rsa) in endorsement_key" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in activate" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in certify" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in certify #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in endorsement_key" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in wrapping_key" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak #3" = { why = "seeded 2026-12-03", reviewed = false }
+"replace + with * in blob_content" = { why = "seeded 2026-12-03", reviewed = false }
+"replace + with - in blob_content" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in check_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in check_ak #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in check_ak #3" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in check_ak #4" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in nv_ek_certificate" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in session_attributes" = { why = "seeded 2026-12-03", reviewed = false }
+"replace activate -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace activate_with_ek -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::from(vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace activate_with_ek -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::from(vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace activate_with_ek -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::from(vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace activate_with_ek -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::new(vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace activate_with_ek -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::new(vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace activate_with_ek -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::new(vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace attest_bytes -> Result<Vec<u8>> with Ok(vec![0])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace attest_bytes -> Result<Vec<u8>> with Ok(vec![1])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace attest_bytes -> Result<Vec<u8>> with Ok(vec![])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace blob_content -> Result<&'a[u8]> with Ok(Vec::leak(Vec::new()))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace blob_content -> Result<&'a[u8]> with Ok(Vec::leak(vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace blob_content -> Result<&'a[u8]> with Ok(Vec::leak(vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace check_ak -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard matches!( rc.kind(), Some( Tss2ResponseCodeKind::Integrity | Tss2ResponseCodeKind::Value | Tss2Resp…" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard matches!( rc.kind(), Some( Tss2ResponseCodeKind::Integrity | Tss2ResponseCodeKind::Value | Tss2Resp… #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard rc.kind() == Some(Tss2ResponseCodeKind::Handle) with false in nv_ek_certificate" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard rc.kind() == Some(Tss2ResponseCodeKind::Handle) with true in nv_ek_certificate" = { why = "seeded 2026-12-03", reviewed = false }
+"replace nv_ek_certificate -> Result<Option<Vec<u8>>> with Ok(None)" = { why = "seeded 2026-12-03", reviewed = false }
+"replace nv_ek_certificate -> Result<Option<Vec<u8>>> with Ok(Some(vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace nv_ek_certificate -> Result<Option<Vec<u8>>> with Ok(Some(vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace nv_ek_certificate -> Result<Option<Vec<u8>>> with Ok(Some(vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace session_attributes -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace wrapping_key -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::from(vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace wrapping_key -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::from(vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace wrapping_key -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::from(vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace wrapping_key -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::new(vec![0]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace wrapping_key -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::new(vec![1]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace wrapping_key -> Result<Zeroizing<Vec<u8>>> with Ok(Zeroizing::new(vec![]))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in certified" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in unwrap_objauth #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in verify_certified" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/attest/mod.rs"]
+"delete match arm Attribute::Extractable(b) in module_reports" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Attribute::Local(b) in module_reports" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in attest" = { why = "seeded 2026-12-03", reviewed = false }
+"replace != with == in attest #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in attest" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in attest" = { why = "seeded 2026-12-03", reviewed = false }
+"replace Tpm2Options::refuse_ek_for_module -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace module_reports -> Result<(bool, bool)> with Ok((false, false))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace module_reports -> Result<(bool, bool)> with Ok((false, true))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace module_reports -> Result<(bool, bool)> with Ok((true, false))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace module_reports -> Result<(bool, bool)> with Ok((true, true))" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in Tpm2Options::refuse_ek_for_module" = { why = "seeded 2026-12-03", reviewed = false }
+"replace || with && in attest" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/attest/store.rs"]
+"replace <impl serde::Deserialize<'de> for Attrs>::deserialize::<impl serde::de::Visitor<'de> for Pairs>::expecting -> s…" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/attest/vendor.rs"]
+"delete ! in check_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"delete ! in pub_blob" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm Public::Ecc{object_attributes:a, parameters, ..} in check_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak #3" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak #4" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak #5" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in check_ak #6" = { why = "seeded 2026-12-03", reviewed = false }
+"replace && with || in route" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in check_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"replace == with != in check_ak #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace check_ak -> Result<()> with Ok(())" = { why = "seeded 2026-12-03", reviewed = false }
+"replace lists -> bool with false" = { why = "seeded 2026-12-03", reviewed = false }
+"replace lists -> bool with true" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !blob.is_empty() with false in pub_blob" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard !blob.is_empty() with true in pub_blob" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard ctx.provision with false in token_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"replace match guard ctx.provision with true in token_ak" = { why = "seeded 2026-12-03", reviewed = false }
+"replace pub_blob -> Result<Vec<u8>> with Ok(vec![0])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace pub_blob -> Result<Vec<u8>> with Ok(vec![1])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace pub_blob -> Result<Vec<u8>> with Ok(vec![])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace sign -> Result<Vec<u8>> with Ok(vec![0])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace sign -> Result<Vec<u8>> with Ok(vec![1])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace sign -> Result<Vec<u8>> with Ok(vec![])" = { why = "seeded 2026-12-03", reviewed = false }
+"replace | with ^" = { why = "seeded 2026-12-03", reviewed = false }
+"replace | with ^ #2" = { why = "seeded 2026-12-03", reviewed = false }
+"replace | with ^ #3" = { why = "seeded 2026-12-03", reviewed = false }
+"replace | with ^ #4" = { why = "seeded 2026-12-03", reviewed = false }
+
+["crates/tpm2-pkcs11/src/ptool.rs"]
+"delete match arm (ObjectClass::SecretKey, Some(kt)) in import" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm KeyType::Sha256Hmac in hmac" = { why = "seeded 2026-12-03", reviewed = false }
+"delete match arm std::io::ErrorKind::NotFound in import" = { why = "seeded 2026-12-03", reviewed = false }

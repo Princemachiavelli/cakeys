@@ -750,7 +750,7 @@ fn a_certificate_names_its_key_and_an_ed25519_proof_its_signer() {
     // The fixture certificate of the fixture key, whose identity the token test suites pin.
     let cert = include_bytes!("../../cli/tests/fixtures/tpm-import-p256-cert.der");
     let spki = cakeys_core::id::cert_spki(cert).unwrap();
-    assert_eq!(cakeys_core::id::sri(&spki), "sha256-0ymh9vfz8P3lnbdlAXskvxwoDAfUJNEIbsv0KEupcSg=");
+    assert_eq!(cakeys_core::id::sri(&spki).as_str(), "sha256-0ymh9vfz8P3lnbdlAXskvxwoDAfUJNEIbsv0KEupcSg=");
     assert!(matches!(cakeys_core::id::cert_spki(b"no certificate"), Err(KmError::Conflict(_))));
 
     let key = ed25519_dalek::SigningKey::from_bytes(&[9u8; 32]);

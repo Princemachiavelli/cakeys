@@ -850,11 +850,25 @@ mod tests {
         let err = compare(&t, &r, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap_err();
         assert!(matches!(err, KmError::FirstUse { ref got, .. } if got == SRI_A), "{err}");
         assert!(reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap());
-        assert_eq!(lock.objects["k"].ids["rfc7093m4"], SRI_A);
+        assert_eq!(lock.objects["k"].ids["rfc7093m4"].as_str(), SRI_A);
         assert_eq!(lock.realisation("s", "t").unwrap().observed.as_ref().unwrap().session, Session::User);
         assert!(!reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap(), "nothing new");
         compare(&t, &r, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap();
         assert!(notes.lines().is_empty(), "{:?}", notes.lines());
+    }
+
+    /// A write restores the object's entry when only that entry is gone from the lock, and says
+    /// that the lock changed, so that the lock is written.
+    #[test]
+    fn a_write_restores_a_missing_object_entry() {
+        let cfg = config();
+        let t = Target::new(&cfg, "s", "t").unwrap();
+        let r = resolved(&t);
+        let mut lock = empty_lock();
+        reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap();
+        lock.objects.remove("k");
+        assert!(reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut Notes::default()).unwrap());
+        assert_eq!(lock.objects["k"].ids["rfc7093m4"].as_str(), SRI_A);
     }
 
     /// A changed spec and a changed policy, which a write exists to record, fail only a compare. A
