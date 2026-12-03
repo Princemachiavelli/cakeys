@@ -190,4 +190,23 @@ mod tests {
             assert!(e.contains("unknown field"), "{e}");
         }
     }
+
+    /// Each name in [`TABLES`] selects the table that the TOML writes under that name, for
+    /// reading and for filling. Any other name selects none.
+    #[test]
+    fn each_table_name_selects_its_own_table() {
+        use std::fmt::Write as _;
+        let mut text = String::from("baseline = \"t\"\nfunctions = []\ncurves = []\n[class]\n");
+        for (id, t) in (1u64..).zip(TABLES) {
+            let _ = write!(text, "[{t}]\n\"{t}\" = {id}\n");
+        }
+        let mut b = Baseline::from_toml(&text).unwrap();
+        for (id, t) in (1u64..).zip(TABLES) {
+            assert_eq!(b.table(t), Some(&BTreeMap::from([(t.to_owned(), id)])), "{t}");
+            b.table_mut(t).unwrap().insert("added".into(), 0);
+            assert_eq!(b.table(t).map(BTreeMap::len), Some(2), "{t}");
+        }
+        assert_eq!(b.table("curves"), None);
+        assert!(b.table_mut("functions").is_none());
+    }
 }
