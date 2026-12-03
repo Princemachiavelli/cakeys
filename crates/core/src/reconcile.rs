@@ -789,6 +789,32 @@ mod tests {
         )
     }
 
+    /// A tool's notes reach stderr as each one is added, so a run that ends before it returns has
+    /// already printed them. Notes that do not stream only keep their lines. What a test prints is
+    /// captured, so the test runs itself again with `--nocapture` and reads that run's stderr.
+    #[test]
+    fn streaming_notes_print_each_line_when_it_is_added() {
+        const CHILD: &str = "CAKEYS_TEST_STREAMING_NOTES";
+        if std::env::var_os(CHILD).is_some() {
+            let mut kept = Notes::default();
+            kept.say("kept only");
+            let mut notes = Notes::streaming();
+            notes.say("created k");
+            notes.warn("drift");
+            assert_eq!(notes.lines(), ["created k", "warning: drift"]);
+            std::process::exit(0);
+        }
+        let o = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["reconcile::tests::streaming_notes_print_each_line_when_it_is_added", "--exact", "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&o.stderr);
+        assert!(o.status.success(), "{said}");
+        assert!(said.contains("created k\nwarning: drift\n"), "{said}");
+        assert!(!said.contains("kept only"), "{said}");
+    }
+
     fn resolved(t: &Target) -> Resolved {
         Resolved {
             object: "k".into(),
