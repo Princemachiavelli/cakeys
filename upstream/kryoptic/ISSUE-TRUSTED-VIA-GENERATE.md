@@ -1,8 +1,8 @@
 # kryoptic: a non-SO user can set CKA_TRUSTED through key generation, defeating CKA_WRAP_WITH_TRUSTED
 
-**Verdict: reproduced on kryoptic 1.5.4 (the packaged release the cakeys profile is probed on),
-2026-12-03. The gate is byte-for-byte identical on main 555bf5f (2026-11-30), so main is affected
-too (confirmed by source inspection, not re-run). No existing issue or PR covers it.**
+**Verdict: reproduced on kryoptic 1.5.4 (the packaged release the cakeys profile is probed on)
+and, built from source, on main 555bf5f (2026-11-30) — same result on both, 2026-12-03. No
+existing issue or PR covers it.**
 
 Per PKCS#11, `CKA_TRUSTED` on a wrapping key "can only be set to CK_TRUE by the SO user"; it is
 the anchor for `CKA_WRAP_WITH_TRUSTED`, which lets a key's owner insist the key may only ever be
@@ -91,7 +91,9 @@ and, via `python-pkcs11`:
 6. `C_GenerateKeyPair` of an RSA public key with `CKA_TRUSTED = true` — **accepted**, and the
    protected key wraps out under it (`CKM_RSA_PKCS_OAEP`).
 
-Recorded output is in `repro-trusted/run.txt`.
+Recorded output is in `repro-trusted/run.txt` (packaged 1.5.4). The same script was run against
+main 555bf5f built from source (`cargo build --release -p kryoptic`, default features, system
+OpenSSL 3) with an identical result, in `repro-trusted/run-master.txt`.
 
 ---
 
