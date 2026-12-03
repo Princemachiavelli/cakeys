@@ -976,6 +976,8 @@ mod tests {
         assert_eq!(rsa_signature(None, |_| false), Some((sha256, Pkcs1v15(Sha256))), "tried though unlisted");
         assert_eq!(rsa_signature(Some(&[raw, sha512]), all), Some((raw, Pkcs1v15(Sha512))));
         assert_eq!(rsa_signature(Some(&[raw, sha512]), |m| m == sha512), Some((sha512, Pkcs1v15(Sha512))));
+        // A hashed mechanism signs with its own hash, whichever other hash the list names.
+        assert_eq!(rsa_signature(Some(&[sha256, sha512]), |m| m == sha512), Some((sha512, Pkcs1v15(Sha512))));
         assert_eq!(rsa_signature(Some(&[raw_pss, pss256]), all), Some((pss256, Pss(Sha256))));
         assert_eq!(rsa_signature(Some(&[raw_pss, pss256]), |m| m == raw_pss), Some((raw_pss, Pss(Sha256))));
         assert_eq!(rsa_signature(Some(&[raw_pss]), all), Some((raw_pss, Pss(Sha256))));

@@ -302,3 +302,111 @@ pub(super) fn check_capabilities(t: &Target, tok: &Token, mode: Mode, verb: Verb
     }
     check_templates(t, tok, mode, own == Some(false)).map_err(|e| e.with_rule(Rule::Templates))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SessionKey;
+    use crate::provider::{AttestCtx, AttestationCap, Attested, Generation};
+    use cakeys_core::config::{Binding, Config, Locator, ModuleInfo, Object, SpecCfg};
+
+    /// Returns keys.toml with the object `object` and the spec's `attributes`, on a token entry
+    /// that ends in `entry`.
+    fn config(object: &str, attributes: &str, entry: &str) -> Config {
+        cakeys_core::testing::config(&format!(
+            "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.k]\n{object}\n\n\
+             [specs.s]\nobject = \"k\"\nattributes = {{ {attributes} }}\n\
+             tokens.t = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"create\"{entry} }}\n"
+        ))
+    }
+
+    /// A provider that generates every key from its own template, and that attests secret keys,
+    /// imported ones too when `imported`.
+    struct Own {
+        imported: bool,
+    }
+
+    impl Provider for Own {
+        fn name(&self) -> &'static str {
+            "own"
+        }
+        fn matches(&self, _: &ModuleInfo) -> bool {
+            false
+        }
+        fn generation(
+            &self,
+            _: Object<'_>,
+            _: &SpecCfg,
+            _: &Locator,
+            _: Option<Binding>,
+        ) -> Result<Option<Generation>> {
+            Ok(Some(Generation { keygen: MechanismType::AES_KEY_GEN, template: vec![] }))
+        }
+        fn attestation(&self) -> Option<AttestationCap> {
+            fn attest(_: &AttestCtx<'_>) -> Result<Attested> {
+                Err(KmError::Unavailable("never asked".into()))
+            }
+            Some(AttestationCap {
+                scheme: Scheme::PivAttestation,
+                classes: &[Class::SecretKey],
+                imported: self.imported,
+                attest,
+            })
+        }
+    }
+
+    /// The session keys that a verb makes are the proof's secret and the keys of the commitments
+    /// that the token implements: the `kw` input when it computes `kw`, and wrap-rebind's KEK and
+    /// copy only in `wrap-rebind`. A token that implements none of the commitments, or whose
+    /// mechanisms are not known, gets no commitment template.
+    #[test]
+    fn the_session_templates_are_the_keys_the_verb_makes() {
+        let keys = |cfg: &Config, mode: Mode, has: Option<bool>| -> Vec<SessionKey> {
+            let t = Target::new(cfg, "s", "t").unwrap();
+            session_templates(&t, mode, &|_| has, None)
+                .unwrap()
+                .iter()
+                .map(crate::templates::SessionTemplate::key)
+                .collect()
+        };
+        let rsa = config(
+            "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"\nmodulusBits = 2048",
+            "CKA_UNWRAP = true",
+            ", binding = \"pop-unwrap\"",
+        );
+        let unwrap = SessionKey::ProofSecret { binding: Binding::PopUnwrap, sealed: true };
+        assert_eq!(keys(&rsa, Mode::Direct, Some(true)), [unwrap]);
+        let aes = config(
+            "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32",
+            "CKA_SIGN = true, CKA_WRAP = true",
+            "",
+        );
+        assert_eq!(keys(&aes, Mode::Commitment, Some(true)), [SessionKey::KwInput]);
+        assert_eq!(
+            keys(&aes, Mode::WrapRebind, Some(true)),
+            [SessionKey::RebindKek, SessionKey::RebindCopy, SessionKey::KwInput]
+        );
+        for mode in [Mode::Commitment, Mode::WrapRebind] {
+            assert_eq!(keys(&aes, mode, Some(false)), [], "{mode}: no commitment implemented");
+            assert_eq!(keys(&aes, mode, None), [], "{mode}: not known");
+        }
+    }
+
+    /// A provider that generates from its own template decides `own`, and the default does not.
+    /// An attestation of an imported key is refused only when the spec asks for one and the
+    /// provider attests only keys that the device generated.
+    #[test]
+    fn the_provider_decides_its_own_generation_and_an_imported_attestation() {
+        let object = "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32";
+        let plain = config(object, "CKA_SIGN = true", "");
+        let t = Target::new(&plain, "s", "t").unwrap();
+        assert!(own_generation(&t, &Own { imported: true }).unwrap());
+        assert!(!own_generation(&t, &crate::provider::Generic).unwrap());
+        let attested = config(object, "CKA_SIGN = true", ", attestation = true");
+        let a = Target::new(&attested, "s", "t").unwrap();
+        for (t, imported, refused) in [(&a, false, true), (&a, true, false), (&t, false, false), (&t, true, false)] {
+            let got = check_imported_attestation(t, &Own { imported });
+            assert_eq!(got.is_err(), refused, "attestation {}, imported {imported}: {got:?}", t.on_token.attestation);
+        }
+    }
+}
