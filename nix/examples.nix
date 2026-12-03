@@ -17,6 +17,7 @@ let
   inject = pkgs.stdenv.hostPlatform.isx86_64;
   examples = [
     "every-object"
+    "two-hosts"
     "tls"
     "secure-boot"
     "programs"

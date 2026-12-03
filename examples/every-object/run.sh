@@ -13,6 +13,8 @@ softhsm_token every-object
 kryoptic_token every-object
 tpm_token every-object
 export EXAMPLE_PIN_FILE=$work/pin
+echo 5678 >"$work/so-pin"
+export EXAMPLE_SO_PIN_FILE=$work/so-pin
 
 # The objects born in files.
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout cert-key.pem \
@@ -30,12 +32,16 @@ export CAKEYS_CONFIG=$work/keys.toml
 
 # Every pair checked against its token's profiles, no token opened: the YubiKey's too. So no
 # PIN file is read, and the variable naming it need not be set.
-expect 0 env -u EXAMPLE_PIN_FILE cakeys --new-lock validate
+expect 0 env -u EXAMPLE_PIN_FILE -u EXAMPLE_SO_PIN_FILE cakeys --new-lock validate
 expect 0 cakeys --new-lock validate
-# Every key whose pair on soft says origin = "create", made and recorded; then kryo's
-# transport key, whose public half the lock records for sealing to it.
-expect 22 cakeys --new-lock create --token soft
-expect 22 cakeys create --token kryo
+# kryo's transport key first: made there and recorded, its public half in the lock, so any host
+# can seal to kryo from the lock alone.
+expect 22 cakeys --new-lock create --token kryo
+# soft's SO trusts that key, read from the lock and checked against its pinned identity: soft
+# then wraps a wrap-with-trusted key under it, and under no other key (`enforced`).
+expect 0 camigrate transport --token kryo --trust-on soft
+# Every key whose pair on soft says origin = "create", made and recorded.
+expect 22 cakeys create --token soft
 # The objects born in files, onto soft (the HMAC key's file is plaintext: hence the flag), and
 # the HMAC key onto kryo from the same file.
 expect 22 camigrate import --to soft --allow-host-plaintext

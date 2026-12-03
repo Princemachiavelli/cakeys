@@ -1,0 +1,87 @@
+# Secure Boot's three keys, born on one host's token and mirrored to a backup token on another
+# host that the first cannot reach. One keys.toml, written up front and the same on both hosts;
+# one keys.lock, carried between them (in practice, committed and pulled like keys.toml). No
+# bootstrap or temporary configuration: each step is one command against this file.
+#
+#   primary  an HSM on host A (SoftHSM stands in): PK, KEK and db are born here, extractable
+#            but wrap-with-trusted, so they leave only wrapped under a key primary's SO trusts.
+#   backup   an HSM on host B (kryoptic stands in): it holds the transport key, which never
+#            leaves it, and receives the keys `enforced`.
+#
+# The order (run.sh):
+#
+#   B  create the transport key on backup        the lock gains its public half   (lock 1)
+#   A  trust it on primary (its SO, once)        read from the lock, no reach to B
+#   A  create PK, KEK and db on primary          the lock gains their identities (lock 2)
+#   A  export them to backup                     a bundle, wrapped to the transport key
+#   B  import the bundle                         the lock gains backup's copies  (lock 3)
+#   A, B  check every key on the local token, against the same lock
+#
+# Only the public half of the transport key travels, inside the lock, where its pinned identity
+# (rfc7093m4) authenticates it. The bundle may cross any channel: only backup can unwrap it,
+# and import refuses a bundle for another token or another transport key.
+
+[tokens.primary]
+# Each host names only its own token's module: on A, $BACKUP_MODULE is unset, and the backup
+# token is never opened there (and the other way round).
+module = "$PRIMARY_MODULE"
+provider = "softhsm"
+tokenLabel = "secure-boot-primary"
+pinFile = "$EXAMPLE_PIN_FILE"
+# The SO's PIN: read once, to trust backup's transport key.
+soCredentialFile = "$EXAMPLE_SO_PIN_FILE"
+
+[tokens.backup]
+module = "$BACKUP_MODULE"
+provider = "kryoptic"
+tokenLabel = "secure-boot-backup"
+pinFile = "$EXAMPLE_PIN_FILE"
+migrate = { transportWith = "transport-backup" }
+
+[objects.transport-backup]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_RSA"
+modulusBits = 3072
+
+[specs.transport-backup]
+object = "transport-backup"
+# Unwraps, never leaves backup, proves possession by unwrapping.
+attributes = { CKA_UNWRAP = true, CKA_EXTRACTABLE = false }
+tokens.backup = { locator = { CKA_LABEL = "transport" }, origin = "create", binding = "pop-unwrap" }
+
+# RSA 2048: what every firmware's Secure Boot verifies.
+
+[objects.pk]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_RSA"
+modulusBits = 2048
+
+[objects.kek]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_RSA"
+modulusBits = 2048
+
+[objects.db]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_RSA"
+modulusBits = 2048
+
+# Born on primary (origin = "create"), copied to backup (origin = "import"): one spec each, so
+# both copies are held to the same policy and the same identity.
+[specs.pk]
+object = "pk"
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
+tokens.primary = { locator = { CKA_LABEL = "PK", CKA_ID = "01" }, origin = "create" }
+tokens.backup = { locator = { CKA_LABEL = "PK", CKA_ID = "01" }, origin = "import" }
+
+[specs.kek]
+object = "kek"
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
+tokens.primary = { locator = { CKA_LABEL = "KEK", CKA_ID = "02" }, origin = "create" }
+tokens.backup = { locator = { CKA_LABEL = "KEK", CKA_ID = "02" }, origin = "import" }
+
+[specs.db]
+object = "db"
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
+tokens.primary = { locator = { CKA_LABEL = "db", CKA_ID = "03" }, origin = "create" }
+tokens.backup = { locator = { CKA_LABEL = "db", CKA_ID = "03" }, origin = "import" }

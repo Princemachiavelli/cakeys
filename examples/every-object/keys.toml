@@ -6,9 +6,13 @@
 #
 #   soft  SoftHSM: where every key is born (`cakeys create`), and where the objects born in
 #         files arrive first (`camigrate import`). Its keys are extractable: a key that is to
-#         move is declared so on its one creation pair (docs/CAMIGRATE.md D1).
-#   kryo  kryoptic: everything moves here sealed, wrapped to kryo's transport key, so the
-#         host never sees a secret.
+#         move is declared so on its one creation pair (docs/CAMIGRATE.md D1). Most are also
+#         wrap-with-trusted (CKA_WRAP_WITH_TRUSTED), so soft wraps them only under a key its SO
+#         marked trusted: kryo's transport key, and no other.
+#   kryo  kryoptic: the keys move here `enforced`, wrapped to kryo's transport key, which soft's
+#         SO trusts (`camigrate transport --trust-on soft`): the host never sees a secret, and
+#         not even a session holding soft's PIN can wrap one to a key of its own. The three keys
+#         the TPM also takes move `sealed` (see their specs).
 #   tpm   tpm2-pkcs11: imports only plaintext (`tpm2_ptool import`), so keys come through the
 #         host (`--allow-host-plaintext`), and only what a TPM holds: EC (not P-521) and RSA
 #         keys, and public certificates. Secret keys it stores without CKA_VALUE_LEN, which
@@ -25,13 +29,15 @@ module = "$SOFTHSM_MODULE"
 provider = "softhsm"
 tokenLabel = "every-object"
 pinFile = "$EXAMPLE_PIN_FILE"
+# The SO's PIN: read only to trust kryo's transport key (`transport --trust-on`), once.
+soCredentialFile = "$EXAMPLE_SO_PIN_FILE"
 
 [tokens.kryo]
 module = "$KRYOPTIC_MODULE"
 provider = "kryoptic"
 tokenLabel = "every-object"
 pinFile = "$EXAMPLE_PIN_FILE"
-# Sealed moves to kryo wrap to this key (below), and to no other.
+# Moves to kryo wrap to this key (below), and to no other.
 migrate = { transportWith = "transport-kryo" }
 
 [tokens.tpm]
@@ -101,35 +107,38 @@ class = "CKO_PRIVATE_KEY"
 keyType = "CKK_RSA"
 modulusBits = 4096
 
-# One spec per key for the software tokens, where it stays extractable: born on soft, moved
-# sealed to kryo.
+# One spec per key for the software tokens, where it stays extractable, but only under a trusted
+# key: born on soft, moved enforced to kryo. Not the three the TPM below also takes (p256, p384,
+# rsa2048): tpm2-pkcs11 imports only plaintext, through the host, and a wrap-with-trusted key
+# has no host path. Those are declared CKA_WRAP_WITH_TRUSTED = false and move to kryo sealed.
+# (An attribute the lock does not record counts as the restriction: hence false, not left out.)
 [specs.p256]
 object = "p256"
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = false }
 tokens.soft = { locator = { CKA_LABEL = "p256", CKA_ID = "01" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "p256", CKA_ID = "01" }, origin = "import" }
 
 [specs.p384]
 object = "p384"
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = false }
 tokens.soft = { locator = { CKA_LABEL = "p384", CKA_ID = "02" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "p384", CKA_ID = "02" }, origin = "import" }
 
 [specs.p521]
 object = "p521"
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
 tokens.soft = { locator = { CKA_LABEL = "p521", CKA_ID = "03" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "p521", CKA_ID = "03" }, origin = "import" }
 
 [specs.ed25519]
 object = "ed25519"
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
 tokens.soft = { locator = { CKA_LABEL = "ed25519", CKA_ID = "04" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "ed25519", CKA_ID = "04" }, origin = "import" }
 
 [specs.ed448]
 object = "ed448"
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
 # cakeys has no Ed448 verifier to check a signature with, so possession is not proven, and the
 # binding says so (token-asserted) rather than passing silently.
 tokens.soft = { locator = { CKA_LABEL = "ed448", CKA_ID = "05" }, origin = "create", binding = "token-asserted" }
@@ -137,13 +146,13 @@ tokens.kryo = { locator = { CKA_LABEL = "ed448", CKA_ID = "05" }, origin = "impo
 
 [specs.rsa2048]
 object = "rsa2048"
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = false }
 tokens.soft = { locator = { CKA_LABEL = "rsa2048", CKA_ID = "06" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "rsa2048", CKA_ID = "06" }, origin = "import" }
 
 [specs.rsa4096]
 object = "rsa4096"
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
 tokens.soft = { locator = { CKA_LABEL = "rsa4096", CKA_ID = "07" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "rsa4096", CKA_ID = "07" }, origin = "import" }
 
@@ -199,14 +208,14 @@ keyType = "CKK_DES3"
 [specs.aes256]
 object = "aes256"
 # CKA_SIGN gives the `cmac` identity, CKA_WRAP would add `kw`, CKA_ENCRYPT `kcv-ecb`.
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
 tokens.soft = { locator = { CKA_LABEL = "aes256" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "aes256" }, origin = "import" }
 
 [specs.generic]
 object = "generic"
 # An HMAC commitment (`hmac-sha256`).
-attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true }
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = true, CKA_WRAP_WITH_TRUSTED = true }
 tokens.soft = { locator = { CKA_LABEL = "generic" }, origin = "create" }
 tokens.kryo = { locator = { CKA_LABEL = "generic" }, origin = "import" }
 
