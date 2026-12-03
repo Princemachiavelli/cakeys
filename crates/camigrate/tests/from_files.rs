@@ -108,6 +108,32 @@ fn undeclared_data_objects_count_as_private() {
     assert_eq!((origin["method"].as_str(), origin["exposure"].as_str()), (Some("raw"), Some("file")), "{origin}");
 }
 
+/// Checks that `import` without `--in` brings only the objects whose pair on the token says
+/// `origin = "file"`. An object whose pair there says `origin = "import"` is left out of a run that
+/// names no object, and a run that names it is refused (17).
+#[test]
+fn only_pairs_from_files_are_imported_from_files() {
+    let Some(e) = env("from-files-origin") else { return };
+    let soft = &e.refs[0];
+    let moved = "[objects.moved]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32\n\n".to_owned()
+        + &Env::spec(
+            "moved",
+            "moved",
+            "attributes = { CKA_ENCRYPT = true }\n",
+            &[soft],
+            "ff-moved",
+            ", origin = \"import\"",
+        );
+    e.config(&(body(&[soft], "p256.bundle.pem") + &moved));
+    let o = e.run(soft, &["import", "moved", "--to", "softhsm", "--allow-host-plaintext"]);
+    assert_eq!(code(&o), 17, "{}", stderr(&o));
+    assert!(stderr(&o).contains("no spec realises 'moved' on 'softhsm' with origin = \"file\""), "{}", stderr(&o));
+    let o = e.run(soft, &["import", "--to", "softhsm", "--allow-host-plaintext"]);
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    let lock: toml::Value = toml::from_str(&std::fs::read_to_string(e.dir.join("keys.lock")).unwrap()).unwrap();
+    assert!(lock["realisations"].get("moved").is_none() && lock["realisations"].get("kek").is_some(), "{lock}");
+}
+
 /// Checks that one server bundle (curve parameters, the key as SEC1, its certificate and the CA's
 /// certificate), an AES key's bytes and a data file populate `SoftHSM`. The keys are imported only
 /// with --allow-host-plaintext, and each object is recorded with its origin and with the identity

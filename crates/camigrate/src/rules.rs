@@ -514,3 +514,25 @@ fn limit_file_plans(run: &Run, plans: &mut [plan::Plan], format: FileFormat, fro
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Checks that a move onto a token keeps ready only the plans of a method that such a move
+    /// runs, and blocks the others (a key file's format, a vendor's method), so that the dry run
+    /// refuses what the run refuses.
+    #[test]
+    fn a_token_move_runs_only_built_methods() {
+        let ready = |method| plan::Plan {
+            object: "k".into(),
+            status: plan::Status::Ready { method, exposure: Exposure::Host },
+            notes: vec![],
+            deferred: vec![],
+        };
+        let vendor = Method::Vendor { provider: "luna".into(), name: "clone".into() };
+        let mut plans = [Method::HostPkcs8, Method::Tpm2Ptool, Method::Pkcs12, vendor].map(ready);
+        limit_token_plans(&mut plans);
+        assert_eq!(plans.map(|p| p.is_ready()), [true, true, false, false]);
+    }
+}
