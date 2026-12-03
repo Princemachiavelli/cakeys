@@ -865,6 +865,24 @@ pub(super) mod tests {
         assert_eq!(serde_json::to_value(Binding::TokenAsserted).unwrap(), "token-asserted");
     }
 
+    /// The proof that a capability row asks about (`prove.<proof>.…`) is the binding's own, except
+    /// that `pop-sign-pin` is asked as `pop-sign`. `token-asserted` proves nothing, so no row
+    /// names it.
+    #[test]
+    fn a_capability_row_names_the_bindings_proof() {
+        use Binding::{PopDecrypt, PopEcdh, PopSign, PopSignPin, PopUnwrap, TokenAsserted};
+        for (b, row) in [
+            (PopSign, Some("pop-sign")),
+            (PopSignPin, Some("pop-sign")),
+            (PopEcdh, Some("pop-ecdh")),
+            (PopDecrypt, Some("pop-decrypt")),
+            (PopUnwrap, Some("pop-unwrap")),
+            (TokenAsserted, None),
+        ] {
+            assert_eq!(b.proof_name(), row, "{b}");
+        }
+    }
+
     /// Returns a minimal valid lock with one object and one realisation, for the tests of the
     /// lock invariants. The caller changes the lock and expects `Lock::check` to accept or
     /// refuse it.

@@ -260,3 +260,20 @@ pub struct TokenInfo {
     /// `CK_TOKEN_INFO.firmwareVersion`.
     pub firmware: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A recorded answer reads as yes or no, and a newer cakeys' word answers nothing. Each is
+    /// written back as the word that was read.
+    #[test]
+    fn an_answer_is_read_and_written_as_its_word() {
+        for (word, said) in [("yes", Said::Yes), ("no", Said::No), ("later", Said::Other("later".into()))] {
+            let text = format!("answer = \"{word}\"\n");
+            let answered: Answered = toml::from_str(&text).unwrap();
+            assert_eq!(answered.answer, said, "{word}");
+            assert_eq!(toml::to_string(&answered).unwrap(), text, "{word}");
+        }
+    }
+}
