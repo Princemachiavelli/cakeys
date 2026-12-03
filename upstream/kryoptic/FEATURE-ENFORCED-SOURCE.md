@@ -5,8 +5,8 @@
 fix ([ISSUE-TRUSTED-VIA-GENERATE.md](ISSUE-TRUSTED-VIA-GENERATE.md), branch
 `jhoffer/trusted-via-generate`, commit `2f86b36`):
 
-- `c72e0a8` rsa_aes: implement CKM_RSA_AES_KEY_WRAP
-- `c914a47` token: let the SO set CKA_TRUSTED on a public or secret key
+- `ce2c2b9` rsa_aes: implement CKM_RSA_AES_KEY_WRAP
+- `b999fcd` token: let the SO set CKA_TRUSTED on a public or secret key
 
 The feature depends on that fix: until it lands, a user can still make a trusted key through key
 generation, so an SO-only `CKA_TRUSTED` would not mean much. Open the bug-fix PR first and this one
@@ -34,7 +34,7 @@ Today this works with **SoftHSM as the source**. kryoptic 1.5.x cannot be the so
    `OAFlags::NeverSettable` (`src/object/key.rs`), so nobody could set it on create or on
    `C_SetAttributeValue`.
 
-   *Fix (`c914a47`, `src/token.rs`):* when the token is logged in as `CKU_SO`,
+   *Fix (`b999fcd`, `src/token.rs`):* when the token is logged in as `CKU_SO`,
    `Token::create_object` and `Token::set_object_attrs` take `CKA_TRUSTED` out of the template for
    a public or secret key, run the rest through the factory's usual checks, and then apply the
    value. Everyone else, and every other object class, still gets the factory's refusal:
@@ -45,13 +45,20 @@ Today this works with **SoftHSM as the source**. kryoptic 1.5.x cannot be the so
    - a non-modifiable key stays `CKR_ACTION_PROHIBITED`;
    - the factories and their attribute flags are untouched.
 
+   The path needs an SO that a PIN authenticates. A new `Storage::so_authenticates()` reports
+   this; it defaults to `false` (fail-closed), and only `StdStorageFormat` (sqlite), which keeps an
+   SO PIN, returns `true`. NSS has no SO PIN: it allows an SO login **without a PIN**, only to set
+   the first user PIN. Without this check, anyone could log in as that "SO" before the user PIN is
+   set and plant a trusted key. A mutation run showed the PIN-less SO creating one. So on nssdb
+   `CKA_TRUSTED` stays unsettable for everyone, and `test_nssdb_init_token` asserts it.
+
    Certificates keep their current behaviour. See the follow-up below, which is a separate gap.
 
 2. **`CKM_RSA_AES_KEY_WRAP` was not implemented in the module.** kryoptic registered
    `CKM_AES_KEY_WRAP_KWP` but no RSA-AES composite. (The Rust *binding* is a separate matter,
    rust-cryptoki #377; kryoptic uses its own bindgen bindings and needs nothing from it.)
 
-   *Fix (`c72e0a8`, new `src/rsa_aes.rs`, registered when both the `rsa` and `aes` features are
+   *Fix (`ce2c2b9`, new `src/rsa_aes.rs`, registered when both the `rsa` and `aes` features are
    on):*
    - **Wrap:** make a temporary AES key of `ulAESKeyBits` (128, 192 or 256). Wrap it with
      `CKM_RSA_PKCS_OAEP` and `pOAEPParams`. Wrap the target under it with `CKM_AES_KEY_WRAP_KWP`
@@ -63,14 +70,33 @@ Today this works with **SoftHSM as the source**. kryoptic 1.5.x cannot be the so
      `CKR_WRAPPED_KEY_INVALID`.
    - **Reuse:** the mechanism calls `RsaPKCSOperation::wrap/unwrap` and
      `AesOperation::wrap/unwrap`, so a wrap-only RSA key (`CKA_ENCRYPT`/`CKA_DECRYPT` false)
-     works. It is not in the FIPS indicator tables, so it reports as not approved.
+     works. It is not in the FIPS indicator tables, and `fips::indicators::is_approved` returns
+     `false` for a mechanism it does not list, so it reports as not approved. The branch was not
+     built with the `fips` feature.
 
 ## Verification (2026-12-02, built from the branch: default features, system OpenSSL 3)
 
-- **Unit tests:** six new tests in `src/tests/rsa_aes.rs` and `src/tests/trusted.rs`. The full
-  lib suite passes (234 tests), as do the 32 ossl tests and the integration targets. Each of the
-  two commits builds and passes on its own (231 tests at `c72e0a8`).
-- **The gate tests check the gate:** with `src/token.rs` reverted, all three `trusted` tests fail.
+- **Unit tests:** seven new tests in `src/tests/rsa_aes.rs` and `src/tests/trusted.rs`, plus an
+  assertion in `test_nssdb_init_token`.
+  - The full lib suite passes on sqlite (235 tests, default features).
+  - It also passes on nssdb, CI's other configuration (242 tests,
+    `KRYOPTIC_TESTS_DEFAULT_DB=nssdb`, features `nssdb,standard,dynamic`).
+  - The 32 ossl tests and the integration targets pass.
+  - The first commit builds and passes on its own (231 tests at `ce2c2b9`).
+- **The gate tests check the gate:**
+  - With the token changes reverted, the `trusted` tests fail.
+  - With the `so_authenticates` check removed, `test_nssdb_init_token` fails, because the PIN-less
+    SO gets `CKR_OK`.
+- **No way around the SO's choice:** `test_trusted_keys_cannot_be_retargeted` checks that a user
+  session, once the SO has trusted a key:
+  - cannot change the trusted key's material (`CKA_MODULUS`, `CKA_PUBLIC_EXPONENT`, AES
+    `CKA_VALUE`) by `C_SetAttributeValue` or `C_CopyObject`;
+  - cannot clear `CKA_WRAP_WITH_TRUSTED` on the protected key, by either;
+  - cannot make a trusted key by `C_UnwrapKey` or `C_DeriveKey`.
+
+  Each gets `CKR_ATTRIBUTE_READ_ONLY`, except unwrap and derive, which get
+  `CKR_ATTRIBUTE_TYPE_INVALID`. A user's plain copy of a trusted key keeps `CKA_TRUSTED`; it holds
+  the same key material, so it widens nothing.
 - **The format is checked, not only the roundtrip:**
   - `test_rsa_aes_key_wrap_secret` opens each blob a second way, using stand-alone
     `CKM_RSA_PKCS_OAEP` `C_Decrypt` on the first modulus-length bytes and stand-alone
@@ -141,6 +167,8 @@ under a key of their own.
   - PKCS#11 reserves setting `CKA_TRUSTED = CK_TRUE` to the SO. When the SO is logged in,
     `C_CreateObject` and `C_SetAttributeValue` now accept `CKA_TRUSTED` on public and secret keys.
   - Everyone else still gets the existing refusal.
+  - Only a storage backend whose SO has a PIN of its own takes this path (sqlite). On nssdb, whose
+    SO logs in without a PIN, `CKA_TRUSTED` stays unsettable.
   - Builds on the gate-fix PR (#NNN), which closes generation, unwrap and derive for every user.
 - **`rsa_aes: implement CKM_RSA_AES_KEY_WRAP`**
   - Implements the composite mechanism: RSA-OAEP of a temporary AES key, then AES-KWP (RFC 5649)
