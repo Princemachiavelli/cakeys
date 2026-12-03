@@ -27,7 +27,6 @@ Branch `mutant-fixes`, draft PR #10. A working note for this branch; delete it b
   and first-pass shard, but its token shards, dealt in cargo-mutants' default slices, took 2.3 to
   over 5.9 hours: shard 8/32 drew `ops/identity.rs`'s survivors and ran out of time, so the run
   could not seed and was cancelled. A second-pass mutant takes about 10 minutes, not 4.
-
 - **Baseline seeded, gate enforcing.** Sweep run 46987167632 (on aab2143) passed every shard on
   2026-12-03: 4329 examined, 3007 caught, 513 missed, 51 timeouts, 758 unviable. Its
   `mutants-baseline-seeded` is now `nix/mutants-baseline.toml`, with `enforce = true` and
@@ -47,6 +46,7 @@ Branch `mutant-fixes`, draft PR #10. A working note for this branch; delete it b
    token whose answer is known would catch most of them.
 
 ## Not done here
+
 - magic-nix-cache hit GitHub's cache rate limit on 2026-12-02 (HTTP 418), so builds ran from
   source. Nothing was changed for it.
 - Optional: make `mutants / unit` a required status check for `main`
