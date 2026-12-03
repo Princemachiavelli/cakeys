@@ -1,0 +1,6 @@
+FAIL  C_CreateObject: a certificate with CKA_TRUSTED = true, as the user (refused): AttributeReadOnly
+OK    C_CreateObject: the same certificate without CKA_TRUSTED
+  its CKA_TRUSTED = False
+OK    C_SetAttributeValue: CKA_TRUSTED = true on it, as the user
+  its CKA_TRUSTED = True
+new session: CKA_TRUSTED = True
