@@ -6,6 +6,8 @@
 //! The tests need `P11_FAULT_MODULE` to name `SoftHSM`. The per-test runner (nix/test-tokens.sh)
 //! sets it, and the tests are skipped without it.
 
+#[path = "fault/answers.rs"]
+mod answers;
 #[path = "../../cli/tests/common/mod.rs"]
 mod common;
 

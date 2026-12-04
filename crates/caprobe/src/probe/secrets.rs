@@ -514,3 +514,23 @@ fn run_derivations(made: &mut Made, profile: &mut Draft, tries: &[Derivation]) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The host's HMAC-SHA-256, from which the HKDF row's expected value comes, agrees with RFC
+    /// 4231 and with an independent HMAC (Python's `hmac`) at the block size and around it. A key
+    /// of exactly 64 bytes is used as it is, and only a longer key is hashed first.
+    #[test]
+    fn the_host_hmac_hashes_only_a_key_longer_than_a_block() {
+        let rfc4231_6 = b"Test Using Larger Than Block-Size Key - Hash Key First";
+        for (key, msg, want) in [
+            (vec![0xaa; 131], &rfc4231_6[..], "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"),
+            ((0..64).collect(), b"cakeys", "08605e242c3766bb86607d25de7104ad709fe442c4c9c4cd7db21abb90f047e8"),
+            ((0..65).collect(), b"cakeys", "69b63287e3f17f83876dd4438ea3e16fb3acf32259570c29a072c065fa4e191c"),
+        ] {
+            assert_eq!(cakeys_core::hex::encode(&hmac_sha256(&key, msg)), want, "a {}-byte key", key.len());
+        }
+    }
+}

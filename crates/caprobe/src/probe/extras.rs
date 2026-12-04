@@ -564,3 +564,20 @@ pub(super) fn probe_extras(made: &mut Made, profile: &mut Draft) {
     probe_unmanaged_keys(made, profile);
     probe_pq(made, profile);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Montgomery point that the module wraps in a DER octet string reaches `C_DeriveKey` as its
+    /// contents, and a raw point reaches it unchanged, also a raw point whose first byte happens
+    /// to be the octet-string tag.
+    #[test]
+    fn a_wrapped_point_is_unwrapped_and_a_raw_one_kept() {
+        let raw: Vec<u8> = (1..=32).collect();
+        assert_eq!(raw_point(&[&[0x04, 32][..], &raw].concat()), raw);
+        assert_eq!(raw_point(&raw), raw);
+        let tagged: Vec<u8> = [&[0x04, 7][..], &raw[2..]].concat();
+        assert_eq!(raw_point(&tagged), tagged, "a raw point whose second byte is not the length of the rest");
+    }
+}
