@@ -52,16 +52,16 @@ max = 67
 "replace match guard matches!(key_type, KeyKind::Rsa) with true in Draft::generation_refused" = "only RSA rows pass On::Bits; the other key types record their refusals by curve or length"
 
 ["crates/caprobe/src/probe/bound.rs"]
-"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound" = "reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it"
-"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound #2" = "reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it"
-"delete match arm (KeyKind::Rsa, On::Bits(b)) in probe_bound" = "reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it"
+"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound" = { why = "open: reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it", reviewed = false }
+"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound #2" = { why = "open: reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it", reviewed = false }
+"delete match arm (KeyKind::Rsa, On::Bits(b)) in probe_bound" = { why = "open: reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it", reviewed = false }
 
 ["crates/caprobe/src/probe/extras.rs"]
-"delete ! in kem_row #2" = "needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list"
-"delete match arm (Some(_), Some(_)) in kem_row" = "needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list"
-"replace match guard !from_module(&e) with false in kem_row #2" = "needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list"
-"replace match guard !from_module(&e) with true in kem_row #2" = "needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list"
-"replace match guard ours == theirs with true in kem_row" = "needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list"
+"delete ! in kem_row #2" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
+"delete match arm (Some(_), Some(_)) in kem_row" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
+"replace match guard !from_module(&e) with false in kem_row #2" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
+"replace match guard !from_module(&e) with true in kem_row #2" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
+"replace match guard ours == theirs with true in kem_row" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
 
 ["crates/caprobe/src/probe/moves.rs"]
 "delete ! in sealed_rows" = "exported is read only after ways.back was None and returned early, so the back.is_some() && !host term is false wherever it is read"
