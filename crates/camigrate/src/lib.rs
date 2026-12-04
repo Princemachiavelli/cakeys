@@ -1448,6 +1448,54 @@ mod tests {
         text.split(|c: char| !c.is_ascii_alphanumeric()).filter_map(|w| w.parse().ok()).collect()
     }
 
+    /// Checks docs/CAMIGRATE.md D8: inside a Nix build, an export, a key file's read and a trust
+    /// grant are each refused (21) with a message that names the first of them, and anything else
+    /// runs; outside one, everything runs. Whether the run is inside a Nix build is read from the
+    /// environment, so the test runs itself again in each.
+    #[test]
+    fn admin_operations_are_refused_only_inside_a_nix_build() {
+        const NAME: &str = "tests::admin_operations_are_refused_only_inside_a_nix_build";
+        const CHILD: &str = "CAMIGRATE_TEST_IN_NIX_BUILD";
+        let Some(inside) = std::env::var_os(CHILD) else {
+            for inside in ["1", "0"] {
+                let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+                child.args([NAME, "--exact", "--nocapture"]).env(CHILD, inside);
+                child.env_remove("IN_NIX_SHELL").env_remove(super::ALLOW_NIX_STORE_KEYS);
+                if inside == "1" {
+                    child.env("NIX_BUILD_TOP", "/build");
+                } else {
+                    child.env_remove("NIX_BUILD_TOP");
+                }
+                let o = child.output().unwrap();
+                let said = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
+                assert!(o.status.success() && said.contains("1 passed"), "inside = {inside}: {said}");
+            }
+            return;
+        };
+        for exports in [false, true] {
+            for reads_key_file in [false, true] {
+                for trusts in [false, true] {
+                    let refused = match (exports, reads_key_file, trusts) {
+                        _ if inside != "1" => None,
+                        (true, _, _) => Some("export is an admin operation"),
+                        (_, true, _) => Some("an import of a key file is an admin operation"),
+                        (_, _, true) => Some("transport --trust-on is an admin operation"),
+                        _ => None,
+                    };
+                    let got = super::refuse_admin_in_nix_build(exports, reads_key_file, trusts);
+                    let case = (exports, reads_key_file, trusts);
+                    match (got, refused) {
+                        (Ok(()), None) => {}
+                        (Err(e), Some(what)) => {
+                            assert!(e.exit_code() == 21 && e.to_string().contains(what), "{case:?}: {e}");
+                        }
+                        (got, _) => panic!("{case:?}: {got:?}"),
+                    }
+                }
+            }
+        }
+    }
+
     /// Checks that `--help` lists every exit code from the one shared table.
     #[test]
     fn the_help_lists_the_documented_exit_codes() {

@@ -122,21 +122,26 @@ mod tests {
         let file = dir.path().join("golden.toml");
         let new = dir.path().join("golden.toml.new");
         let read = |p: &Path| std::fs::read_to_string(p).ok();
+        // `holds` says whether the file now holds the text.
+        let holds = |w: Written, text: &str| {
+            assert_eq!(w.holds(), read(&file).as_deref() == Some(text), "{w:?}");
+            w
+        };
         // No file exists, so nothing is overwritten, and the file is written.
-        assert_eq!(write(&file, "one\n", false).unwrap(), Written::Created(file.clone()));
+        assert_eq!(holds(write(&file, "one\n", false).unwrap(), "one\n"), Written::Created(file.clone()));
         assert_eq!(read(&file).as_deref(), Some("one\n"));
         // Different text that is not accepted: the file stays as it was, and the regeneration is
         // written next to it.
-        assert_eq!(write(&file, "two\n", false).unwrap(), Written::Pending(new.clone()));
+        assert_eq!(holds(write(&file, "two\n", false).unwrap(), "two\n"), Written::Pending(new.clone()));
         assert_eq!(read(&file).as_deref(), Some("one\n"));
         assert_eq!(read(&new).as_deref(), Some("two\n"));
         // The same text: nothing is written, and the pending `.new` file is stale, so it is
         // removed.
-        assert_eq!(write(&file, "one\n", false).unwrap(), Written::Unchanged(file.clone()));
+        assert_eq!(holds(write(&file, "one\n", false).unwrap(), "one\n"), Written::Unchanged(file.clone()));
         assert_eq!(read(&new), None);
         // Accepted: the file is replaced, and no `.new` file remains next to it.
         write(&file, "two\n", false).unwrap();
-        assert_eq!(write(&file, "two\n", true).unwrap(), Written::Replaced(file.clone()));
+        assert_eq!(holds(write(&file, "two\n", true).unwrap(), "two\n"), Written::Replaced(file.clone()));
         assert_eq!(read(&file).as_deref(), Some("two\n"));
         assert_eq!(read(&new), None);
         assert!(Written::Pending(new.clone()).to_string().contains("--accept"));
@@ -149,6 +154,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("golden.toml");
         std::fs::create_dir(&file).unwrap();
+        assert!(write(&file, "one\n", false).is_err());
+        // Nothing is written in its place.
+        let mut put = false;
+        let written = write_with(&file, "one\n", true, |_, _| {
+            put = true;
+            Ok::<_, std::io::Error>(())
+        });
+        assert!(written.is_err() && !put, "{written:?}");
+    }
+
+    /// A stale `.new` file that cannot be removed once the file holds the text is an error,
+    /// because a reader would take it for a pending regeneration.
+    #[test]
+    fn a_stale_pending_file_that_stays_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("golden.toml");
+        std::fs::create_dir(pending(&file)).unwrap();
         assert!(write(&file, "one\n", false).is_err());
     }
 }

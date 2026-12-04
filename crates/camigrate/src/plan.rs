@@ -76,7 +76,7 @@ pub(crate) struct Allow {
 }
 
 /// The decision for one object. It serializes as the dry run prints it ([`Wire`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Plan {
     pub object: String,
     /// Whether the move can run as invoked, and by which method. [`Self::block`] and
@@ -91,7 +91,7 @@ pub(crate) struct Plan {
 }
 
 /// Whether a plan can run as invoked. A ready plan always has its method and exposure.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) enum Status {
     /// The move can run as invoked, by `method` at `exposure`.
     Ready { method: Method, exposure: Exposure },
@@ -142,16 +142,6 @@ impl Serialize for Plan {
 /// The refusal that blocked a plan ([`Plan::refuse`]).
 #[derive(Debug, Clone)]
 pub(crate) struct Refused(KmError);
-
-/// Two refusals are equal when their exit codes, rules, checks and messages are equal.
-impl PartialEq for Refused {
-    fn eq(&self, other: &Refused) -> bool {
-        let said = |e: &KmError| (e.exit_code(), e.rule(), e.check(), e.to_string());
-        said(&self.0) == said(&other.0)
-    }
-}
-
-impl Eq for Refused {}
 
 impl Refused {
     /// Returns `text` as the error that the run ends with. The error has this refusal's exit code,
@@ -1176,6 +1166,26 @@ mod tests {
                 && p.reasons()
                     .iter()
                     .any(|r| r.contains("its export.host.* row says no; its export.sealed.* row says no")),
+            "{p:?}"
+        );
+        // The source claims to export nothing, but its export.host row for P-256 says yes, so the
+        // key may leave.
+        let host_only = Side {
+            exports: false,
+            probed: ProbedWays { export_host: p256_rows(true, None), ..ProbedWays::default() },
+            ..softhsm()
+        };
+        let p = plan_of(&p256(), &ext, &host_only, &To::Token(&kryoptic()), host);
+        assert!(p.is_ready(), "{:?}", p.reasons());
+        // The target claims to unwrap, but its unwrap row for P-256 says no, so the move is not
+        // sealed, and the plan says which row refused it.
+        let no_unwrap =
+            Side { probed: ProbedWays { unwrap: p256_rows(false, None), ..ProbedWays::default() }, ..softhsm() };
+        let p = plan_of(&p256(), &ext, &softhsm(), &To::Token(&no_unwrap), Allow::default());
+        assert!(
+            !p.is_ready()
+                && p.notes.iter().any(|n| n.starts_with("not sealed: softhsm (softhsm) does not unwrap a")
+                    && n.ends_with("(its unwrap.* row says no)")),
             "{p:?}"
         );
         // For a public object, the create row decides before the claimed classes.

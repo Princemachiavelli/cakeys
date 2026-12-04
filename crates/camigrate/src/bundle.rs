@@ -512,6 +512,20 @@ pub(crate) mod tests {
         refused(Bundle { keys: vec![labelled], ..sample() }, "a CKO_PRIVATE_KEY carries no commitmentLabel");
     }
 
+    /// Checks how `import --in` tells a bundle from a key file: by the TOML's `format` alone. A
+    /// key file, other TOML, a file of another format and bytes that are not UTF-8 are no bundle.
+    #[test]
+    fn only_a_bundles_format_reads_as_a_bundle() {
+        let text = sample().to_toml().unwrap();
+        assert!(Bundle::is_bundle(text.as_bytes()));
+        let other = text.replace(&format!("\"{BUNDLE_FORMAT}\""), "\"cakeys-transport\"");
+        assert_ne!(other, text);
+        let key_file = include_bytes!("../tests/fixtures/keyfiles/p256.pkcs8.pem");
+        for not in [other.as_bytes(), b"keys = []\n", b"format = 1\n", b"\xff\xfe", key_file] {
+            assert!(!Bundle::is_bundle(not), "{}", String::from_utf8_lossy(not));
+        }
+    }
+
     /// Checks that a bundle's source must be a token that keys.toml names, because the lock
     /// records it as the origin of the keys. Any other source is refused (17), and the error names
     /// it.

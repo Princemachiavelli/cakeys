@@ -154,4 +154,13 @@ mod tests {
             Known::Unknown(Why::Unrecorded)
         );
     }
+
+    /// A message that reports an attribute prints its value, or says which source lacks it
+    /// (camigrate's transport-key refusal: "its `CKA_EXTRACTABLE` is not recorded").
+    #[test]
+    fn a_message_says_why_a_value_is_unknown() {
+        let shown = [Why::Undeclared, Why::Unrecorded, Why::Unread].map(|why| Known::<bool>::Unknown(why).to_string());
+        assert_eq!(shown, ["not declared", "not recorded", "not reported"]);
+        assert_eq!([Known::Is(true), Known::Is(false)].map(|k| k.to_string()), ["true", "false"]);
+    }
 }

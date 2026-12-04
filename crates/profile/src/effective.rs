@@ -845,6 +845,15 @@ mod tests {
         // For a query about the key type in general, the module answers no when every tried
         // length was refused.
         assert!(matches!(stack.commit("hmac-sha256", "CKK_GENERIC_SECRET", None), Verdict::No { .. }));
+        let rsa = stack.generate("CKK_RSA", None, None);
+        assert!(matches!(&rsa, Verdict::No { note: Some(n), .. } if n == "refused 1024, 2048"), "{rsa:?}");
+        // A commitment that a refused length measured was measured; one with no row was not, and
+        // its advertised mechanism decides.
+        assert!(stack.measured_commit("hmac-sha256", "CKK_GENERIC_SECRET"));
+        assert!(stack.measured_commit("cmac", "CKK_AES"));
+        assert!(!stack.measured_commit("cmac", "CKK_GENERIC_SECRET"));
+        assert!(!stack.measured_commit("kw", "CKK_AES"));
+        assert!(!eff(&b, None, &[]).measured_commit("cmac", "CKK_AES"));
     }
 
     /// A mechanism is usable when the module advertises it or the profile adds it, and in no
@@ -881,6 +890,11 @@ mod tests {
         let stack = eff(&b, Some(&open), &layers);
         let said = |v: Verdict| v.to_string();
         assert_eq!(said(stack.generate("CKK_AES", None, None)), "no — layer: no AES here");
+        // A reported key type without a length row has no length that the probe tried.
+        assert_eq!(
+            said(eff(&b, Some(&open), &[]).generate_secret("CKK_AES", Some(16))),
+            "unknown — module profile m/1 records no CKK_AES generation it can judge"
+        );
         assert_eq!(said(stack.generate("CKK_EC", None, None)), "yes (m/1)");
         for (bits, want) in [
             (1024, "no — layer: 2048 to 4096"),

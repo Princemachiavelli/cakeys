@@ -179,16 +179,19 @@ mod tests {
             let e = run(Some("987654"), &object, &labelled).unwrap_err();
             assert!(matches!(&e, KmError::Unsupported(m) if m.contains("imports EC and RSA private keys")), "{e}");
         }
-        // The tool itself runs on a store that does not exist (or there is no tool at all), and
-        // the failure never repeats the PIN.
+        // An HMAC key is not refused: the tool itself runs on a store that does not exist (or
+        // there is no tool at all), and the failure never repeats the PIN.
         let hmac_key = ObjectCfg::new(ObjectClass::SecretKey, Some(KeyType::Sha256Hmac));
         let e = run(Some("987654"), &hmac_key, &labelled).unwrap_err();
         assert!(
-            matches!(e, KmError::Unavailable(_) | KmError::Unsupported(_)) && !e.to_string().contains("987654"),
+            matches!(&e, KmError::Unavailable(m) | KmError::Unsupported(m) if !m.contains("imports EC and RSA"))
+                && !e.to_string().contains("987654"),
             "{e}"
         );
-        let names = [KeyType::GenericSecret, KeyType::Sha1Hmac, KeyType::Sha384Hmac, KeyType::Sha512Hmac].map(hmac);
-        assert_eq!(names, [Some("hmac"), Some("hmac:sha1"), Some("hmac:sha384"), Some("hmac:sha512")]);
+        let types =
+            [KeyType::GenericSecret, KeyType::Sha1Hmac, KeyType::Sha256Hmac, KeyType::Sha384Hmac, KeyType::Sha512Hmac];
+        let names = ["hmac", "hmac:sha1", "hmac:sha256", "hmac:sha384", "hmac:sha512"].map(Some);
+        assert_eq!(types.map(hmac), names);
         assert_eq!(hmac(KeyType::Sha224Hmac), None);
         assert!(pem(&[0u8; 100]).starts_with(b"-----BEGIN PRIVATE KEY-----\n"));
     }

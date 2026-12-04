@@ -6,6 +6,8 @@
 //! The tests need `P11_FAULT_MODULE` to name `SoftHSM`. The per-test runner (nix/test-tokens.sh)
 //! sets it, and the tests are skipped without it.
 
+#[path = "fault/answers.rs"]
+mod answers;
 #[path = "../../cli/tests/common/mod.rs"]
 mod common;
 
@@ -614,4 +616,202 @@ fn a_slot_run_writes_its_mark_last() {
     let (exit, said, _) = run("cut", "");
     assert_eq!(exit, 17, "The probe run on slot 06, which has no mark, was not refused with exit code 17: {said}");
     assert_eq!(held(), before, "The refused probe run changed the objects in slot 06.");
+}
+
+/// Returns the trace's `seq` of the first call of the move probes in a clean run: the
+/// `C_CreateObject` of the RSA transport key's public half, the one public key whose template
+/// allows `CKA_WRAP` (0x106). A rule `from_seq` that number changes only what the move probes and
+/// the probes after them see.
+fn moves_start(w: &Workdir) -> u64 {
+    let (exit, _, said, _) = probed(w, "clean", "", &[]);
+    assert_eq!(exit, 0, "{said}");
+    let trace = std::fs::read_to_string(w.dir.join("clean.jsonl")).unwrap();
+    let calls: Vec<serde_json::Value> = trace.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let transport = |c: &&serde_json::Value| {
+        c["fn"] == "C_CreateObject"
+            && c["class"] == serde_json::json!([2])
+            && c["attributes"].as_array().is_some_and(|a| a.contains(&serde_json::json!(0x106)))
+    };
+    let first = calls.iter().find(transport).unwrap_or_else(|| panic!("no transport key in the trace"));
+    first["seq"].as_u64().unwrap()
+}
+
+/// What the sealed exports record when what leaves the token does not come back. The export row
+/// is the host's answer about the blob: a yes when the host decodes the key from it, and a no when
+/// the host decodes nothing. The unwrap row follows the module's refusal: its no, or no row for
+/// the `CKR_GENERAL_ERROR` with which `SoftHSM` refuses a corrupted blob. Either way the key left
+/// the token, so no note says that it left but never came back. In the first case the module
+/// also refuses `CKM_RSA_AES_KEY_WRAP`: `SoftHSM` wraps with it under OAEP SHA-256 parameters, and
+/// the host decodes no such blob as SHA-256, so without the refusal a blob that the host does not
+/// decode would leave too.
+#[test]
+fn a_sealed_export_answers_for_the_blob_and_the_unwrap_for_its_return() {
+    let Some(w) = scratch("fault-probe-sealed") else { return };
+    let start = moves_start(&w);
+    let cases = [
+        (
+            "unwrap refused",
+            format!(
+                "fn = \"C_UnwrapKey\"\nfrom_seq = {start}\nrv = \"CKR_WRAPPED_KEY_INVALID\"\n\n[[rule]]\n\
+                 fn = \"C_WrapKey\"\nmechanism = \"CKM_RSA_AES_KEY_WRAP\"\nfrom_seq = {start}\nrv = \"CKR_MECHANISM_INVALID\""
+            ),
+            "\"export.sealed.CKK_AES.16\" = { answer = \"yes\", by = \"host\", via = \"rsa-oaep-sha1\" }",
+            "\"unwrap.CKK_AES.16\" = { answer = \"no\", by = \"module\", rv = \"CKR_WRAPPED_KEY_INVALID\"",
+        ),
+        (
+            "every blob corrupted",
+            format!("fn = \"C_WrapKey\"\nfrom_seq = {start}\ncorrupt = true"),
+            "\"export.sealed.CKK_AES.16\" = { answer = \"no\", by = \"host\", evidence = \"the host decodes none of",
+            "\"unwrap.CKK_AES.16\" = { why = \"device\"",
+        ),
+    ];
+    for (name, plan, export, unwrap) in cases {
+        let plan = rule(&plan);
+        let (exit, profile, said, fired) = probed(&w, name, &plan, &[]);
+        assert_eq!(exit, 0, "{name}: {said}");
+        assert_fired(name, &plan, &fired, &said);
+        assert!(profile.contains(export), "{name}: expected {export:?} in\n{profile}");
+        assert!(profile.contains(unwrap), "{name}: expected {unwrap:?} in\n{profile}");
+        assert!(!said.contains("never comes back"), "{name}: {said}");
+    }
+}
+
+/// An unwrapped copy that is another key is no yes for the unwrap. The shim wraps a decoy AES key
+/// in place of each secret key that the move probes wrap, so each copy that comes back is the
+/// decoy: the host's check value tells an AES copy apart, and the module's own commitment an HMAC
+/// copy. The composed way also fails to unwrap (its blob is under the decoy, not under the KEK),
+/// with `CKR_GENERAL_ERROR`. A way that failed with a return value leaves the row to the module,
+/// and that one is a device failure, so the unwrap is undecided: neither a yes nor the host's no.
+#[test]
+fn an_unwrapped_copy_that_is_another_key_is_no_yes() {
+    let Some(w) = scratch("fault-probe-other-copy") else { return };
+    let real = std::env::var("P11_FAULT_MODULE").unwrap();
+    let decoy = [
+        Attribute::Token(true),
+        Attribute::Label(b"decoy-aes".to_vec()),
+        Attribute::ValueLen(32.into()),
+        Attribute::Extractable(true),
+        Attribute::Encrypt(true),
+    ];
+    open_session(&real, "kmtest", "1234").generate_key(&Mechanism::AesKeyGen, &decoy).unwrap();
+    let start = moves_start(&w);
+    let plan = rule(&format!("fn = \"C_WrapKey\"\nfrom_seq = {start}\nwrap_label = \"decoy-aes\""));
+    let (exit, profile, said, fired) = probed(&w, "other-copy", &plan, &[]);
+    assert_eq!(exit, 0, "{said}");
+    assert_fired("other-copy", &plan, &fired, &said);
+    for cap in ["unwrap.CKK_AES.16", "unwrap.CKK_SHA256_HMAC.32"] {
+        let row = profile.lines().find(|l| l.starts_with(&format!("\"{cap}\" ")));
+        assert!(row.is_some_and(|r| r.contains(" = { why = \"device\"")), "{cap}: {row:?}\n{profile}");
+    }
+}
+
+/// A scratch slot on `SoftHSM` behind the shim, as `a_slot_run_writes_its_mark_last` configures
+/// it: the token `name` with the scratch `CKA_ID` `id`, and `provider = "ykcs11"`, whose module
+/// creates and destroys objects only as the SO.
+fn slot_token(w: &Workdir, name: &str, id: &str) -> String {
+    format!(
+        "[tokens.{name}]\nmodule = \"{}\"\ntokenLabel = \"kmtest\"\nprovider = \"ykcs11\"\npinFile = \"{}\"\n\
+         soCredentialFile = \"{}\"\nprobe = {{ scratchId = \"{id}\" }}\n\n",
+        fault_shim(),
+        w.dir.join("pin").display(),
+        w.dir.join("so-pin").display(),
+    )
+}
+
+/// Runs the write probes on the slot token `token` under the fault plan `plan`, and returns the
+/// exit code, the standard error and the calls of the trace.
+fn slot_run(w: &Workdir, token: &str, plan: &str) -> (i32, String, Vec<serde_json::Value>) {
+    let (path, trace) = (w.dir.join(format!("{token}.toml")), w.dir.join(format!("{token}.jsonl")));
+    std::fs::write(&path, plan).unwrap();
+    let _ = std::fs::remove_file(&trace);
+    let args = ["probe", "--token", token, "--write-probes", "--rsa-max-bits", "2048"];
+    let o = w.run_env(&args, &[("P11_FAULT_PLAN", &path), ("P11_FAULT_TRACE", &trace)]);
+    let text = std::fs::read_to_string(&trace).unwrap_or_default();
+    (code(&o), stderr(&o), text.lines().map(|l| serde_json::from_str(l).unwrap()).collect())
+}
+
+/// A slot run marks the slot once. `SoftHSM`'s SO makes no key in the slot, so the first run's
+/// mark names the P-256 test key. The slot then also gets the public half of another test key
+/// (whose private half is in the repository, so it is no real key). The second run finds the
+/// mark, writes no mark for the test key, and so creates one certificate fewer than the first.
+#[test]
+fn a_slot_run_marks_the_slot_once() {
+    use cakeys_core::config::{Object, ObjectCfg};
+    use cakeys_core::types::{KeyType, ObjectClass};
+    let name = "fault-probe-mark-once";
+    let Some(real) = suite_var("P11_FAULT_MODULE", "CAKEYS_FAULT_REQUIRE", name) else { return };
+    let w = Workdir::new(name);
+    std::fs::write(w.dir.join("so-pin"), "5678\n").unwrap();
+    w.write_config(&slot_token(&w, "once", "07"));
+    let p384 = include_bytes!("../fixtures/import/ec-secp384r1.der");
+    let spki = cakeys_core::id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(p384).unwrap()).unwrap();
+    let object =
+        ObjectCfg { curve: Some("secp384r1".into()), ..ObjectCfg::new(ObjectClass::PublicKey, Some(KeyType::Ec)) };
+    let mut t = vec![Attribute::Token(true), Attribute::Id(vec![0x07])];
+    t.extend(cakeys_pkcs11::token::public_object_attrs(Object::parse(&object).unwrap(), &spki).unwrap());
+    // The shim records the CKA_CLASS values of a template as numbers, and CKO_CERTIFICATE is 1.
+    let certificates = |calls: &[serde_json::Value]| {
+        calls.iter().filter(|c| c["fn"] == "C_CreateObject" && c["class"] == serde_json::json!([1])).count()
+    };
+    let (exit, said, first) = slot_run(&w, "once", "");
+    assert_eq!(exit, 0, "{said}");
+    open_session(&real, "kmtest", "1234").create_object(&t).unwrap();
+    let (exit, said, second) = slot_run(&w, "once", "");
+    assert_eq!(exit, 0, "{said}");
+    assert_eq!(certificates(&second) + 1, certificates(&first), "{said}");
+    let s = open_session(&real, "kmtest", "1234");
+    let held =
+        s.find_objects(&[Attribute::Class(cryptoki::object::ObjectClass::CERTIFICATE), Attribute::Id(vec![0x07])]);
+    let named: Vec<Vec<u8>> = held
+        .unwrap()
+        .into_iter()
+        .filter_map(|h| match s.get_attributes(h, &[cryptoki::object::AttributeType::Value]).unwrap().pop()? {
+            Attribute::Value(der) => cakeys_core::id::cert_spki(&der).ok(),
+            _ => None,
+        })
+        .collect();
+    drop(s);
+    assert!(!named.is_empty(), "no certificate in the slot");
+    assert!(!named.contains(&spki), "a mark names the test key in the slot");
+}
+
+/// A failed SO login stops a slot run where it happens, as it stops the generation probes:
+/// in the import probes, in the create probe and in the marking of the slot. The run names the
+/// login and exits with an error, and it records no row for what the SO could not do. Each case
+/// fails the SO's `C_Login` (user type 0) just before the first `C_CreateObject` of the class
+/// that the step creates, found in the trace of a clean run on another slot; the mark is the last
+/// certificate that a run creates.
+#[test]
+fn a_failed_so_login_stops_a_slot_run() {
+    let name = "fault-probe-so-login";
+    if suite_var("P11_FAULT_MODULE", "CAKEYS_FAULT_REQUIRE", name).is_none() {
+        return;
+    }
+    let w = Workdir::new(name);
+    std::fs::write(w.dir.join("so-pin"), "5678\n").unwrap();
+    let cases = [("import", "0a"), ("create", "0b"), ("mark", "0c")];
+    let tokens: String = cases.iter().map(|(t, id)| slot_token(&w, t, id)).collect();
+    w.write_config(&(slot_token(&w, "clean", "09") + &tokens));
+    let (exit, said, calls) = slot_run(&w, "clean", "");
+    assert_eq!(exit, 0, "{said}");
+    let creates = |class: u64| {
+        calls.iter().filter(move |c| c["fn"] == "C_CreateObject" && c["class"] == serde_json::json!([class]))
+    };
+    let seq = |c: &serde_json::Value| c["seq"].as_u64().unwrap();
+    let login_before = |at: u64| {
+        let so = |c: &&serde_json::Value| c["fn"] == "C_Login" && c["user"] == 0 && seq(c) < at;
+        calls.iter().rfind(so).map(|c| c["n"].as_u64().unwrap()).unwrap()
+    };
+    let at = |case: &str| match case {
+        // CKO_PRIVATE_KEY is 3, and CKO_CERTIFICATE is 1.
+        "import" => seq(creates(3).next().unwrap()),
+        "create" => seq(creates(1).next().unwrap()),
+        _ => seq(creates(1).next_back().unwrap()),
+    };
+    for (case, _) in cases {
+        let plan = rule(&format!("fn = \"C_Login\"\ncall = {}\nrv = \"CKR_PIN_INCORRECT\"", login_before(at(case))));
+        let (exit, said, _) = slot_run(&w, case, &plan);
+        assert_ne!(exit, 0, "{case}: {said}");
+        assert!(said.contains("C_Login (SO)"), "{case}: {said}");
+    }
 }

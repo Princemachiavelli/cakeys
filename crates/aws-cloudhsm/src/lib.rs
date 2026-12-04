@@ -105,6 +105,13 @@ mod tests {
         }
     }
 
+    /// The registry resolves `provider = "aws-cloudhsm"`, and the family of the `CloudHSM`
+    /// profiles under profiles/modules/aws-cloudhsm/, only to a code provider of that name.
+    #[test]
+    fn the_registry_knows_the_provider_family() {
+        assert!(cakeys_pkcs11::CODE_FAMILIES.contains(&AwsCloudHsm.name()));
+    }
+
     #[test]
     fn claims_cloudhsm_only() {
         // `token::module_info` removes the padding before a provider is asked, so the name is

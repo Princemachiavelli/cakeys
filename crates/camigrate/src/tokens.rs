@@ -900,6 +900,57 @@ mod tests {
         assert_eq!(said(ProbedWays::of(&ways.unwrap, &rsa)), Some((false, "its unwrap.* row says no".to_owned())));
     }
 
+    /// Checks that each probed row decides only for its own way, and only for the objects that it
+    /// names: a row of an RSA size covers that size, and a row of a secret-key length covers that
+    /// length. An object of another size or length has no row, so the claims decide it.
+    #[test]
+    fn a_probed_row_covers_its_way_and_its_size() {
+        use cakeys_core::config::ObjectCfg;
+        let p = profile(
+            "[capabilities]\n\"import.CKK_AES.16\" = { answer = \"yes\", by = \"host\", via = \"create-object\" }\n\
+             \"create.CKO_CERTIFICATE\" = { answer = \"no\", by = \"module\", evidence = \"CKR_TEMPLATE_INCONSISTENT\" }\n\
+             \"export.host.CKK_RSA.2048\" = { answer = \"yes\", by = \"host\" }\n",
+        );
+        let ways = probed_of(&p, &Resolved::default(), &BTreeSet::new());
+        let aes = |n| ObjectCfg { value_len: Some(n), ..ObjectCfg::new(ObjectClass::SecretKey, Some(KeyType::Aes)) };
+        let rsa = |bits| ObjectCfg {
+            modulus_bits: Some(bits),
+            ..ObjectCfg::new(ObjectClass::PrivateKey, Some(KeyType::Rsa))
+        };
+        let cert = ObjectCfg::new(ObjectClass::Certificate, None);
+        let yes = |rows: &[Probed], ty: &ObjectCfg| ProbedWays::of(rows, ty).map(|r| r.yes);
+        assert_eq!(yes(&ways.import, &aes(16)), Some(true));
+        assert_eq!(yes(&ways.import, &aes(32)), None);
+        assert_eq!(yes(&ways.create, &cert), Some(false));
+        assert_eq!(yes(&ways.export_host, &rsa(2048)), Some(true));
+        assert_eq!(yes(&ways.export_host, &rsa(3072)), None);
+        // No row decides for another way.
+        assert_eq!(
+            [yes(&ways.export_sealed, &rsa(2048)), yes(&ways.unwrap, &aes(16)), yes(&ways.import, &cert)],
+            [None, None, None]
+        );
+    }
+
+    /// Checks that a token behind p11-kit, whose observation in the lock records the provider of
+    /// the module behind it, is planned from that module's profile without the warning of a hidden
+    /// module: the recorded provider names that module, as `provider` in keys.toml does when the
+    /// token opens.
+    #[test]
+    fn a_recorded_provider_names_the_module_behind_a_passthrough() {
+        cakeys_profile::Set::activate_embedded().unwrap();
+        let observed: Observation = toml::from_str(
+            "provider = \"softhsm\"\nmechanisms = [\"CKM_RSA_PKCS_OAEP\"]\n\
+             [module]\npath = \"p11-kit-client.so\"\ndescription = \"p11-kit client\"\n\
+             manufacturer = \"PKCS#11 Kit\"\nversion = \"0.26\"\ncryptoki = \"2.40\"\n\
+             [token]\nmodel = \"SoftHSM v2\"\nserial = \"1\"\nfirmware = \"2.7\"\n",
+        )
+        .unwrap();
+        let mut notes = Notes::default();
+        let side = side_from_lock("p", &observed, &Registry::new(), &mut notes).unwrap().unwrap();
+        assert_eq!(side.provider, "softhsm");
+        assert!(!notes.lines().iter().any(|l| l.contains("spec-compliant module")), "{:?}", notes.lines());
+    }
+
     /// Checks that a failed resolution is the token's own error (17), and that the error names the
     /// token and the reason. It is never read as "no provider", a provider that is not in this
     /// build.
@@ -1039,6 +1090,13 @@ mod tests {
         let piv = Side { public_keys: false, ..side(&kwp) };
         let (_, asked) = ask(Method::PivImport, &side(&kwp), &piv, "-");
         assert_eq!(asked, ["HostKek", "import CreateObject", "ProofSecret { binding: PopEcdh, sealed: true }"]);
+        // `tpm2_ptool` and a vendor method create the key outside PKCS#11, so the target is asked
+        // only about the record's session keys.
+        let (_, asked) = ask(Method::Tpm2Ptool, &side(&kwp), &side(&kwp), "-");
+        assert_eq!(asked, ["HostKek", "ProofSecret { binding: PopEcdh, sealed: true }"]);
+        let vendor = Method::Vendor { provider: "asked".into(), name: "clone".into() };
+        let (_, asked) = ask(vendor, &side(&kwp), &side(&kwp), "-");
+        assert_eq!(asked, ["ProofSecret { binding: PopEcdh, sealed: true }"]);
         // A refusal blocks the plan, and the reason names the provider and the token.
         let (out, asked) = ask(composed, &side(&kwp), &side(&kwp), "import");
         let why = out.unwrap_err();
