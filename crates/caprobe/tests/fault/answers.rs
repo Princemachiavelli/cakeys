@@ -143,14 +143,14 @@ fn the_mode_and_key_wrap_rows_are_the_modules_answers() {
             (
                 "AES key wrap refused as a mechanism",
                 rule("fn = \"C_WrapKey\"\nmechanism = \"CKM_AES_KEY_WRAP\"\nrv = \"CKR_MECHANISM_INVALID\""),
-                &["\"CKM_AES_KEY_WRAP\" = \"advertised but refused: C_WrapKey: CKR_MECHANISM_INVALID"],
+                &["CKM_AES_KEY_WRAP = \"advertised but refused: C_WrapKey: CKR_MECHANISM_INVALID"],
                 &[],
                 "",
             ),
             (
                 "AES key wrap unwraps to another key",
                 rule(&format!("fn = \"C_Encrypt\"\ncall = {kcv}\ncorrupt = true")),
-                &["\"CKM_AES_KEY_WRAP\" = \"wraps, but unwraps its own blob to another key\""],
+                &["CKM_AES_KEY_WRAP = \"wraps, but unwraps its own blob to another key\""],
                 &[],
                 "",
             ),
@@ -286,7 +286,7 @@ fn the_derive_and_decrypt_rows_are_the_modules_answers() {
                     .map(|n| rule(&format!("fn = \"C_DeriveKey\"\ncall = {n}\nrv = \"CKR_ATTRIBUTE_VALUE_INVALID\"")))
                     .chain([rule(&format!("fn = \"C_DeriveKey\"\ncall = {}\nuse_label = \"decoy\"", DERIVES + 7))])
                     .collect(),
-                &["\"CKM_ECDH1_DERIVE\" = \"secp256r1: the derived secret is not the shared secret\""],
+                &["CKM_ECDH1_DERIVE = \"secp256r1: the derived secret is not the shared secret\""],
                 &[row],
                 "",
             ),
@@ -336,7 +336,7 @@ fn unlisted_mechanisms_and_stand_ins_are_what_the_module_ran() {
             "EC generation not listed",
             hide("CKM_EC_KEY_PAIR_GEN"),
             &[
-                "\"CKM_EC_KEY_PAIR_GEN\" = \"not listed; generates\"",
+                "CKM_EC_KEY_PAIR_GEN = \"not listed; generates\"",
                 "\"generate.CKK_EC.secp256r1\" = { answer = \"yes\"",
             ],
             &[],
@@ -482,7 +482,7 @@ fn kryoptics_montgomery_and_kem_rows_are_its_answers() {
         &[(
             "Montgomery generation not listed",
             hidden.clone(),
-            &["\"CKM_EC_MONTGOMERY_KEY_PAIR_GEN\" = \"not listed; generates\"", ecdh],
+            &["CKM_EC_MONTGOMERY_KEY_PAIR_GEN = \"not listed; generates\"", ecdh],
             &[kem],
             "no encapsulate.CKK_ML_KEM.CKP_ML_KEM_512 row: C_EncapsulateKey cannot be called",
         )],
