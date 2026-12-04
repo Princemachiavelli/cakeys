@@ -488,6 +488,7 @@ dependencies = [
  "sha1",
  "sha2",
  "toml",
+ "toml_edit",
  "x509-cert",
 ]
 
@@ -2556,6 +2557,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd43688c4858d7264ae1cf9a9f874a67c3feb74a883b1cd7bebd6a4ea8307218"
 dependencies = [
  "indexmap 2.14.2",
+ "serde_core",
+ "serde_spanned",
  "toml_datetime",
  "toml_parser",
  "toml_writer",

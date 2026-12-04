@@ -62,15 +62,15 @@ advertise = [
 add = ["CKM_SHA224_RSA_PKCS"]
 
 [untested]
-"CKM_DES3_ECB" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_RSA_AES_KEY_WRAP" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_RSA_X_509" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS_PSS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA256" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA384" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA512" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA_1" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_DES3_ECB = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_RSA_AES_KEY_WRAP = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_RSA_X_509 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS_PSS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA_1 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 "unknown 80000001" = { why = "vendor", note = "a vendor mechanism the baseline does not name: no known parameters or semantics to call it with" }
 "unknown 8000001c" = { why = "vendor", note = "a vendor mechanism the baseline does not name: no known parameters or semantics to call it with" }
 "unknown 8000001d" = { why = "vendor", note = "a vendor mechanism the baseline does not name: no known parameters or semantics to call it with" }
@@ -254,53 +254,53 @@ mechanisms = ["CKM_AES_KEY_WRAP", "CKM_AES_KEY_WRAP_PAD", "CKM_DES3_KEY_GEN", "C
 "attr.read.CKA_LOCAL.CKK_AES" = { answer = "yes", by = "host" }
 "attr.read.CKA_NEVER_EXTRACTABLE.CKK_AES" = { answer = "yes", by = "host" }
 
-[reported."CKK_RSA"]
+[reported.CKK_RSA]
 min-bits = 2048
 max-bits = 4096
 
 [mechanism-info]
-"CKM_AES_CBC" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_CBC_PAD" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_CMAC" = { min = 16, max = 32, flags = ["hardware", "sign", "verify", "derive"] }
-"CKM_AES_CTR" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_ECB" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_GCM" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_AES_KEY_GEN" = { min = 16, max = 32, flags = ["hardware", "generate"] }
-"CKM_AES_KEY_WRAP" = { min = 16, max = 32, flags = ["hardware", "wrap", "unwrap"] }
-"CKM_AES_KEY_WRAP_PAD" = { min = 16, max = 32, flags = ["hardware", "wrap", "unwrap"] }
-"CKM_DES3_ECB" = { min = 24, max = 24, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_DES3_KEY_GEN" = { min = 24, max = 24, flags = ["hardware", "generate"] }
-"CKM_ECDH1_DERIVE" = { min = 224, max = 521, flags = ["hardware", "derive"] }
-"CKM_ECDSA" = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA1" = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA256" = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA384" = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA512" = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
-"CKM_EC_KEY_PAIR_GEN" = { min = 256, max = 521, flags = ["hardware", "generate-key-pair"] }
-"CKM_GENERIC_SECRET_KEY_GEN" = { min = 1, max = 800, flags = ["hardware", "generate"] }
-"CKM_RSA_AES_KEY_WRAP" = { min = 2048, max = 4096, flags = ["hardware", "wrap", "unwrap"] }
-"CKM_RSA_PKCS" = { min = 2048, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify", "wrap", "unwrap"] }
-"CKM_RSA_PKCS_KEY_PAIR_GEN" = { min = 2048, max = 4096, flags = ["hardware", "generate-key-pair"] }
-"CKM_RSA_PKCS_OAEP" = { min = 2048, max = 4096, flags = ["hardware", "encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_RSA_PKCS_PSS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_RSA_X_509" = { min = 2048, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
-"CKM_SHA1_RSA_PKCS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA1_RSA_PKCS_PSS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA224_HMAC" = { min = 1, max = 800, flags = ["hardware", "sign"] }
-"CKM_SHA256" = { min = 0, max = 0, flags = [] }
-"CKM_SHA256_HMAC" = { min = 1, max = 800, flags = ["hardware", "sign"] }
-"CKM_SHA256_RSA_PKCS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA256_RSA_PKCS_PSS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA384" = { min = 0, max = 0, flags = [] }
-"CKM_SHA384_HMAC" = { min = 1, max = 800, flags = ["hardware", "sign"] }
-"CKM_SHA384_RSA_PKCS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA384_RSA_PKCS_PSS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA512" = { min = 0, max = 0, flags = [] }
-"CKM_SHA512_HMAC" = { min = 1, max = 800, flags = ["hardware", "sign"] }
-"CKM_SHA512_RSA_PKCS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA512_RSA_PKCS_PSS" = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA_1" = { min = 0, max = 0, flags = [] }
-"CKM_SHA_1_HMAC" = { min = 1, max = 64, flags = ["hardware", "sign"] }
+CKM_AES_CBC = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_CBC_PAD = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_CMAC = { min = 16, max = 32, flags = ["hardware", "sign", "verify", "derive"] }
+CKM_AES_CTR = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_ECB = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_GCM = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_AES_KEY_GEN = { min = 16, max = 32, flags = ["hardware", "generate"] }
+CKM_AES_KEY_WRAP = { min = 16, max = 32, flags = ["hardware", "wrap", "unwrap"] }
+CKM_AES_KEY_WRAP_PAD = { min = 16, max = 32, flags = ["hardware", "wrap", "unwrap"] }
+CKM_DES3_ECB = { min = 24, max = 24, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_DES3_KEY_GEN = { min = 24, max = 24, flags = ["hardware", "generate"] }
+CKM_ECDH1_DERIVE = { min = 224, max = 521, flags = ["hardware", "derive"] }
+CKM_ECDSA = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA1 = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA256 = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA384 = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA512 = { min = 224, max = 521, flags = ["hardware", "sign", "verify"] }
+CKM_EC_KEY_PAIR_GEN = { min = 256, max = 521, flags = ["hardware", "generate-key-pair"] }
+CKM_GENERIC_SECRET_KEY_GEN = { min = 1, max = 800, flags = ["hardware", "generate"] }
+CKM_RSA_AES_KEY_WRAP = { min = 2048, max = 4096, flags = ["hardware", "wrap", "unwrap"] }
+CKM_RSA_PKCS = { min = 2048, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify", "wrap", "unwrap"] }
+CKM_RSA_PKCS_KEY_PAIR_GEN = { min = 2048, max = 4096, flags = ["hardware", "generate-key-pair"] }
+CKM_RSA_PKCS_OAEP = { min = 2048, max = 4096, flags = ["hardware", "encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_RSA_PKCS_PSS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_RSA_X_509 = { min = 2048, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
+CKM_SHA1_RSA_PKCS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA1_RSA_PKCS_PSS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA224_HMAC = { min = 1, max = 800, flags = ["hardware", "sign"] }
+CKM_SHA256 = { min = 0, max = 0, flags = [] }
+CKM_SHA256_HMAC = { min = 1, max = 800, flags = ["hardware", "sign"] }
+CKM_SHA256_RSA_PKCS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA256_RSA_PKCS_PSS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA384 = { min = 0, max = 0, flags = [] }
+CKM_SHA384_HMAC = { min = 1, max = 800, flags = ["hardware", "sign"] }
+CKM_SHA384_RSA_PKCS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA384_RSA_PKCS_PSS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA512 = { min = 0, max = 0, flags = [] }
+CKM_SHA512_HMAC = { min = 1, max = 800, flags = ["hardware", "sign"] }
+CKM_SHA512_RSA_PKCS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA512_RSA_PKCS_PSS = { min = 2048, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA_1 = { min = 0, max = 0, flags = [] }
+CKM_SHA_1_HMAC = { min = 1, max = 64, flags = ["hardware", "sign"] }
 "unknown 80000001" = { min = 1, max = 800, flags = ["hardware", "derive"] }
 "unknown 8000001c" = { min = 1312, max = 2592, flags = ["hardware", "generate-key-pair"] }
 "unknown 8000001d" = { min = 1312, max = 2592, flags = ["hardware", "sign", "verify"] }
@@ -312,22 +312,22 @@ max-bits = 4096
 "unknown 8000216f" = { min = 16, max = 32, flags = ["hardware", "wrap", "unwrap"] }
 
 [claims]
-"interface" = "Cryptoki 2.40"
+interface = "Cryptoki 2.40"
 "token.flags" = "rng, login-required, token-initialized"
 "token.max-rw-sessions" = "1024"
 "token.max-sessions" = "1024"
 "token.pin-length" = "8-32"
 
 [notes]
-"CKM_AES_KEY_WRAP" = "advertised but refused: C_WrapKey: CKR_MECHANISM_INVALID"
-"CKM_AES_KEY_WRAP_PAD" = "advertised but refused: C_WrapKey: CKR_MECHANISM_INVALID"
-"CKM_DES3_KEY_GEN" = "advertised but generation fails: CKR_FUNCTION_FAILED"
-"CKM_ECDSA_SHA1" = "secp256r1: CKR_FUNCTION_FAILED"
-"CKM_EC_EDWARDS_KEY_PAIR_GEN" = "not listed; the provider's stand-in generates nothing"
-"CKM_RSA_PKCS" = "RSA-2048 decrypt: CKR_ENCRYPTED_DATA_INVALID"
-"CKM_SHA224_RSA_PKCS" = "not listed; works"
-"cryptoki" = "the module reports Cryptoki 2.40"
+CKM_AES_KEY_WRAP = "advertised but refused: C_WrapKey: CKR_MECHANISM_INVALID"
+CKM_AES_KEY_WRAP_PAD = "advertised but refused: C_WrapKey: CKR_MECHANISM_INVALID"
+CKM_DES3_KEY_GEN = "advertised but generation fails: CKR_FUNCTION_FAILED"
+CKM_ECDSA_SHA1 = "secp256r1: CKR_FUNCTION_FAILED"
+CKM_EC_EDWARDS_KEY_PAIR_GEN = "not listed; the provider's stand-in generates nothing"
+CKM_RSA_PKCS = "RSA-2048 decrypt: CKR_ENCRYPTED_DATA_INVALID"
+CKM_SHA224_RSA_PKCS = "not listed; works"
+cryptoki = "the module reports Cryptoki 2.40"
 "derive.secret" = "secp256r1: the derived secret reports CKA_SENSITIVE = true, CKA_EXTRACTABLE = true"
 "derive.template" = "secp256r1: the template as asked is refused (CKR_ATTRIBUTE_VALUE_INVALID); derived with CKA_VALUE_LEN = 32 added, CKA_EXTRACTABLE = false dropped"
 "template.public.CKA_PRIVATE" = "the module refuses a public key with CKA_PRIVATE = false"
-"unwrap-template" = "CKA_VALUE_LEN: CKR_ATTRIBUTE_TYPE_INVALID"
+unwrap-template = "CKA_VALUE_LEN: CKR_ATTRIBUTE_TYPE_INVALID"

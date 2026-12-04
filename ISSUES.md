@@ -35,7 +35,7 @@ Checks at the start of the review: `cargo clippy --workspace --all-targets -- -D
 | | Collapse the `Provider` trait | Done: two repairs, four operations |
 | | kmsp11 and aws-cloudhsm touch nothing outside their crates | Holds, checked 2026-11-17 [read]. Both import only `Provider` and core types and implement only its hooks: aws-cloudhsm `repair` and `stand_in`, kmsp11 `hint`, `generation` and `bound_keys`. Outside them, a search finds only their registration (`cli-common`), their embedded profiles and tests. kmsp11's `pop-unwrap` and `pop-ecdh` refusals (`crates/kmsp11/src/lib.rs:290`) are a backstop: `check_reported` refuses the `CKA_UNWRAP = true` or `CKA_DERIVE = true` those bindings need first, since Cloud KMS reports both false. kmsp11 leaves `Provider::template` at its default and replaces the generation template whole, as that hook's documentation allows; what it cannot import is profile data. B11's proofs are still unrun on Cloud KMS ("To test") |
 | | The probe calls the verbs' operations | Partly: proofs and EC/RSA generation go through `Token::prove_binding` and `Token::create`. `bound_keys`, `scratch_occupant`, `stand_ins` remain, and Montgomery, secret-key and wrap probes keep their own templates (about 24 template sites, two `Provider::template` calls, on 2026-11-17). Scheduled 2026-11-17: all of them onto `Provider::template`, then the profiles regenerated. **Done 2026-11-17** for every template made from cakeys' own: the scratch AES and generic secret keys and the AES-wrap KEK ask it as `Template::Generate` (`secret_template`), beside the generations, imports, public objects and composed moves that already did; `tests/template_hook.rs` runs the probe in-process (`caprobe::main_from`) with a provider that refuses secret-key templates, and fails when the probe bypasses the hook [run]. Left raw on purpose: Montgomery pairs (core has no Montgomery key type to declare them by; they follow when it does), the `unwrap.refuse` measurement (the hook's `Import` filter is that measurement's output), `bound_keys` (the provider's own templates) and the unbound probe (bare by design). No shipped provider overrides the hook and the attributes sent are unchanged, so the profiles regenerate unchanged: the SoftHSM, kryoptic and swtpm re-probes give their committed profiles byte for byte [run]; ykcs11 and the AMD fTPM were not re-probed, as nothing they are sent changed |
-| | One capability row type | Done (`Capability`, `Row`). The emitter is still hand-written (Q27) |
+| | One capability row type | Done (`Capability`, `Row`). The emitter serializes it with serde since 2026-12-03 (Q27) |
 | | Per-deployment answers in the lock | Done (`observations.*.capabilities`) |
 | | Two tests red under plain `cargo test` | Fixed [run] |
 | [docs/PLAN.md A2](docs/PLAN.md#a2-semantic-review) | `uri.rs` leaves `/` unescaped | Fixed in this pass (B3) |
@@ -293,7 +293,15 @@ Still open. Each says why it was not done with the rest.
   `the_set_is_activated_before_it_is_asked_for` pins the order.
 - **Q27. The profile emitter re-implements taplo's layout** (`crates/caprobe/src/emit.rs`), so
   generated profiles survive `nix fmt` byte for byte. **Accepted 2026-11-17:** the layout test
-  and treefmt's check catch drift.
+  and treefmt's check catch drift. **Done 2026-12-03:** the emitter wrote the TOML by hand,
+  escaping included. `Profile` now derives `Serialize` beside `Deserialize`, and the emitter
+  serializes it into a `toml_edit` document (`to_document`), then only lays it out through its
+  API (sections, inline rows, arrays wrapped at taplo's 120 columns) and puts the header first.
+  The committed module profiles were emitted again from their parsed rows: bare keys where TOML
+  allows them, and literal strings for values that hold a quote; no row changed. The digests of
+  the ykcs11 and AMD fTPM provenance records were repinned to the new bytes: the guarantee is
+  stable output from one caprobe version, and this change breaks it once. taplo still
+  wraps an array inside a long inline row, so treefmt keeps excluding the module profiles.
 - **Q28. String-typed fields kept for forward compatibility**: `Capability`'s `binding` and
   `key_type`, `Answered::answer`, `Restrict::operation`, `BoundKey::kind`/`on`. **Done
   2026-11-17:** `cakeys_profile::names` has `KeyKind` (Montgomery included, which
