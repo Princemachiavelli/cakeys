@@ -362,6 +362,12 @@ pub struct Profile {
     /// names its `provider`, so a plan through the passthrough warns with this text.
     #[serde(default, rename = "requires-provider")]
     pub requires_provider: Option<String>,
+    /// True when the module needs a read-write session for every operation, reads included,
+    /// because it refuses object reads in read-only sessions. The family's data provider then
+    /// opens read-write sessions, so its write-protected tokens cannot be used.
+    /// Every observed profile of a family says the same ([`crate::Set::family_read_write_reads`]).
+    #[serde(default, rename = "read-write-reads")]
+    pub read_write_reads: bool,
     /// How the profile is matched to a token (`[match]`).
     #[serde(default)]
     pub r#match: MatchInfo,
@@ -421,6 +427,7 @@ impl Profile {
             mode,
             partial: false,
             requires_provider: None,
+            read_write_reads: false,
             r#match: MatchInfo::default(),
             advertise: Vec::new(),
             untested: UntestedTable::default(),
