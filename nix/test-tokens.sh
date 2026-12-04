@@ -93,9 +93,10 @@ case $suite in
 fault | fault_matrix) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE ;;
 provider_contract) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE P11_FAULT_PLAN=$D/p11-fault-plan.toml ;;
 esac
-case $tokens/$suite in
-/*) ;;
-*/p11kit | */reference | */references | */dry_run)
+# p11-kit forwards the SoftHSM token, so only with the token templates. ($tokens is an absolute
+# path, so the pattern tests whether it is set, not its text.)
+case ${tokens:+tokens}/$suite in
+tokens/p11kit | tokens/reference | tokens/references | tokens/dry_run)
   SOFTHSM_MODULE=$CAKEYS_TEST_MODULE bash "$CAKEYS_P11KIT_ENV_SH" up "$D/p11"
   # shellcheck source=/dev/null
   . "$D/p11/env"
