@@ -51,11 +51,15 @@ jobs:
       - uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
         with:
           diagnostic-endpoint: ""
-      # What the run builds (not what cache.nixos.org serves), kept in the GitHub Actions cache.
-      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+      # What the run builds (not what cache.nixos.org serves), in the cakeys Cachix cache: every
+      # job reads it; pushes to main write it (a pull request's jobs read what main built). The
+      # mutant reports, VM test runs and coverage are one-off outputs, not pushed.
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
-          use-flakehub: false
-          diagnostic-endpoint: ""
+          name: cakeys
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: ${{ github.event_name == 'pull_request' }}
+          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov)'
       # The VM tests need /dev/kvm, which GitHub's standard Linux runners give public
       # repositories (determinate-nix-action opens it to the build users). Without it they would
       # fall back to emulation and crawl into the timeout: fail here instead.
