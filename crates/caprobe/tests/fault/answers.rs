@@ -73,7 +73,8 @@ fn answers(w: &Workdir, env: &[(&str, &std::path::Path)], runs: &[Answer]) {
 /// and the yes then names the form that worked. A round trip that gives another plaintext back
 /// is the host's no. A key type for which the module lists no mode gets no key for the mode
 /// probes (`SoftHSM` lists no `CKM_DES3_CBC`). An AES key wrap that the module refuses as a
-/// mechanism is subtracted.
+/// mechanism is subtracted, and one whose unwrapped key has another check value (`CKM_AES_ECB` of
+/// a zero block) than the wrapped key is noted.
 #[test]
 fn the_mode_and_key_wrap_rows_are_the_modules_answers() {
     let Some(w) = scratch("fault-probe-modes") else { return };
@@ -88,6 +89,11 @@ fn the_mode_and_key_wrap_rows_are_the_modules_answers() {
     let ctr_decrypt = output_call(&clean, ctr_init, "C_Decrypt");
     let des3: Vec<&serde_json::Value> =
         clean.iter().filter(|c| c["fn"] == "C_GenerateKey" && c["mechanism"] == 0x131).collect();
+    // The check value of the key that CKM_AES_KEY_WRAP (0x2109) unwrapped: the second encryption
+    // after the unwrap (the first is the wrapped key's).
+    let unwrap = clean.iter().find(|c| c["fn"] == "C_UnwrapKey" && c["mechanism"] == 0x2109).unwrap();
+    let after = clean.iter().skip_while(|c| c["seq"] != unwrap["seq"]);
+    let kcv = output_call(&clean, after.filter(|c| c["fn"] == "C_EncryptInit").nth(1).unwrap(), "C_Encrypt");
     let refuse = |mechanism: &str, rv: &str| {
         rule(&format!("fn = \"C_EncryptInit\"\nmechanism = \"{mechanism}\"\nrv = \"{rv}\""))
     };
@@ -138,6 +144,13 @@ fn the_mode_and_key_wrap_rows_are_the_modules_answers() {
                 "AES key wrap refused as a mechanism",
                 rule("fn = \"C_WrapKey\"\nmechanism = \"CKM_AES_KEY_WRAP\"\nrv = \"CKR_MECHANISM_INVALID\""),
                 &["\"CKM_AES_KEY_WRAP\" = \"advertised but refused: C_WrapKey: CKR_MECHANISM_INVALID"],
+                &[],
+                "",
+            ),
+            (
+                "AES key wrap unwraps to another key",
+                rule(&format!("fn = \"C_Encrypt\"\ncall = {kcv}\ncorrupt = true")),
+                &["\"CKM_AES_KEY_WRAP\" = \"wraps, but unwraps its own blob to another key\""],
                 &[],
                 "",
             ),
