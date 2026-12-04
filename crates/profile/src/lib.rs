@@ -274,6 +274,28 @@ impl Set {
         out
     }
 
+    /// Returns whether the module profiles of `family` declare `read-write-reads`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when some of them declare it and others do not: a family is one provider,
+    /// and a provider has one session policy.
+    pub fn family_read_write_reads(&self, family: &str) -> Result<bool, String> {
+        let declared: Vec<bool> = self
+            .profiles
+            .iter()
+            .filter(|p| p.mode == Mode::Observed && p.family() == family)
+            .map(|p| p.read_write_reads)
+            .collect();
+        if declared.iter().all(|d| *d) == declared.iter().any(|d| *d) {
+            Ok(declared.first().copied().unwrap_or(false))
+        } else {
+            Err(format!(
+                "the profiles of family '{family}' disagree on read-write-reads: declare it in every one of them or in none"
+            ))
+        }
+    }
+
     /// Returns the profile named `name`, by its exact name ("softhsm/2.7") or, when only one
     /// version of the family is loaded, by its family ("softhsm"). A keys.toml `provider` names a
     /// profile in one of these two ways.

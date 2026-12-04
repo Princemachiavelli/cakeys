@@ -1367,6 +1367,7 @@ pub(crate) fn keep_claims(
     }
     profile.migration = old.migration;
     profile.manual = old.manual;
+    profile.read_write_reads = old.read_write_reads;
     profile.capabilities.extend(old.capabilities.into_iter().filter(|(c, _)| !c.probed()));
     Ok(())
 }

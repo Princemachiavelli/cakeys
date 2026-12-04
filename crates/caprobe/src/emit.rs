@@ -179,6 +179,9 @@ pub(crate) fn profile(p: &Profile) -> String {
     if let Some(why) = &p.requires_provider {
         let _ = writeln!(s, "requires-provider = \"{}\"", toml_str(why));
     }
+    if p.read_write_reads {
+        let _ = writeln!(s, "read-write-reads = true");
+    }
     if p.partial {
         let _ = writeln!(s, "partial = true");
     }
