@@ -53,7 +53,9 @@ files = ["crates/camigrate/src/lib.rs"]
 re = "refuse_admin_in_nix_build"
 
 # The attestation verifiers, and fix_ec_point, which repairs a malformed P-521 point and which a
-# proptest of the crate tests. Linux only, because darwin does not build this crate.
+# proptest of the crate tests. The crate's swtpm_* tests run the attestation against a software
+# TPM, which nix/test-tokens.sh starts for them here too (`tpmTested`, nix/package-crane.nix).
+# Linux only, because darwin does not build this crate.
 [[unit]]
 package = "cakeys-tpm2-pkcs11"
 files = ["crates/tpm2-pkcs11/src/attest/**/*.rs", "crates/tpm2-pkcs11/src/lib.rs"]

@@ -1,0 +1,16 @@
+---
+source: crates/cli/tests/tpm2.rs
+expression: said
+---
+CKM_TPM2_AK_PAIR_GEN hidden: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unsupported: tokens.tpm.options.akLabel needs a tpm2-pkcs11 that lists CKM_TPM2_AK_PAIR_GEN and CKM_TPM2_CERTIFY_OBJECT; this module (1.10) does not
+CKM_TPM2_CERTIFY_OBJECT hidden: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unsupported: tokens.tpm.options.akLabel needs a tpm2-pkcs11 that lists CKM_TPM2_AK_PAIR_GEN and CKM_TPM2_CERTIFY_OBJECT; this module (1.10) does not
+an empty CKA_TPM2_PUB_BLOB: WARNING: Listing FAPI token objects failed: "fapi:[..]"
+Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+WARNING: FAPI backend was not initialized.
+error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unavailable: the object exposes no CKA_TPM2_PUB_BLOB

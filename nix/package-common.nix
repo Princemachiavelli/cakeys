@@ -44,6 +44,16 @@ let
   # nixpkgs' tpm2-pkcs11 with upstream/tpm2-pkcs11/'s vendor-mechanism patches, the module the
   # provider's vendor path is tested with; nixpkgs' own tests the store path.
   tpm2VendorModule = callPackage ./tpm2-pkcs11-vendor.nix { inherit tpm2-pkcs11; };
+  # The software TPM's tools: tpm2-pkcs11 (its tpm2_ptool) on a swtpm behind tpm2-abrmd on a
+  # private D-Bus (nix/tpm2-test-env.sh).
+  tpmCheckInputs = lib.optionals tpm2 [
+    swtpm
+    tpm2-pkcs11
+    tpm2VendorModule
+    tpm2-tools
+    tpm2-abrmd
+    dbus
+  ];
 in
 {
   # cryptoki is parallaxsecond/rust-cryptoki's main at the rev in Cargo.toml (the crate is 0.12.0
@@ -103,6 +113,19 @@ in
     "--exclude"
     "cakeys-tpm2-pkcs11"
   ];
+
+  # The software TPM without the tokens, for a run of one package's own tests (the mutation gate's
+  # unit tier, nix/package-crane.nix): the tools with which nix/test-tokens.sh starts a swtpm for
+  # each test it routes to one, and the variables that name the modules and require the suites.
+  # preCheck's test_env sets the same variables for the whole check phase.
+  inherit tpmCheckInputs;
+  tpmEnv = lib.optionalAttrs (tpm2 && canCheck) {
+    CAKEYS_TPM_ENV_SH = "${./tpm2-test-env.sh}";
+    CAKEYS_TPM_MODULE = "${lib.getLib tpm2-pkcs11}/lib/libtpm2_pkcs11.so";
+    CAKEYS_TPM_REQUIRE = "1";
+    CAKEYS_TPM_VENDOR_MODULE = "${lib.getLib tpm2VendorModule}/lib/libtpm2_pkcs11.so";
+    CAKEYS_TPM_VENDOR_REQUIRE = "1";
+  };
 
   # The derivation attributes both builders take as they are.
   args = {
@@ -200,14 +223,7 @@ in
       # crates/core/tests/lock_mbt.rs simulates crates/core/spec/lock.qnt with it.
       quint
     ]
-    ++ lib.optionals tpm2 [
-      swtpm
-      tpm2-pkcs11
-      tpm2VendorModule
-      tpm2-tools
-      tpm2-abrmd
-      dbus
-    ];
+    ++ tpmCheckInputs;
     preCheck = lib.optionalString canCheck ''
       # The software tokens and every suite's variables, as every harness sets them up
       # (nix/token-env.sh's test_env; scripts/local-tests.sh calls it too). kryoptic (PKCS#11
