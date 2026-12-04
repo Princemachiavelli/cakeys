@@ -117,13 +117,13 @@ firmware = "2.7"
 "unwrap.template.CKA_VALUE_LEN" = { answer = "no", by = "module" }   # refused in an unwrap template
 "derive.ecdh.sealed" = { answer = "yes", by = "host" }   # also derive.ecdh.read-only
 "move.secret-unwrap" = { answer = "no" }              # move.*: hand-written claims
-[reported."CKK_RSA"]                       # the sizes C_GetMechanismInfo reports
+[reported.CKK_RSA]                         # the sizes C_GetMechanismInfo reports
 min-bits = 512
 max-bits = 16384
 [migration]                                # hand-written: what the import paths take
 plaintext-import = "create-object"
 [notes]                                    # what the probe saw, as CKR_* names
-[manual."secret-unwraps"]                  # findings a person made: `finding` and `evidence`
+[manual.secret-unwraps]                    # findings a person made: `finding` and `evidence`
 ```
 
 A capability row has the form `"<capability>" = { answer, by, rv, via, evidence }`. `answer` is

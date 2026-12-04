@@ -4,7 +4,7 @@
     {
       "name": "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml",
       "digest": {
-        "sha256": "f5a58b11f8313b623941539d176ed2bf3e7267ee4ffea0e0aa342535173fca58"
+        "sha256": "b475a518f2cd5bfda52075bf1dbdb930fa8c92f0df73cef59b3264f417239296"
       }
     }
   ],

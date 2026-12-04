@@ -8,7 +8,7 @@ use crate::names::KeyKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whether the profile is a module's observed set or a layer's subtraction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// A module profile. It holds deltas against the module's own advertised list, which the
@@ -26,34 +26,53 @@ pub enum Mode {
 /// 0.0) records no `module-version`, and its firmware is then the evidence of its version.
 /// Resolution prefers the profile that matches the most keys, and it reports a warning for any
 /// match that does not match all of them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MatchInfo {
     /// The module's manufacturer, as `C_GetInfo` reports it.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub manufacturer: Option<String>,
     /// The module's version, as `C_GetInfo` reports it (`module-version`).
-    #[serde(rename = "module-version")]
+    #[serde(rename = "module-version", skip_serializing_if = "Option::is_none")]
     pub module_version: Option<String>,
     /// The token's model, as `C_GetTokenInfo` reports it.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// The token's firmware version, as `C_GetTokenInfo` reports it.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub firmware: Option<String>,
+}
+
+impl MatchInfo {
+    /// Returns whether no key is set, so that the profile has no `[match]` section.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &MatchInfo::default()
+    }
 }
 
 /// What a profile subtracts: capabilities that the module advertises but cannot use, or that a
 /// layer does not forward.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Subtract {
     /// Mechanisms, by `CKM_*` name.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub mechanisms: BTreeSet<String>,
     /// Key types, by `CKK_*` name (`key-types`).
-    #[serde(default, rename = "key-types")]
+    #[serde(default, rename = "key-types", skip_serializing_if = "Vec::is_empty")]
     pub key_types: Vec<String>,
     /// One note for the whole subtraction. Each entry may still have its own note under `notes`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+}
+
+impl Subtract {
+    /// Returns whether the subtraction is empty. A subtraction with only a note is not empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &Subtract::default()
+    }
 }
 
 /// A finding that a person made, not the probe (`[manual.<key>]`): a fact that the probe cannot
@@ -61,7 +80,7 @@ pub struct Subtract {
 /// rows, so that a reader always knows which is which. The probe keeps the section unchanged
 /// when it regenerates the profile, as it does with `[migration]`, and the diff never compares
 /// it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manual {
     /// What was found.
@@ -72,7 +91,7 @@ pub struct Manual {
 }
 
 /// Why an advertised mechanism has no measured row (`[untested]`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Why {
     /// The binding has no constant or parameter type for the mechanism, and the probe cannot
@@ -132,13 +151,13 @@ impl Why {
 
 /// One advertised mechanism that the probe did not try (`[untested]`). The probe writes these
 /// entries and regenerates them with the profile. They are never claims.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Untested {
     /// Why it was not tried.
     pub why: Why,
     /// The reason, in words.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 
@@ -189,9 +208,16 @@ impl<'de> serde::Deserialize<'de> for UntestedTable {
     }
 }
 
+impl serde::Serialize for UntestedTable {
+    /// Writes the one table that the file keeps, under the keys that [`Self::by_key`] gives.
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.by_key().serialize(s)
+    }
+}
+
 /// What `C_GetMechanismInfo` reports for one mechanism (`[mechanism-info."CKM_X"]`). This is a
 /// claim that the probe records and checks against what it measured. It is never evidence.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MechanismInfo {
     /// The smallest key size that the module reports (in bits or bytes, as the module counts).
@@ -206,14 +232,14 @@ pub struct MechanismInfo {
 /// The key sizes that a module reports for one key type (`[reported."CKK_RSA"]`): the inclusive
 /// range that `C_GetMechanismInfo` gives, or a claim written by hand. What the module actually
 /// did with a size is recorded in a [`Capability::Generate`] row.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reported {
     /// The smallest modulus that the module reports, in bits (`min-bits`).
-    #[serde(default, rename = "min-bits")]
+    #[serde(default, rename = "min-bits", skip_serializing_if = "Option::is_none")]
     pub min_bits: Option<u32>,
     /// The largest modulus that the module reports, in bits (`max-bits`).
-    #[serde(default, rename = "max-bits")]
+    #[serde(default, rename = "max-bits", skip_serializing_if = "Option::is_none")]
     pub max_bits: Option<u32>,
 }
 
@@ -251,7 +277,7 @@ pub struct GenerateRow {
 /// A layer's numeric restriction, which applies together with every other layer's restriction
 /// (D3). For example, swtpm refuses 4096-bit RSA generation, whatever tpm2-pkcs11's module
 /// profile says.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Restrict {
     /// The operation to which the restriction applies. Only "generate" exists today, and an
@@ -262,19 +288,19 @@ pub struct Restrict {
     #[serde(rename = "key-type")]
     pub key_type: KeyKind,
     /// The smallest size allowed, in bits (`min-bits`).
-    #[serde(default, rename = "min-bits")]
+    #[serde(default, rename = "min-bits", skip_serializing_if = "Option::is_none")]
     pub min_bits: Option<u32>,
     /// The largest size allowed, in bits (`max-bits`).
-    #[serde(default, rename = "max-bits")]
+    #[serde(default, rename = "max-bits", skip_serializing_if = "Option::is_none")]
     pub max_bits: Option<u32>,
     /// The reason for the restriction, which verdicts show.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 
 /// The way in which plaintext key material is imported into a token (the `host` paths), as
 /// data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PlaintextKind {
     /// `C_CreateObject` with the key's attributes (any module that accepts it).
@@ -299,22 +325,22 @@ impl PlaintextKind {
 
 /// One row of what a module's import paths accept: a class, and optionally a limit to some key
 /// types, some curves, or an inclusive RSA modulus range. An empty limit accepts any value.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AcceptRow {
     /// The object class, by `CKO_*` name.
     pub class: String,
     /// The key types, by `CKK_*` name (`key-types`). An empty list accepts any key type.
-    #[serde(default, rename = "key-types")]
+    #[serde(default, rename = "key-types", skip_serializing_if = "Vec::is_empty")]
     pub key_types: Vec<String>,
     /// The curves, by name. An empty list accepts any curve.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub curves: Vec<String>,
     /// The smallest RSA modulus, in bits (`min-bits`).
-    #[serde(default, rename = "min-bits")]
+    #[serde(default, rename = "min-bits", skip_serializing_if = "Option::is_none")]
     pub min_bits: Option<u32>,
     /// The largest RSA modulus, in bits (`max-bits`).
-    #[serde(default, rename = "max-bits")]
+    #[serde(default, rename = "max-bits", skip_serializing_if = "Option::is_none")]
     pub max_bits: Option<u32>,
 }
 
@@ -323,29 +349,30 @@ pub struct AcceptRow {
 /// imports public objects and plaintext keys with `C_CreateObject`. Whether the module exports,
 /// unwraps, keeps a secret key's length, and wraps to a trusted key is recorded in
 /// [`Capability::Move`] rows. The OAEP hashes are recorded in `wrap.rsa-oaep.*` rows.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Migration {
     /// The way in which plaintext private keys and secret keys are imported, if they can be.
-    #[serde(default, rename = "plaintext-import")]
+    #[serde(default, rename = "plaintext-import", skip_serializing_if = "Option::is_none")]
     pub plaintext_import: Option<PlaintextKind>,
-    /// What the plaintext import accepts.
-    #[serde(default, rename = "plaintext-accepts")]
-    pub plaintext_accepts: Vec<AcceptRow>,
     /// The public objects that `C_CreateObject` accepts. When the list is empty, the module
     /// accepts the classes that the spec requires.
-    #[serde(default, rename = "public-accepts")]
+    #[serde(default, rename = "public-accepts", skip_serializing_if = "Vec::is_empty")]
     pub public_accepts: Vec<AcceptRow>,
+    /// What the plaintext import accepts.
+    #[serde(default, rename = "plaintext-accepts", skip_serializing_if = "Vec::is_empty")]
+    pub plaintext_accepts: Vec<AcceptRow>,
     /// The keys that the module accepts by no import path at all, neither sealed nor from the
     /// host, whatever its mechanisms suggest. For example, AWS `CloudHSM` holds Ed25519 as
     /// `CKK_EC` and refuses a `CKK_EC_EDWARDS` template \[run\].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refuses: Vec<AcceptRow>,
 }
 
 /// One capability profile. `profile` names it ("family/version"), `mode` selects how its rows
-/// are interpreted, and the other fields are its rows.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+/// are interpreted, and the other fields are its rows. The fields are in the order in which the
+/// committed file has them, because the serializer writes them in this order.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     /// The profile's name, "family/version" (for example, "softhsm/2.7"). `--profile` selects a
@@ -353,67 +380,72 @@ pub struct Profile {
     pub profile: String,
     /// A module's observed set, or a layer's subtraction.
     pub mode: Mode,
-    /// True when the advertised list has not been recorded yet (the probe, phase 3). A question
-    /// about whether the module has a mechanism then answers unknown instead of guessing.
-    #[serde(default)]
-    pub partial: bool,
     /// Set for a passthrough (p11-kit) that hides the module behind it, to what the passthrough
     /// forwards and why that hides the module. No claim about that module applies until keys.toml
     /// names its `provider`, so a plan through the passthrough warns with this text.
-    #[serde(default, rename = "requires-provider")]
+    #[serde(default, rename = "requires-provider", skip_serializing_if = "Option::is_none")]
     pub requires_provider: Option<String>,
     /// True when the module needs a read-write session for every operation, reads included,
     /// because it refuses object reads in read-only sessions. The family's data provider then
     /// opens read-write sessions, so its write-protected tokens cannot be used.
     /// Every observed profile of a family says the same ([`crate::Set::family_read_write_reads`]).
-    #[serde(default, rename = "read-write-reads")]
+    #[serde(default, rename = "read-write-reads", skip_serializing_if = "std::ops::Not::not")]
     pub read_write_reads: bool,
-    /// How the profile is matched to a token (`[match]`).
-    #[serde(default)]
-    pub r#match: MatchInfo,
+    /// True when the advertised list has not been recorded yet (the probe, phase 3). A question
+    /// about whether the module has a mechanism then answers unknown instead of guessing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
     /// What `C_GetMechanismList` returns. Once the probe records it, drift detection compares
     /// against it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advertise: Vec<String>,
+    /// Mechanisms that are usable although the module does not list them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub add: BTreeSet<String>,
     /// The advertised mechanisms that the probe did not try, and the capabilities that it tried
     /// and could not decide, each with the reason (`[untested]`). The answer for one of these is
     /// unknown, and never yes.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "UntestedTable::is_empty")]
     pub untested: UntestedTable,
+    /// How the profile is matched to a token (`[match]`).
+    #[serde(default, skip_serializing_if = "MatchInfo::is_empty")]
+    pub r#match: MatchInfo,
     /// What the profile subtracts (`[subtract]`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Subtract::is_empty")]
     pub subtract: Subtract,
-    /// Mechanisms that are usable although the module does not list them.
-    #[serde(default)]
-    pub add: BTreeSet<String>,
     /// Whether the module can perform each of cakeys' operations (`[capabilities]`). One row
     /// type covers generation, wrapping, decryption, unwrap templates, ECDH and moves.
-    #[serde(default, deserialize_with = "crate::capability::deserialize")]
+    #[serde(
+        default,
+        deserialize_with = "crate::capability::deserialize",
+        serialize_with = "crate::capability::serialize",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub capabilities: Rows,
     /// The key sizes that the module reports, per key type (`[reported."CKK_RSA"]`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub reported: BTreeMap<String, Reported>,
     /// What `C_GetMechanismInfo` reports, for each mechanism for which the probe has rows
     /// (`[mechanism-info."CKM_X"]`). These are claims, and the diff never compares them.
-    #[serde(default, rename = "mechanism-info")]
+    #[serde(default, rename = "mechanism-info", skip_serializing_if = "BTreeMap::is_empty")]
     pub mechanism_info: BTreeMap<String, MechanismInfo>,
     /// What the module and the token report about themselves, as `name -> value` (`[claims]`):
     /// token flags and limits, the interface version, the hardware features and the profile
     /// objects. These values are reported, never probed, and never compared.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub claims: BTreeMap<String, String>,
     /// What the module's import paths accept (docs/CAMIGRATE.md), when the module differs from a
     /// spec-compliant module.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub migration: Option<Migration>,
     /// A layer's numeric restrictions (`[[restrict]]`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restrict: Vec<Restrict>,
     /// Free-form evidence, keyed by the name that each note explains. Verdicts show these notes.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub notes: BTreeMap<String, String>,
     /// What people found by hand ([`Manual`]). The probe never writes these entries.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub manual: BTreeMap<String, Manual>,
 }
 

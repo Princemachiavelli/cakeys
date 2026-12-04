@@ -38,14 +38,14 @@ advertise = [
 add = ["CKM_ECDSA_SHA224"]
 
 [untested]
-"CKM_ECDSA_SHA1" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_RSA_X_509" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS_PSS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA256" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA384" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA512" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA_1" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_ECDSA_SHA1 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_RSA_X_509 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS_PSS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA_1 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 "import.CKK_EC.brainpoolP256r1" = { why = "device", note = "CKR_DEVICE_ERROR" }
 "import.CKK_EC.brainpoolP384r1" = { why = "device", note = "CKR_DEVICE_ERROR" }
 "import.CKK_EC.secp256k1" = { why = "device", note = "CKR_DEVICE_ERROR" }
@@ -56,9 +56,9 @@ add = ["CKM_ECDSA_SHA224"]
 "import.CKK_RSA.2048" = { why = "device", note = "CKR_DEVICE_ERROR" }
 "import.CKK_RSA.3072" = { why = "device", note = "CKR_DEVICE_ERROR" }
 "import.CKK_RSA.4096" = { why = "device", note = "CKR_DEVICE_ERROR" }
-"prove.pop-unwrap.CKK_RSA.2048" = { why = "cakeys", note = "unsupported: the token lacks CKM_SHA256_HMAC to prove possession of the private key; opt in with binding = \"token-asserted\"" }
-"prove.pop-unwrap.CKK_RSA.3072" = { why = "cakeys", note = "unsupported: the token lacks CKM_SHA256_HMAC to prove possession of the private key; opt in with binding = \"token-asserted\"" }
-"prove.pop-unwrap.CKK_RSA.4096" = { why = "cakeys", note = "unsupported: the token lacks CKM_SHA256_HMAC to prove possession of the private key; opt in with binding = \"token-asserted\"" }
+"prove.pop-unwrap.CKK_RSA.2048" = { why = "cakeys", note = 'unsupported: the token lacks CKM_SHA256_HMAC to prove possession of the private key; opt in with binding = "token-asserted"' }
+"prove.pop-unwrap.CKK_RSA.3072" = { why = "cakeys", note = 'unsupported: the token lacks CKM_SHA256_HMAC to prove possession of the private key; opt in with binding = "token-asserted"' }
+"prove.pop-unwrap.CKK_RSA.4096" = { why = "cakeys", note = 'unsupported: the token lacks CKM_SHA256_HMAC to prove possession of the private key; opt in with binding = "token-asserted"' }
 
 [match]
 manufacturer = "Yubico (www.yubico.com)"
@@ -105,41 +105,41 @@ firmware = "5.74"
 "import.CKK_EC.secp384r1" = { answer = "yes", by = "host", via = "piv-import" }
 "create.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 
-[reported."CKK_RSA"]
+[reported.CKK_RSA]
 min-bits = 1024
 max-bits = 4096
 
 [mechanism-info]
-"CKM_ECDH1_DERIVE" = { min = 256, max = 384, flags = ["hardware", "derive"] }
-"CKM_ECDSA" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA1" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA256" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA384" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA512" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_EC_EDWARDS_KEY_PAIR_GEN" = { min = 255, max = 255, flags = ["hardware", "generate-key-pair"] }
-"CKM_EC_KEY_PAIR_GEN" = { min = 256, max = 384, flags = ["hardware", "generate-key-pair"] }
-"CKM_EC_MONTGOMERY_KEY_PAIR_GEN" = { min = 255, max = 255, flags = ["hardware", "generate-key-pair"] }
-"CKM_EDDSA" = { min = 255, max = 255, flags = ["hardware", "sign", "verify"] }
-"CKM_RSA_PKCS" = { min = 1024, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
-"CKM_RSA_PKCS_KEY_PAIR_GEN" = { min = 1024, max = 4096, flags = ["hardware", "generate-key-pair"] }
-"CKM_RSA_PKCS_OAEP" = { min = 1024, max = 4096, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_RSA_PKCS_PSS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_RSA_X_509" = { min = 1024, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
-"CKM_SHA1_RSA_PKCS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA1_RSA_PKCS_PSS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA256" = { min = 0, max = 0, flags = [] }
-"CKM_SHA256_RSA_PKCS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA256_RSA_PKCS_PSS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA384" = { min = 0, max = 0, flags = [] }
-"CKM_SHA384_RSA_PKCS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA384_RSA_PKCS_PSS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA512" = { min = 0, max = 0, flags = [] }
-"CKM_SHA512_RSA_PKCS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA512_RSA_PKCS_PSS" = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA_1" = { min = 0, max = 0, flags = [] }
+CKM_ECDH1_DERIVE = { min = 256, max = 384, flags = ["hardware", "derive"] }
+CKM_ECDSA = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA1 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA256 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA384 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA512 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_EC_EDWARDS_KEY_PAIR_GEN = { min = 255, max = 255, flags = ["hardware", "generate-key-pair"] }
+CKM_EC_KEY_PAIR_GEN = { min = 256, max = 384, flags = ["hardware", "generate-key-pair"] }
+CKM_EC_MONTGOMERY_KEY_PAIR_GEN = { min = 255, max = 255, flags = ["hardware", "generate-key-pair"] }
+CKM_EDDSA = { min = 255, max = 255, flags = ["hardware", "sign", "verify"] }
+CKM_RSA_PKCS = { min = 1024, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
+CKM_RSA_PKCS_KEY_PAIR_GEN = { min = 1024, max = 4096, flags = ["hardware", "generate-key-pair"] }
+CKM_RSA_PKCS_OAEP = { min = 1024, max = 4096, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_RSA_PKCS_PSS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_RSA_X_509 = { min = 1024, max = 4096, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
+CKM_SHA1_RSA_PKCS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA1_RSA_PKCS_PSS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA256 = { min = 0, max = 0, flags = [] }
+CKM_SHA256_RSA_PKCS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA256_RSA_PKCS_PSS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA384 = { min = 0, max = 0, flags = [] }
+CKM_SHA384_RSA_PKCS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA384_RSA_PKCS_PSS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA512 = { min = 0, max = 0, flags = [] }
+CKM_SHA512_RSA_PKCS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA512_RSA_PKCS_PSS = { min = 1024, max = 4096, flags = ["hardware", "sign", "verify"] }
+CKM_SHA_1 = { min = 0, max = 0, flags = [] }
 
 [claims]
-"interface" = "Cryptoki 3.0"
+interface = "Cryptoki 3.0"
 "objects.hardware-features" = "0"
 "objects.profiles" = "0"
 "objects.validation" = "0"
@@ -171,28 +171,28 @@ key-types = ["CKK_EC_EDWARDS"]
 curves = ["edwards25519"]
 
 [notes]
-"CKM_ECDSA_SHA224" = "not listed; works"
-"cryptoki" = "the module reports Cryptoki 3.0"
+CKM_ECDSA_SHA224 = "not listed; works"
+cryptoki = "the module reports Cryptoki 3.0"
 "derive.key-attribute" = "secp256r1: derives although the key reports CKA_DERIVE = false"
 "derive.secret" = "secp256r1: the derived secret reports CKA_SENSITIVE = false, CKA_EXTRACTABLE = true"
 "derive.template" = "secp256r1: the template as asked is refused (CKR_ATTRIBUTE_VALUE_INVALID); derived with CKA_EXTRACTABLE = false dropped"
 
-[manual."destroy"]
+[manual.destroy]
 finding = "C_DestroyObject writes an empty certificate to the slot and hides its objects for the rest of the session; the key stays and is listed again by the next session. cakeys refuses delete (15) and names `ykman piv keys delete <slot>`."
 evidence = "[run] YubiKey 5C NFC FIPS 5.7.4, ykcs11 2.7.3, 2026-11-13 (tests/yubikey.rs's rw test); the probe cannot observe it in a scratch slot without erasing the slot's key"
 
-[manual."fips-mode"]
+[manual.fips-mode]
 finding = "Probed with the PIV application in FIPS-approved mode. The refusals of RSA-1024 generation and of every curve but P-256, P-384 and Ed25519 may be the approved mode's, not the module's: a non-FIPS YubiKey at the same firmware has the same match keys (model YubiKey YK5, firmware 5.74) and would resolve this profile, so `validate` may refuse there what that device can do. D12's [match.fields] (the mode as a match key) separate the two once a non-FIPS key is probed. The [migration] plaintext-accepts rows (RSA from 1024 bits) are older claims, untested in approved mode."
 evidence = "[run] `ykman info` and `ykman piv info` on the probed device: PIV 'FIPS approved: True', management key AES256 PIN-protected, 2026-11-13"
 
-[manual."so"]
+[manual.so]
 finding = "Creates and destroys only after C_Login(CKU_SO) with the PIV management key, into the slot the template's CKA_ID names (01-04: 9a/9c/9d/9e, 05-18: retired 82-95); CKA_LABEL is ignored. A 48- or 64-hex-digit management key logs in without a PIN verification, so no PIN retry is spent; on a PIN-protected management key the PIN works too, and is verified."
 evidence = "[src] ykcs11/ykcs11.c C_Login, ykcs11/token.c token_login, ykcs11/objects.c check_*_pubkey_template"
 
-[manual."unwraps"]
-finding = "Nothing unwraps: no mechanism carries CKF_UNWRAP or CKF_WRAP (RSA-OAEP is encrypt/decrypt only), every PIV key reports CKA_UNWRAP = false, and there is no AES or HMAC for a pop-unwrap proof's session key. So a YubiKey is never a sealed target and cannot hold a transportWith key; binding = \"pop-unwrap\" is refused (15) before anything is generated. Its import path is plaintext as SO (docs/CAMIGRATE.md phase 5)."
+[manual.unwraps]
+finding = """Nothing unwraps: no mechanism carries CKF_UNWRAP or CKF_WRAP (RSA-OAEP is encrypt/decrypt only), every PIV key reports CKA_UNWRAP = false, and there is no AES or HMAC for a pop-unwrap proof's session key. So a YubiKey is never a sealed target and cannot hold a transportWith key; binding = "pop-unwrap" is refused (15) before anything is generated. Its import path is plaintext as SO (docs/CAMIGRATE.md phase 5)."""
 evidence = "[run] pkcs11-tool --list-mechanisms on YubiKey 5C NFC FIPS 5.7.4, ykcs11 2.7.3, read-only, 2026-11-13; the CKA_UNWRAP = false recorded by tests/yubikey.rs for its P-384, Ed25519 and RSA-2048 keys"
 
-[manual."x25519"]
+[manual.x25519]
 finding = "X25519 cannot be generated through ykcs11 2.7.3 by a spec-conformant caller: its key-pair template accepts CKA_EC_PARAMS only as the bytes `13 0b 'curve25519'`, a PrintableString whose length byte (11) disagrees with its 10 characters. The OID (1.3.101.110) and the well-formed name `13 0a 'curve25519'` are both refused (CKR_ATTRIBUTE_VALUE_INVALID). Its X25519 objects report the same malformed CKA_EC_PARAMS. Whether this device generates X25519 at all, approved mode or not, is not observable through ykcs11; cakeys has no Montgomery key type yet either."
 evidence = "[src] yubico-piv-tool 2.7.3 ykcs11/objects.c: the X25519 define (line 43) and check_x_pubkey_template; [run] the probe's curve25519 refusals, 2026-11-13"

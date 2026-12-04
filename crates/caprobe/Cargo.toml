@@ -43,6 +43,7 @@ clap.workspace = true
 clap_complete.workspace = true
 cryptoki.workspace = true
 serde_json.workspace = true
+toml_edit.workspace = true
 sha2.workspace = true
 getrandom.workspace = true
 # The import probes' AES check value, computed on the host.
