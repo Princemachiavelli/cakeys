@@ -335,10 +335,7 @@ fn unlisted_mechanisms_and_stand_ins_are_what_the_module_ran() {
         &[(
             "EC generation not listed",
             hide("CKM_EC_KEY_PAIR_GEN"),
-            &[
-                "CKM_EC_KEY_PAIR_GEN = \"not listed; generates\"",
-                "\"generate.CKK_EC.secp256r1\" = { answer = \"yes\"",
-            ],
+            &["CKM_EC_KEY_PAIR_GEN = \"not listed; generates\"", "\"generate.CKK_EC.secp256r1\" = { answer = \"yes\""],
             &[],
             "",
         )],
