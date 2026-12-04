@@ -76,6 +76,12 @@ the same manufacturer, cakeys refuses the token (17) until `provider` names one 
 whose provider is code (`CODE_FAMILIES`) is never a data provider.
 When the build does not contain that code, a token of that family is refused (17).
 
+A data provider's sessions are profile data too. `read-write-reads = true` in a module profile
+makes its family open a read-write session for every operation, reads included, for a module that
+refuses object reads in read-only sessions. A write-protected token of that family is then
+refused. Every observed profile of the family must say the same, or the
+token is refused (17), because a family is one provider. `caprobe probe --write` keeps the key.
+
 ## The format: deltas over a spec baseline
 
 **The baseline** (`profiles/baselines/pkcs11-3.2.toml`) is generated from the OASIS 3.2 headers.

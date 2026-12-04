@@ -834,11 +834,32 @@ impl Provider for Generic {
 /// module without fix-ups). It is recognized by the `[match] manufacturer` of its module
 /// profiles, it is named by their family, and every hook has the default behavior. `softhsm` and
 /// `kryoptic` are such providers (aws-cloudhsm has a crate of its own).
-pub struct Data(pub(crate) &'static str);
+///
+/// The profiles change one hook: `read-write-reads` makes every session read-write.
+pub struct Data {
+    family: &'static str,
+    read_write_reads: bool,
+}
+
+impl Data {
+    /// Returns the data provider of `family`, with the session policy its profiles declare.
+    ///
+    /// # Errors
+    ///
+    /// `Validation` when the family's profiles disagree on `read-write-reads`.
+    pub(crate) fn of(set: &cakeys_profile::Set, family: &'static str) -> Result<Data> {
+        let read_write_reads = set.family_read_write_reads(family).map_err(|e| KmError::Validation(e.into()))?;
+        Ok(Data { family, read_write_reads })
+    }
+}
 
 impl Provider for Data {
     fn name(&self) -> &'static str {
-        self.0
+        self.family
+    }
+
+    fn session_mode(&self, access: Access, write_protected: bool) -> SessionMode {
+        if self.read_write_reads { SessionMode::ReadWrite } else { Generic.session_mode(access, write_protected) }
     }
 
     /// This method is never called, because the registry detects data providers from the
