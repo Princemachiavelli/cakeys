@@ -514,7 +514,7 @@ impl std::fmt::Display for Capability {
 }
 
 /// Yes or no. An absent row means that the answer is unknown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Answer {
     /// The token can perform the operation.
@@ -550,7 +550,7 @@ pub use cakeys_names::{DEVICE_FAILED_RV, is_device_failure, names_device_failure
 
 /// The party that established a row's answer (`by`). It tells how far a reader can trust the row. A
 /// row without `by` is a legacy row, which was written before the probe recorded provenance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum By {
     /// The module refused with a `CKR_*` code that is neither a device failure
@@ -579,27 +579,27 @@ impl By {
 }
 
 /// One answer, with its provenance, its evidence, and the way in which the operation succeeded.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
     /// Yes or no.
     pub answer: Answer,
     /// The party that established the answer. `None` marks a legacy row whose provenance is
     /// unknown.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<By>,
     /// The return value with which the module refused, by its `CKR_*` name (`rv`). The probe
     /// writes it on each no of the module's ([`By::Module`]) that it took from a refusal. When the
     /// module refused several ways, it is the return value of the first.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rv: Option<String>,
-    /// The evidence for the answer: the failure, the source or the run.
-    #[serde(default)]
-    pub evidence: Option<String>,
     /// The way in which the operation succeeded, when the operation has more than one way. It
     /// serves as a hint for the next attempt.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
+    /// The evidence for the answer: the failure, the source or the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
 }
 
 impl Row {
@@ -665,6 +665,11 @@ pub(crate) fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Rows
         rows.insert(c, row);
     }
     Ok(rows)
+}
+
+/// Writes `[capabilities]` with string keys, each the key that [`deserialize`] reads back.
+pub(crate) fn serialize<S: serde::Serializer>(rows: &Rows, s: S) -> Result<S::Ok, S::Error> {
+    s.collect_map(rows.iter().map(|(c, row)| (c.to_string(), row)))
 }
 
 #[cfg(test)]
