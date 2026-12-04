@@ -6,6 +6,8 @@ pub(crate) mod credential;
 pub(crate) mod ek;
 pub(crate) mod esys;
 pub(crate) mod store;
+#[cfg(test)]
+pub(crate) mod swtpm;
 pub(crate) mod vendor;
 
 /// Entry points for the fuzz targets (`fuzz/fuzz_targets/tpm_store_row.rs` and
@@ -609,5 +611,54 @@ mod tests {
                 "{bad}: {err}"
             );
         }
+    }
+
+    /// On the software TPM, the store path certifies a key that the module generated: the same key
+    /// again under a read gives the same ID and AK. A module that reports one immutable attribute
+    /// other than the TPM certified (here `CKA_EXTRACTABLE`, edited in its store) is refused (13).
+    #[test]
+    fn swtpm_the_store_path_certifies_what_the_module_reports() {
+        let Some(tpm) = swtpm::tpm("swtpm_the_store_path_certifies_what_the_module_reports", false) else { return };
+        let module = tpm.module("CAKEYS_TPM_MODULE");
+        let session = module.session();
+        let (key, spki) = tpm.p256(&session, "store-certified");
+        let object = swtpm::p256_object();
+        let cfg = swtpm::token("akHandle = \"0x81000023\"");
+        let has = |m| module.has(m);
+        let run = |session: &cryptoki::session::Session, key, provision| {
+            attest(&swtpm::ctx(session, &cfg, &object, &has, (key, &spki), provision))
+        };
+        let locked = run(&session, key, true).unwrap();
+        assert_eq!(locked.caveat, None);
+        let read = run(&session, key, false).unwrap();
+        assert_eq!((read.id, read.root), (locked.id, locked.root));
+
+        let store = std::path::PathBuf::from(std::env::var_os("TPM2_PKCS11_STORE").unwrap());
+        let db = rusqlite::Connection::open(store.join("tpm2_pkcs11.sqlite3")).unwrap();
+        let label = "store-certified".bytes().fold(String::new(), |hex, b| hex + &format!("{b:02x}"));
+        let (id, attrs): (i64, String) = db
+            .prepare("SELECT id, CAST(attrs AS TEXT) FROM tobjects")
+            .unwrap()
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            .unwrap()
+            .map(std::result::Result::unwrap)
+            .find(|(_, a)| a.contains("\"2399141891\"") && a.contains(&format!("? !!int \"3\"\n  : !!str \"{label}\"")))
+            .unwrap();
+        let extractable = "? !!int \"354\"\n  : !!bool \"false\"";
+        assert!(attrs.contains(extractable), "{attrs}");
+        let edited = attrs.replace(extractable, "? !!int \"354\"\n  : !!bool \"true\"");
+        db.execute("UPDATE tobjects SET attrs = ?1 WHERE id = ?2", rusqlite::params![edited, id]).unwrap();
+        let dir = std::env::temp_dir().join(format!("swtpm-fresh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fresh = tpm.fresh_module(&dir).session();
+        let key = fresh
+            .find_objects(&[
+                Attribute::Class(cryptoki::object::ObjectClass::PRIVATE_KEY),
+                Attribute::Label(b"store-certified".to_vec()),
+            ])
+            .unwrap()[0];
+        let e = run(&fresh, key, false).unwrap_err();
+        assert!(matches!(&e, KmError::Conflict(m) if m.contains("does not report what the TPM holds")), "{e}");
+        db.execute("UPDATE tobjects SET attrs = ?1 WHERE id = ?2", rusqlite::params![attrs, id]).unwrap();
     }
 }

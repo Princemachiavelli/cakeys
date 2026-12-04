@@ -21,6 +21,10 @@
 
 mod attest;
 mod ptool;
+// The only way in which a test skips, shared by every crate.
+#[cfg(test)]
+#[path = "../../test-skip.rs"]
+mod test_skip;
 
 use cakeys_core::Result;
 use cakeys_core::config::Options;
