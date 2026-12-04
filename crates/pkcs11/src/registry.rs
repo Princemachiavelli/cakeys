@@ -104,7 +104,7 @@ impl Registry {
             return Err(unlinked(name));
         }
         let Some(family) = set.module_family_names().into_iter().find(|f| *f == name) else { return Ok(None) };
-        Ok(Some(Arc::new(Data(family))))
+        Ok(Some(Arc::new(Data::of(set, family)?)))
     }
 
     /// Returns the explicitly configured provider. Otherwise, it returns the first registered
@@ -148,7 +148,7 @@ impl Registry {
         families.retain(|f| !CODE_FAMILIES.contains(f));
         match families[..] {
             [] => Ok(Arc::new(Generic)),
-            [family] => Ok(Arc::new(Data(family))),
+            [family] => Ok(Arc::new(Data::of(set, family)?)),
             ref families => Err(KmError::Validation(
                 format!(
                     "the module's manufacturer '{manufacturer}' is claimed by the profiles of several families \
@@ -320,5 +320,39 @@ mod tests {
         let e = r.select_in(twins, None, &module("SoftHSM")).err().unwrap();
         assert!(e.to_string().contains("several families (softhsm, twin)"), "{e}");
         assert_eq!(r.select_in(twins, Some("twin"), &module("SoftHSM")).unwrap().name(), "twin");
+    }
+
+    /// A family whose profiles declare `read-write-reads` opens read-write sessions for reads, by
+    /// its manufacturer or by its name; a family that declares nothing keeps the default; and a
+    /// family whose profiles disagree is refused.
+    #[test]
+    fn read_write_reads_comes_from_the_family_profiles() {
+        use crate::token::{Access, SessionMode};
+        let dir = std::env::temp_dir().join(format!("cakeys-read-write-reads-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let profile = |name: &str, manufacturer: &str, read_write_reads: bool| {
+            format!(
+                "profile = \"{name}\"\nmode = \"observed\"\n{}[match]\nmanufacturer = \"{manufacturer}\"\n",
+                if read_write_reads { "read-write-reads = true\n" } else { "" }
+            )
+        };
+        std::fs::write(dir.join("rw-1.toml"), profile("rw/1", "Vendor RW", true)).unwrap();
+        std::fs::write(dir.join("rw-2.toml"), profile("rw/2", "Vendor RW", true)).unwrap();
+        std::fs::write(dir.join("split-1.toml"), profile("split/1", "Vendor Split", true)).unwrap();
+        std::fs::write(dir.join("split-2.toml"), profile("split/2", "Vendor Split", false)).unwrap();
+        std::fs::write(dir.join("plain-1.toml"), profile("plain/1", "Vendor Plain", false)).unwrap();
+        let set: &'static Set = Box::leak(Box::new(Set::embedded().unwrap().adding_dir(&dir).unwrap()));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let r = Registry::new();
+        for chosen in [r.select_in(set, None, &module("Vendor RW")), r.select_in(set, Some("rw"), &module("x"))] {
+            let chosen = chosen.unwrap();
+            assert_eq!(chosen.name(), "rw");
+            assert_eq!(chosen.session_mode(Access::Read, false), SessionMode::ReadWrite);
+        }
+        let plain = r.select_in(set, None, &module("Vendor Plain")).unwrap();
+        assert_eq!(plain.name(), "plain");
+        assert_eq!(plain.session_mode(Access::Read, false), SessionMode::ReadOnly);
+        let e = r.select_in(set, None, &module("Vendor Split")).err().unwrap();
+        assert!(e.to_string().contains("disagree on read-write-reads"), "{e}");
     }
 }
