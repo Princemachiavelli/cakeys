@@ -76,7 +76,7 @@ pub(crate) struct Allow {
 }
 
 /// The decision for one object. It serializes as the dry run prints it ([`Wire`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Plan {
     pub object: String,
     /// Whether the move can run as invoked, and by which method. [`Self::block`] and
@@ -91,7 +91,7 @@ pub(crate) struct Plan {
 }
 
 /// Whether a plan can run as invoked. A ready plan always has its method and exposure.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) enum Status {
     /// The move can run as invoked, by `method` at `exposure`.
     Ready { method: Method, exposure: Exposure },
@@ -142,16 +142,6 @@ impl Serialize for Plan {
 /// The refusal that blocked a plan ([`Plan::refuse`]).
 #[derive(Debug, Clone)]
 pub(crate) struct Refused(KmError);
-
-/// Two refusals are equal when their exit codes, rules, checks and messages are equal.
-impl PartialEq for Refused {
-    fn eq(&self, other: &Refused) -> bool {
-        let said = |e: &KmError| (e.exit_code(), e.rule(), e.check(), e.to_string());
-        said(&self.0) == said(&other.0)
-    }
-}
-
-impl Eq for Refused {}
 
 impl Refused {
     /// Returns `text` as the error that the run ends with. The error has this refusal's exit code,
