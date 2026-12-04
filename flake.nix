@@ -1,6 +1,13 @@
 {
   description = "Content-addressed identity for PKCS#11 (and later TPM) keys";
 
+  # What CI builds (.github/workflows/checks.yml), in the cakeys Cachix cache. Nix asks before it
+  # uses a flake's substituters, unless the user is trusted or accept-flake-config is set.
+  nixConfig = {
+    extra-substituters = [ "https://cakeys.cachix.org" ];
+    extra-trusted-public-keys = [ "cakeys.cachix.org-1:e8DJQCdsXgH9tVRvEpstfs2JhpJLCZ3TiTClMkm2ZTE=" ];
+  };
+
   inputs = {
     nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
     treefmt-nix = {
