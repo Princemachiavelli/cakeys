@@ -577,4 +577,85 @@ mod tests {
         assert_eq!(CKA_TPM2_PUB_BLOB, 0x8F00_0002);
         assert_eq!(std::mem::size_of::<Signer>(), std::mem::size_of::<c_ulong>());
     }
+
+    /// The route follows the vendor mechanisms that the module answers `C_GetMechanismInfo` for:
+    /// `akLabel` needs both token-key mechanisms (15 with one or none), and `akHandle` takes the
+    /// module's certify when it has `CKM_TPM2_CERTIFY` and the store otherwise.
+    #[test]
+    fn swtpm_the_route_needs_every_mechanism_it_uses() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_the_route_needs_every_mechanism_it_uses", false) else {
+            return;
+        };
+        let session = tpm.module("CAKEYS_TPM_MODULE").session();
+        let (key, spki) = tpm.p256(&session, "route");
+        let object = super::super::swtpm::p256_object();
+        let route_with = |options: &str, listed: &[c_ulong]| {
+            let cfg = super::super::swtpm::token(options);
+            let has = |m: MechanismType| listed.iter().any(|n| mechanism_type(*n).unwrap() == m);
+            let ctx = super::super::swtpm::ctx(&session, &cfg, &object, &has, (key, &spki), false);
+            route(&ctx, &Tpm2Options::of("tpm", &cfg.options).unwrap())
+        };
+        let token_key = [CKM_TPM2_AK_PAIR_GEN, CKM_TPM2_CERTIFY_OBJECT];
+        assert!(matches!(route_with("akLabel = \"ak\"", &token_key), Ok(Route::Module)));
+        for listed in [&[CKM_TPM2_AK_PAIR_GEN][..], &[CKM_TPM2_CERTIFY_OBJECT], &[CKM_TPM2_CERTIFY], &[]] {
+            let e = route_with("akLabel = \"ak\"", listed).err().unwrap();
+            assert!(matches!(&e, KmError::Unsupported(m) if m.contains("akLabel needs")), "{listed:?}: {e}");
+        }
+        assert!(matches!(route_with("", &[CKM_TPM2_CERTIFY]), Ok(Route::Module)));
+        assert!(matches!(route_with("", &token_key), Ok(Route::Store)));
+        assert!(matches!(route_with("", &[]), Ok(Route::Store)));
+    }
+
+    /// On the software TPM, the vendor module certifies a key it generated with a persistent AK
+    /// (`akHandle`), and with an AK that is an object of the token (`akLabel`). Only `lock`
+    /// (`provision`) makes the token's AK: a read without one is unavailable, and a read after
+    /// `lock` finds it. Only the token's AK has the caveat that the module vouches for it.
+    #[test]
+    fn swtpm_the_module_certifies_a_key() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_the_module_certifies_a_key", true) else { return };
+        let module = tpm.module("CAKEYS_TPM_VENDOR_MODULE");
+        let session = module.session();
+        let (key, spki) = tpm.p256(&session, "vendor-certified");
+        let object = super::super::swtpm::p256_object();
+        let has = |m| module.has(m);
+        let attest = |options: &str, provision: bool| {
+            let cfg = super::super::swtpm::token(options);
+            super::super::attest(&super::super::swtpm::ctx(&session, &cfg, &object, &has, (key, &spki), provision))
+        };
+        let handle = attest("akHandle = \"0x81000022\"", true).unwrap();
+        assert_eq!(handle.caveat, None);
+        let read = attest("akHandle = \"0x81000022\"", false).unwrap();
+        assert_eq!((read.id, read.root), (handle.id.clone(), handle.root.clone()));
+        let e = attest("akLabel = \"vendor-ak\"", false).unwrap_err();
+        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("no Attestation Key labelled")), "{e}");
+        let token = attest("akLabel = \"vendor-ak\"", true).unwrap();
+        assert!(token.caveat.is_some_and(|c| c.contains("only the module vouches for")));
+        assert_eq!(token.id, handle.id, "one key, one Name");
+        assert_ne!(token.root, handle.root, "another AK");
+        assert_eq!(attest("akLabel = \"vendor-ak\"", false).unwrap().root, token.root);
+    }
+
+    /// A `CKA_TPM2_PUB_BLOB` that the module reports empty is no public area: the object exposes
+    /// none (16), and no empty blob is parsed.
+    #[test]
+    fn swtpm_an_empty_pub_blob_is_none() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_an_empty_pub_blob_is_none", true) else { return };
+        let module = tpm.module("CAKEYS_TPM_VENDOR_MODULE");
+        let session = module.session();
+        let data = session
+            .create_object(&[
+                Attribute::Class(ObjectClass::DATA),
+                Attribute::Token(false),
+                Attribute::Label(b"empty-blob".to_vec()),
+                Attribute::Value(b"data".to_vec()),
+                Attribute::VendorDefined((AttributeType::VendorDefined(CKA_TPM2_PUB_BLOB), Vec::new())),
+            ])
+            .unwrap();
+        let cfg = super::super::swtpm::token("");
+        let object = super::super::swtpm::p256_object();
+        let has = |m| module.has(m);
+        let e =
+            pub_blob(&super::super::swtpm::ctx(&session, &cfg, &object, &has, (data, b""), false), data).unwrap_err();
+        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("exposes no CKA_TPM2_PUB_BLOB")), "{e}");
+    }
 }

@@ -1395,6 +1395,54 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     "#);
 }
 
+/// A vendor module that lists only one of the token-key mechanisms cannot attest with `akLabel`:
+/// p11-fault hides the other from `C_GetMechanismInfo`, and a check of the locked attestation is a
+/// downgrade (14), although the module would still run both. Hiding `CKM_TPM2_CERTIFY`, which
+/// `akLabel` does not use, changes nothing. A module that reports an empty `CKA_TPM2_PUB_BLOB` for
+/// the key reports no public area to certify, and cakeys does not try to read one from it.
+#[test]
+fn tpm2_vendor_attestation_needs_each_part_of_the_module() {
+    let Some(e) = vendor_env("vendor-parts") else { return };
+    let none = "tcti = \"device:/nonexistent\", tpm2Store = \"/nonexistent\"";
+    let config = |module: &str| {
+        e.write_config(
+            &(token_of(&e, "tpm", module, &format!("options = {{ akLabel = \"cakeys-ak\", {none} }}"))
+                + &p256_spec("vendor-parts-p256", &[])),
+        );
+    };
+    config(&e.module);
+    let first = e.run(&["create", "--spec", "p256", "--token", "tpm", "--no-update-lock"]);
+    assert_eq!(code(&first), 18, "{}", stderr(&first));
+    assert_eq!(e.code(&["lock", "--spec", "p256", "--token", "tpm"]), 22);
+
+    config(&fault_shim());
+    let plan = e.dir.join("plan.toml");
+    let module = std::path::Path::new(&e.module);
+    let check = |rule: &str| {
+        std::fs::write(&plan, format!("[[rule]]\n{rule}\n")).unwrap();
+        e.run_env(
+            &["check", "--spec", "p256", "--token", "tpm"],
+            &[("P11_FAULT_MODULE", module), ("P11_FAULT_PLAN", &plan)],
+        )
+    };
+    let hidden = |mechanism: &str| {
+        check(&format!("fn = \"C_GetMechanismInfo\"\nmechanism = {mechanism}\nrv = \"CKR_MECHANISM_INVALID\""))
+    };
+    let o = hidden("0x8F000001");
+    assert_eq!(code(&o), 0, "CKM_TPM2_CERTIFY hidden: {}", stderr(&o));
+    let mut said = String::new();
+    for (mechanism, name) in [("0x8F000002", "CKM_TPM2_AK_PAIR_GEN"), ("0x8F000003", "CKM_TPM2_CERTIFY_OBJECT")] {
+        let o = hidden(mechanism);
+        assert_eq!(code(&o), 14, "{name} hidden: {}", stderr(&o));
+        let _ = write!(said, "{name} hidden: {}", stderr(&o));
+    }
+    let o =
+        check("fn = \"C_GetAttributeValue\"\nof_label = \"vendor-parts-p256\"\nattribute = 0x8F000002\nvalue = \"\"");
+    assert_eq!(code(&o), 14, "{}", stderr(&o));
+    let _ = write!(said, "an empty CKA_TPM2_PUB_BLOB: {}", stderr(&o));
+    assert_said!(said);
+}
+
 /// Where the attestation finds the store and the TPM: a TCTI named in the token's options, and,
 /// when `TPM2_PKCS11_STORE` is unset, the module's own search path (`~/.tpm2_pkcs11`). When the
 /// store named in the options holds another token, the token is not found (11).

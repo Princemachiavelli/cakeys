@@ -8,8 +8,9 @@
 #
 #   test-tokens.sh <test binary> [args...]
 #
-# Needs $CAKEYS_TOKEN_TEMPLATE (softhsm-tokens/ and kryoptic.sql, nix/package-common.nix);
-# without it, and to list a binary's tests, the binary runs as it is. The token setup, the
+# Needs $CAKEYS_TOKEN_TEMPLATE (softhsm-tokens/ and kryoptic.sql, nix/package-common.nix), or
+# $CAKEYS_TPM_MODULE alone for a swtpm and no tokens; without either, and to list a binary's
+# tests, the binary runs as it is. The token setup, the
 # p11-kit and the TPM environments are the scripts $CAKEYS_TOKEN_ENV_SH, $CAKEYS_P11KIT_ENV_SH
 # and $CAKEYS_TPM_ENV_SH name. A suite that uses p11-kit or the TPM is named in the lists below:
 # there is no shared server or TPM to fall back on, so one left out fails.
@@ -20,7 +21,10 @@ set -euo pipefail
 unset CAKEYS_CONFIG CAKEYS_LOCK
 
 case " $* " in *" --list "*) exec "$@" ;; esac
-[ -n "${CAKEYS_TOKEN_TEMPLATE:-}" ] || exec "$@"
+# Without the token templates, the software TPM alone ($CAKEYS_TPM_MODULE: the unit tier of the
+# mutation gate, nix/package-crane.nix), or nothing.
+tokens=${CAKEYS_TOKEN_TEMPLATE:-}
+[ -n "$tokens${CAKEYS_TPM_MODULE:-}" ] || exec "$@"
 
 # Short: a socket path has to fit in sun_path.
 D=$(mktemp -d "${TMPDIR:-/tmp}/tok.XXXXXX")
@@ -31,12 +35,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# shellcheck source=nix/token-env.sh
-. "${CAKEYS_TOKEN_ENV_SH:?the token setup, nix/token-env.sh}"
-cp -r "$CAKEYS_TOKEN_TEMPLATE/softhsm-tokens" "$D/softhsm-tokens"
-softhsm_conf "$D"
-cp "$CAKEYS_TOKEN_TEMPLATE/kryoptic.sql" "$D/kryoptic.sql"
-kryoptic_conf "$D"
+if [ -n "$tokens" ]; then
+  # shellcheck source=nix/token-env.sh
+  . "${CAKEYS_TOKEN_ENV_SH:?the token setup, nix/token-env.sh}"
+  cp -r "$CAKEYS_TOKEN_TEMPLATE/softhsm-tokens" "$D/softhsm-tokens"
+  softhsm_conf "$D"
+  cp "$CAKEYS_TOKEN_TEMPLATE/kryoptic.sql" "$D/kryoptic.sql"
+  kryoptic_conf "$D"
+fi
 
 # The test binary's name without cargo's hash: which suite this is.
 suite=$(basename "$1")
@@ -58,7 +64,7 @@ for a in "$@"; do
   prev=$a
 done
 case $suite/$test in
-fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | tpm2/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2/tpm2_vendor_attestation_fault_matrix | dry_run/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
+fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | tpm2/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2/tpm2_vendor_attestation_fault_matrix | tpm2/tpm2_vendor_attestation_needs_each_part_of_the_module | dry_run/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
 *) untraced= ;;
 esac
 if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
@@ -87,15 +93,19 @@ case $suite in
 fault | fault_matrix) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE ;;
 provider_contract) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE P11_FAULT_PLAN=$D/p11-fault-plan.toml ;;
 esac
-case $suite in
-p11kit | reference | references | dry_run)
+case $tokens/$suite in
+/*) ;;
+*/p11kit | */reference | */references | */dry_run)
   SOFTHSM_MODULE=$CAKEYS_TEST_MODULE bash "$CAKEYS_P11KIT_ENV_SH" up "$D/p11"
   # shellcheck source=/dev/null
   . "$D/p11/env"
   ;;
 esac
-case $suite in
-tpm2 | references | dry_run)
+# cakeys-tpm2-pkcs11's own tests that open the TPM are named swtpm_* (src/attest/swtpm.rs): each
+# has a TPM of its own under nextest. Under cargo test, which passes no test name (the mutation
+# gate's unit tier, nix/package-crane.nix), the library's tests share one, one at a time.
+case $suite/$test in
+tpm2/* | references/* | dry_run/* | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
   if [ -n "${CAKEYS_TPM_MODULE:-}" ]; then
     # A port pair of its own: nextest numbers the tests running at once, so its slot is free.
     # Without nextest nothing numbers them: a random slot, and another one if that pair turns out
