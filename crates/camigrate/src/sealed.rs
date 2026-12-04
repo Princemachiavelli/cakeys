@@ -930,4 +930,44 @@ mod tests {
         // bundle.
         assert_eq!(unwrap_error("x", &CkError::NotSupported, unsupported).exit_code(), 15);
     }
+
+    /// Checks that a wrapped key is imported only from a bundle that names the transport key that
+    /// the lock pins on the target: the same object, with the same `rfc7093m4`. A bundle that
+    /// names the object with another ID, or another object with the ID, is refused (10).
+    #[test]
+    fn a_bundle_names_the_locked_transport_key_by_object_and_id() {
+        let cfg = cakeys_core::testing::config(
+            "[tokens.kryoptic]\ntokenLabel = \"k\"\n\n\
+             [objects.backup-kek]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32\n\n\
+             [objects.import-kek]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"\n\n\
+             [specs.bk]\nobject = \"backup-kek\"\nattributes = { CKA_ENCRYPT = true }\n\
+             tokens.kryoptic = { locator = { CKA_LABEL = \"bk\" }, origin = \"import\" }\n\n\
+             [specs.tr]\nobject = \"import-kek\"\nattributes = { CKA_UNWRAP = true }\n\
+             tokens.kryoptic = { locator = { CKA_LABEL = \"tr\" }, origin = \"create\", binding = \"pop-unwrap\" }\n",
+        );
+        let b: Bundle = toml::from_str(include_str!("../tests/fixtures/sample.bundle.toml")).unwrap();
+        let (dst, tr) = (Target::new(&cfg, "bk", "kryoptic").unwrap(), Target::new(&cfg, "tr", "kryoptic").unwrap());
+        let lock = |transport_id: &str| -> Lock {
+            toml::from_str(&format!(
+                "version = 1\n[objects.backup-kek]\ncommitmentLabel = \"key-management/v1\"\n\
+                 ids = {{ cmac = \"sha256-Mn6O3oOAdVmMg6vSHOW6v5AaW33BqeX/oNkvRLXu+v8=\" }}\n\
+                 type = {{ class = \"CKO_SECRET_KEY\", keyType = \"CKK_AES\", valueLen = 32 }}\n\
+                 [objects.import-kek]\nids = {{ rfc7093m4 = \"{transport_id}\" }}\n"
+            ))
+            .unwrap()
+        };
+        let (pinned, other) = (
+            "sha256-5kNMMEpdTsLvO62SkvcUv0AcbE3lUm4m6XoTaOJpZk4=",
+            "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+        );
+        check_against_lock(&b, &b.keys[0], &dst, Some(&tr), &lock(pinned)).unwrap();
+        let refused = |b: &Bundle, lock: &Lock| {
+            let e = check_against_lock(b, &b.keys[0], &dst, Some(&tr), lock).unwrap_err();
+            assert!(e.exit_code() == 10 && e.to_string().contains("the bundle's transport key"), "{e}");
+        };
+        refused(&b, &lock(other));
+        let mut renamed = b.clone();
+        renamed.transport.as_mut().unwrap().object = "another-kek".into();
+        refused(&renamed, &lock(pinned));
+    }
 }

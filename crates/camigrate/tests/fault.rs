@@ -194,6 +194,14 @@ fn a_move_the_module_fails_is_refused_and_undone() {
         assert_eq!(on_target(&format!("f-{}", args[1])), 0, "{name}: left objects on the target");
         state::assert_unchanged(&before, &now(&e, &real), name);
     }
+    // A proof that the device fails is a device failure: its row names no check, not the
+    // `import.identity` of a proof that the unwrapped key fails.
+    let plan = e.dir.join("proof-row.toml");
+    std::fs::write(&plan, fails("C_Sign", "call = 6\nwhen = \"after\"\n")).unwrap();
+    let o =
+        e.run_alone(&Ref { env: ref_env(&[("P11_FAULT_PLAN", plan.to_str().unwrap())]), ..e.refs[0].clone() }, into);
+    let row = state::rows(&o).pop().unwrap();
+    assert_eq!((row.exit, row.rule.as_deref(), row.device), (16, None, true), "{}", stderr(&o));
     // When the removal itself is refused, the imported object stays on the token, and the run
     // says so. (`call = 6` is `kk`'s proof, as in the "proof" case.)
     let kept = fails("C_Sign", "call = 6\nwhen = \"after\"\n") + &fails("C_DestroyObject", "");
@@ -315,6 +323,30 @@ fn an_import_killed_part_way_has_recorded_what_it_made() {
     updated [TESTS]/camigrate-fault-fault-killed/keys.lock
     ");
     assert_eq!(on_target("f-crt"), 1);
+}
+
+/// Checks that a composed key is not imported into a target that lists neither an RFC 5649 key
+/// wrap nor `CKM_RSA_AES_KEY_WRAP`: the import is refused (15) and names both, the target is left
+/// as it was, and the lock is unchanged. The shim hides both from `SoftHSM`'s mechanism list.
+#[test]
+fn a_composed_key_needs_a_way_to_unwrap_it() {
+    let Some((e, real)) = tokens("fault-no-kwp") else { return };
+    let bundle = e.dir.join("kwp.bundle.toml");
+    let path = bundle.to_str().unwrap();
+    let o = e.run_alone(&e.refs[1], &["export", "kk", "--from", "kryoptic", "--to", "softhsm", "--out", path]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let plan = e.dir.join("no-kwp.toml");
+    std::fs::write(
+        &plan,
+        "[[rule]]\nfn = \"C_GetMechanismList\"\nhide_mechanisms = [\"CKM_AES_KEY_WRAP_PAD\", \"CKM_RSA_AES_KEY_WRAP\"]\n",
+    )
+    .unwrap();
+    let before = now(&e, &real);
+    let env = ref_env(&[("P11_FAULT_PLAN", plan.to_str().unwrap())]);
+    let o = e.run_alone(&Ref { env, ..e.refs[0].clone() }, &["import", "--to", "softhsm", "--in", path]);
+    assert_eq!(code(&o), 15, "{}", stderr(&o));
+    assert!(stderr(&o).contains("offers no RFC 5649 key wrap, nor CKM_RSA_AES_KEY_WRAP"), "{}", stderr(&o));
+    state::assert_unchanged(&before, &now(&e, &real), "no-kwp");
 }
 
 /// Checks that a token's transport key never leaves, as if its spec said `noExport`
