@@ -103,20 +103,19 @@ tokens/p11kit | tokens/reference | tokens/references | tokens/dry_run)
   ;;
 esac
 # cakeys-tpm2-pkcs11's own tests that open the TPM are named swtpm_* (src/attest/swtpm.rs): each
-# has a TPM of its own under nextest. Under cargo test, which passes no test name (the mutation
-# gate's unit tier, nix/package-crane.nix), the library's tests share one, one at a time.
+# has a TPM of its own under nextest (the check phase, and the mutation gate's unit tier,
+# nix/package-crane.nix). Under cargo test, which passes no test name, the library's tests share
+# one, one at a time.
 case $suite/$test in
 tpm2/* | references/* | dry_run/* | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
   if [ -n "${CAKEYS_TPM_MODULE:-}" ]; then
-    # A port pair of its own: nextest numbers the tests running at once, so its slot is free.
-    # Without nextest nothing numbers them: a random slot, and another one if that pair turns out
-    # taken (a failed `up` stops what it started). CAKEYS_TPM_PORT_BASE moves the range, for two
-    # runs on one machine (scripts/local-tests.sh).
-    if [ -n "${NEXTEST_TEST_GLOBAL_SLOT:-}" ]; then
-      slots=$NEXTEST_TEST_GLOBAL_SLOT
-    else
-      slots="$((RANDOM % 4000)) $((RANDOM % 4000)) $((RANDOM % 4000)) $((RANDOM % 4000))"
-    fi
+    # A port pair of its own: nextest numbers the tests running at once, so its slot is free
+    # within the run. Without nextest nothing numbers them: a random slot, and another one if that
+    # pair turns out taken (a failed `up` stops what it started). After nextest's slot come random
+    # ones too: the mutation gate's unit tier runs several nextest runs at once (its jobs), whose
+    # slots start from 0 alike. CAKEYS_TPM_PORT_BASE moves the range, for two runs on one machine
+    # (scripts/local-tests.sh).
+    slots="${NEXTEST_TEST_GLOBAL_SLOT:-} $((RANDOM % 4000)) $((RANDOM % 4000)) $((RANDOM % 4000)) $((RANDOM % 4000))"
     up=
     for slot in $slots; do
       rm -rf "$D/tpm"

@@ -187,11 +187,13 @@ let
   # directory in the report (two scopes of one package need two). A package's mutants meet that
   # package's own tests: seconds each, so the unit tier runs in minutes. With `workspace` they
   # meet every crate's tests (a minute each: the whole workspace is rebuilt per mutant). With
-  # `tokens`, every crate's tests run under cargo-nextest with a token set per test (as the check
-  # phase runs them), so the integration suites can catch mutants too: one mutant at a time, its
-  # tests in parallel, stopping at the first that fails; minutes for a mutant no test catches.
-  # They run in place, so each scope after the first starts from the last one's build, not from
-  # nothing (a copy of the tree builds every dependency again).
+  # `tokens`, every crate's tests run with a token set per test (as the check phase runs them), so
+  # the integration suites can catch mutants too: one mutant at a time, its tests in parallel;
+  # minutes for a mutant no test catches. Those run in place, so each scope after the first starts
+  # from the last one's build; the others run `jobs` mutants at once, each job in a copy of the
+  # tree. Every run starts from `mutantsDeps`, the dependencies built once in the mutants profile,
+  # and tests under cargo-nextest: test binaries in parallel, stopping at the first test that
+  # fails.
   #
   # For the gate (`cargo xtask mutants-baseline`; .github/workflows/mutants.yml):
   # - `inDiff`, a diff (a path): only the mutants in the lines it touches (`--in-diff`).
@@ -210,9 +212,54 @@ let
   #
   # `tpmTested` are the packages whose own tests open the software TPM (cakeys-tpm2-pkcs11's
   # `swtpm_*` tests, src/attest/swtpm.rs): nix/test-tokens.sh starts a swtpm for them in every
-  # run of that package's tests, so their mutants meet a TPM in the unit tier too. Under cargo
-  # test a test binary gets one swtpm, which its tests share one at a time.
+  # run of that package's tests, so their mutants meet a TPM in the unit tier too: one for each
+  # `swtpm_*` test, as nextest runs each test in a process of its own.
   tpmTested = [ "cakeys-tpm2-pkcs11" ];
+
+  # cargo-mutants 27.1's copy of the tree does not keep what `--copy-target` needs: a file copied
+  # by reflink (btrfs, XFS) gets the default mode, so the dependencies' build scripts cannot be
+  # executed, and every copy gets the current mtime, so cargo takes the dependencies for changed and
+  # builds them again in every job (cargo-mutants issue 672). The patch keeps the source's mode and
+  # mtime, outside macOS. Drop it when cargo-mutants does so itself.
+  cargo-mutants' = cargo-mutants.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./patches/cargo-mutants-copy-mode-mtime.patch ];
+  });
+
+  # The cargo profile cargo-mutants builds in (.cargo/mutants.toml; Cargo.toml's
+  # `[profile.mutants]`, the debug build without debuginfo).
+  mutantsProfile = (lib.importTOML ../.cargo/mutants.toml).profile;
+  # The features a run selects: a run that tests every crate takes them all; one package alone
+  # takes its own (camigrate's and caprobe's tests hold their feature to the patched binding), not
+  # the other tools'.
+  mutantsFeatures =
+    package: tokens:
+    let
+      own = lib.filter (f: lib.hasPrefix "${package}/" f) common.features;
+    in
+    lib.optionalString (tokens || own != [ ]) (
+      lib.optionalString common.noDefaultFeatures "--no-default-features "
+      + "--features ${lib.concatStringsSep "," (if tokens then common.features else own)}"
+    );
+  # The dependencies of every mutants run, built once per Cargo.lock in that profile: each unit
+  # scope's package with its features, and the workspace with every feature (the token runs). A
+  # dependency built for other features than a run's would be built again in every job of it.
+  # Each job of a run starts from a copy of them (`--copy-target`), not from nothing.
+  mutantsDeps = craneLib.buildDepsOnly (
+    base
+    // {
+      pnameSuffix = "-mutants-deps";
+      CARGO_PROFILE = mutantsProfile;
+      buildPhaseCargoCommand =
+        lib.concatMapStrings (package: ''
+          cargoWithProfile test --no-run --locked --package ${package} ${mutantsFeatures package false}
+        '') (lib.unique (map (s: s.package) (mutantsScopes.unit ++ mutantsScopes.tokens)))
+        + ''
+          cargoWithProfile test --no-run ${base.cargoExtraArgs}
+        '';
+      doCheck = false;
+    }
+  );
+
   mutants =
     {
       scopes,
@@ -238,10 +285,6 @@ let
           select = "--package ${package} ${
             lib.concatMapStringsSep " " (f: "--file ${lib.escapeShellArg f}") files
           } ${lib.optionalString (re != null) "--re ${lib.escapeShellArg re}"}";
-          # The tools' features: a run that tests every crate takes them all; one package alone
-          # takes its own (camigrate's and caprobe's tests hold their feature to the patched
-          # binding), not the other tools'.
-          own = lib.filter (f: lib.hasPrefix "${package}/" f) common.features;
           # A package of `tpmTested` meets the software TPM in its own tests too: its variables,
           # for this scope's runs only, so no other package's suites switch on.
           tpm = lib.optionalString (!tokens && lib.elem package tpmTested) (
@@ -261,27 +304,23 @@ let
             done
           ''}
           ${tpm}cargo mutants ${select} ${lib.optionalString (workspace || tokens) "--test-workspace=true"} \
-            --no-shuffle --colors never ${if tokens then "--in-place" else "--jobs ${toString jobs}"} \
+            --no-shuffle --colors never \
+            ${if tokens then "--in-place" else "--jobs ${toString jobs} --copy-target=true"} \
+            --test-tool nextest \
             ${lib.optionalString (inDiff != null) "--in-diff ${inDiff}"} \
             ${
               lib.optionalString (shard != null) "--shard ${lib.escapeShellArg shard} --sharding round-robin"
             } \
             ${lib.optionalString (iterate != null) "--iterate"} \
             ${lib.optionalString (timeout != null) "--timeout ${toString timeout}"} \
-            ${
-              lib.optionalString (workspace || tokens || own != [ ]) (
-                lib.optionalString common.noDefaultFeatures "--no-default-features "
-                + "--features ${lib.concatStringsSep "," (if workspace || tokens then common.features else own)}"
-              )
-            } \
+            ${mutantsFeatures package (workspace || tokens)} \
             --cargo-arg=--locked --output "$report" \
             ${
               # cargo-mutants builds and tests only the mutated package whatever --test-workspace
               # says, and the tests run the tools' binaries: every cargo call selects the three
               # tools too, which also makes their features valid for a library's mutants.
               lib.optionalString tokens (
-                "--test-tool nextest "
-                + lib.concatMapStringsSep " " (p: "--cargo-arg=--package=${p}") [
+                lib.concatMapStringsSep " " (p: "--cargo-arg=--package=${p}") [
                   "cakeys"
                   "caprobe"
                   "camigrate"
@@ -318,17 +357,18 @@ let
       base
       // {
         pnameSuffix = "-mutants";
-        # Each job builds its own copy of the tree: nothing to reuse.
-        cargoArtifacts = null;
+        # The dependencies, built in the mutants profile; each job copies them.
+        cargoArtifacts = mutantsDeps;
         doInstallCargoArtifacts = false;
         nativeBuildInputs =
           base.nativeBuildInputs
           # core's own tests include tests/lock_mbt.rs, which runs quint.
           ++ [
-            cargo-mutants
+            cargo-mutants'
+            cargo-nextest
             quint
           ]
-          ++ (if tokens then common.args.nativeCheckInputs ++ [ cargo-nextest ] else common.tpmCheckInputs);
+          ++ (if tokens then common.args.nativeCheckInputs else common.tpmCheckInputs);
         # A token set per test, as the check phase and the coverage report run them; a swtpm for
         # the tests of a `tpmTested` package that open one; for any other test, the test as it is.
         ${runner} = "bash ${./test-tokens.sh}";
@@ -422,7 +462,7 @@ craneLib.buildPackage (
     # The check phase holds spec-coverage/cakeys.toml to the baseline and manual.toml from its
     # own `used` rows; regenerating them from a traced run is the spec-coverage report below.
     passthru = {
-      inherit xtask fullFeatures;
+      inherit xtask fullFeatures mutantsDeps;
       # Every source file that cargo-mutants mutates is in one scope of nix/mutants-scopes.toml
       # or excluded in .cargo/mutants.toml, and every pattern and every part of a scope's `re`
       # matches (`cargo xtask mutants-scopes`, docs/DEVELOPMENT.md "Mutation testing"). It reads

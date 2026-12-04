@@ -17,15 +17,25 @@ let
       v = (pkgs.lib.importTOML ./Cargo.toml).workspace.package.rust-version;
     in
     rustBin.stable.${if pkgs.lib.length (pkgs.lib.splitString "." v) == 2 then "${v}.0" else v}.minimal;
+  # mold links every Rust build of the workspace on Linux (`useMoldLinker`: the stdenv's cc passes
+  # -fuse-ld=mold), so a test binary links in a fraction of the time ld.bfd takes; the mutation
+  # gate links them again for every mutant. A stdenv, so what builds with it needs no flag of its
+  # own: the crane builds, the fuzz run and the dev shell (flake.nix). darwin keeps its linker:
+  # mold does not write Mach-O.
+  linkerStdenv =
+    p: if p.stdenv.hostPlatform.isLinux then p.stdenvAdapters.useMoldLinker p.stdenv else p.stdenv;
 in
 rec {
+  inherit linkerStdenv;
   # What users get (packages.default, the NixOS module's default, the apps): the build every check
   # and CI job builds, without running its test suites again.
   cakeys = cakeys-crane.unchecked;
   # The build with crane (nix/package-crane.nix) and its test suites: its dependencies built once
   # per Cargo.lock, so the checks (and their clippy and minimal builds) rebuild only cakeys' crates.
   cakeys-crane = pkgs.callPackage ./nix/package-crane.nix {
-    inherit craneLib msrvToolchain;
+    inherit msrvToolchain;
+    # Every derivation of it on the mold stdenv. Kani's own build (below) keeps the plain one.
+    craneLib = craneLib.overrideScope (_: _: { stdenvSelector = linkerStdenv; });
     kani = if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then kani else null;
   };
   # The module measurer, the key mover (README.md, "Three tools") and the fault-injecting PKCS#11
@@ -77,7 +87,7 @@ rec {
       ;
   };
   # cargo-fuzz (fuzz/): a fixed-seed smoke run in checks.fuzz, and apps.fuzz for long runs.
-  fuzz = pkgs.callPackage ./nix/fuzz.nix { };
+  fuzz = pkgs.callPackage ./nix/fuzz.nix { stdenv = linkerStdenv pkgs; };
   # SoftHSM with the upstream/softhsm/ patch (CKA_VALUE_LEN on unwrapped keys, SoftHSMv2 #628),
   # and the same with SoftHSM's own test suite run: checks.softhsm-unwrap-value-len.
   softhsm-unwrap-value-len = pkgs.callPackage ./nix/softhsm-unwrap-value-len.nix { };
