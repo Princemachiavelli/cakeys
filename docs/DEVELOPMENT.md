@@ -71,6 +71,15 @@ so run the repository's scripts through `nix develop -c`.
   does not change. It refuses to run when cryptoki does not resolve to the patched copy. It
   requires every reference token, so only the hardware and cloud suites can skip
   (`CAKEYS_REQUIRE_ALL`, below). A Nix check still decides whether a change passes.
+- **Linker and profiles.** On Linux every Rust build links with mold: the crane builds, the fuzz
+  run and the dev shell, and with it `scripts/local-tests.sh`, use nixpkgs'
+  `stdenvAdapters.useMoldLinker` (`linkerStdenv` in `pkgs.nix`). Kani's own build keeps the plain
+  stdenv, and darwin keeps its linker. The crane build and every check build in release, crane's
+  default. Debug builds (`cargo build` and `cargo test` in the dev shell,
+  `scripts/local-tests.sh`, the mutation gate) optimise every dependency at `opt-level = 2` and
+  none of the workspace's crates (`[profile.dev.package."*"]` in `Cargo.toml`), and keep full
+  debuginfo. The mutation gate builds in `[profile.mutants]`, the debug build without debuginfo
+  (`.cargo/mutants.toml`, `profile`).
 - `nix flake check` sees only the files that git tracks, so run `git add` on new files first.
 - `packages.cakeys-crane` is the crane build that the checks use, including its test suites.
   `packages.cakeys` is the same build without its check phase, and it is what users and the NixOS
@@ -275,10 +284,10 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   `cakeys-names`, `cakeys-profile`, camigrate's plan, bundle, file, transport, side and trust files
   and its function `refuse_admin_in_nix_build`, the tpm2-pkcs11 attestation verifiers and
   `fix_ec_point` (Linux only), kmsp11, aws-cloudhsm and ykcs11's attestation verifier.
-  cargo-mutants runs only the mutated package's tests, so a mutant takes seconds. The tests of
-  cakeys-tpm2-pkcs11 named `swtpm_*` open a software TPM with tpm2-pkcs11's token on it: in this
-  tier too, `nix/test-tokens.sh` starts one swtpm for the package's test binary (which its tests
-  share, one at a time), from the TPM variables alone (`tpmEnv` in `nix/package-common.nix`;
+  cargo-mutants runs only the mutated package's tests, under cargo-nextest, so a mutant takes
+  seconds. The tests of cakeys-tpm2-pkcs11 named `swtpm_*` open a software TPM with tpm2-pkcs11's
+  token on it: in this tier too, `nix/test-tokens.sh` starts a swtpm for each of them, from the
+  TPM variables alone (`tpmEnv` in `nix/package-common.nix`;
   `tpmTested` in `nix/package-crane.nix` names the packages that get them). The tier has
   about 2,400 mutants.
 - The token tier holds code that only the token suites reach: pkcs11's token operations and
@@ -288,7 +297,19 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   tests under cargo-nextest with a token set per test, except the kryoptic, p11-kit, surface and
   harness test binaries. A mutant takes minutes there. The tier has about 1,900 mutants.
 - cargo-mutants' own configuration, `.cargo/mutants.toml`, excludes every other source file
-  (`exclude_globs`), each with its reason.
+  (`exclude_globs`), each with its reason, and names the profile the mutants build in
+  (`mutants`: no debuginfo).
+- **What a mutant costs.** Each run starts from the dependencies built once per `Cargo.lock` in
+  that profile (`mutantsDeps` in `nix/package-crane.nix`), and each of a unit run's parallel jobs
+  copies them (`--copy-target`), so only the workspace's crates are built per mutant. Tests run
+  under cargo-nextest: the test binaries in parallel, stopping at the first failure. A mutant
+  that no test catches costs the package's slowest test: in `cakeys-core` that is
+  `lock_mbt`'s `reconcile_refines_the_lock_model` (500 Quint traces, about 20 s), against well
+  under a second for every other test of the crate. On 2026-12-03 (x86_64, 16 cores), this
+  setup took a caught mutant of `crates/core/src/config/io.rs` from 36 s to 14 s of build, and a
+  scope's wall time from 322 s to 136 s (`crates/camigrate/src/file.rs`: 798 s to 274 s;
+  `crates/tpm2-pkcs11/src/attest/esys.rs`: 265 s to 124 s), with the same mutants caught. Building
+  `mutantsDeps` once took 168 s.
 - `checks.mutants-scopes` (T0) compares both files with what cargo-mutants lists. A new crate, a
   new file, and a renamed file or function fail that check until the files decide them.
 

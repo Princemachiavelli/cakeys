@@ -1,7 +1,12 @@
-# cargo-mutants' configuration (docs/DEVELOPMENT.md, "Mutation testing"): the source files that no
-# tier of the mutation gate mutates, each with the reason. The tiers are nix/mutants-scopes.toml;
+# cargo-mutants' configuration (docs/DEVELOPMENT.md, "Mutation testing"): the profile it builds in,
+# and the source files that no tier of the mutation gate mutates, each with the reason. The tiers are nix/mutants-scopes.toml;
 # checks.mutants-scopes (`cargo xtask mutants-scopes`) fails when a file that cargo-mutants lists is
 # in no scope and not excluded here, and when a glob here matches no file.
+
+# The cargo profile every mutant builds in (Cargo.toml, `[profile.mutants]`: the debug build
+# without debuginfo). nix/package-crane.nix reads it too, to build the dependencies in it once.
+profile = "mutants"
+
 exclude_globs = [
   # The key-file parser, which the fuzz target key_file covers.
   "crates/camigrate/src/keyfile.rs",
