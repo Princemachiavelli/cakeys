@@ -144,7 +144,21 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 # be in every test binary.
 pedantic = { level = "warn", priority = -1 }
 
-# Debug builds (scripts/local-tests.sh). Every cakeys run hashes the module it loads
+# Debug builds (the dev shell, scripts/local-tests.sh, the mutation gate) optimise every
+# dependency and none of the workspace's crates: the dependencies build once, and the crates that
+# change stay quick to rebuild. The key-file tests (crates/camigrate/src/file.rs, PBKDF2 over
+# RustCrypto) took 32 s unoptimised and 7 s so.
+[profile.dev.package."*"]
+opt-level = 2
+
+# The mutation gate's builds (.cargo/mutants.toml `profile`, nix/package-crane.nix): the debug
+# build without debuginfo, which no mutant's test run reads, so each mutant compiles and links
+# less. Its dependencies are built once per Cargo.lock in this profile (`mutantsDeps`).
+[profile.mutants]
+inherits = "dev"
+debug = 0
+
+# Every cakeys run hashes the module it loads
 # (provenance), and in a traced run (nix/test-tokens.sh) that module is p11-fault: unoptimised
 # SHA-256 over an 11 MB debug p11-fault tripled the run. Release builds (the check phase) are
 # unaffected.

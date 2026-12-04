@@ -32,6 +32,7 @@
   tpm2-tss,
   sqlite,
   coreutils,
+  mold,
 }:
 let
   # The targets are fuzz/Cargo.toml's `[[bin]]` entries, the one list. A file under
@@ -102,7 +103,8 @@ assert lib.assertMsg (
 rec {
   inherit targets;
 
-  smoke = rustPlatform.buildRustPackage {
+  # On the stdenv pkgs.nix hands in: mold's on Linux (`linkerStdenv`).
+  smoke = rustPlatform.buildRustPackage.override { inherit stdenv; } {
     pname = "cakeys-fuzz-smoke";
     version = "0.1.0";
     src = lib.fileset.toSource {
@@ -197,7 +199,11 @@ rec {
       pkg-config
       # The seed step's `cp --update=none` is GNU; darwin's own cp has no --update.
       coreutils
-    ];
+    ]
+    # The linker the builds use on Linux (pkgs.nix, `linkerStdenv`). Outside a build the cc
+    # wrapper reads no NIX_CFLAGS_LINK, so the flag goes in RUSTFLAGS, which cargo-fuzz adds to
+    # its own (below).
+    ++ lib.optional stdenv.hostPlatform.isLinux mold;
     # The tpm2-pkcs11 targets link tpm2-tss and sqlite, found through pkg-config.
     runtimeEnv.PKG_CONFIG_PATH = lib.makeSearchPath "lib/pkgconfig" [
       tpm2-tss.dev
@@ -213,6 +219,9 @@ rec {
       target=$1
       shift
       cd fuzz
+      ${lib.optionalString stdenv.hostPlatform.isLinux ''
+        export RUSTFLAGS="''${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-fuse-ld=mold"
+      ''}
       RUSTC_BOOTSTRAP=1 exec cargo fuzz run -s none --release --debug-assertions "$target" -- "$@"
     '';
   };

@@ -259,7 +259,9 @@
           ...
         }:
         {
-          default = pkgs.mkShell {
+          # On the stdenv the crane builds use (pkgs.nix, `linkerStdenv`): cargo links with mold on
+          # Linux here too, scripts/local-tests.sh included.
+          default = pkgs.mkShell.override { stdenv = local.linkerStdenv pkgs; } {
             inputsFrom = [ local.cakeys ];
             packages =
               with pkgs;
