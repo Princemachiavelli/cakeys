@@ -509,4 +509,40 @@ mod tests {
         assert!(session(SessionKey::HostKek).with_material([Attribute::Extractable(true)]).is_err());
         assert!(session(SessionKey::TransportKey).with_material([Attribute::Wrap(false)]).is_err(), "already there");
     }
+
+    /// wrap-rebind's copy allows each operation that its commitments compute, once each, and
+    /// nothing else.
+    #[test]
+    fn the_rebind_copy_allows_what_its_commitments_compute() {
+        let aes = ObjectCfg { value_len: Some(32), ..ObjectCfg::new(Class::SecretKey, Some(Kt::Aes)) };
+        let uses = |commits: &[Commit]| {
+            let copy: Vec<Attribute> = rebind_copy(Object::parse(&aes).unwrap(), commits).unwrap().into();
+            [Attribute::Sign(true), Attribute::Encrypt(true), Attribute::Decrypt(true), Attribute::Wrap(true)]
+                .map(|u| copy.iter().filter(|a| **a == u).count())
+        };
+        let aes_kcv = Commit::KcvEcb(cakeys_core::id::BlockCipher::Aes);
+        assert_eq!(uses(&[Commit::Cmac, aes_kcv, Commit::Kw]), [1, 1, 0, 1]);
+        assert_eq!(uses(&[Commit::Cmac, Commit::Hmac(cakeys_core::id::HmacHash::Sha256)]), [1, 0, 0, 0]);
+        assert_eq!(uses(&[]), [0, 0, 0, 0]);
+    }
+
+    /// A public object made without its value is declared by its class and, for a certificate,
+    /// its type: a plan knows what the run will create before it reads the value.
+    #[test]
+    fn a_public_object_is_declared_by_its_kind() {
+        let locator = Locator::Label("o".into());
+        let s = spec(&[], &[]);
+        let made = |class| {
+            let certificate_type = (class == Class::Certificate).then(|| "CKC_X_509".to_owned());
+            let cfg = ObjectCfg { certificate_type, ..ObjectCfg::new(class, None) };
+            object(Declared { object: Object::parse(&cfg).unwrap(), spec: &s, locator: &locator }, vec![], None)
+                .unwrap()
+        };
+        let certificate = made(Class::Certificate);
+        assert!(certificate.contains(&Attribute::Class(ObjectClass::CERTIFICATE)), "{certificate:?}");
+        assert!(certificate.contains(&Attribute::CertificateType(CertificateType::X_509)), "{certificate:?}");
+        let data = made(Class::Data);
+        assert!(data.contains(&Attribute::Class(ObjectClass::DATA)), "{data:?}");
+        assert!(!data.iter().any(|a| a.attribute_type() == AttributeType::CertificateType), "{data:?}");
+    }
 }

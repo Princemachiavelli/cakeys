@@ -988,7 +988,18 @@ mod tests {
         }
         let mut rsa = profile("");
         rsa.set_generation("CKK_RSA", &row);
+        // The host found each key that generated, and the module refused each size that did not.
+        for (c, r) in &rsa.capabilities {
+            assert_eq!(r.by, Some(if r.answer.yes() { By::Host } else { By::Module }), "{c}");
+        }
         assert_eq!(rsa.generation("CKK_RSA"), Some(row));
+        // Either end of a reported range is kept on its own.
+        for (min_bits, max_bits) in [(Some(1024), None), (None, Some(4096))] {
+            let mut p = profile("");
+            let ranged = GenerateRow { min_bits, max_bits, ..GenerateRow::default() };
+            p.set_generation("CKK_RSA", &ranged);
+            assert_eq!(p.generation("CKK_RSA"), Some(ranged));
+        }
         // For each secret key type, a secret key's lengths are written as rows in bytes (never
         // read as the bits of an RSA modulus), and they are read back as bytes.
         let secret = GenerateRow { can_bytes: [16, 32].into(), cannot_bytes: [8].into(), ..GenerateRow::default() };
@@ -1039,6 +1050,39 @@ mod tests {
         let only_mechanism = UntestedTable { capabilities: BTreeMap::new(), ..both };
         assert!(!only_capability.is_empty() && !only_mechanism.is_empty());
         assert!(UntestedTable::default().is_empty() && read("").is_empty());
+    }
+
+    /// A module unwraps, or creates public keys, when any probed row of that kind answers yes,
+    /// and does not when all of them answer no. Without such rows, the `move.unwrap` claim decides
+    /// unwrapping, and nothing decides public keys.
+    #[test]
+    fn any_probed_row_of_a_kind_decides_it() {
+        let unwrap_no = "\"unwrap.CKK_AES.32\" = { answer = \"no\" }\n";
+        let unwrap_yes = "\"unwrap.CKK_EC.secp256r1\" = { answer = \"yes\" }\n";
+        let moves_no = "\"move.unwrap\" = { answer = \"no\" }\n";
+        let moves_yes = "\"move.unwrap\" = { answer = \"yes\" }\n";
+        let public_no = "\"create.CKO_PUBLIC_KEY.CKK_EC.secp256r1\" = { answer = \"no\" }\n";
+        let public_yes = "\"create.CKO_PUBLIC_KEY.CKK_RSA.2048\" = { answer = \"yes\" }\n";
+        let data_yes = "\"create.CKO_DATA\" = { answer = \"yes\" }\n";
+        for (rows, unwraps, creates) in [
+            (String::new(), None, None),
+            (format!("{unwrap_no}{unwrap_yes}{moves_no}{public_no}{public_yes}"), Some(true), Some(true)),
+            (format!("{unwrap_no}{moves_yes}{public_no}{data_yes}"), Some(false), Some(false)),
+            (moves_no.to_owned(), Some(false), None),
+            (format!("{moves_yes}{data_yes}"), Some(true), None),
+        ] {
+            let p = profile(&rows);
+            assert_eq!((p.unwraps(), p.creates_public_keys()), (unwraps, creates), "{rows}");
+        }
+    }
+
+    /// The word that a profile writes for its plaintext import reads back as the same path.
+    #[test]
+    fn the_plaintext_import_reads_back() {
+        for kind in [PlaintextKind::CreateObject, PlaintextKind::Tpm2Ptool, PlaintextKind::PivImport] {
+            let m: Migration = toml::from_str(&format!("plaintext-import = \"{}\"", kind.name())).unwrap();
+            assert_eq!(m.plaintext_import, Some(kind));
+        }
     }
 
     /// The family is the name before the first `/`, or the whole name without one.

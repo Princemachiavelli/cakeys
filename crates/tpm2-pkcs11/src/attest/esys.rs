@@ -1175,7 +1175,10 @@ pub(crate) mod tests {
         let hex = |b: &[u8]| b.iter().fold(String::new(), |s, x| s + &format!("{x:02x}"));
         let wrapped = format!("{}:{}:{}", hex(&iv), hex(tag), hex(ct));
         assert_eq!(unwrap_objauth(&key, &wrapped).unwrap().as_slice(), b"secret");
-        for bad in ["00", &format!("{wrapped}:00"), &format!("00:{}:{}", hex(tag), hex(ct))] {
+        // A tag of 17 bytes is refused, although the same bytes split at the right place decrypt.
+        let (ct_short, tag_long) = sealed.split_at(ct.len() - 1);
+        let long_tag = format!("{}:{}:{}", hex(&iv), hex(tag_long), hex(ct_short));
+        for bad in ["00", &format!("{wrapped}:00"), &format!("00:{}:{}", hex(tag), hex(ct)), &long_tag] {
             assert!(matches!(unwrap_objauth(&key, bad), Err(KmError::Conflict(m)) if m.contains("<iv>:<tag>:<ct>")));
         }
         assert!(
@@ -1292,7 +1295,9 @@ pub(crate) mod tests {
         ]
         .concat();
         let attest = Attest::unmarshall(&bytes).unwrap();
-        let sig: p256::ecdsa::Signature = ak.sign(&attest_bytes(&attest).unwrap());
+        // The bytes as the TPM sent them, so a statement verifies only when `attest_bytes`
+        // marshals it back to them.
+        let sig: p256::ecdsa::Signature = ak.sign(&bytes);
         let raw = sig.to_bytes();
         let (r, s) = raw.split_at(32);
         let ecc = EccSignature::create(
@@ -1366,5 +1371,228 @@ pub(crate) mod tests {
             assert_fires(&verify(&other, qualified).map(|_| ()), Check::AttestTpmSignature);
         }
         assert_fires(&verify(&ak, &other_qn).map(|_| ()), Check::AttestTpmSigner);
+    }
+
+    /// The attested Name and qualified Name must each be the loaded object's. A `TPM2_ReadPublic`
+    /// answer that agrees on one of them only is refused (13, `attest.tpm.name`).
+    #[test]
+    fn both_attested_names_must_be_the_loaded_objects() {
+        let ak = p256::ecdsa::SigningKey::from_slice(&[1; 32]).unwrap();
+        let key = p256::ecdsa::SigningKey::from_slice(&[2; 32]).unwrap();
+        let (ak_public, blob) = (unmarshal_public(&blob_of(&ak)).unwrap(), blob_of(&key));
+        let ak_qn = Name::try_from(vec![0x0b; 34]).unwrap();
+        let (name, qn) = (recompute_name(&blob).unwrap(), vec![0x0c; 34]);
+        let (attest, signature) = certify_statement(&ak, ak_qn.value(), &name, &qn);
+        let verify = |live_name: &[u8], live_qn: &[u8]| {
+            let live = (
+                unmarshal_public(&blob).unwrap(),
+                Name::try_from(live_name.to_vec()).unwrap(),
+                Name::try_from(live_qn.to_vec()).unwrap(),
+            );
+            let spki = material_of(&live.0).unwrap().spki.unwrap();
+            verify_certified(&attest, &signature, &blob, &live, &ak_public, &ak_qn, Some(&spki)).map(|_| ())
+        };
+        let other = vec![0x0d; 34];
+        verify(&name, &qn).unwrap();
+        assert_fires(&verify(&name, &other), Check::AttestTpmName);
+        assert_fires(&verify(&other, &qn), Check::AttestTpmName);
+    }
+
+    /// The module derives `CKA_EXTRACTABLE` as neither fixedTPM nor fixedParent, and `CKA_LOCAL`
+    /// as sensitiveDataOrigin. A key with either fixed attribute is not extractable.
+    #[test]
+    fn certified_attributes_are_the_modules() {
+        for (fixed_tpm, fixed_parent, origin, extractable) in [
+            (true, true, true, false),
+            (true, false, false, false),
+            (false, true, true, false),
+            (false, false, false, true),
+        ] {
+            let attributes = ObjectAttributesBuilder::new()
+                .with_fixed_tpm(fixed_tpm)
+                .with_fixed_parent(fixed_parent)
+                .with_sensitive_data_origin(origin)
+                .build()
+                .unwrap();
+            let c = certified(vec![1], vec![2], vec![3], &Material { spki: None, attributes });
+            assert_eq!((c.local, c.extractable), (origin, extractable), "{attributes:?}");
+        }
+    }
+
+    /// A key at the AK handle is the AK only with every part of cakeys' template except `unique`:
+    /// another key of the template passes, and a change of any one part, or a key of another
+    /// type, is refused (13, `attest.tpm.ak`).
+    #[test]
+    fn only_a_key_of_the_ak_template_is_the_ak() {
+        let template = ak_template().unwrap();
+        let Public::Ecc { object_attributes, name_hashing_algorithm, auth_policy, parameters, .. } = template.clone()
+        else {
+            unreachable!("the AK template is ECC")
+        };
+        let ak = p256::ecdsa::SigningKey::from_slice(&[1; 32]).unwrap();
+        let Public::Ecc { unique, .. } = unmarshal_public(&blob_of(&ak)).unwrap() else { unreachable!() };
+        let with = |a: ObjectAttributes, n: HashingAlgorithm, p: Digest, q| Public::Ecc {
+            object_attributes: a,
+            name_hashing_algorithm: n,
+            auth_policy: p,
+            parameters: q,
+            unique: unique.clone(),
+        };
+        check_ak(&with(object_attributes, name_hashing_algorithm, auth_policy.clone(), parameters), &template, 1)
+            .unwrap();
+        let unrestricted = ObjectAttributesBuilder::new()
+            .with_fixed_tpm(true)
+            .with_fixed_parent(true)
+            .with_sensitive_data_origin(true)
+            .with_user_with_auth(true)
+            .with_sign_encrypt(true)
+            .build()
+            .unwrap();
+        let p384_params = PublicEccParametersBuilder::new()
+            .with_ecc_scheme(EccScheme::EcDsa(HashScheme::new(HashingAlgorithm::Sha384)))
+            .with_curve(EccCurve::NistP384)
+            .with_is_signing_key(true)
+            .with_is_decryption_key(false)
+            .with_restricted(true)
+            .with_key_derivation_function_scheme(KeyDerivationFunctionScheme::Null)
+            .build()
+            .unwrap();
+        let policy = Digest::try_from(vec![1; 32]).unwrap();
+        let ek_rsa =
+            ek::create_ek_public_from_default_template_2(AsymmetricAlgorithmSelection::Rsa(RsaKeyBits::Rsa2048), None)
+                .unwrap();
+        for other in [
+            with(unrestricted, name_hashing_algorithm, auth_policy.clone(), parameters),
+            with(object_attributes, HashingAlgorithm::Sha384, auth_policy.clone(), parameters),
+            with(object_attributes, name_hashing_algorithm, policy, parameters),
+            with(object_attributes, name_hashing_algorithm, auth_policy.clone(), p384_params),
+            ek_rsa,
+        ] {
+            assert_fires(&check_ak(&other, &template, 1), Check::AttestTpmAk);
+        }
+    }
+
+    /// A store blob is its size prefix and that many bytes. A prefix that points past the end, or
+    /// no prefix, is a truncated blob (13).
+    #[test]
+    fn a_blob_is_its_size_prefix_and_content() {
+        assert_eq!(blob_content(&[0, 3, 7, 8, 9], "public").unwrap(), [7, 8, 9]);
+        assert_eq!(blob_content(&[0, 3, 7, 8, 9, 10], "public").unwrap(), [7, 8, 9]);
+        for truncated in [&[0, 4, 7, 8, 9][..], &[0], &[]] {
+            let e = blob_content(truncated, "public").unwrap_err();
+            assert!(matches!(&e, KmError::Conflict(m) if m.contains("public blob is truncated")), "{e}");
+        }
+    }
+
+    /// Returns a context on a "TPM" that answers every command with zeros, which no TPM sends:
+    /// each command fails in the TCTI or in ESYS, as on a TPM that cannot be reached.
+    pub(crate) fn mute_tpm() -> Context {
+        context(&"device:/dev/zero".parse().unwrap()).unwrap()
+    }
+
+    /// When the TPM does not answer, each step that needs it is unavailable (16) at that step.
+    /// None of them returns a value: no wrapping key, no "no EK certificate" (which would mean
+    /// trust on first use), and no activated credential.
+    #[test]
+    fn a_tpm_that_does_not_answer_is_unavailable_at_each_step() {
+        let unavailable = |r: Result<()>, step: &str| {
+            assert!(matches!(&r, Err(KmError::Unavailable(m)) if m.contains(step)), "{step}: {r:?}");
+        };
+        unavailable(nv_ek_certificate(&mut mute_tpm()).map(drop), "EK certificate at NV index 0x01c0000a");
+        let store = Store {
+            parent: Parent { handle: 0x8100_0001, auth: vec![] },
+            seal: super::super::store::Seal { pub_blob: pub_blob(), priv_blob: vec![0, 0], auth_salt: "ab".into() },
+            tobjects: vec![],
+            refused: vec![],
+            path: "tpm2_pkcs11.sqlite3".into(),
+        };
+        unavailable(wrapping_key(&mut mute_tpm(), &store, b"123456", AuthSession::Password).map(drop), "token primary");
+        let p256 = material_of(&unmarshal_public(&pub_blob()).unwrap()).unwrap().spki.unwrap();
+        let rsa = id::rsa_spki(&[0xc5; 256], &[1, 0, 1]).unwrap();
+        for ek_spki in [&p256, &rsa] {
+            unavailable(endorsement_key(&mut mute_tpm(), ek_spki).map(drop), "creating the endorsement key");
+        }
+        let ed25519 =
+            [&[0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00][..], &[7; 32]].concat();
+        let other = endorsement_key(&mut mute_tpm(), &ed25519);
+        assert!(matches!(&other, Err(KmError::Unsupported(m)) if m.contains("RSA-2048 or P-256")), "{other:?}");
+        let ak = ak_template().unwrap();
+        unavailable(activate(&mut mute_tpm(), KeyHandle::Null, &ak, KeyHandle::Null, &p256), "EK's policy session");
+    }
+
+    /// A password session has no attributes to set. A salted session's attributes are set in ESYS,
+    /// which refuses a session that it does not hold.
+    #[test]
+    fn only_a_salted_session_has_attributes_to_set() {
+        let mut ctx = mute_tpm();
+        session_attributes(&mut ctx, AuthSession::Password, true).unwrap();
+        let unknown = SessionHandle::from(tss_esapi::handles::ObjectHandle::from(0x00ff_0000));
+        let salted = AuthSession::create(SessionType::Hmac, unknown, HashingAlgorithm::Sha256).unwrap();
+        let e = session_attributes(&mut ctx, salted, true).unwrap_err();
+        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("salted session's attributes")), "{e}");
+    }
+
+    /// On the software TPM: no Attestation Key is made outside `lock` (`provision`), and a read
+    /// that finds none is unavailable (16) and leaves the handle free. Under `lock` the key is made,
+    /// and a later read finds the same key without `provision`.
+    #[test]
+    fn swtpm_an_attestation_key_is_made_only_under_lock() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_an_attestation_key_is_made_only_under_lock", false) else {
+            return;
+        };
+        let mut ctx = tpm.esys();
+        let handle = 0x8100_0020;
+        for _ in 0..2 {
+            let e = attestation_key(&mut ctx, handle, false).unwrap_err();
+            assert!(matches!(&e, KmError::Unavailable(m) if m.contains("`lock` provisions it")), "{e}");
+        }
+        let (_, made, name) = attestation_key(&mut ctx, handle, true).unwrap();
+        let (_, read, again) = attestation_key(&mut ctx, handle, false).unwrap();
+        assert_eq!((read, again), (made, name));
+    }
+
+    /// The swtpm keeps no EK certificate in NV: the read finds neither index and says so (`None`),
+    /// so the AK is trusted on first use.
+    #[test]
+    fn swtpm_nv_holds_no_ek_certificate() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_nv_holds_no_ek_certificate", false) else { return };
+        assert_eq!(nv_ek_certificate(&mut tpm.esys()).unwrap(), None);
+    }
+
+    /// On the software TPM, the AK activates a credential made to the TPM's own EK and bound to the
+    /// AK's Name. The EK is created again only for the key that the certificate names. A
+    /// credential bound to another Name is refused by the TPM (13), and an activation that fails
+    /// for another reason (an `ek` that is no decryption key) is unavailable (16).
+    #[test]
+    fn swtpm_an_ak_activates_a_credential_to_its_ek() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_an_ak_activates_a_credential_to_its_ek", false) else {
+            return;
+        };
+        let mut ctx = tpm.esys();
+        let (ak, ak_public, _) = attestation_key(&mut ctx, 0x8100_0021, true).unwrap();
+        let template =
+            ek::create_ek_public_from_default_template_2(AsymmetricAlgorithmSelection::Ecc(EccCurve::NistP256), None)
+                .unwrap();
+        let created = ctx
+            .execute_with_session(Some(AuthSession::Password), |c| {
+                c.create_primary(Hierarchy::Endorsement, template, None, None, None, None)
+            })
+            .unwrap();
+        ctx.flush_context(created.key_handle.into()).unwrap();
+        let ek_spki = material_of(&created.out_public).unwrap().spki.unwrap();
+        let ak_spki = material_of(&ak_public).unwrap().spki.unwrap();
+        let e = endorsement_key(&mut ctx, &ak_spki).unwrap_err();
+        assert_eq!(e.exit_code(), 13, "{e}");
+        let ek = endorsement_key(&mut ctx, &ek_spki).unwrap();
+        activate(&mut ctx, ak, &ak_public, ek, &ek_spki).unwrap();
+        let secret = [7u8; 32];
+        let other = created.out_public.marshall().unwrap();
+        let cred = credential::make_credential(&ek_spki, &other, &secret).unwrap();
+        let e = activate_with_ek(&mut ctx, ak, ek, cred).unwrap_err();
+        assert!(matches!(&e, KmError::Conflict(m) if m.contains("refused the credential")), "{e}");
+        let cred = credential::make_credential(&ek_spki, &ak_public.marshall().unwrap(), &secret).unwrap();
+        let e = activate_with_ek(&mut ctx, ak, ak, cred).unwrap_err();
+        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("TPM2_ActivateCredential")), "{e}");
+        ctx.flush_context(ek.into()).unwrap();
     }
 }

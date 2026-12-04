@@ -789,6 +789,7 @@ mod tests {
             "derive.HKDF.CKK_AES",
             "attr.write.CKA_LOCAL.CKK_AES",
             "attr.read.LOCAL.CKK_AES",
+            "attr.read.CKA_.CKK_AES",
             "nothing",
         ] {
             assert!(Capability::parse(bad).is_err(), "{bad}");
@@ -827,5 +828,78 @@ mod tests {
             Capability::parse("import.CKK_AES.32"),
             Ok(Capability::Import { key_type: "CKK_AES".into(), on: On::Bytes(32) })
         );
+    }
+
+    /// A row measures the mechanisms that it ran, plus a `CKM_*` `via`, and an `[untested]` entry
+    /// for one of them is refused. A row that runs no mechanism of its own measures only its
+    /// `via`.
+    #[test]
+    fn a_row_measures_the_mechanisms_it_ran() {
+        for (key, via, want) in [
+            ("wrap.rsa-oaep.SHA-1", None, &["CKM_RSA_PKCS_OAEP"][..]),
+            ("decrypt.rsa-oaep.SHA-256", None, &["CKM_RSA_PKCS_OAEP"]),
+            ("derive.ecdh.sealed", None, &["CKM_ECDH1_DERIVE"]),
+            ("derive.ecdh.read-only", None, &["CKM_ECDH1_DERIVE"]),
+            ("derive.ecdh.CKK_EC_MONTGOMERY.curve25519", None, &["CKM_ECDH1_DERIVE"]),
+            ("prove.pop-ecdh.CKK_EC.secp256r1", None, &["CKM_ECDH1_DERIVE"]),
+            ("prove.pop-sign.CKK_EC.secp256r1", None, &[]),
+            ("commit.hmac-sha256.CKK_GENERIC_SECRET.32", None, &["CKM_SHA256_HMAC"]),
+            ("commit.kcv-ecb.CKK_DES3.24", None, &["CKM_DES3_ECB"]),
+            ("commit.later.CKK_AES.32", None, &[]),
+            ("crypt.CKM_AES_CTR.CKK_AES.32", None, &["CKM_AES_CTR"]),
+            ("derive.CKM_HKDF_DERIVE.CKK_GENERIC_SECRET", None, &["CKM_HKDF_DERIVE"]),
+            ("sign.CKM_ML_DSA.CKK_ML_DSA.CKP_ML_DSA_65", None, &["CKM_ML_DSA"]),
+            ("encapsulate.CKK_ML_KEM.CKP_ML_KEM_768", None, &["CKM_ML_KEM"]),
+            ("generate.CKK_FUTURE.x", None, &[]),
+            ("generate.CKK_EC.secp256r1", Some("by-name"), &["CKM_EC_KEY_PAIR_GEN"]),
+            ("export.sealed.CKK_RSA.2048", Some("CKM_RSA_AES_KEY_WRAP"), &["CKM_RSA_AES_KEY_WRAP"]),
+            ("move.unwrap", None, &[]),
+        ] {
+            let c = Capability::parse(key).unwrap();
+            assert_eq!(c.mechanisms(via), want, "{key} via {via:?}");
+            let via = via.map(|v| format!(", via = \"{v}\"")).unwrap_or_default();
+            for m in want {
+                let text = format!(
+                    "profile = \"m/1\"\nmode = \"observed\"\nadvertise = [\"{m}\"]\n[capabilities]\n\
+                     \"{key}\" = {{ answer = \"yes\"{via} }}\n[untested]\n\"{m}\" = {{ why = \"cryptoki\" }}\n"
+                );
+                let e = crate::Profile::from_toml(&text).unwrap_err();
+                assert!(e.contains("a capability row measures it"), "{key}: {e}");
+            }
+        }
+    }
+
+    /// Every key type that cakeys knows generates with one mechanism of the committed baseline,
+    /// which no other key type shares. Every commitment that cakeys knows runs a mechanism of the
+    /// baseline.
+    #[test]
+    fn every_key_type_generates_with_its_own_mechanism() {
+        let baseline = crate::Baseline::from_toml(crate::embedded::BASELINE_FILE.1).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        for kt in KeyKind::NAMES {
+            let m = Capability::Generate { key_type: KeyKind::from(*kt), on: On::Item("x".into()) }.mechanisms(None);
+            let [m] = m.as_slice() else { panic!("{kt}: {m:?}") };
+            assert!(baseline.mechanisms.contains_key(m), "{kt}: {m}");
+            assert!(m.ends_with("_KEY_GEN") || m.ends_with("_KEY_PAIR_GEN"), "{kt}: {m}");
+            assert!(seen.insert(m.clone()), "{kt}: {m} generates another key type too");
+        }
+        for kind in cakeys_names::CommitKind::ALL {
+            for kt in ["CKK_AES", "CKK_DES3", "CKK_GENERIC_SECRET"] {
+                let m = commit_mechanism(kind.name(), kt).unwrap();
+                assert!(baseline.mechanisms.contains_key(m), "{} on {kt}: {m}", kind.name());
+            }
+        }
+    }
+
+    /// The words that a row writes for its answer and its provenance read back as the same
+    /// values, so a regenerated profile loads with the rows that the probe found.
+    #[test]
+    fn the_words_a_row_writes_read_back() {
+        for a in [Answer::Yes, Answer::No] {
+            assert_eq!(toml::Value::from(a.name()).try_into::<Answer>(), Ok(a));
+        }
+        for by in [By::Module, By::Host, By::Unverified] {
+            assert_eq!(toml::Value::from(by.name()).try_into::<By>(), Ok(by));
+        }
     }
 }

@@ -258,27 +258,22 @@ mod tests {
         assert_eq!(kcv.input(id::DEFAULT_COMMITMENT_LABEL, t.object.cfg()), digest[..16].to_vec());
     }
 
-    /// HMAC and DES3 keys are each checked by the commitment of their key type.
+    /// HMAC keys of each hash, AES keys of each size and DES3 keys are each checked by the
+    /// commitment of their key type.
     #[test]
     fn hmac_and_des3_keys_are_their_commitments() {
-        for (object, key, c) in [
-            (
-                "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_GENERIC_SECRET\"\nvalueLen = 32",
-                vec![1u8; 32],
-                Commit::Hmac(HmacHash::Sha256),
-            ),
-            (
-                "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_SHA_1_HMAC\"\nvalueLen = 20",
-                vec![2u8; 20],
-                Commit::Hmac(HmacHash::Sha1),
-            ),
-            (
-                "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_DES3\"\nvalueLen = 24",
-                (0u8..24).collect(),
-                Commit::KcvEcb(BlockCipher::Des3),
-            ),
+        for (key_type, len, c) in [
+            ("CKK_GENERIC_SECRET", 32, Commit::Hmac(HmacHash::Sha256)),
+            ("CKK_SHA_1_HMAC", 20, Commit::Hmac(HmacHash::Sha1)),
+            ("CKK_SHA224_HMAC", 28, Commit::Hmac(HmacHash::Sha224)),
+            ("CKK_SHA384_HMAC", 48, Commit::Hmac(HmacHash::Sha384)),
+            ("CKK_SHA512_HMAC", 64, Commit::Hmac(HmacHash::Sha512)),
+            ("CKK_AES", 16, Commit::Cmac),
+            ("CKK_AES", 24, Commit::Kw),
+            ("CKK_DES3", 24, Commit::KcvEcb(BlockCipher::Des3)),
         ] {
-            let cfg = config(object);
+            let key: Vec<u8> = (0u8..len).collect();
+            let cfg = config(&format!("class = \"CKO_SECRET_KEY\"\nkeyType = \"{key_type}\"\nvalueLen = {len}"));
             let t = Target::new(&cfg, "s", "t").unwrap();
             let lock = pinning(&t, &[(c, &key)]);
             assert!(checked(&t, &lock, &key).is_ok(), "{c:?}");

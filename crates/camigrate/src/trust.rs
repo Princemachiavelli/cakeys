@@ -656,5 +656,38 @@ mod tests {
         assert!(e.exit_code() == 10 && e.to_string().contains("the bundle's transport key 't'"), "{e}");
         assert_eq!(bind(sealed(None, "t", &id), &mut notes).unwrap(), Some("tr"));
         assert!(notes.lines().iter().any(|w| w.contains("a version-1 bundle names no target")), "{:?}", notes.lines());
+        // A bundle that `migrate` sealed in memory is held to the same target.
+        let bound = BoundTransport::from_lock(&cfg, &l, "tok", Some("tr")).unwrap();
+        let made = |target: &str| BoundBundle::made(sealed(Some(target), "t", &id).0, &bound, &cfg);
+        assert_eq!(made("tok").unwrap().transport().map(|t| t.spec_name), Some("tr"));
+        let e = made("softhsm").err().unwrap();
+        assert!(e.exit_code() == 14 && e.to_string().contains("the bundle was not made for 'tok'"), "{e}");
+    }
+
+    /// Checks that a transport key warns unless the lock records that it cannot decrypt.
+    #[test]
+    fn a_transport_key_that_may_decrypt_warns() {
+        let cfg = config("", RSA);
+        let key = spki(256);
+        for (policy, warns) in [
+            (GOOD, None),
+            ("CKA_UNWRAP = true, CKA_EXTRACTABLE = false, CKA_DECRYPT = true", Some("CKA_DECRYPT true")),
+            ("CKA_UNWRAP = true, CKA_EXTRACTABLE = false", Some("also decrypts")),
+        ] {
+            let l = lock(policy, &key);
+            let mut notes = Notes::default();
+            BoundTransport::from_lock(&cfg, &l, "tok", Some("tr")).unwrap().warn_decrypting(&l, &mut notes);
+            match warns {
+                None => assert!(notes.lines().is_empty(), "{policy}: {:?}", notes.lines()),
+                Some(what) => assert!(
+                    notes
+                        .lines()
+                        .iter()
+                        .any(|w| w.contains("transport key 'tr' on 'tok' also decrypts") && w.contains(what)),
+                    "{policy}: {:?}",
+                    notes.lines()
+                ),
+            }
+        }
     }
 }

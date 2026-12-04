@@ -205,6 +205,24 @@ mod tests {
         assert!(warned.warning.is_some());
     }
 
+    /// A named `ekCertificate` is read from its file and verified without asking the TPM, and its
+    /// chain names the root. A file that is no certificate is refused (13). Without the option,
+    /// a TPM whose NV cannot be read is unavailable (16), never a TPM without a certificate,
+    /// whose AK would be trusted on first use.
+    #[test]
+    fn the_ek_is_the_named_certificates_or_an_unreadable_tpm_is_unavailable() {
+        let fixture = |name: &str| format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+        let at = ChainTime::At(1_800_000_000); // 2027-01-15
+        let named = |path: String| Tpm2Options { ek_certificate: Some(path), ..Tpm2Options::default() };
+        let mute = super::super::esys::tests::mute_tpm;
+        let trusted_ek = trusted("t", &named(fixture("amd-ftpm-ek-ecc.pem")), at, &mut mute()).unwrap().unwrap();
+        assert_eq!(trusted_ek.anchor_spki, ROOTS[1].spki().unwrap());
+        let e = trusted("t", &named(fixture("pobject-config.yaml")), at, &mut mute()).err().unwrap();
+        assert!(matches!(&e, KmError::Conflict(m) if m.contains("ekCertificate")), "{e}");
+        let e = trusted("t", &Tpm2Options::default(), at, &mut mute()).err().unwrap();
+        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("EK certificate at NV index")), "{e}");
+    }
+
     /// The roots are the files that roots/README.md records. This test pins their SPKI digests
     /// (what a lock pins as the attestation's root, computed with openssl), and build.rs pins
     /// their file hashes, so a substituted root fails twice.

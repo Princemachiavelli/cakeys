@@ -361,17 +361,56 @@ fn an_oaep_proof_tries_the_next_hash_only_when_refused_before_it_began() {
         (code(&o), stderr(&o), calls(&trace, "C_DecryptInit"), calls(&trace, "C_UnwrapKey"))
     };
     // The rule refuses every hash, not only the first, so the exit code comes from the rule,
-    // whatever the module does with the other hashes.
+    // whatever the module does with the other hashes. The refusal of the last hash is the
+    // proof's result, and the message names its call and return value.
     let refused = "rv = \"CKR_MECHANISM_PARAM_INVALID\"";
     let (exit, said, inits, _) = run("init", "r", &format!("[[rule]]\nfn = \"C_DecryptInit\"\n{refused}\n"));
     assert_eq!((exit, inits), (16, 3), "{said}");
+    assert_said!(said, @"error: unavailable: C_Decrypt (proof of possession) on token 'ref': CKR_MECHANISM_PARAM_INVALID: Function::DecryptInit: PKCS11 error: Invalid parameters were supplied to the mechanism specified to the cryptographic operation.  Which parameter values are supported by a given mechanism can vary from token to token.");
     let (exit, said, inits, _) = run("mid", "r", "[[rule]]\nfn = \"C_Decrypt\"\nrv = \"CKR_DEVICE_ERROR\"\n");
     assert_eq!((exit, inits), (16, 1), "{said}");
     let (exit, said, _, unwraps) = run("unwrap", "u", &format!("[[rule]]\nfn = \"C_UnwrapKey\"\n{refused}\n"));
     assert_eq!((exit, unwraps), (16, 3), "{said}");
+    assert_said!(said, @"error: unavailable: C_UnwrapKey (proof of possession) on token 'ref': CKR_MECHANISM_PARAM_INVALID: Function::UnwrapKey: PKCS11 error: Invalid parameters were supplied to the mechanism specified to the cryptographic operation.  Which parameter values are supported by a given mechanism can vary from token to token.");
+    // An unwrap refused as read-only runs again from the first hash in a read-write session,
+    // once: a refusal there too is the proof's result.
+    let read_only = |n: usize| {
+        (1..=n).fold(String::new(), |mut s, c| {
+            let _ = write!(s, "[[rule]]\nfn = \"C_UnwrapKey\"\ncall = {c}\nrv = \"CKR_SESSION_READ_ONLY\"\n\n");
+            s
+        })
+    };
+    let (exit, said, _, unwraps) = run("read-only", "u", &read_only(1));
+    assert_eq!((exit, unwraps), (0, 2), "{said}");
+    let (exit, said, _, unwraps) = run("read-only-twice", "u", &read_only(2));
+    assert_eq!((exit, unwraps), (16, 2), "{said}");
+    assert_said!(said, @"error: unavailable: C_UnwrapKey (proof of possession) on token 'ref': CKR_SESSION_READ_ONLY: Function::UnwrapKey: PKCS11 error: The specified session was unable to accomplish the desired action because it is a read-only session.  This return value has lower priority than CKR_TOKEN_WRITE_PROTECTED.");
     // With no plan, SHA-1 proves on the first try, as before.
     let (exit, said, inits, _) = run("none", "r", "");
     assert_eq!((exit, inits), (0, 1), "{said}");
+}
+
+/// A public key found for an RSA private key that exposes no material of its own must be an RSA
+/// key. Here the key's `CKA_PUBLIC_EXPONENT` is hidden, and both it and its public key object
+/// report a P-256 key (the curve's generator) as their `CKA_PUBLIC_KEY_INFO`, which is the only
+/// public key left to find. The run is a conflict that names both types, before any proof.
+#[test]
+fn a_public_key_of_another_type_is_not_an_rsa_keys_identity() {
+    const P256_G: &str = "3059301306072a8648ce3d020106082a8648ce3d03010703420004\
+                          6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296\
+                          4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
+    let Some(w) = lying("fault-rsa-ec-info") else { return };
+    let (plan, trace) = (w.dir.join("plan.toml"), w.dir.join("trace.jsonl"));
+    let rule = |attribute: &str, does: &str| {
+        format!("[[rule]]\nfn = \"C_GetAttributeValue\"\nof_label = \"r\"\nattribute = \"{attribute}\"\n{does}\n\n")
+    };
+    let rules =
+        rule("CKA_PUBLIC_EXPONENT", "drop = true") + &rule("CKA_PUBLIC_KEY_INFO", &format!("value = \"{P256_G}\""));
+    std::fs::write(&plan, rules).unwrap();
+    let o = w.run_env(&["check", "r", "--token", "ref"], &[("P11_FAULT_PLAN", &plan), ("P11_FAULT_TRACE", &trace)]);
+    assert_eq!(code(&o), 13, "{}", stderr(&o));
+    assert_said!(stderr(&o), @"error: conflict: token 'ref': the public key found for the private key is secp256r1 ([SRI]), but the private key is RSA");
+    assert_eq!(calls(&trace, "C_DecryptInit"), 0, "no proof runs");
 }
 
 /// Refused operations leave nothing behind (docs/DESIGN.md §8.1). A key that was created and then

@@ -21,6 +21,10 @@
 
 mod attest;
 mod ptool;
+// The only way in which a test skips, shared by every crate.
+#[cfg(test)]
+#[path = "../../test-skip.rs"]
+mod test_skip;
 
 use cakeys_core::Result;
 use cakeys_core::config::Options;
@@ -181,5 +185,80 @@ mod tests {
         // had never reached.
         let der128 = [&[0x04, 0x81, 0x80][..], &[0x04; 128]].concat();
         assert!(matches!(fix_ec_point(&der128), Cow::Borrowed(_)));
+    }
+
+    /// The registry gives a module whose manufacturer the tpm2-pkcs11 profiles name this provider,
+    /// under the profiles' family name, which is also how keys.toml names it. A module of another
+    /// manufacturer does not get it.
+    #[test]
+    fn the_registry_selects_the_provider_for_tpm2_pkcs11_modules_only() {
+        use cakeys_pkcs11::Registry;
+        let set = cakeys_profile::Set::activate_embedded().unwrap();
+        let profile = set.find("tpm2-pkcs11/1.10+swtpm").unwrap();
+        let module = |manufacturer: &str| ModuleInfo {
+            path: "/libtpm2_pkcs11.so".into(),
+            hash: None,
+            description: "TPM2.0 Cryptoki".into(),
+            manufacturer: manufacturer.into(),
+            version: "1.10".into(),
+            cryptoki: "2.40".into(),
+        };
+        let (tpm, softhsm) = (module(profile.r#match.manufacturer.as_deref().unwrap()), module("SoftHSM"));
+        let registry = Registry::new().with(Tpm2Pkcs11);
+        assert_eq!(registry.select(None, &tpm).unwrap().name(), profile.family());
+        assert_eq!(registry.select(Some(profile.family()), &softhsm).unwrap().name(), profile.family());
+        assert_ne!(registry.select(None, &softhsm).unwrap().name(), profile.family());
+    }
+
+    /// Through the provider, a P-521 point in the module's short form reads as its DER, and a
+    /// compliant P-256 point reads unchanged.
+    #[test]
+    fn the_provider_repairs_the_modules_ec_point() {
+        let p: &dyn Provider = &Tpm2Pkcs11;
+        let point = [0x04u8; 133];
+        let short = [&[0x04, 0x85][..], &point].concat();
+        assert_eq!(p.ec_point(&short).as_ref(), [&[0x04, 0x81, 0x85][..], &point].concat());
+        let p256 = [&[0x04, 0x41][..], &[0x04; 65]].concat();
+        assert_eq!(p.ec_point(&p256).as_ref(), p256);
+    }
+
+    /// A refused key generation carries the advice to create the key with `tpm2_ptool` and adopt
+    /// it. A refusal about anything else carries no advice.
+    #[test]
+    fn only_a_refused_generation_carries_the_ptool_advice() {
+        let p: &dyn Provider = &Tpm2Pkcs11;
+        let refused = || cakeys_core::KmError::Unsupported("CKM_AES_KEY_GEN".into());
+        let generate = p.hinted(Topic::Generate, refused()).to_string();
+        assert!(generate.contains("tpm2_ptool addkey") && generate.contains("adopt"), "{generate}");
+        for about in [Topic::Create, Topic::Mechanism] {
+            assert_eq!(p.hinted(about, refused()).to_string(), refused().to_string(), "{about:?}");
+        }
+    }
+
+    /// The provider attests private and secret keys, imported ones too, with `TPM2_Certify`.
+    /// Public keys and certificates have no private area to certify.
+    #[test]
+    fn the_provider_attests_keys_with_a_private_area() {
+        let cap = Tpm2Pkcs11.attestation().unwrap();
+        assert_eq!(cap.scheme, Scheme::TpmCertify);
+        assert!(cap.imported);
+        for (class, covered) in [
+            (ObjectClass::PrivateKey, true),
+            (ObjectClass::SecretKey, true),
+            (ObjectClass::PublicKey, false),
+            (ObjectClass::Certificate, false),
+        ] {
+            assert_eq!(cap.classes.contains(&class), covered, "{class:?}");
+        }
+    }
+
+    /// The token's options are checked when it opens: the provider's own names pass, and an
+    /// unknown name is invalid (17).
+    #[test]
+    fn the_provider_checks_its_options() {
+        let options = |text: &str| -> Options { toml::from_str(text).unwrap() };
+        Tpm2Pkcs11.check_options("t", &options("akHandle = \"0x81000017\"")).unwrap();
+        let e = Tpm2Pkcs11.check_options("t", &options("noSuchOption = 1")).unwrap_err();
+        assert!(matches!(&e, cakeys_core::KmError::Validation(m) if m.contains("tokens.t.options")), "{e}");
     }
 }
