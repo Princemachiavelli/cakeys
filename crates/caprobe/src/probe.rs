@@ -1723,3 +1723,29 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod untested_tests {
+    use super::*;
+
+    /// An advertised mechanism gets an `unprobed` entry only when no operation probe tried it and
+    /// no row measured it: either one is enough. A mechanism whose signature the host verified
+    /// once is measured, also when it signed elsewhere where the host had no verifier.
+    #[test]
+    fn tried_or_measured_or_verified_once_is_no_untested_entry() {
+        let mut ops = Ops::default();
+        ops.record_signed(MechanismType::SHA256_RSA_PKCS, "RSA-2048", Ok(false));
+        ops.record_signed(MechanismType::SHA256_RSA_PKCS, "RSA-3072", Ok(true));
+        ops.record(MechanismType::ECDSA, "secp256r1", Ok(()));
+        let mut out = Profile::new("t/1".into(), Mode::Observed);
+        out.advertise = ["CKM_SHA256_RSA_PKCS", "CKM_ECDSA", "CKM_AES_GCM", "CKM_AES_CTR"].map(str::to_owned).into();
+        let mut draft = Draft::new(out);
+        draft.tried = Some(["CKM_SHA256_RSA_PKCS", "CKM_ECDSA"].map(str::to_owned).into());
+        let crypt = Capability::Crypt { mechanism: "CKM_AES_GCM".into(), key_type: KeyKind::Aes, bytes: 32 };
+        draft.yes(crypt, Checked::unverified(), None);
+        assert_eq!(ops.finish(&mut draft), Vec::<String>::new());
+        let p = draft.finish();
+        let untested: Vec<(&str, Why)> = p.untested.mechanisms.iter().map(|(m, u)| (m.as_str(), u.why)).collect();
+        assert_eq!(untested, [("CKM_AES_CTR", Why::Unprobed)]);
+    }
+}
