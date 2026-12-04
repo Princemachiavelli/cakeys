@@ -41,25 +41,25 @@ advertise = [
 add = ["CKM_SHA384_RSA_PKCS", "CKM_SHA512_RSA_PKCS"]
 
 [untested]
-"CKM_AES_CBC" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_AES_CBC_PAD" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_AES_CFB128" = { why = "cryptoki", note = "the pinned cryptoki has no name or parameter type for it; see profiles/layers/cryptoki.toml" }
-"CKM_AES_CTR" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_AES_ECB" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_ECDSA_SHA1" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_ECDSA_SHA384" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_ECDSA_SHA512" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_RSA_X_509" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS_PSS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA256" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA256_HMAC" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_SHA384" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA384_RSA_PKCS_PSS" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_SHA512" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA512_RSA_PKCS_PSS" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_SHA_1" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA_1_HMAC" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_AES_CBC = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_AES_CBC_PAD = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_AES_CFB128 = { why = "cryptoki", note = "the pinned cryptoki has no name or parameter type for it; see profiles/layers/cryptoki.toml" }
+CKM_AES_CTR = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_AES_ECB = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_ECDSA_SHA1 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_ECDSA_SHA384 = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_ECDSA_SHA512 = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_RSA_X_509 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS_PSS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA256_HMAC = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA384_RSA_PKCS_PSS = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA512_RSA_PKCS_PSS = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_SHA_1 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA_1_HMAC = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
 "decrypt.rsa-oaep.SHA-512" = { why = "device", note = "CKR_GENERAL_ERROR" }
 "derive.ecdh.sealed" = { why = "device", note = "derives into a sealed secret, but HMAC with it fails: CKR_GENERAL_ERROR" }
 "generate.CKK_EC.secp521r1" = { why = "device", note = "generation refused: CKR_GENERAL_ERROR" }
@@ -108,49 +108,49 @@ mechanisms = ["CKM_AES_KEY_GEN"]
 "prove.pop-sign.CKK_EC.secp256r1" = { answer = "yes", by = "host" }
 "prove.pop-sign.CKK_RSA.1024" = { answer = "yes", by = "host" }
 "prove.pop-sign.CKK_RSA.2048" = { answer = "yes", by = "host" }
-"prove.pop-unwrap.CKK_RSA.1024" = { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }
-"prove.pop-unwrap.CKK_RSA.2048" = { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = "unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = \"token-asserted\"" }
+"prove.pop-unwrap.CKK_RSA.1024" = { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = 'unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = "token-asserted"' }
+"prove.pop-unwrap.CKK_RSA.2048" = { answer = "no", by = "module", rv = "CKR_FUNCTION_NOT_SUPPORTED", evidence = 'unsupported: the token refused to unwrap with the private key (CKR_FUNCTION_NOT_SUPPORTED: Function::UnwrapKey); proving possession needs CKA_UNWRAP, or opt in with binding = "token-asserted"' }
 "create.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "create.CKO_DATA" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "unsupported: C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }
 
-[reported."CKK_RSA"]
+[reported.CKK_RSA]
 min-bits = 1024
 max-bits = 2048
 
 [mechanism-info]
-"CKM_AES_CBC" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_CBC_PAD" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_CFB128" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_CTR" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_ECB" = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_AES_KEY_GEN" = { min = 16, max = 32, flags = ["hardware", "generate"] }
-"CKM_ECDH1_DERIVE" = { min = 256, max = 384, flags = ["hardware"] }
-"CKM_ECDSA" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA1" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA256" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA384" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_ECDSA_SHA512" = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
-"CKM_EC_KEY_PAIR_GEN" = { min = 256, max = 384, flags = ["hardware", "generate-key-pair"] }
-"CKM_RSA_PKCS" = { min = 1024, max = 2048, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
-"CKM_RSA_PKCS_KEY_PAIR_GEN" = { min = 1024, max = 2048, flags = ["hardware", "generate-key-pair"] }
-"CKM_RSA_PKCS_OAEP" = { min = 1024, max = 2048, flags = ["hardware", "encrypt", "decrypt"] }
-"CKM_RSA_PKCS_PSS" = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
-"CKM_RSA_X_509" = { min = 1024, max = 2048, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
-"CKM_SHA1_RSA_PKCS" = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA1_RSA_PKCS_PSS" = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA256" = { min = 0, max = 0, flags = [] }
-"CKM_SHA256_HMAC" = { min = 32, max = 32, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA256_RSA_PKCS" = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA256_RSA_PKCS_PSS" = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA384" = { min = 0, max = 0, flags = [] }
-"CKM_SHA384_RSA_PKCS_PSS" = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA512" = { min = 0, max = 0, flags = [] }
-"CKM_SHA512_RSA_PKCS_PSS" = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
-"CKM_SHA_1" = { min = 0, max = 0, flags = [] }
-"CKM_SHA_1_HMAC" = { min = 20, max = 20, flags = ["hardware", "sign", "verify"] }
+CKM_AES_CBC = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_CBC_PAD = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_CFB128 = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_CTR = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_ECB = { min = 16, max = 32, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_AES_KEY_GEN = { min = 16, max = 32, flags = ["hardware", "generate"] }
+CKM_ECDH1_DERIVE = { min = 256, max = 384, flags = ["hardware"] }
+CKM_ECDSA = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA1 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA256 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA384 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_ECDSA_SHA512 = { min = 256, max = 384, flags = ["hardware", "sign", "verify"] }
+CKM_EC_KEY_PAIR_GEN = { min = 256, max = 384, flags = ["hardware", "generate-key-pair"] }
+CKM_RSA_PKCS = { min = 1024, max = 2048, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
+CKM_RSA_PKCS_KEY_PAIR_GEN = { min = 1024, max = 2048, flags = ["hardware", "generate-key-pair"] }
+CKM_RSA_PKCS_OAEP = { min = 1024, max = 2048, flags = ["hardware", "encrypt", "decrypt"] }
+CKM_RSA_PKCS_PSS = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
+CKM_RSA_X_509 = { min = 1024, max = 2048, flags = ["hardware", "encrypt", "decrypt", "sign", "verify"] }
+CKM_SHA1_RSA_PKCS = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
+CKM_SHA1_RSA_PKCS_PSS = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
+CKM_SHA256 = { min = 0, max = 0, flags = [] }
+CKM_SHA256_HMAC = { min = 32, max = 32, flags = ["hardware", "sign", "verify"] }
+CKM_SHA256_RSA_PKCS = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
+CKM_SHA256_RSA_PKCS_PSS = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
+CKM_SHA384 = { min = 0, max = 0, flags = [] }
+CKM_SHA384_RSA_PKCS_PSS = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
+CKM_SHA512 = { min = 0, max = 0, flags = [] }
+CKM_SHA512_RSA_PKCS_PSS = { min = 1024, max = 2048, flags = ["hardware", "sign", "verify"] }
+CKM_SHA_1 = { min = 0, max = 0, flags = [] }
+CKM_SHA_1_HMAC = { min = 20, max = 20, flags = ["hardware", "sign", "verify"] }
 
 [claims]
-"interface" = "Cryptoki 2.40"
+interface = "Cryptoki 2.40"
 "objects.hardware-features" = "0"
 "objects.profiles" = "0"
 "objects.validation" = "0"
@@ -185,28 +185,28 @@ class = "CKO_SECRET_KEY"
 key-types = ["CKK_SHA_1_HMAC", "CKK_SHA256_HMAC"]
 
 [notes]
-"CKM_AES_KEY_GEN" = "advertised but generation fails: CKR_FUNCTION_NOT_SUPPORTED"
-"CKM_SHA384_RSA_PKCS" = "not listed; works"
-"CKM_SHA512_RSA_PKCS" = "not listed; works"
-"cryptoki" = "the module reports Cryptoki 2.40"
+CKM_AES_KEY_GEN = "advertised but generation fails: CKR_FUNCTION_NOT_SUPPORTED"
+CKM_SHA384_RSA_PKCS = "not listed; works"
+CKM_SHA512_RSA_PKCS = "not listed; works"
+cryptoki = "the module reports Cryptoki 2.40"
 "derive.destroy" = "secp256r1: the sealed derived secret cannot be destroyed: CKR_FUNCTION_FAILED"
 
-[manual."data-objects"]
+[manual.data-objects]
 finding = "tpm2-pkcs11 creates a data object only with CKA_PRIVATE = true (it seals CKA_VALUE), and camigrate moves no private data object (cakeys identifies one only when its spec declares CKA_PRIVATE = true: a value hash in the lock would let anyone guess a guessable value offline). So no public-accepts row for CKO_DATA: a data object cannot move to this module."
 evidence = "[src] tpm2-pkcs11 1.10.1 src/lib/object.c handle_data_object: 'CKA_PRIVATE cannot be CK_FALSE' (CKR_ATTRIBUTE_VALUE_INVALID); [run] crates/camigrate/tests/dry_run.rs planting a public data object on swtpm, 2026-11-14"
 
-[manual."hash-algorithms"]
+[manual.hash-algorithms]
 finding = "The TPM implements SHA-1 and SHA-256 only (no SHA-384 or SHA-512; PCR banks sha1 and sha256), which is why tpm2-pkcs11's SHA-384/512 ECDSA and RSA-PSS fail here with 'structure is the wrong size' from TPM2_Sign. Its curves are NIST P-256, P-384 and BN-P256 (which cakeys does not name). The [migration] rows are claims sized to this, not tested: tpm2_ptool import of P-384, RSA-2048 and SHA-1/SHA-256 HMAC keys."
 evidence = "[run] `tpm2_getcap algorithms`, `ecc-curves`, `pcrs` on an AMD Ryzen 7 5700G fTPM (TPM2_PT_MANUFACTURER AMD, firmware 3.87.0.5), 2026-11-13"
 
-[manual."resource-manager"]
+[manual.resource-manager]
 finding = "Through the kernel resource manager alone (TCTI device:/dev/tpmrm0), the write probe exhausts its 3 transient-object slots per connection: tpm2-pkcs11 keeps objects loaded, and the ones it cannot destroy after a failed C_SignInit (derive.destroy) are never flushed. The kernel logs 'out of slots', every later ESAPI call fails, and the probe would record false refusals. Probed through a private tpm2-abrmd over /dev/tpmrm0, which swaps objects in and out, like the swtpm harness. The probe regenerates identically only on a fresh store: an earlier run's undestroyable objects change what the next one can do."
 evidence = "[run] kernel log 'tpm2_map_response_header: out of slots for 0x80000003' and Esys 'tcti:IO failure' then 'Function called in the wrong order', 2026-11-13; four runs compared"
 
-[manual."store"]
+[manual.store]
 finding = "Probed on a dedicated tpm2-pkcs11 store created with `tpm2_ptool init --transient-parent tpm2-tools-ecc-default`: nothing persistent or in NV on the TPM, the platform's own handles (0x81000001, 0x81000002, the EK 0x81010001) and its NV indices untouched, and no wrong PIN tried (DA lockout counter 0 before and after). The tpm-certify attestation needs a persistent primary, so it is not available on such a store and was not tested here."
 evidence = "[run] tpm2_getcap handles-persistent, handles-nv-index and properties-variable before and after, 2026-11-13; crates/tpm2-pkcs11/src/attest/store.rs parse_parent"
 
-[manual."unwraps"]
-finding = "C_UnwrapKey is CKR_FUNCTION_NOT_SUPPORTED, though key generation accepts CKA_UNWRAP = true: an unwrap-only RSA key generates, and its pop-unwrap proof then fails. So binding = \"pop-unwrap\" is refused (15) before anything is generated; a tpm2-pkcs11 transport key would prove possession with pop-decrypt, and no sealed import reaches this module anyway (unwraps = false)."
+[manual.unwraps]
+finding = 'C_UnwrapKey is CKR_FUNCTION_NOT_SUPPORTED, though key generation accepts CKA_UNWRAP = true: an unwrap-only RSA key generates, and its pop-unwrap proof then fails. So binding = "pop-unwrap" is refused (15) before anything is generated; a tpm2-pkcs11 transport key would prove possession with pop-decrypt, and no sealed import reaches this module anyway (unwraps = false).'
 evidence = "[run] crates/cli/tests/ftpm.rs unwrap_only_keys_cannot_prove_possession on the AMD fTPM (firmware 3.87.0.5) through nix/ftpm-test-env.sh, before the up-front refusal, 2026-11-13: persistent handles and DA lockout counter (0) unchanged"

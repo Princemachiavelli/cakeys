@@ -95,20 +95,20 @@ advertise = [
 add = ["CKM_ECDSA_SHA224", "CKM_SHA224_RSA_PKCS"]
 
 [untested]
-"CKM_AES_CFB128" = { why = "cryptoki", note = "the pinned cryptoki has no name or parameter type for it; see profiles/layers/cryptoki.toml" }
-"CKM_ECDSA_SHA1" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_HASH_ML_DSA" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_HASH_SLH_DSA" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_HKDF_DATA" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_RSA_X_509" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA1_RSA_PKCS_PSS" = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-"CKM_SHA256" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA384" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA512" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SHA_1" = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"CKM_SP800_108_COUNTER_KDF" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"CKM_SP800_108_FEEDBACK_KDF" = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_AES_CFB128 = { why = "cryptoki", note = "the pinned cryptoki has no name or parameter type for it; see profiles/layers/cryptoki.toml" }
+CKM_ECDSA_SHA1 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_HASH_ML_DSA = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_HASH_SLH_DSA = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_HKDF_DATA = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_RSA_X_509 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA1_RSA_PKCS_PSS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
+CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SHA_1 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
+CKM_SP800_108_COUNTER_KDF = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_SP800_108_FEEDBACK_KDF = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
 "generate.CKK_EC.brainpoolP256r1" = { why = "device", note = "generation refused: CKR_GENERAL_ERROR" }
 "generate.CKK_EC.brainpoolP384r1" = { why = "device", note = "generation refused: CKR_GENERAL_ERROR" }
 "generate.CKK_EC.secp256k1" = { why = "device", note = "generation refused: CKR_GENERAL_ERROR" }
@@ -406,98 +406,98 @@ firmware = "1.5"
 "attr.read.CKA_LOCAL.CKK_AES" = { answer = "yes", by = "host" }
 "attr.read.CKA_NEVER_EXTRACTABLE.CKK_AES" = { answer = "yes", by = "host" }
 
-[reported."CKK_RSA"]
+[reported.CKK_RSA]
 min-bits = 1024
 max-bits = 16384
 
 [mechanism-info]
-"CKM_AES_CBC" = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_AES_CBC_ENCRYPT_DATA" = { min = 16, max = 32, flags = ["derive"] }
-"CKM_AES_CBC_PAD" = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_AES_CFB128" = { min = 16, max = 32, flags = ["encrypt", "decrypt"] }
-"CKM_AES_CMAC" = { min = 16, max = 32, flags = ["sign", "verify"] }
-"CKM_AES_CTR" = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_AES_ECB" = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_AES_GCM" = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_AES_KEY_GEN" = { min = 16, max = 32, flags = ["generate"] }
-"CKM_AES_KEY_WRAP" = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_AES_KEY_WRAP_KWP" = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_CONCATENATE_BASE_AND_DATA" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_CONCATENATE_BASE_AND_KEY" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_CONCATENATE_DATA_AND_BASE" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_ECDH1_DERIVE" = { min = 256, max = 521, flags = ["derive"] }
-"CKM_ECDSA" = { min = 256, max = 521, flags = ["sign", "verify"] }
-"CKM_ECDSA_SHA1" = { min = 256, max = 521, flags = ["sign", "verify"] }
-"CKM_ECDSA_SHA256" = { min = 256, max = 521, flags = ["sign", "verify"] }
-"CKM_ECDSA_SHA384" = { min = 256, max = 521, flags = ["sign", "verify"] }
-"CKM_ECDSA_SHA512" = { min = 256, max = 521, flags = ["sign", "verify"] }
-"CKM_EC_EDWARDS_KEY_PAIR_GEN" = { min = 256, max = 456, flags = ["generate-key-pair"] }
-"CKM_EC_KEY_PAIR_GEN" = { min = 256, max = 521, flags = ["generate-key-pair"] }
-"CKM_EC_MONTGOMERY_KEY_PAIR_GEN" = { min = 256, max = 448, flags = ["generate-key-pair"] }
-"CKM_EDDSA" = { min = 256, max = 456, flags = ["sign", "verify"] }
-"CKM_EXTRACT_KEY_FROM_KEY" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_GENERIC_SECRET_KEY_GEN" = { min = 0, max = 0, flags = ["generate"] }
-"CKM_HASH_ML_DSA" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA224" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA256" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA384" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA3_224" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA3_256" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA3_384" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA3_512" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_ML_DSA_SHA512" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA224" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA256" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA384" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA3_224" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA3_256" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA3_384" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA3_512" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HASH_SLH_DSA_SHA512" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_HKDF_DATA" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_HKDF_DERIVE" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_HKDF_KEY_GEN" = { min = 0, max = 0, flags = ["generate"] }
-"CKM_ML_DSA" = { min = 1312, max = 2592, flags = ["sign", "verify"] }
-"CKM_ML_DSA_KEY_PAIR_GEN" = { min = 1312, max = 2592, flags = ["generate-key-pair"] }
-"CKM_ML_KEM" = { min = 800, max = 1568, flags = [] }
-"CKM_ML_KEM_KEY_PAIR_GEN" = { min = 800, max = 1568, flags = ["generate-key-pair"] }
-"CKM_RSA_PKCS" = { min = 1024, max = 16384, flags = ["encrypt", "decrypt", "sign", "verify", "wrap", "unwrap"] }
-"CKM_RSA_PKCS_KEY_PAIR_GEN" = { min = 1024, max = 16384, flags = ["generate-key-pair"] }
-"CKM_RSA_PKCS_OAEP" = { min = 1024, max = 16384, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-"CKM_RSA_PKCS_PSS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_RSA_X_509" = { min = 1024, max = 16384, flags = ["encrypt", "decrypt", "sign", "verify", "wrap", "unwrap"] }
-"CKM_SHA1_RSA_PKCS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA1_RSA_PKCS_PSS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA224_HMAC" = { min = 0, max = 0, flags = ["sign", "verify"] }
-"CKM_SHA224_KEY_GEN" = { min = 0, max = 0, flags = ["generate"] }
-"CKM_SHA256" = { min = 0, max = 0, flags = [] }
-"CKM_SHA256_HMAC" = { min = 0, max = 0, flags = ["sign", "verify"] }
-"CKM_SHA256_KEY_GEN" = { min = 0, max = 0, flags = ["generate"] }
-"CKM_SHA256_RSA_PKCS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA256_RSA_PKCS_PSS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA384" = { min = 0, max = 0, flags = [] }
-"CKM_SHA384_HMAC" = { min = 0, max = 0, flags = ["sign", "verify"] }
-"CKM_SHA384_KEY_GEN" = { min = 0, max = 0, flags = ["generate"] }
-"CKM_SHA384_RSA_PKCS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA384_RSA_PKCS_PSS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA512" = { min = 0, max = 0, flags = [] }
-"CKM_SHA512_HMAC" = { min = 0, max = 0, flags = ["sign", "verify"] }
-"CKM_SHA512_KEY_GEN" = { min = 0, max = 0, flags = ["generate"] }
-"CKM_SHA512_RSA_PKCS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA512_RSA_PKCS_PSS" = { min = 1024, max = 16384, flags = ["sign", "verify"] }
-"CKM_SHA_1" = { min = 0, max = 0, flags = [] }
-"CKM_SHA_1_HMAC" = { min = 0, max = 0, flags = ["sign", "verify"] }
-"CKM_SHA_1_KEY_GEN" = { min = 0, max = 0, flags = ["generate"] }
-"CKM_SLH_DSA" = { min = 32, max = 64, flags = ["sign", "verify"] }
-"CKM_SLH_DSA_KEY_PAIR_GEN" = { min = 32, max = 64, flags = ["generate-key-pair"] }
-"CKM_SP800_108_COUNTER_KDF" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_SP800_108_FEEDBACK_KDF" = { min = 0, max = 4294967295, flags = ["derive"] }
-"CKM_XOR_BASE_AND_DATA" = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_AES_CBC = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_AES_CBC_ENCRYPT_DATA = { min = 16, max = 32, flags = ["derive"] }
+CKM_AES_CBC_PAD = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_AES_CFB128 = { min = 16, max = 32, flags = ["encrypt", "decrypt"] }
+CKM_AES_CMAC = { min = 16, max = 32, flags = ["sign", "verify"] }
+CKM_AES_CTR = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_AES_ECB = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_AES_GCM = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_AES_KEY_GEN = { min = 16, max = 32, flags = ["generate"] }
+CKM_AES_KEY_WRAP = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_AES_KEY_WRAP_KWP = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_CONCATENATE_BASE_AND_DATA = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_CONCATENATE_BASE_AND_KEY = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_CONCATENATE_DATA_AND_BASE = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_ECDH1_DERIVE = { min = 256, max = 521, flags = ["derive"] }
+CKM_ECDSA = { min = 256, max = 521, flags = ["sign", "verify"] }
+CKM_ECDSA_SHA1 = { min = 256, max = 521, flags = ["sign", "verify"] }
+CKM_ECDSA_SHA256 = { min = 256, max = 521, flags = ["sign", "verify"] }
+CKM_ECDSA_SHA384 = { min = 256, max = 521, flags = ["sign", "verify"] }
+CKM_ECDSA_SHA512 = { min = 256, max = 521, flags = ["sign", "verify"] }
+CKM_EC_EDWARDS_KEY_PAIR_GEN = { min = 256, max = 456, flags = ["generate-key-pair"] }
+CKM_EC_KEY_PAIR_GEN = { min = 256, max = 521, flags = ["generate-key-pair"] }
+CKM_EC_MONTGOMERY_KEY_PAIR_GEN = { min = 256, max = 448, flags = ["generate-key-pair"] }
+CKM_EDDSA = { min = 256, max = 456, flags = ["sign", "verify"] }
+CKM_EXTRACT_KEY_FROM_KEY = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_GENERIC_SECRET_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_HASH_ML_DSA = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA224 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA256 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA384 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA3_224 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA3_256 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA3_384 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA3_512 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_ML_DSA_SHA512 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA224 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA256 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA384 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA3_224 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA3_256 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA3_384 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA3_512 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HASH_SLH_DSA_SHA512 = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_HKDF_DATA = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_HKDF_DERIVE = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_HKDF_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_ML_DSA = { min = 1312, max = 2592, flags = ["sign", "verify"] }
+CKM_ML_DSA_KEY_PAIR_GEN = { min = 1312, max = 2592, flags = ["generate-key-pair"] }
+CKM_ML_KEM = { min = 800, max = 1568, flags = [] }
+CKM_ML_KEM_KEY_PAIR_GEN = { min = 800, max = 1568, flags = ["generate-key-pair"] }
+CKM_RSA_PKCS = { min = 1024, max = 16384, flags = ["encrypt", "decrypt", "sign", "verify", "wrap", "unwrap"] }
+CKM_RSA_PKCS_KEY_PAIR_GEN = { min = 1024, max = 16384, flags = ["generate-key-pair"] }
+CKM_RSA_PKCS_OAEP = { min = 1024, max = 16384, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
+CKM_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_RSA_X_509 = { min = 1024, max = 16384, flags = ["encrypt", "decrypt", "sign", "verify", "wrap", "unwrap"] }
+CKM_SHA1_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA1_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA224_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
+CKM_SHA224_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA256 = { min = 0, max = 0, flags = [] }
+CKM_SHA256_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
+CKM_SHA256_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA256_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA256_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA384 = { min = 0, max = 0, flags = [] }
+CKM_SHA384_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
+CKM_SHA384_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA384_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA384_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA512 = { min = 0, max = 0, flags = [] }
+CKM_SHA512_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
+CKM_SHA512_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA512_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA512_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
+CKM_SHA_1 = { min = 0, max = 0, flags = [] }
+CKM_SHA_1_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
+CKM_SHA_1_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SLH_DSA = { min = 32, max = 64, flags = ["sign", "verify"] }
+CKM_SLH_DSA_KEY_PAIR_GEN = { min = 32, max = 64, flags = ["generate-key-pair"] }
+CKM_SP800_108_COUNTER_KDF = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_SP800_108_FEEDBACK_KDF = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_XOR_BASE_AND_DATA = { min = 0, max = 4294967295, flags = ["derive"] }
 "unknown 8007678c" = { min = 0, max = 4294967295, flags = ["derive"] }
 
 [claims]
-"interface" = "Cryptoki 3.2"
+interface = "Cryptoki 3.2"
 "objects.hardware-features" = "0"
 "objects.profiles" = "0"
 "objects.validation" = "0"
@@ -507,11 +507,11 @@ max-bits = 16384
 "token.pin-length" = "8-0"
 
 [notes]
-"CKM_ECDSA_SHA224" = "not listed; works"
-"CKM_SHA224_RSA_PKCS" = "not listed; works"
-"cryptoki" = "the module reports Cryptoki 3.2"
+CKM_ECDSA_SHA224 = "not listed; works"
+CKM_SHA224_RSA_PKCS = "not listed; works"
+cryptoki = "the module reports Cryptoki 3.2"
 "mechanism-info.CKM_AES_KEY_GEN" = "generates 8, 48, 64 bytes, outside the 16..32 it reports"
 
-[manual."trusted-wrap"]
+[manual.trusted-wrap]
 finding = "A CKA_WRAP_WITH_TRUSTED key is refused under any untrusted wrapping key (CKR_WRAPPING_KEY_HANDLE_INVALID), and the SO can create a CKA_TRUSTED AES key, but no RSA public key can carry CKA_TRUSTED (CKR_ATTRIBUTE_TYPE_INVALID when the SO creates one; CKR_ACTION_PROHIBITED when set later), and there is no CKM_RSA_AES_KEY_WRAP. A trusted key-encryption key could never leave toward a transport key, so such a key cannot move from kryoptic at all: `enforced` is impossible with it as the source."
 evidence = "[run] one-off test programs on a scratch kryoptic 1.5.4 token, 2026-11-14 (docs/CAMIGRATE.md phase 3b; not kept in the repository): a PyKCS11 script that tried each step — the SO setting CKA_TRUSTED on an existing key and creating trusted RSA and AES keys, and wrapping a CKA_WRAP_WITH_TRUSTED key under trusted and untrusted keys — and recorded each return code"

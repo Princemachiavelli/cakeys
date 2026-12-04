@@ -85,6 +85,9 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 quint-connect = "=0.1.2"
 thiserror = "2"
 toml = "1"
+# The profile writer (crates/caprobe/src/emit.rs): serde serializes the profile into a document,
+# whose sections and rows it then lays out.
+toml_edit = { version = "0.25", features = ["serde"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 ecdsa = { version = "0.17", default-features = false, features = ["std", "algorithm"] }
 aes = "0.9"
