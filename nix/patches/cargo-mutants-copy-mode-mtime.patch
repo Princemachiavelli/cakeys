@@ -1,0 +1,28 @@
+--- a/src/copy_tree.rs
++++ b/src/copy_tree.rs
+@@ -32,6 +32,25 @@
+ /// Returns the number of bytes copied.
+ #[cfg(not(target_env = "musl"))] // https://github.com/sourcefrog/cargo-mutants/issues/581, musl copy file syscall is non-standard.
+ fn copy_file(src: &Path, dest: &Path, reflink_supported: &AtomicBool) -> Result<u64> {
++    let bytes = copy_file_contents(src, dest, reflink_supported)?;
++    // Outside macOS (below), the copy keeps the source's mode and mtime, as `cp -p` would. A
++    // reflink makes a new file with the default mode, so a copied build script or test binary
++    // could not be executed; and cargo takes a dependency whose output is newer than its
++    // dependent's for changed, so with fresh mtimes a copied target/ is mostly rebuilt.
++    #[cfg(not(target_os = "macos"))]
++    {
++        let metadata = fs::metadata(src)
++            .with_context(|| format!("Failed to get metadata for {}", src.display()))?;
++        fs::set_permissions(dest, metadata.permissions())
++            .with_context(|| format!("set_permissions {}", dest.display()))?;
++        filetime::set_file_mtime(dest, filetime::FileTime::from_last_modification_time(&metadata))
++            .with_context(|| format!("set_file_mtime {}", dest.display()))?;
++    }
++    Ok(bytes)
++}
++
++#[cfg(not(target_env = "musl"))]
++fn copy_file_contents(src: &Path, dest: &Path, reflink_supported: &AtomicBool) -> Result<u64> {
+     // Try reflink first if we haven't determined it's not supported
+     if reflink_supported.load(Ordering::Relaxed) {
+         match reflink::reflink(src, dest) {
