@@ -1531,4 +1531,68 @@ pub(crate) mod tests {
         let e = session_attributes(&mut ctx, salted, true).unwrap_err();
         assert!(matches!(&e, KmError::Unavailable(m) if m.contains("salted session's attributes")), "{e}");
     }
+
+    /// On the software TPM: no Attestation Key is made outside `lock` (`provision`), and a read
+    /// that finds none is unavailable (16) and leaves the handle free. Under `lock` the key is made,
+    /// and a later read finds the same key without `provision`.
+    #[test]
+    fn swtpm_an_attestation_key_is_made_only_under_lock() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_an_attestation_key_is_made_only_under_lock", false) else {
+            return;
+        };
+        let mut ctx = tpm.esys();
+        let handle = 0x8100_0020;
+        for _ in 0..2 {
+            let e = attestation_key(&mut ctx, handle, false).unwrap_err();
+            assert!(matches!(&e, KmError::Unavailable(m) if m.contains("`lock` provisions it")), "{e}");
+        }
+        let (_, made, name) = attestation_key(&mut ctx, handle, true).unwrap();
+        let (_, read, again) = attestation_key(&mut ctx, handle, false).unwrap();
+        assert_eq!((read, again), (made, name));
+    }
+
+    /// The swtpm keeps no EK certificate in NV: the read finds neither index and says so (`None`),
+    /// so the AK is trusted on first use.
+    #[test]
+    fn swtpm_nv_holds_no_ek_certificate() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_nv_holds_no_ek_certificate", false) else { return };
+        assert_eq!(nv_ek_certificate(&mut tpm.esys()).unwrap(), None);
+    }
+
+    /// On the software TPM, the AK activates a credential made to the TPM's own EK and bound to the
+    /// AK's Name. The EK is created again only for the key that the certificate names. A
+    /// credential bound to another Name is refused by the TPM (13), and an activation that fails
+    /// for another reason (an `ek` that is no decryption key) is unavailable (16).
+    #[test]
+    fn swtpm_an_ak_activates_a_credential_to_its_ek() {
+        let Some(tpm) = super::super::swtpm::tpm("swtpm_an_ak_activates_a_credential_to_its_ek", false) else {
+            return;
+        };
+        let mut ctx = tpm.esys();
+        let (ak, ak_public, _) = attestation_key(&mut ctx, 0x8100_0021, true).unwrap();
+        let template =
+            ek::create_ek_public_from_default_template_2(AsymmetricAlgorithmSelection::Ecc(EccCurve::NistP256), None)
+                .unwrap();
+        let created = ctx
+            .execute_with_session(Some(AuthSession::Password), |c| {
+                c.create_primary(Hierarchy::Endorsement, template, None, None, None, None)
+            })
+            .unwrap();
+        ctx.flush_context(created.key_handle.into()).unwrap();
+        let ek_spki = material_of(&created.out_public).unwrap().spki.unwrap();
+        let ak_spki = material_of(&ak_public).unwrap().spki.unwrap();
+        let e = endorsement_key(&mut ctx, &ak_spki).unwrap_err();
+        assert_eq!(e.exit_code(), 13, "{e}");
+        let ek = endorsement_key(&mut ctx, &ek_spki).unwrap();
+        activate(&mut ctx, ak, &ak_public, ek, &ek_spki).unwrap();
+        let secret = [7u8; 32];
+        let other = created.out_public.marshall().unwrap();
+        let cred = credential::make_credential(&ek_spki, &other, &secret).unwrap();
+        let e = activate_with_ek(&mut ctx, ak, ek, cred).unwrap_err();
+        assert!(matches!(&e, KmError::Conflict(m) if m.contains("refused the credential")), "{e}");
+        let cred = credential::make_credential(&ek_spki, &ak_public.marshall().unwrap(), &secret).unwrap();
+        let e = activate_with_ek(&mut ctx, ak, ak, cred).unwrap_err();
+        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("TPM2_ActivateCredential")), "{e}");
+        ctx.flush_context(ek.into()).unwrap();
+    }
 }

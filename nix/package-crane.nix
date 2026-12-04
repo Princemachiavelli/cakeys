@@ -207,6 +207,12 @@ let
   #   the unmutated suite's, itself minutes. null: cargo-mutants' own, from the unmutated run.
   # Every scope's directory also holds all-mutants.json, the scope's every mutant whatever the
   # diff, shard or earlier report left out (`--list`): the gate numbers identical keys with it.
+  #
+  # `tpmTested` are the packages whose own tests open the software TPM (cakeys-tpm2-pkcs11's
+  # `swtpm_*` tests, src/attest/swtpm.rs): nix/test-tokens.sh starts a swtpm for them in every
+  # run of that package's tests, so their mutants meet a TPM in the unit tier too. Under cargo
+  # test a test binary gets one swtpm, which its tests share one at a time.
+  tpmTested = [ "cakeys-tpm2-pkcs11" ];
   mutants =
     {
       scopes,
@@ -236,6 +242,11 @@ let
           # takes its own (camigrate's and caprobe's tests hold their feature to the patched
           # binding), not the other tools'.
           own = lib.filter (f: lib.hasPrefix "${package}/" f) common.features;
+          # A package of `tpmTested` meets the software TPM in its own tests too: its variables,
+          # for this scope's runs only, so no other package's suites switch on.
+          tpm = lib.optionalString (!tokens && lib.elem package tpmTested) (
+            lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${lib.escapeShellArg v} ") common.tpmEnv)
+          );
         in
         ''
           code=0
@@ -249,7 +260,7 @@ let
               done
             done
           ''}
-          cargo mutants ${select} ${lib.optionalString (workspace || tokens) "--test-workspace=true"} \
+          ${tpm}cargo mutants ${select} ${lib.optionalString (workspace || tokens) "--test-workspace=true"} \
             --no-shuffle --colors never ${if tokens then "--in-place" else "--jobs ${toString jobs}"} \
             ${lib.optionalString (inDiff != null) "--in-diff ${inDiff}"} \
             ${
@@ -317,10 +328,9 @@ let
             cargo-mutants
             quint
           ]
-          ++ lib.optionals tokens (common.args.nativeCheckInputs ++ [ cargo-nextest ]);
-      }
-      // lib.optionalAttrs tokens {
-        # A token set per test, as the check phase and the coverage report run them.
+          ++ (if tokens then common.args.nativeCheckInputs ++ [ cargo-nextest ] else common.tpmCheckInputs);
+        # A token set per test, as the check phase and the coverage report run them; a swtpm for
+        # the tests of a `tpmTested` package that open one; for any other test, the test as it is.
         ${runner} = "bash ${./test-tokens.sh}";
       }
       // {
@@ -539,11 +549,15 @@ craneLib.buildPackage (
       #   nix build --impure --expr \
       #     "(builtins.getFlake \"git+file://$PWD\").packages.x86_64-linux.cakeys-crane.mutantsOf { package = \"camigrate\"; files = [ \"crates/camigrate/src/host.rs\" ]; }"
       mutants = mutants { scopes = mutantsScopes.unit; };
+      # `tokens = false` runs the scope against its package's own tests alone, as the unit tier does.
       mutantsOf =
-        scope:
+        {
+          tokens ? true,
+          ...
+        }@scope:
         mutants {
-          scopes = [ scope ];
-          tokens = true;
+          scopes = [ (removeAttrs scope [ "tokens" ]) ];
+          inherit tokens;
         };
       # The gate's runs (.github/workflows/mutants.yml, scripts/mutants-diff.sh): `mutantsTier
       # { tier; diff ? null; shard ? null; iterate ? …; }` above; `mutantsDiff` is it over a diff,
