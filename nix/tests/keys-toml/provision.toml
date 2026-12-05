@@ -1,0 +1,19 @@
+# The provisioning programs' keys.toml (nix/tools.nix): one SoftHSM token, whose module and PIN
+# file checks.keys-toml's build sets, and one key that `create` makes there.
+[tokens.t]
+tokenLabel = "tools #1"
+module = "$TOOLS_TEST_MODULE"
+pinFile = "$TOOLS_TEST_PIN"
+
+[objects.k]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_EC"
+curve = "secp256r1"
+
+[specs.k]
+object = "k"
+attributes = { CKA_SIGN = true }
+
+[specs.k.tokens.t]
+locator = { CKA_LABEL = "k" }
+origin = "create"

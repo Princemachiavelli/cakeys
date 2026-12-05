@@ -7,7 +7,8 @@ let
 in
 {
   /**
-    mkKeys { config, lock ?, cakeys ?, modules ? { }, featurePrefix ? "token-" } -> { <object> = f }
+    mkKeys { config, lock ?, cakeys ?, modules ? { }, featurePrefix ? "token-", pkgs ? }
+      -> { <object> = f; _tools }
 
     One calling convention: every object is a function, and the call resolves the (spec, token)
     pair the arguments name — optional when the object has exactly one.
@@ -45,6 +46,13 @@ in
 
     `modules.<token>` overrides the token's PKCS#11 module path (pass a store path so the
     module is available inside the build sandbox).
+
+    `_tools` (given `pkgs` and `cakeys`) are the programs that provision the tokens
+    (nix/tools.nix): cakeys, camigrate and caprobe on this config, and per token `create`,
+    `lock`, `delete`, `check`, `import`, `transport` and `probe`. Their lock is
+    `<config name>.lock` in the directory they run in, or the tool's own `--lock`; never the
+    `lock` given here, which is read from the store. The name is outside keys.toml's names
+    (`[A-Za-z0-9][A-Za-z0-9_-]*`), so no object shadows it.
   */
   mkKeys =
     {
@@ -53,6 +61,7 @@ in
       cakeys ? null,
       modules ? { },
       featurePrefix ? "token-",
+      pkgs ? null,
     }:
     let
       cfg = lib.importTOML config;
@@ -191,5 +200,16 @@ in
             );
         };
     in
-    builtins.mapAttrs objectView (cfg.objects or { });
+    builtins.mapAttrs objectView (cfg.objects or { })
+    // {
+      _tools = (import ./tools.nix { inherit lib; }).make {
+        inherit
+          pkgs
+          cakeys
+          config
+          modules
+          ;
+        tokens = builtins.attrNames tokens;
+      };
+    };
 }

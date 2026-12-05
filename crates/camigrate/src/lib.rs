@@ -132,7 +132,7 @@ struct Cli {
     config: PathBuf,
     /// The lock file (keys.lock). It defaults to the config path with a `.lock` extension. It must
     /// exist, unless --new-lock is given.
-    #[arg(short, long, env = "CAKEYS_LOCK")]
+    #[arg(short, long, env = "CAKEYS_LOCK", global = true)]
     lock: Option<PathBuf>,
     /// Override a token's PKCS#11 module: `<token>=<path>` (repeatable).
     #[arg(long = "module", value_name = "TOKEN=PATH")]
