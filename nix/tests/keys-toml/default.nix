@@ -1214,6 +1214,8 @@ let
       (keysToml.eval {
         modules = [
           ./every-type.nix
+          # cakeys links tpm2-pkcs11 on Linux only.
+          (lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (import ./every-type-tpm.nix))
           # A profile directory beside the embedded profiles: empty, so it adds nothing.
           { profileDirs = [ "${pkgs.emptyDirectory}" ]; }
         ];
