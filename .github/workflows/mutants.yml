@@ -385,6 +385,21 @@ jobs:
           STATUS: ${{ steps.gate.outputs.status }}
         run: exit "$STATUS"
 
+  # The Nix library's mutants (`cargo xtask nix-mutants`, nix/nix-mutants-baseline.toml): every
+  # mutant of nix/pkcs11 and nix/keys-toml.nix on every run, as the whole run takes minutes.
+  nix:
+    if: github.event_name != 'workflow_dispatch' || inputs.run != 'calibrate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SKIP: "false"
+    steps:
+      - *checkout
+      - *nix
+      - *cache
+      - name: Nix library mutants
+        run: nix run .#nix-mutants -- --jobs "$(nproc)"
+
   # No checkout and no Nix: nothing of the repository runs next to the write token. The badge
   # is the sweep's even when its gate fails: the number is right either way.
   publish-mutants:

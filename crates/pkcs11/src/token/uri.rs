@@ -12,17 +12,6 @@ impl Token {
     /// through the public half.
     #[must_use]
     pub fn uri(&self, object: &ObjectCfg, loc: &Locator) -> String {
-        // The serial number distinguishes tokens that share a label (RFC 7512 `serial`).
-        let mut parts = vec![format!("token={}", pct(self.label.as_bytes()))];
-        if !self.token.serial.is_empty() {
-            parts.push(format!("serial={}", pct(self.token.serial.as_bytes())));
-        }
-        if let Some(l) = loc.label() {
-            parts.push(format!("object={}", pct(l.as_bytes())));
-        }
-        if let Some(i) = loc.id() {
-            parts.push(format!("id={}", pct_all(i.as_bytes())));
-        }
         let kind = match class_of(object) {
             c if c == ObjectClass::PRIVATE_KEY => "private",
             c if c == ObjectClass::PUBLIC_KEY => "public",
@@ -30,11 +19,33 @@ impl Token {
             c if c == ObjectClass::DATA => "data",
             _ => "secret-key",
         };
-        parts.push(format!("type={kind}"));
-        // The URI is only a locator. The module that realised it is recorded separately
-        // (`ModuleInfo`).
-        format!("pkcs11:{}", parts.join(";"))
+        locator_uri(
+            self.label.as_bytes(),
+            self.token.serial.as_bytes(),
+            loc.label().map(str::as_bytes),
+            loc.id().map(cakeys_core::config::CkaId::as_bytes),
+            kind,
+        )
     }
+}
+
+/// Returns the URI that [`Token::uri`] returns, from its parts: the token's label and serial (an
+/// empty serial is left out), the locator's label and id, and the RFC 7512 `type`. The URI is
+/// only a locator. The module that realised it is recorded separately (`ModuleInfo`).
+fn locator_uri(label: &[u8], serial: &[u8], object: Option<&[u8]>, id: Option<&[u8]>, kind: &str) -> String {
+    // The serial number distinguishes tokens that share a label (RFC 7512 `serial`).
+    let mut parts = vec![format!("token={}", pct(label))];
+    if !serial.is_empty() {
+        parts.push(format!("serial={}", pct(serial)));
+    }
+    if let Some(l) = object {
+        parts.push(format!("object={}", pct(l)));
+    }
+    if let Some(i) = id {
+        parts.push(format!("id={}", pct_all(i)));
+    }
+    parts.push(format!("type={kind}"));
+    format!("pkcs11:{}", parts.join(";"))
 }
 
 /// The way in which a consumer of a checked URI gets the token's user PIN (the query attributes
@@ -346,5 +357,124 @@ mod tests {
              L3BpbiZwaW4tdmFsdWU9MTIlM0IzNA==\n\
              -----END PKCS#11 PROVIDER URI-----\n"
         );
+    }
+
+    /// The vectors that checks.keys-toml holds nix/pkcs11/uri.nix to (tests/data/uri-vectors.json):
+    /// what this encoder writes for texts that hold every byte a UTF-8 string can (all but 0x00),
+    /// for random texts and ids, and for whole URIs from random parts, from a fixed seed.
+    /// `UPDATE_EXPECT=1` writes the file again after a change to the encoder.
+    /// xorshift64*: deterministic, so the vector file changes only with the encoder.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+        fn below(&mut self, n: u64) -> usize {
+            usize::try_from(self.next() % n).unwrap()
+        }
+        /// A code point from one of the four UTF-8 lengths, never U+0000 or a surrogate.
+        fn char(&mut self) -> char {
+            const RANGES: [(u32, u32); 4] = [(0x01, 0x7F), (0x80, 0x7FF), (0x800, 0xFFFF), (0x1_0000, 0x10_FFFF)];
+            let (lo, hi) = RANGES[self.below(4)];
+            loop {
+                let offset = u32::try_from(self.below(u64::from(hi - lo + 1))).unwrap();
+                if let Some(c) = char::from_u32(lo + offset) {
+                    return c;
+                }
+            }
+        }
+        fn text(&mut self, max: u64) -> String {
+            (0..self.below(max + 1)).map(|_| self.char()).collect()
+        }
+        fn bytes(&mut self, max: u64) -> Vec<u8> {
+            (0..self.below(max + 1)).map(|_| u8::try_from(self.below(256)).unwrap()).collect()
+        }
+    }
+
+    #[test]
+    fn nix_uri_vectors_are_what_this_encoder_writes() {
+        // Mixed case, as keys.toml may write an id.
+        let hex = |b: &[u8]| -> String {
+            b.iter()
+                .enumerate()
+                .map(|(i, b)| if i % 2 == 0 { format!("{b:02x}") } else { format!("{b:02X}") })
+                .collect()
+        };
+        let mut rng = Rng(0x5EED_CAFE_F00D_0001);
+
+        // Every ASCII byte but 0x00; every lead byte of a longer character (0xC2-0xF4); every
+        // continuation byte (0x80-0xBF, as the second byte of U+0080-U+00BF).
+        let mut texts: Vec<String> =
+            (1u8..=0x7F).collect::<Vec<_>>().chunks(16).map(|c| c.iter().map(|&b| char::from(b)).collect()).collect();
+        let lead = |b: u32| -> char {
+            char::from_u32(match b {
+                0xC2..=0xDF => (b - 0xC0) << 6,
+                0xE0 => 0x800,
+                0xE1..=0xEF => (b - 0xE0) << 12,
+                0xF0 => 0x1_0000,
+                _ => (b - 0xF0) << 18,
+            })
+            .unwrap()
+        };
+        texts.push((0xC2..=0xF4).map(lead).collect());
+        texts.push((0x80..=0xBF).filter_map(char::from_u32).collect());
+        texts.extend((0..150).map(|_| rng.text(24)));
+        let escapes: Vec<_> = texts
+            .iter()
+            .map(|t| {
+                let mut query = String::new();
+                qpct_into(&mut query, t.as_bytes());
+                serde_json::json!({ "text": t, "path": pct(t.as_bytes()), "query": query })
+            })
+            .collect();
+        let ids: Vec<_> = (0..60)
+            .map(|_| {
+                let b = rng.bytes(20);
+                serde_json::json!({ "hex": hex(&b), "id": pct_all(&b) })
+            })
+            .collect();
+        let kinds = ["private", "public", "secret-key", "cert", "data"];
+        let uris: Vec<_> = (0..80)
+            .map(|_| {
+                let label = rng.text(12);
+                let serial = if rng.below(2) == 0 { String::new() } else { rng.text(8) };
+                let object = (rng.below(3) != 0).then(|| rng.text(12));
+                let id = (rng.below(2) == 0).then(|| rng.bytes(8));
+                let kind = kinds[rng.below(5)];
+                let module = (rng.below(2) == 0).then(|| format!("/{}", rng.text(16)));
+                let (pin_env, pin_file) = match rng.below(3) {
+                    0 => (None, None),
+                    1 => (Some(rng.text(6)), None),
+                    _ => (None, Some(format!("/{}", rng.text(10)))),
+                };
+                let pin = pin_env.clone().map(PinRef::Env).or_else(|| pin_file.clone().map(|f| PinRef::File(f.into())));
+                let locator = locator_uri(
+                    label.as_bytes(),
+                    serial.as_bytes(),
+                    object.as_deref().map(str::as_bytes),
+                    id.as_deref(),
+                    kind,
+                );
+                let uri = with_query(&locator, module.as_deref(), pin.as_ref());
+                serde_json::json!({
+                    "label": label,
+                    "serial": (!serial.is_empty()).then_some(serial),
+                    "object": object,
+                    "id": id.map(|b| hex(&b)),
+                    "type": kind,
+                    "modulePath": module,
+                    "pinEnv": pin_env,
+                    "pinFile": pin_file,
+                    "uri": &*uri,
+                })
+            })
+            .collect();
+        let vectors = serde_json::json!({ "escapes": escapes, "ids": ids, "uris": uris });
+        expect_test::expect_file![concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/uri-vectors.json")]
+            .assert_eq(&(serde_json::to_string_pretty(&vectors).unwrap() + "\n"));
     }
 }

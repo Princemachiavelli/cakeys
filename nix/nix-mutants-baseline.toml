@@ -1,0 +1,86 @@
+# The survivors of the Nix library's mutation testing that may stay (`cargo xtask nix-mutants`;
+# docs/DEVELOPMENT.md, "Mutation testing"): the mutants of nix/pkcs11 and nix/keys-toml.nix that
+# no eval-time test of checks.keys-toml catches, each with the reason it may stay. The format is
+# nix/mutants-baseline.toml's: one table per file, each key the mutant's name (what it changes
+# and the bindings it is under, never a line), and ` #k` for the k-th identical name in a file.
+# The run fails on a survivor this file does not list and on an entry that is no longer a
+# survivor; `--write` removes entries, never adds them, and never raises `max`.
+enforce = true
+# The most entries this file may have. Only a hand edit raises it.
+max = 64
+
+["nix/keys-toml.nix"]
+'delete // { description = "string outside ${builti… in secretFile' = "the type description, which only an error message shows"
+
+["nix/pkcs11/attributes.nix"]
+'delete ++ [ "CKA_DERIVE" "CKA_LOCAL" ] in key' = "the specification's boolean attributes of a class: a test would restate the table"
+'delete ++ [ "CKA_ENCRYPT" "CKA_VERIFY" "CKA_VERIFY… in boolean.CKO_PUBLIC_KEY' = "the specification's boolean attributes of a class: a test would restate the table"
+'delete ++ [ "CKA_LOCAL" ] in boolean.CKO_DOMAIN_PARAMETERS' = "the specification's boolean attributes of a class: a test would restate the table"
+'delete ++ [ "CKA_TRUSTED" ] in boolean.CKO_CERTIFICATE' = "the specification's boolean attributes of a class: a test would restate the table"
+
+["nix/pkcs11/default.nix"]
+"replace 0 with 1 in arrayAttributes" = "equivalent: every attribute has a header value, so the default is never read"
+"replace if condition with false in uriOf.need" = "equivalent: a null value throws either way, the message aside"
+"replace if condition with false in uriOf.object.id" = "equivalent: `null.x or null` is null, so no locator gives null either way"
+"replace if condition with false in uriOf.object.label" = "equivalent: `null.x or null` is null, so no locator gives null either way"
+
+["nix/pkcs11/header.nix"]
+"replace if condition with false in parse" = "equivalent: an unreadable define throws either way, the message aside"
+
+["nix/pkcs11/key-types.nix"]
+"delete ++ otp in CKK_VENDOR_DEFINED.classes" = "a length or class the specification fixes: a test would restate the table"
+"delete ++ secret ++ otp in CKK_VENDOR_DEFINED.classes" = "a length or class the specification fixes: a test would restate the table"
+'delete // { params = [ "valueLen" "gost28147Params… in CKK_GOST28147' = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 0 in CKK_CAST.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 0 in CKK_CAST3.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 0 in CKK_CAST5.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 0 in CKK_RC4.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 0 in CKK_RC5.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 0 in anyLen.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 2 in CKK_CAST.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 2 in CKK_CAST3.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 2 in CKK_CAST5.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 2 in CKK_RC4.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 2 in CKK_RC5.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 1 with 2 in anyLen.min" = "a length or class the specification fixes: a test would restate the table"
+"replace 16 with 0 in CKK_DES2.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 16 with 0 in CKK_IDEA.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 16 with 17 in CKK_CAST5.max" = "a length or class the specification fixes: a test would restate the table"
+"replace 16 with 17 in CKK_DES2.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 16 with 17 in CKK_IDEA.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 24 with 0 in CKK_DES3.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 24 with 25 in CKK_DES3.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 255 with 256 in CKK_RC5.max" = "a length or class the specification fixes: a test would restate the table"
+"replace 256 with 257 in CKK_RC4.max" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 0 in CKK_AES_XTS.oneOf" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 0 in CKK_CHACHA20.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 0 in CKK_GOST28147.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 0 in CKK_POLY1305.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 33 in CKK_AES_XTS.oneOf" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 33 in CKK_CHACHA20.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 33 in CKK_GOST28147.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 32 with 33 in CKK_POLY1305.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 64 with 0 in CKK_AES_XTS.oneOf" = "a length or class the specification fixes: a test would restate the table"
+"replace 64 with 65 in CKK_AES_XTS.oneOf" = "a length or class the specification fixes: a test would restate the table"
+"replace 8 with 0 in CKK_CDMF.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 8 with 0 in CKK_DES.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 8 with 9 in CKK_CAST.max" = "a length or class the specification fixes: a test would restate the table"
+"replace 8 with 9 in CKK_CAST3.max" = "a length or class the specification fixes: a test would restate the table"
+"replace 8 with 9 in CKK_CDMF.fixed" = "a length or class the specification fixes: a test would restate the table"
+"replace 8 with 9 in CKK_DES.fixed" = "a length or class the specification fixes: a test would restate the table"
+
+["nix/pkcs11/uri.nix"]
+"replace 0 with 1 in byteTable.c #3" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 0 with 1 in byteTable.c #5" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 1 with 2 in unescape" = "equivalent: a negative length is the rest of the string either way"
+"replace 1024 with 1025 in utf8 #2" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 191 with 192 in byteTable" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 2048 with 2049 in byteTable.c" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 223 with 224 in byteTable" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 239 with 240 in byteTable" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 262144 with 262145 in byteTable.c" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 4096 with 4097 in byteTable.c" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 55296 with 55297 in utf8" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 56320 with 56321 in utf8" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 64 with 65 in byteTable.c" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"
+"replace 65536 with 65537 in byteTable.c" = "equivalent: the code point still has the byte the table reads in that place; the vectors hold every byte"

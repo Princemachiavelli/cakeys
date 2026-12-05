@@ -20,6 +20,12 @@
       url = "github:rustsec/advisory-db";
       flake = false;
     };
+    # The OASIS PKCS#11 headers: nix/pkcs11 reads pkcs11t.h, and caprobe's baseline test reads
+    # published/3-02 through $PKCS11_HEADERS (set by the dev shell and every crane build).
+    pkcs11-oasis = {
+      url = "github:oasis-tcs/pkcs11/a110ba8aae5a9c6dd488107319a4cfa142bd599d";
+      flake = false;
+    };
     # Rust builds with their dependencies built once per Cargo.lock (nix/package-crane.nix).
     crane.url = "github:ipetkov/crane";
     # Rust releases by version: checks.msrv builds with the toolchain at Cargo.toml's
@@ -50,9 +56,12 @@
       rust-overlay,
       kani,
       charon,
+      pkcs11-oasis,
     }:
     let
       inherit (nixpkgs) lib;
+      # The OASIS PKCS#11 3.2 headers (the input pkcs11-oasis).
+      pkcs11Headers = "${pkcs11-oasis}/published/3-02";
       # aarch64-darwin builds the tools without their tpm2 feature (nix/package-common.nix); the
       # NixOS tests, the PC/SC sandbox probe and the TPM tools are Linux only.
       systems = [
@@ -78,6 +87,7 @@
             rustBin = rust-overlay.lib.mkRustBin { } pkgs;
             kani-src = kani;
             charon-src = charon;
+            inherit pkcs11Headers;
           };
         in
         {
@@ -97,7 +107,20 @@
       forAllSystems = f: lib.mapAttrs (_: f) perSystem;
     in
     {
-      lib = import ./nix/lib.nix;
+      # mkKeys (nix/lib.nix), the PKCS#11 types (nix/pkcs11, meant to stand alone) and keys.toml
+      # as a module-system schema on them (nix/keys-toml.nix), all on nixpkgs' lib.
+      lib =
+        let
+          pkcs11 = import ./nix/pkcs11 {
+            inherit lib;
+            header = "${pkcs11Headers}/pkcs11t.h";
+          };
+        in
+        import ./nix/lib.nix { inherit lib; }
+        // {
+          inherit pkcs11;
+          keysToml = import ./nix/keys-toml.nix { inherit lib pkcs11; };
+        };
 
       nixosModules.default =
         { lib, pkgs, ... }:
@@ -149,6 +172,14 @@
           # passes and then fails on one new survivor.
           mutants-gate = pkgs.writeShellScriptBin "mutants-gate" ''
             exec ${local.cakeys-crane.xtask}/bin/xtask mutants-baseline "$@"
+          '';
+          # The Nix library's mutation testing (`cargo xtask nix-mutants`), run in the checkout:
+          # each mutant of nix/pkcs11 and nix/keys-toml.nix against checks.keys-toml's eval-time
+          # tests, held to nix/nix-mutants-baseline.toml. It evaluates on the host, since the tests
+          # instantiate derivations: `nix run .#nix-mutants [-- <file>...]`.
+          nix-mutants = pkgs.writeShellScriptBin "nix-mutants" ''
+            exec ${local.cakeys-crane.xtask}/bin/xtask nix-mutants \
+              --nixpkgs ${pkgs.path} --headers ${pkcs11Headers} "$@"
           '';
           # Every check but the fuzz smoke run and the Kani proofs, whose builds cannot reuse
           # crane's dependencies: the gate while working (`nix build .#checks-crane-only`);
@@ -209,7 +240,7 @@
       apps = forAllSystems (
         { pkgs, local, ... }:
         import ./apps.nix {
-          inherit pkgs;
+          inherit pkgs pkcs11Headers;
           inherit (local)
             camigrate
             caprobe
@@ -263,6 +294,8 @@
           # Linux here too, scripts/local-tests.sh included.
           default = pkgs.mkShell.override { stdenv = local.linkerStdenv pkgs; } {
             inputsFrom = [ local.cakeys ];
+            # caprobe's baseline test reads the OASIS headers from here (flake input pkcs11-oasis).
+            PKCS11_HEADERS = pkcs11Headers;
             packages =
               with pkgs;
               [

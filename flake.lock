@@ -78,6 +78,23 @@
         "url": "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst"
       }
     },
+    "pkcs11-oasis": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793828281,
+        "narHash": "sha256-7z9Ze7gce8gTNhMM4C4NO2hV0TIPjQMHzpouPmKe1f8=",
+        "owner": "oasis-tcs",
+        "repo": "pkcs11",
+        "rev": "a110ba8aae5a9c6dd488107319a4cfa142bd599d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oasis-tcs",
+        "repo": "pkcs11",
+        "rev": "a110ba8aae5a9c6dd488107319a4cfa142bd599d",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "advisory-db": "advisory-db",
@@ -85,6 +102,7 @@
         "crane": "crane",
         "kani": "kani",
         "nixpkgs": "nixpkgs",
+        "pkcs11-oasis": "pkcs11-oasis",
         "rust-overlay": "rust-overlay",
         "treefmt-nix": "treefmt-nix"
       }

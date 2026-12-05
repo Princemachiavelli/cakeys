@@ -216,6 +216,7 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 | `tests/yubikey.rs` | opt-in, never in the Nix build (`CAKEYS_TEST_YUBIKEY_MODULE`, `_PIN`, `_MGM`, which are file paths; the secrets are read only from those files) | A real YubiKey, read and written. The first test generates a key into the test's PIV slot `0x95` in an SO step. Then, logged in as the user again, it attests the key, proves possession by signing, records the key and verifies it. `delete` is refused (15), and the realisation is kept. Running `lock` again changes nothing. Each CLI run has a time limit, so a touch or PIN prompt fails the test instead of waiting (`rw_lifecycle_generates_attests_proves_and_refuses_delete_without_touch`). A second test does the same for the other key types, in slots 90–93 (`rw_key_types_generate_attest_and_prove_each_way_without_touch`) |
 | `checks.vm` / `test-nspawn` | QEMU / systemd-nspawn | The CLI flow. In the VM, the test also builds, in the guest's Nix sandbox, a consumer derivation that runs the key check (the "pseudo-FOD" test): that check never creates a key, it fails on first use and prints the value that it got, and the consumer builds once the lock is recorded |
 | `checks.module`, `checks.tpm`, `checks.lib` | QEMU / eval | The NixOS module, the hook, pcscd, the TPM ACL, and the Nix library. `checks.module-assertions` evaluates the module's assertions without a VM |
+| `checks.keys-toml` | eval / sandbox | The Nix PKCS#11 library and keys.toml schema (`nix/pkcs11`, `nix/keys-toml.nix`): the header's names against p11-names, every key type, every URI a lock records, properties over random inputs from a seed, the URI vectors cakeys' encoder writes (`crates/pkcs11/tests/data/uri-vectors.json`), and `cakeys validate` taking every random keys.toml the schema takes and refusing its single faults. Another seed: `nix build --impure --expr '(builtins.getFlake "git+file://$PWD").checks.x86_64-linux.keys-toml.withSeed "<seed>"'` |
 | `checks.examples` | sandbox, Linux | Runs every `examples/*/run.sh` on throwaway tokens (SoftHSM, kryoptic, and tpm2-pkcs11 on swtpm) and requires each step's exit code. The examples create every object kind and move it to every token kind, perform a TLS handshake and an EFI signature through pkcs11-provider on a TPM key, and run a Python program that signs through the checked URI. The check also evaluates the units of `examples/tls/configuration.nix` and `examples/secure-boot/sign.nix`, and it validates the YubiKey configuration against its lock. `examples/inject` runs only on x86-64; on other systems, the check requires the tool's refusal and logs the skip. The check runs with `CAKEYS_ALLOW_NIX_STORE_KEYS=1` |
 | `checks.minimal` | package build | cakeys, caprobe and camigrate build without their `tpm2` and `ykcs11` features, and so without tpm2-tss and sqlite |
 | `checks.doc` | package build | rustdoc over every crate, private items included, with `-D warnings`, so every doc link must resolve. Write an evidence tag in a doc comment as `\[run\]`; otherwise rustdoc reads it as a link |
@@ -395,6 +396,34 @@ with that reason instead, and raise `max` by one in the same commit.
 4. Optionally, make the job `unit` of the workflow `mutants` a required status check for `main`
    in the repository's settings. No check is required today, so without this step a new survivor
    fails the job but does not block a merge.
+
+**The Nix library.** `cargo xtask nix-mutants` (`nix run .#nix-mutants [-- <file>...]`) mutates
+`nix/pkcs11` and `nix/keys-toml.nix`, which cargo-mutants does not read, and runs the eval-time
+tests of `checks.keys-toml` (its `passthru.tests`) against each mutant.
+
+- It parses each file (rnix) and makes these mutants:
+  - a comparison or boolean operator flipped;
+  - `-` made `+`;
+  - the right side of a `++` or `//` deleted, and a `!` deleted;
+  - an `if` or `assert` condition made constant;
+  - an integer made one more, and 0;
+  - `true` and `false` swapped;
+  - `lib.optional`, `lib.optionals`, `lib.optionalString` and `lib.optionalAttrs` made empty.
+
+  `--list` prints them. Each runs in its own copy of the tracked tree with
+  `nix-instantiate --eval`, and a test that fails or an evaluation that fails catches it. On
+  2026-12-05 (x86_64, 8 jobs), the 607 mutants took 44 s.
+- `nix/nix-mutants-baseline.toml` lists the survivors that may stay, in the format of
+  `nix/mutants-baseline.toml`. Each key names what the mutant changes and the bindings it is under
+  (`replace == with != in checkObject`), never a line. Every run is a sweep of the files it
+  mutates: it fails on a survivor the baseline does not list, on an entry whose mutant it caught
+  or no longer has, and on more entries than `max`. `--write` removes stale entries, and
+  `--seed` lists every survivor while the file sets `enforce = false`.
+- The tests that only the check's build runs (`cakeys validate` over the random configurations,
+  the URIs `uri.buildFile` builds) are not run against the mutants. The tables written from the
+  specification (lengths, classes, boolean attributes) are baselined, not restated in tests.
+- CI runs every mutant in the job `nix` of `.github/workflows/mutants.yml`, on every pull request
+  and scheduled run.
 
 ### Snapshots
 

@@ -1,6 +1,6 @@
 //! The spec baseline (docs/CAPROBE.md) lists every member of one PKCS#11 revision and sorts the
-//! members into classes. It is generated from the OASIS header files that are vendored under
-//! profiles/baselines/headers/.
+//! members into classes. It is generated from the OASIS header files (the flake input
+//! pkcs11-oasis, read through `$PKCS11_HEADERS` by caprobe's baseline test).
 //!
 //! A baseline never claims what any vendor supports. It names the members of the spec with
 //! their numeric IDs: mechanisms, key types, attributes, objects, functions, parameter sets, and

@@ -838,7 +838,7 @@ mechanism_names!(
     CKM_PBE_MD5_CAST5_CBC,
     CKM_PBE_SHA1_CAST5_CBC,
     CKM_ECDSA_KEY_PAIR_GEN,
-    CKM_DSA_PROBABILISTIC_PARAMETER_GEN,
+    CKM_DSA_PROBABLISTIC_PARAMETER_GEN,
 );
 
 /// Returns the value of the mechanism `name` (`CKM_...`).
