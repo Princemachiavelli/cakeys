@@ -326,6 +326,16 @@ keys.errors   # the same errors as a list
   An id that only a build knows (a derivation's output) goes through
   `lib.pkcs11.uri.buildFile`: the URI is then a file that build writes, and evaluation never
   reads the id (no IFD).
+- **`opensslConf { keys, token, provider, settings ? { } }`** is an openssl.cnf, as a string,
+  that loads pkcs11-provider (`provider`: its `pkcs11.so`) for one token, after OpenSSL's
+  `default` provider. It passes the token's `module` as `pkcs11-module-path`, and its pinFile as
+  `pkcs11-module-token-pin = file:...`. A `$NAME` module or pinFile becomes `${ENV::NAME}`,
+  read when OpenSSL loads the file. A pinEnv gets no directive, because pkcs11-provider reads an
+  environment PIN only from a URI's `pin-source=env:` (`uri { pinSource = true; }`). `settings`
+  adds other `pkcs11-module-*` directives. A service sets `OPENSSL_CONF` to the written file,
+  which replaces the system's openssl.cnf for it. The file selects no key: a program names one
+  by its URI or by the key file `check --format pkcs11-provider-pem` prints, so the URI's
+  caveat above holds. `checks.keys-toml` signs with a SoftHSM key through it.
 - **`lib.pkcs11`** underlies the schema and knows nothing of cakeys: the profile selection,
   the camigrate, caprobe and Nix tables, and origins and bindings are all keys.toml's. It reads
   the PKCS#11 3.2 constants, names and numeric values, from the OASIS header

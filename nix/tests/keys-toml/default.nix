@@ -21,6 +21,8 @@
   cakeys,
   pkcs11,
   keysToml,
+  # The token the OpenSSL test signs on (checks.nix passes the patched SoftHSM).
+  softhsmPackage ? pkgs.softhsm,
   # The random inputs' seed (properties.nix); `passthru.withSeed` runs the check with another.
   seed ? "keys-toml",
 }@args:
@@ -727,6 +729,82 @@ let
       withSerial { } == "pkcs11:token=t;serial=S1;object=d;type=data"
       && withSerial { tokenSerial = "S0"; } == "pkcs11:token=t;serial=S0;object=d;type=data"
     ))
+    (run "opensslConf loads the token's module with its PIN file, after default" (
+      let
+        conf = keysToml.opensslConf {
+          keys.tokens.t = {
+            tokenLabel = "t";
+            module = "/lib/m#.so";
+            pinFile = "\${PIN_FILE}";
+          };
+          token = "t";
+          provider = "/p/pkcs11.so";
+          settings = {
+            pkcs11-module-cache-pins = true;
+            pkcs11-module-load-behavior = "early";
+          };
+        };
+        lines = lib.splitString "\n" conf;
+        at = l: lib.lists.findFirstIndex (x: x == l) null lines;
+      in
+      at "default = default_sect" < at "pkcs11 = pkcs11_sect"
+      && lib.hasInfix ''
+        [pkcs11_sect]
+        module = /p/pkcs11.so
+        pkcs11-module-path = /lib/m\#.so
+        pkcs11-module-token-pin = file:''${ENV::PIN_FILE}
+        pkcs11-module-cache-pins = true
+        pkcs11-module-load-behavior = early
+        activate = 1
+      '' conf
+    ))
+    (run "opensslConf leaves a pinEnv to the URI, and refuses what it cannot write" (
+      let
+        conf =
+          tok: settings:
+          keysToml.opensslConf {
+            keys.tokens.t = {
+              tokenLabel = "t";
+            }
+            // tok;
+            token = "t";
+            provider = "/p/pkcs11.so";
+            inherit settings;
+          };
+      in
+      !lib.hasInfix "token-pin" (
+        conf {
+          module = "$M";
+          pinEnv = "PIN";
+          pinFile = "/run/pin";
+        } { }
+      )
+      && lib.hasInfix "pkcs11-module-path = \${ENV::M}" (conf { module = "$M"; } { })
+      # keys.toml as a file to read.
+      && lib.hasInfix "pkcs11-module-path = /run/current-system/sw/lib/softhsm/libsofthsm2.so" (
+        keysToml.opensslConf {
+          keys = root + "/crates/cli/tests/fixtures/keys.toml";
+          token = "softhsm";
+          provider = "/p/pkcs11.so";
+        }
+      )
+      && fails (conf { } { })
+      && fails (
+        conf {
+          module = "/m.so";
+          pinFile = "pin";
+        } { }
+      )
+      && fails (conf { module = "$HOME/m.so"; } { })
+      && fails (conf { module = "/m.so"; } { pkcs11-module-path = "/other.so"; })
+      && fails (
+        keysToml.opensslConf {
+          keys = { };
+          token = "t";
+          provider = "/p";
+        }
+      )
+    ))
     (run "classes match p11-names" (sameNames "classes" "class_names"))
     (run "key types match p11-names" (sameNames "keyTypes" "key_type_names"))
     (run "attributes match p11-names" (sameNames "attributes" "attribute_names"))
@@ -1080,6 +1158,40 @@ let
       ;
   };
   allTests = tests ++ properties.tests;
+
+  # OpenSSL through opensslConf: a key that pkcs11-tool makes on a SoftHSM token, used by its
+  # URI. The module and PIN file are `$NAME` references, which the build sets.
+  opensslKeys = {
+    tokens.t = {
+      tokenLabel = "openssl #1";
+      module = "$OPENSSL_TEST_MODULE";
+      pinFile = "$OPENSSL_TEST_PIN";
+    };
+    objects.k = {
+      class = "CKO_PRIVATE_KEY";
+      keyType = "CKK_EC";
+      curve = "secp256r1";
+    };
+    specs.k = {
+      object = "k";
+      tokens.t = {
+        locator.CKA_LABEL = "k";
+        origin = "create";
+      };
+    };
+  };
+  opensslConf = pkgs.writeText "openssl.cnf" (
+    keysToml.opensslConf {
+      keys = opensslKeys;
+      token = "t";
+      provider = "${pkgs.pkcs11-provider}/lib/ossl-modules/pkcs11.so";
+    }
+  );
+  opensslUri = keysToml.uri {
+    keys = opensslKeys;
+    spec = "k";
+    token = "t";
+  };
   failed = builtins.filter (t: !t.ok) allTests;
   # The random configurations, for `cakeys validate`: one JSON file, made while Nix evaluates.
   randomConfigs = builtins.toFile "keys-toml-random-configs.json" (
@@ -1113,6 +1225,9 @@ pkgs.runCommand "cakeys-keys-toml"
       cakeys
       pkgs.jq
       pkgs.remarshal
+      softhsmPackage
+      pkgs.opensc
+      (lib.getBin pkgs.openssl)
     ];
     passthru = {
       withSeed = s: import ./. (args // { seed = s; });
@@ -1170,5 +1285,20 @@ pkgs.runCommand "cakeys-keys-toml"
       fi
     done
     echo "keys-toml: cakeys agrees with the schema on $valid random configurations and $faulty faults"
+
+    # OpenSSL signs with the token's key by its URI, through opensslConf alone.
+    export SOFTHSM2_CONF=$PWD/softhsm2.conf
+    mkdir tokens
+    echo "directories.tokendir = $PWD/tokens" >$SOFTHSM2_CONF
+    export OPENSSL_TEST_MODULE=${softhsmPackage}/lib/softhsm/libsofthsm2.so OPENSSL_TEST_PIN=$PWD/pin
+    echo 1234 >$OPENSSL_TEST_PIN
+    softhsm2-util --init-token --free --label 'openssl #1' --pin 1234 --so-pin 5678 >/dev/null
+    pkcs11-tool --module $OPENSSL_TEST_MODULE --token-label 'openssl #1' --login --pin 1234 \
+      --keypairgen --key-type EC:prime256v1 --label k --id 01 >/dev/null
+    echo hello >msg
+    OPENSSL_CONF=${opensslConf} openssl pkeyutl -sign -digest sha256 -inkey ${lib.escapeShellArg opensslUri} -in msg -rawin -out sig
+    OPENSSL_CONF=${opensslConf} openssl pkey -in ${lib.escapeShellArg opensslUri} -pubout -out pub.pem
+    openssl pkeyutl -verify -digest sha256 -pubin -inkey pub.pem -in msg -rawin -sigfile sig
+    echo "keys-toml: OpenSSL signed with ${opensslUri} through opensslConf"
     touch $out
   ''
