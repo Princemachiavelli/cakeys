@@ -2,8 +2,9 @@
 # The software tokens the harnesses set up, written once: SoftHSM and kryoptic in a directory of
 # their own, user PIN 1234, SO PIN 5678. Sourced by the check phase (nix/package-common.nix), the
 # per-test runner (nix/test-tokens.sh), scripts/local-tests.sh, scripts/regen-profiles.sh,
-# scripts/pkcs11-check.sh, nix/demo.sh and examples/lib.sh, so a SoftHSM or kryoptic setting changes
-# in one place, and the tokens the profiles are probed on are the ones the check phase re-probes.
+# scripts/pkcs11-check.sh, nix/demo.sh, examples/lib.sh and checks.keys-toml's OpenSSL test, so a
+# SoftHSM or kryoptic setting changes in one place, and the tokens the profiles are probed on are
+# the ones the check phase re-probes.
 # Not here: the NixOS tests' VMs (nix/test.nix, nix/module-test.nix), scripts/xversion.sh's older
 # SoftHSM releases, the upstream reports' self-contained repros, a cloud host's setup, and p11-kit's
 # own token (nix/p11kit-test-env.sh).
