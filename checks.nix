@@ -347,6 +347,7 @@
   # Nix (random ones too) through `cakeys validate`.
   keys-toml = import ./nix/tests/keys-toml {
     inherit pkgs cakeys;
+    softhsmPackage = softhsm-unwrap-value-len-tested;
     inherit (self.lib) pkcs11 keysToml;
   };
   # The configs and locks `mkKeys` reads here are fixture files, not `builtins.toFile` text:
