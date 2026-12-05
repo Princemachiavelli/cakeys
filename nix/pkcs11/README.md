@@ -1,15 +1,12 @@
 # pkcs11.nix
 
-PKCS#11 for the Nix module system. It takes nixpkgs' `lib` and the OASIS PKCS#11 header, and it
+PKCS#11 for the Nix module system. It takes nixpkgs' `lib`, reads the OASIS PKCS#11 header, and it
 knows nothing of cakeys. cakeys builds its keys.toml schema on it (`../keys-toml.nix`): the
 profile selection, the tool tables and everything else that only cakeys reads are there, not
 here. It is developed here and is meant to be published on its own.
 
 ```nix
-pkcs11 = import ./nix/pkcs11 {
-  inherit lib;
-  header = "${oasis}/published/3-02/pkcs11t.h";  # github:oasis-tcs/pkcs11, flake = false
-};
+pkcs11 = import ./nix/pkcs11 { inherit lib; };   # the header flake.lock pins
 
 options.obj = pkcs11.mkObjectOption { };          # an object, checked when it is read
 pkcs11.values.CKM_AES_GCM                         # 4183
@@ -24,8 +21,9 @@ pkcs11.uri.build {
 
 - **Read from the header while Nix evaluates** (`header.nix`): every `#define CK?_*` of
   `pkcs11t.h`, with its numeric value, its alias target, and its `Deprecated` or `Historical`
-  mark. The caller passes the header; cakeys passes `published/3-02/` of the flake input
-  `pkcs11-oasis`.
+  mark. By default the header is `published/3-02/pkcs11t.h` at the revision flake.lock pins for
+  the input `pkcs11-oasis` (`oasis.nix`, a fixed-output fetch). The flake's `lib.pkcs11` passes
+  the input itself, so an override of it applies; `header = <path>` reads another one.
 - **Written from the specification by hand**, since the header does not say them: which classes
   each key type may be, its type parameters and its secret key lengths (`key-types.nix`), the
   boolean attributes of each class (`attributes.nix`), and the named curves (`curves.nix`). A

@@ -3,16 +3,17 @@
 # options to build submodules from; checks of what the option types alone cannot say (a
 # parameter that does not fit the key type, a length the key type forbids); and RFC 7512 URIs
 # (uri.nix). Nothing here knows cakeys: nix/keys-toml.nix builds keys.toml on it. Takes
-# nixpkgs' `lib`, and the header (`pkcs11t.h`) to read the constants from.
+# nixpkgs' `lib`, and optionally the header (`pkcs11t.h`) to read the constants from.
 #
-#   pkcs11 = import ./nix/pkcs11 { inherit lib; header = "${oasis}/published/3-02/pkcs11t.h"; };
+#   pkcs11 = import ./nix/pkcs11 { inherit lib; };   # the header flake.lock pins
 #   options.obj = pkcs11.mkObjectOption { };   # checked when read
 #   pkcs11.values.CKM_AES_GCM                  # 4183
 #   pkcs11.uri.build { token.label = "main"; object = { label = "k"; class = "CKO_PRIVATE_KEY"; }; }
 {
   lib,
-  # pkcs11t.h of the OASIS PKCS#11 3.2 headers (cakeys: the flake input pkcs11-oasis).
-  header,
+  # pkcs11t.h of the OASIS PKCS#11 3.2 headers: by default the one the flake input pkcs11-oasis
+  # pins (oasis.nix).
+  header ? "${import ./oasis.nix}/published/3-02/pkcs11t.h",
 }:
 let
   inherit (lib) mkOption;
