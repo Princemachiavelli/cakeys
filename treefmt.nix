@@ -22,10 +22,14 @@ let
     default.extend-words = {
       # keep-sorted start
       COSE = "COSE"; # CBOR Object Signing and Encryption
+      # OASIS header spellings kept as constant names: CKM_DSA_PROBABLISTIC_PARAMETER_GEN (an
+      # alias cryptoki-sys defines), and the "Depricated" mark nix/pkcs11/header.nix reads.
+      Depricated = "Depricated";
       EDE = "EDE"; # encrypt-decrypt-encrypt (triple DES, in PKCS#11 mechanism names)
       FO = "FO"; # fixed-output (derivation)
       GOST = "GOST"; # the Russian cipher and signature standards
       PARMS = "PARMS"; # TPM2 structure names (TPMS_*_PARMS)
+      PROBABLISTIC = "PROBABLISTIC";
       fpr = "fpr"; # GnuPG's fingerprint record
       # keep-sorted end
     };
@@ -82,6 +86,8 @@ in
       "*.der"
       "*.patch"
       "*.pem"
+      # Encoder output byte for byte (crates/pkcs11/src/token/uri.rs writes it): random text.
+      "crates/pkcs11/tests/data/uri-vectors.json"
       # Generated lock files.
       "*.lock"
     ];

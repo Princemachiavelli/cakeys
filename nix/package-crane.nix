@@ -18,6 +18,9 @@
   quint,
   # The toolchain at Cargo.toml's rust-version (pkgs.nix), for `msrv`.
   msrvToolchain,
+  # The OASIS PKCS#11 headers' directory (the flake input pkcs11-oasis), which caprobe's
+  # baseline test reads through $PKCS11_HEADERS in every build that runs tests.
+  pkcs11Headers,
   # Kani (nix/kani.nix), for `kani`; x86_64-linux only, null elsewhere.
   kani ? null,
   # See nix/package-common.nix.
@@ -128,6 +131,9 @@ let
     cargoExtraArgs = "--locked ${scope} ${features}";
   };
   cargoArtifacts = craneLib.buildDepsOnly base;
+  # What only a build that runs tests needs: the OASIS headers caprobe's baseline test reads.
+  # Not in `base`, so the dependency builds do not depend on them.
+  testEnv.PKCS11_HEADERS = pkcs11Headers;
 
   # The check phase's test command, narrowed by a nextest filter (the spec-coverage report).
   cargoTestCommandFor =
@@ -355,6 +361,7 @@ let
     in
     craneLib.mkCargoDerivation (
       base
+      // testEnv
       // {
         pnameSuffix = "-mutants";
         # The dependencies, built in the mutants profile; each job copies them.
@@ -438,6 +445,7 @@ in
 craneLib.buildPackage (
   common.args
   // base
+  // testEnv
   // {
     doCheck = plugins == [ ];
     inherit cargoArtifacts;
@@ -615,6 +623,7 @@ craneLib.buildPackage (
       # exports the 2.40 interface only).
       spec-coverage = craneLib.mkCargoDerivation (
         base
+        // testEnv
         // {
           inherit cargoArtifacts;
           pnameSuffix = "-spec-coverage";
@@ -650,6 +659,7 @@ craneLib.buildPackage (
       # same data for an editor or `genhtml` (docs/DEVELOPMENT.md).
       coverage = craneLib.cargoLlvmCov (
         base
+        // testEnv
         // {
           # Nothing to reuse: the instrumented build shares no object with the plain one.
           cargoArtifacts = null;

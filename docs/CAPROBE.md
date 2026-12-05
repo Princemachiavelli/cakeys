@@ -85,7 +85,8 @@ token is refused (17), because a family is one provider. `caprobe probe --write`
 ## The format: deltas over a spec baseline
 
 **The baseline** (`profiles/baselines/pkcs11-3.2.toml`) is generated from the OASIS 3.2 headers.
-The headers are vendored unmodified at `profiles/baselines/headers/pkcs11-3.2/`, and a test pins
+The headers are the flake input `pkcs11-oasis` (OASIS `published/3-02/` at a pinned commit, read
+through `$PKCS11_HEADERS`, which `nix develop` and the crane builds set), and a test pins
 the baseline (`UPDATE_EXPECT=1` rewrites the committed file, which git then shows as a diff:
 DEVELOPMENT.md, "Snapshots"). The baseline is the vocabulary of one revision of
 the specification. It maps each name to its ID for every mechanism, key type, attribute (including

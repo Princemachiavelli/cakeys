@@ -24,7 +24,7 @@ crates/
   p11-fault/    p11-fault        a PKCS#11 module that forwards each call to a real module and injects faults on request
   p11-names/    p11-names        the PKCS#11 names and values from cryptoki-sys (no dependency on cakeys)
   pin-roots.rs, test-skip.rs     source files that several crates include: the providers' build-time check of the pinned roots, and the one way a test skips
-profiles/       the capability profiles: the PKCS#11 3.2 baseline (with the vendored OASIS headers), the module
+profiles/       the capability profiles: the PKCS#11 3.2 baseline (from the OASIS headers, the flake input pkcs11-oasis), the module
                 profiles, the layers (cryptoki, p11-kit), the hardware (swtpm), and REPROBE.toml (the
                 hardware and cloud profiles that are owed a run; each has its run in <file>.provenance.json)
 nix/            the crane package, lib.mkKeys, the NixOS module, the sandbox hook, the VM, module and TPM tests,

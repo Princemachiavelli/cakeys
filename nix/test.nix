@@ -35,13 +35,19 @@ let
     tokens.softhsm = { locator = { CKA_LABEL = "kek" }, origin = "create" }
   '';
 
+  # nixpkgs' lib, which nix/lib.nix takes: its directory alone, for the guest to evaluate.
+  nixpkgsLib = builtins.path {
+    path = pkgs.path + "/lib";
+    name = "nixpkgs-lib";
+  };
+
   # A consumer derivation that uses the key: evaluated and built *inside* the guest.
   # Store paths are re-attached with builtins.storePath so they become sandbox inputs.
   consumer = pkgs.writeText "consumer.nix" ''
     { config, lock ? null }:
     let
       sp = builtins.storePath;
-      cakeysLib = import (sp "${./lib.nix}");
+      cakeysLib = import (sp "${./lib.nix}") { lib = import (sp "${nixpkgsLib}"); };
       keys = cakeysLib.mkKeys {
         inherit config lock;
         cakeys = sp "${cakeys}";

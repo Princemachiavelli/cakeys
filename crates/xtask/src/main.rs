@@ -63,6 +63,9 @@ enum Check {
     /// The mutants no test caught, held to the baseline of those that may stay (the mutation
     /// gate, `nix run .#mutants-gate`).
     MutantsBaseline(mutants::baseline::Args),
+    /// Mutation testing of the Nix library: the mutants checks.keys-toml's eval tests do not
+    /// catch, held to nix/nix-mutants-baseline.toml (`nix run .#nix-mutants`).
+    NixMutants(mutants::nix::Args),
 }
 
 fn main() -> ExitCode {
@@ -78,6 +81,7 @@ fn main() -> ExitCode {
         Check::Claims(args) => ("claims", claims::run(&root, &args)),
         Check::MutantsScopes => ("mutants-scopes", mutants::scopes::run(&root)),
         Check::MutantsBaseline(args) => ("mutants-baseline", mutants::baseline::run(&root, &args)),
+        Check::NixMutants(args) => ("nix-mutants", mutants::nix::run(&root, &args)),
     };
     match result {
         Ok(findings) if findings.is_empty() => ExitCode::SUCCESS,

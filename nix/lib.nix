@@ -1,16 +1,9 @@
-# Pure-eval view of keys.toml + keys.lock (docs/CAKEYS.md, "Nix integration").
-# Builtins only, so it works without nixpkgs (e.g. inside a test VM).
+# Pure-eval view of keys.toml + keys.lock (docs/CAKEYS.md, "Nix integration"). Takes nixpkgs'
+# `lib`. keys.toml's names reach `check` unvalidated (this file reads it with fromTOML, never
+# through cakeys' own loader), so every word of the command is shell-escaped.
+{ lib }:
 let
-  optionalString = c: s: if c then s else "";
-  # One shell word: as is when no shell treats a character of it specially, else single-quoted
-  # (nixpkgs' lib.escapeShellArg). keys.toml's names reach `check` unvalidated: this file reads
-  # it with fromTOML, never through cakeys' own loader.
-  escapeShellArg =
-    s:
-    if builtins.match "[[:alnum:],._+:@%/-]+" s != null then
-      s
-    else
-      "'${builtins.replaceStrings [ "'" ] [ "'\\''" ] s}'";
+  inherit (lib) optionalString escapeShellArg;
 in
 {
   /**
@@ -62,7 +55,7 @@ in
       featurePrefix ? "token-",
     }:
     let
-      cfg = builtins.fromTOML (builtins.readFile config);
+      cfg = lib.importTOML config;
       # `null` is "nothing recorded yet"; a lock path that does not exist (mistyped, or in a git
       # flake not `git add`ed) is an error, not a silent first use.
       hasLock = lock != null;
@@ -71,7 +64,7 @@ in
           throw "cakeys: lock ${toString lock} does not exist: pass `lock = null` until cakeys records one (in a git flake, `git add` it)"
         else if hasLock then
           let
-            parsed = builtins.fromTOML (builtins.readFile lock);
+            parsed = lib.importTOML lock;
           in
           if (parsed.version or null) == 1 then
             parsed
@@ -120,13 +113,13 @@ in
                   if allPairs == [ ] then
                     "; the object is realised by no spec"
                   else
-                    "; the object has " + builtins.concatStringsSep ", " (map show allPairs)
+                    "; the object has " + lib.concatStringsSep ", " (map show allPairs)
                 )
               )
             else if builtins.length matching > 1 then
               fail (
                 "several (spec, token) pairs match; pass token and/or spec: "
-                + builtins.concatStringsSep ", " (map show matching)
+                + lib.concatStringsSep ", " (map show matching)
               )
             else
               builtins.head matching;
@@ -158,7 +151,7 @@ in
           requiredSystemFeatures = featuresOf pick.token;
           check =
             assert cakeys != null || throw "cakeys: mkKeys needs cakeys for check";
-            builtins.concatStringsSep " " (
+            lib.concatStringsSep " " (
               map escapeShellArg (
                 [
                   "${cakeys}/bin/cakeys"

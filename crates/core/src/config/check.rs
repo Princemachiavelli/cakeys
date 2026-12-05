@@ -35,9 +35,21 @@ pub(super) fn check_value_len(o: &ObjectCfg) -> std::result::Result<(), String> 
     Ok(())
 }
 
-/// Checks that the settings of one token agree with each other: `provider` names a family and
+/// Checks that the settings of one token agree with each other and with PKCS#11:
+/// `tokenLabel` and `tokenSerial` fit their `CK_TOKEN_INFO` fields, `provider` names a family and
 /// `moduleProfile` a profile of that family, and an SO credential comes with a user PIN.
 pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
+    // A token reports these blank-padded in fixed fields: a longer value matches no token.
+    for (field, value, size) in
+        [("tokenLabel", Some(t.token_label.as_str()), 32), ("tokenSerial", t.token_serial.as_deref(), 16)]
+    {
+        if let Some(v) = value.filter(|v| v.len() > size) {
+            return Err(format!(
+                "{field} is {} bytes, longer than CK_TOKEN_INFO's {size}: no token reports it",
+                v.len()
+            ));
+        }
+    }
     // `provider` names a family, and `moduleProfile` names one profile of that family.
     if let Some(p) = t.provider.as_deref().filter(|p| p.contains('/')) {
         return Err(format!(
@@ -618,6 +630,30 @@ mod tests {
         ))
         .unwrap_err();
         assert!(err.to_string().contains("unknown object 'missing'"), "{err}");
+    }
+
+    /// `tokenLabel` and `tokenSerial` fit `CK_TOKEN_INFO`'s 32 and 16 bytes, counted as UTF-8
+    /// bytes: a longer value is invalid at load (17).
+    #[test]
+    fn token_label_and_serial_fit_ck_token_info() {
+        let parse = |label: &str, serial: &str| {
+            parse_config_with(
+                &format!("[tokens.t]\ntokenLabel = \"{label}\"\ntokenSerial = \"{serial}\"\n"),
+                Path::new("keys.toml"),
+                &|_| None,
+            )
+        };
+        assert!(parse(&"x".repeat(32), &"s".repeat(16)).is_ok());
+        // 11 three-byte characters: 11 characters, 33 bytes.
+        for (label, serial, field) in [
+            ("x".repeat(33), "s".to_owned(), "tokenLabel"),
+            ("€".repeat(11), "s".to_owned(), "tokenLabel"),
+            ("t".to_owned(), "s".repeat(17), "tokenSerial"),
+        ] {
+            let err = parse(&label, &serial).unwrap_err();
+            assert_eq!(err.exit_code(), 17, "{err}");
+            assert!(err.to_string().contains(&format!("token 't': {field} is")), "{err}");
+        }
     }
 
     /// A DES3 key is 24 bytes. When `valueLen` is left out, it loads as 24 (with the same type,

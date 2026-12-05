@@ -61,7 +61,8 @@ profileDirs = []
 # file name is searched for by the dynamic loader (LD_LIBRARY_PATH; on NixOS, nothing else). The
 # lock records the file that was actually loaded and its hash, as provenance only.
 module = "/run/current-system/sw/lib/softhsm/libsofthsm2.so"
-# Which token of the module to use: cakeys compares this with the label from C_GetTokenInfo.
+# Which token of the module to use: cakeys compares this with the label from C_GetTokenInfo. It
+# is at most 32 bytes of UTF-8 (CK_TOKEN_INFO's field), and a serial at most 16.
 tokenLabel = "main"
 # Optional: the token's serial number as well, for when two of the module's tokens carry the same
 # label. Without it, such a token is ambiguous (12), and the message names both serial numbers.

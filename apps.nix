@@ -10,6 +10,8 @@
   pcsc-probe,
   pkcs11-check,
   softhsm-unwrap-value-len,
+  # The OASIS headers' directory, which caprobe's baseline test reads ($PKCS11_HEADERS).
+  pkcs11Headers,
 }:
 let
   inherit (pkgs.stdenv.hostPlatform) system;
@@ -61,6 +63,7 @@ in
           LLVM_COV = "${pkgs.rustc.llvmPackages.llvm}/bin/llvm-cov";
           LLVM_PROFDATA = "${pkgs.rustc.llvmPackages.llvm}/bin/llvm-profdata";
           CAKEYS_YKCS11_MODULE = "${pkgs.yubico-piv-tool}/lib/libykcs11.so";
+          PKCS11_HEADERS = pkcs11Headers;
           # scripts/yubikey-empty-slots.py's interpreter, with yubikit (yubikey-manager's library):
           # named, as the test environment's PATH has a python3 of its own.
           CAKEYS_YUBIKIT_PYTHON = "${
