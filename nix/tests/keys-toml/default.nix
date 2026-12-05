@@ -367,16 +367,13 @@ let
           pinSource = true;
         } == "pkcs11:token=t;object=d;type=data?pin-source=env:PIN"
     ))
-    # The header parser, on headers of its own.
+    # The header parser, on headers of its own: files, as a `builtins.toFile` path read back is
+    # "not valid" on CI's Determinate Nix (checks.nix, `lib`).
     (run "the header parser reads indented defines and a comment's first word" (
       let
         h = import ../../pkcs11/header.nix {
           inherit lib;
-          header = builtins.toFile "h.h" ''
-            #define CKM_A 0x1UL
-              #  define CKM_B CKM_A /* Deprecated in 3.0 */
-            #define CKM_C 7 /* Historical: gone */
-          '';
+          header = ./headers/readable.h;
         };
       in
       h.values == {
@@ -391,7 +388,7 @@ let
       fails
         (import ../../pkcs11/header.nix {
           inherit lib;
-          header = builtins.toFile "h.h" "#define CKM_A (1UL<<3)\n";
+          header = ./headers/unreadable.h;
         }).names
     ))
     (run "neither escaper keeps the id marker's character" (
@@ -1184,7 +1181,10 @@ let
     keysToml.opensslConf {
       keys = opensslKeys;
       token = "t";
-      provider = "${pkgs.pkcs11-provider}/lib/ossl-modules/pkcs11.so";
+      # The module's file name is the platform's (pkcs11.so, or pkcs11.dylib on darwin).
+      provider = pkgs.runCommand "pkcs11-provider-module" { } ''
+        ln -s ${pkgs.pkcs11-provider}/lib/ossl-modules/pkcs11.* $out
+      '';
     }
   );
   opensslUri = keysToml.uri {
@@ -1287,12 +1287,11 @@ pkgs.runCommand "cakeys-keys-toml"
     echo "keys-toml: cakeys agrees with the schema on $valid random configurations and $faulty faults"
 
     # OpenSSL signs with the token's key by its URI, through opensslConf alone.
-    export SOFTHSM2_CONF=$PWD/softhsm2.conf
-    mkdir tokens
-    echo "directories.tokendir = $PWD/tokens" >$SOFTHSM2_CONF
+    source ${../../token-env.sh}
+    softhsm_conf $PWD
     export OPENSSL_TEST_MODULE=${softhsmPackage}/lib/softhsm/libsofthsm2.so OPENSSL_TEST_PIN=$PWD/pin
     echo 1234 >$OPENSSL_TEST_PIN
-    softhsm2-util --init-token --free --label 'openssl #1' --pin 1234 --so-pin 5678 >/dev/null
+    softhsm_init 'openssl #1'
     pkcs11-tool --module $OPENSSL_TEST_MODULE --token-label 'openssl #1' --login --pin 1234 \
       --keypairgen --key-type EC:prime256v1 --label k --id 01 >/dev/null
     echo hello >msg
