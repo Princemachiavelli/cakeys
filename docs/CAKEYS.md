@@ -253,7 +253,7 @@ for the output are open ([OPEN.md](OPEN.md)).
 
 ## Nix integration
 
-### Library (`lib.mkKeys`, builtins only)
+### Library (`lib.mkKeys`)
 
 There is one calling convention: **every object is a function**. The call resolves the object's
 one (spec, token) pair, and the arguments are optional when there is exactly one pair. The call
@@ -287,6 +287,60 @@ shared  = keys.shared { token = "softhsm"; spec = "shared-sign"; };  # several s
   recorded yet.
 - `checks.lib` (with a synthetic fixture) and `checks.vm` (with a consumer that is built in the
   guest sandbox) test the library.
+
+### keys.toml in Nix (`lib.keysToml`, `lib.pkcs11`)
+
+`lib.keysToml` is keys.toml as a module-system schema, so a configuration can be written in
+Nix, merged from several modules, and rendered to the file that cakeys reads. Every option keeps
+keys.toml's own name, and every optional option defaults to null and drops out when rendered. A
+keys.toml that is read with `lib.importTOML` is therefore itself a module of the schema, and it
+renders back to the same data:
+
+```nix
+keys = cakeys.lib.keysToml.eval {
+  modules = [
+    (lib.importTOML ./keys.toml)                       # an existing file
+    { objects.signing.curve = lib.mkForce "P-384"; }   # and Nix definitions over it
+  ];
+};
+keys.value    # the keys.toml data; throws listing every error the checks find
+keys.errors   # the same errors as a list
+(cakeys.lib.keysToml.format pkgs).generate "keys.toml" keys.config   # the file
+```
+
+- **`format pkgs`** has the shape of a `pkgs.formats` entry: `type` for an option, and
+  `generate`, which checks the configuration first.
+- **The checks** are only the cheap ones: names, references between tables, the classes and key
+  types that cakeys manages, the type parameters of each key type, the declarable attributes of
+  each class, and origins. `cakeys validate` remains the judge of the file.
+- **Secret paths** (`pinFile`, `soCredentialFile`) are strings. A Nix path would be copied into
+  the store, where cakeys refuses every PIN, so both a path and a string under the store are
+  refused. `migrate.passphraseFile` is a string too, but it may be in the store, as a key file
+  may be under `CAKEYS_ALLOW_NIX_STORE_KEYS=1` ([FILE.md](FILE.md)).
+- **`uri { keys, lock ?, spec, token, modulePath ?, pinSource ? }`** is a pair's RFC 7512 URI
+  as a string built at evaluation, byte for byte the one that `cakeys check` prints: the
+  token's label, its serial (keys.toml's `tokenSerial`, or the one the lock observed), the
+  locator, and the type. `modulePath` and `pinSource` add the query attributes that
+  `check --uri-module` and `--uri-pin source` add. The string proves nothing by itself: it says
+  where the object should be. A consumer must get it only through a check against the lock.
+  An id that only a build knows (a derivation's output) goes through
+  `lib.pkcs11.uri.buildFile`: the URI is then a file that build writes, and evaluation never
+  reads the id (no IFD).
+- **`lib.pkcs11`** underlies the schema and knows nothing of cakeys: the profile selection,
+  the camigrate, caprobe and Nix tables, and origins and bindings are all keys.toml's. It reads
+  the PKCS#11 3.2 constants, names and numeric values, from the OASIS header
+  (`pkcs11t.h` of the flake input `pkcs11-oasis`) while Nix evaluates. It adds every key
+  type with the classes it may be and its type parameters (RSA modulus, curve,
+  ML-DSA/ML-KEM/SLH-DSA parameter set, secret key lengths, ...), the boolean attributes of each
+  class, option sets and types for objects and tokens, the checks of what the option types
+  cannot say alone, and the URI builder. It is meant to be published on its own
+  (`nix/pkcs11/README.md`).
+- `checks.keys-toml` compares the header's names with `crates/p11-names/src/lib.rs`, checks
+  the values, an example of every key type and each kind of inconsistency, builds again every
+  URI that a lock in the repository records, round-trips every keys.toml in the repository (the
+  examples, the CLI fixtures and the example in [CONFIG.md](CONFIG.md)), and runs
+  `cakeys validate` on a configuration written in Nix that covers every class, key type and
+  curve that cakeys manages (`nix/tests/keys-toml/every-type.nix`).
 
 ### Pseudo-FOD check
 

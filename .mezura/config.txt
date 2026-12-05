@@ -4,4 +4,3 @@ Auto-generated config file.
 ./
 
 ===> exclude
-./profiles/baselines/headers/*

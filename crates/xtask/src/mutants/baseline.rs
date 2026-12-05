@@ -173,11 +173,11 @@ struct Run {
     earlier: BTreeSet<String>,
 }
 
-fn bad(what: impl std::fmt::Display) -> Unreadable {
+pub(super) fn bad(what: impl std::fmt::Display) -> Unreadable {
     Unreadable(what.to_string())
 }
 
-fn read(path: &Path) -> Result<String, Unreadable> {
+pub(super) fn read(path: &Path) -> Result<String, Unreadable> {
     std::fs::read_to_string(path).map_err(|e| bad(format!("{}: {e}", path.display())))
 }
 
@@ -289,19 +289,19 @@ fn keys(known: &BTreeMap<String, Mutant>) -> BTreeMap<String, (String, String)> 
 
 /// A baseline entry: the reason the survivor may stay, and whether a person reviewed it.
 #[derive(Clone, Debug)]
-struct Entry {
-    why: String,
-    reviewed: bool,
+pub(super) struct Entry {
+    pub(super) why: String,
+    pub(super) reviewed: bool,
 }
 
 /// The baseline: whether it is enforced, its `max`, and its entries by (file, key).
-struct Baseline {
-    enforce: bool,
-    max: usize,
-    entries: BTreeMap<(String, String), Entry>,
+pub(super) struct Baseline {
+    pub(super) enforce: bool,
+    pub(super) max: usize,
+    pub(super) entries: BTreeMap<(String, String), Entry>,
 }
 
-fn load_baseline(path: &Path) -> Result<Baseline, Unreadable> {
+pub(super) fn load_baseline(path: &Path) -> Result<Baseline, Unreadable> {
     let at = path.display();
     let mut table: toml::Table = toml::from_str(&read(path)?).map_err(|e| bad(format!("{at}: {e}")))?;
     let enforce = table.remove("enforce").unwrap_or(toml::Value::Boolean(true));
@@ -338,7 +338,7 @@ fn load_baseline(path: &Path) -> Result<Baseline, Unreadable> {
 /// The baseline with the entries `remove` names dropped, `add` ((file, key) and the date it was
 /// seeded) added to their files' tables, and `max` set. Its comments stay; a table left empty
 /// goes.
-fn rewrite(
+pub(super) fn rewrite(
     path: &Path,
     remove: &BTreeSet<(String, String)>,
     add: &[(String, String)],
@@ -385,7 +385,7 @@ fn rewrite(
 }
 
 /// Today's date in UTC, `YYYY-MM-DD`.
-fn today() -> String {
+pub(super) fn today() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (y, m, d) = civil(i64::try_from(secs / 86_400).unwrap_or(0));
     format!("{y:04}-{m:02}-{d:02}")

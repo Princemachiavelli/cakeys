@@ -342,6 +342,13 @@
     cp ${./crates/cli/tests/fixtures/keys.lock} keys.lock
     expect 0 keys.toml
   '';
+  # lib.pkcs11 and lib.keysToml: the tables against crates/p11-names, every key type, every
+  # keys.toml in the repo round-tripped, properties over random inputs, and keys.toml written in
+  # Nix (random ones too) through `cakeys validate`.
+  keys-toml = import ./nix/tests/keys-toml {
+    inherit pkgs cakeys;
+    inherit (self.lib) pkcs11 keysToml;
+  };
   # The configs and locks `mkKeys` reads here are fixture files, not `builtins.toFile` text:
   # CI's `nix flake check --no-build` ran on Determinate Nix and failed with "path
   # '/nix/store/...-keys.lock' is not valid" on a `toFile` path read back by `readFile`. We
