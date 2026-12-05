@@ -36,4 +36,7 @@ rsa.workspace = true
 x509-cert.workspace = true
 
 [dev-dependencies]
+# The URI vectors nix/pkcs11 is held to (token/uri.rs).
+expect-test.workspace = true
+serde_json.workspace = true
 toml.workspace = true

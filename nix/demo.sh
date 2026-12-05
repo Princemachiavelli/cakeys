@@ -4,11 +4,12 @@
 # Every step states the exit code it expects and the demo stops on any other, so it cannot
 # drift from what cakeys does.
 #
-# Environment (set by nix/demo.nix): SOFTHSM_MODULE, KRYOPTIC_MODULE, CAKEYS_LIB (nix/lib.nix).
+# Environment (set by nix/demo.nix): SOFTHSM_MODULE, KRYOPTIC_MODULE, CAKEYS_LIB (nix/lib.nix),
+# CAKEYS_NIXPKGS_LIB (the nixpkgs lib it takes).
 # DEMO_PAUSE=0 runs straight through; --keep leaves the directory for poking around.
 set -euo pipefail
 
-: "${SOFTHSM_MODULE:?}" "${KRYOPTIC_MODULE:?}" "${CAKEYS_LIB:?}"
+: "${SOFTHSM_MODULE:?}" "${KRYOPTIC_MODULE:?}" "${CAKEYS_LIB:?}" "${CAKEYS_NIXPKGS_LIB:?}"
 keep=0
 [ "${1:-}" = "--keep" ] && keep=1
 if [ -t 0 ] && [ -t 1 ]; then pause=${DEMO_PAUSE:-1}; else pause=${DEMO_PAUSE:-0}; fi
@@ -212,7 +213,7 @@ act "2. What a Nix build sees" \
 if command -v nix-instantiate >/dev/null && nix-instantiate --eval --expr 1 >/dev/null 2>&1; then
   bin=$(dirname "$(readlink -f "$(command -v cakeys)")")
   cat >keys.nix <<EOF
-let keys = (import $CAKEYS_LIB).mkKeys {
+let keys = (import $CAKEYS_LIB { lib = import $CAKEYS_NIXPKGS_LIB; }).mkKeys {
   config = ./keys.toml;
   lock = ./keys.lock;
   cakeys = "$(dirname "$bin")";

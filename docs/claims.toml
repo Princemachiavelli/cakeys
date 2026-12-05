@@ -163,10 +163,17 @@ tests = ["checks.source-lint", "a_refusal_row_names_its_check"]
 
 [claim.library-records-nothing-before-use]
 doc = "docs/CAKEYS.md"
-heading = "Library (`lib.mkKeys`, builtins only)"
+heading = "Library (`lib.mkKeys`)"
 says = "Everything is usable before anything is"
-desc = "lib.mkKeys works from builtins alone, before anything is recorded."
+desc = "lib.mkKeys works from keys.toml alone, before anything is recorded."
 tests = ["checks.lib"]
+
+[claim.uri-build-file-reads-no-id-at-evaluation]
+doc = "docs/CAKEYS.md"
+heading = "keys.toml in Nix (`lib.keysToml`, `lib.pkcs11`)"
+says = "and evaluation never"
+desc = "uri.buildFile's derivation evaluates without reading its id file (no IFD)."
+tests = ["checks.keys-toml"]
 
 [claim.pseudo-fod-check-never-writes]
 doc = "docs/CAKEYS.md"

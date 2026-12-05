@@ -8,6 +8,8 @@
   rustBin,
   kani-src,
   charon-src,
+  # The OASIS PKCS#11 headers' directory (flake input pkcs11-oasis), for caprobe's baseline test.
+  pkcs11Headers,
 }:
 let
   # The toolchain at Cargo.toml's rust-version, for checks.msrv: rust-overlay names releases in
@@ -33,7 +35,7 @@ rec {
   # The build with crane (nix/package-crane.nix) and its test suites: its dependencies built once
   # per Cargo.lock, so the checks (and their clippy and minimal builds) rebuild only cakeys' crates.
   cakeys-crane = pkgs.callPackage ./nix/package-crane.nix {
-    inherit msrvToolchain;
+    inherit msrvToolchain pkcs11Headers;
     # Every derivation of it on the mold stdenv. Kani's own build (below) keeps the plain one.
     craneLib = craneLib.overrideScope (_: _: { stdenvSelector = linkerStdenv; });
     kani = if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then kani else null;

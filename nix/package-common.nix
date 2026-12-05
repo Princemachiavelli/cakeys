@@ -145,8 +145,7 @@ in
         ../.cargo/mutants.toml
         ./mutants-scopes.toml
         ./mutants-baseline.toml
-        # The capability profiles (docs/CAPROBE.md): embedded in the binary, and the vendored
-        # OASIS headers the pinned baseline-regeneration test reads.
+        # The capability profiles (docs/CAPROBE.md), embedded in the binary.
         ../profiles
         # The coverage file and the object tables the tests pin (docs/CAPROBE.md, "Coverage"):
         # not profiles, so out of the tree `--profiles` loads.
@@ -163,6 +162,9 @@ in
         # The tests' runner: cakeys' validate tests hold its list of untraced tests to the tests
         # that run their own p11-fault.
         ../nix/test-tokens.sh
+        # The Nix library that `cargo xtask nix-mutants` mutates: its tests parse every mutant.
+        ./pkcs11
+        ./keys-toml.nix
       ];
     };
 

@@ -1,0 +1,1168 @@
+# checks.keys-toml: nix/pkcs11 and nix/keys-toml.nix.
+#
+#   - the names read from the OASIS header agree with crates/p11-names (every class, key type,
+#     attribute and mechanism), their values are the header's, and every key type is described;
+#   - every key type has a consistent example object, and each kind of inconsistency is caught;
+#   - URIs escape as cakeys' own do, and every URI a lock in the repo records is built again
+#     from its keys.toml; a URI whose id a build writes is built without evaluating that build
+#     (no IFD), and equals the one with the id written inline;
+#   - every keys.toml in the repo (examples, CLI fixtures, docs/CONFIG.md's example) evaluates
+#     through the schema and renders back to the same data;
+#   - keys.toml written in Nix (every-type.nix) renders to a file `cakeys validate` accepts;
+#   - properties over random inputs from `seed`, the URI vectors of cakeys' encoder, and random
+#     keys.toml through `cakeys validate` (properties.nix; `passthru.withSeed` runs another
+#     seed). `passthru.tests` are the eval-time tests alone, which `cargo xtask nix-mutants`
+#     runs against each mutant of the library.
+#
+# The eval-time tests run while the check's derivation is instantiated; failures are listed in
+# its build log, not thrown.
+{
+  pkgs,
+  cakeys,
+  pkcs11,
+  keysToml,
+  # The random inputs' seed (properties.nix); `passthru.withSeed` runs the check with another.
+  seed ? "keys-toml",
+}@args:
+let
+  inherit (pkgs) lib;
+  root = ../../..;
+
+  # A test passes when its expression is true; a throw is a failure too.
+  run =
+    name: e:
+    let
+      r = builtins.tryEval (builtins.deepSeq e e);
+    in
+    {
+      inherit name;
+      ok = r.success && r.value == true;
+      threw = !r.success;
+    };
+  fails = e: !(builtins.tryEval (builtins.deepSeq e e)).success;
+  # The errors an expression has, as one string for matching.
+  errorsOf = modules: lib.concatStringsSep "\n" (keysToml.eval { inherit modules; }).errors;
+  hasError = needle: modules: lib.hasInfix needle (errorsOf modules);
+
+  # ── URIs with values from derivations ────────────────────────────────────────────────
+  unbuildable = pkgs.runCommand "pkcs11-unbuildable" { } "exit 1";
+  idFromBuild = pkgs.runCommand "pkcs11-id" { } "echo 0a1Bff > $out";
+  uriArgs = id: {
+    token.label = "my token";
+    object = {
+      label = "k";
+      class = "CKO_PRIVATE_KEY";
+    }
+    // id;
+    query.modulePath = "/lib/m.so";
+  };
+
+  # ── The tables against crates/p11-names ──────────────────────────────────────────────
+
+  rustSource = lib.splitString "\n" (builtins.readFile (root + "/crates/p11-names/src/lib.rs"));
+  rustList =
+    macro:
+    let
+      start = lib.lists.findFirstIndex (l: l == "${macro}!(") null rustSource;
+      rest = lib.drop (start + 1) rustSource;
+      len = lib.lists.findFirstIndex (l: l == ");") null rest;
+    in
+    builtins.filter (l: l != "" && !lib.hasPrefix "//" l) (
+      map (l: lib.removeSuffix "," (lib.trim l)) (lib.take len rest)
+    );
+  # The same set of names; p11-names orders them by its own sections.
+  sameNames =
+    table: macro: lib.sort lib.lessThan (rustList macro) == lib.sort lib.lessThan pkcs11.names.${table};
+
+  # ── Example objects for every key type ───────────────────────────────────────────────
+
+  curveOfFamily =
+    family:
+    lib.findFirst (c: pkcs11.curves.${c}.family == family) null (builtins.attrNames pkcs11.curves);
+  sampleParam =
+    info: p:
+    {
+      modulusBits = 2048;
+      publicExponent = 65537;
+      primeBits = 2048;
+      subprimeBits = 256;
+      valueBits = 256;
+      curve = curveOfFamily info.curveFamily;
+      parameterSet =
+        if info.parameterSets == "integer" then
+          1
+        else
+          builtins.head pkcs11.parameterSets.${info.parameterSets};
+      valueLen =
+        let
+          c = info.valueLen or { min = 1; };
+        in
+        c.fixed or (if c ? oneOf then builtins.head c.oneOf else c.min);
+      hssLevels = 1;
+      hssLmsType = 5;
+      hssLmotsType = 4;
+      gostR3410Params = "1.2.643.2.2.35.1";
+      gostR3411Params = "1.2.643.2.2.30.1";
+      gost28147Params = "1.2.643.2.2.31.1";
+    }
+    .${p};
+  sample =
+    kt:
+    let
+      info = pkcs11.keyTypes.${kt};
+    in
+    {
+      class = builtins.head info.classes;
+      keyType = kt;
+    }
+    // lib.genAttrs (if info.params == null then [ ] else info.params) (sampleParam info);
+
+  # ── Every keys.toml in the repo ──────────────────────────────────────────────────────
+
+  configDoc =
+    let
+      afterFence = builtins.elemAt (lib.splitString "```toml\n" (
+        builtins.readFile (root + "/docs/CONFIG.md")
+      )) 1;
+    in
+    builtins.head (lib.splitString "\n```" afterFence);
+  repoConfigs = {
+    "docs/CONFIG.md" = builtins.fromTOML configDoc;
+  }
+  // lib.listToAttrs (
+    map
+      (f: {
+        name = f;
+        value = lib.importTOML (root + "/${f}");
+      })
+      (
+        [ "examples/yubikey-secureboot.toml" ]
+        ++ map (d: "examples/${d}/keys.toml") (
+          builtins.attrNames (
+            lib.filterAttrs (
+              d: t: t == "directory" && builtins.pathExists (root + "/examples/${d}/keys.toml")
+            ) (builtins.readDir (root + "/examples"))
+          )
+        )
+        ++ map (f: "crates/cli/tests/fixtures/${f}") (
+          builtins.attrNames (
+            lib.filterAttrs (f: _: lib.hasSuffix ".toml" f) (
+              builtins.readDir (root + "/crates/cli/tests/fixtures")
+            )
+          )
+        )
+      )
+  );
+  # Names cakeys refuses (17): this fixture tests that mkKeys quotes them.
+  refusedConfigs = [ "crates/cli/tests/fixtures/odd-names.toml" ];
+  # keys.toml files with the lock recorded from them.
+  lockedConfigs = [
+    "crates/cli/tests/fixtures/keys"
+    "crates/cli/tests/fixtures/gate"
+    "examples/yubikey-secureboot"
+  ];
+
+  roundTrips =
+    name: data:
+    let
+      e = keysToml.eval { modules = [ data ]; };
+    in
+    keysToml.render e.config == data
+    && (if builtins.elem name refusedConfigs then e.errors != [ ] else e.errors == [ ]);
+
+  # ── Minimal valid pieces for the negative cases ──────────────────────────────────────
+
+  softhsm.tokens.softhsm.tokenLabel = "main";
+  key = extra: {
+    objects.k = {
+      class = "CKO_PRIVATE_KEY";
+      keyType = "CKK_EC";
+      curve = "secp256r1";
+    }
+    // extra;
+  };
+  spec = extra: {
+    specs.s = {
+      object = "k";
+      tokens.softhsm = {
+        locator.CKA_LABEL = "k";
+        origin = "create";
+      };
+    }
+    // extra;
+  };
+  valid = [
+    softhsm
+    (key { })
+    (spec { })
+  ];
+
+  tests = [
+    # The header's values.
+    (run "values are the header's" (
+      pkcs11.values.CKK_EC == 3
+      && pkcs11.values.CKK_ECDSA == 3
+      && pkcs11.values.CKA_ALLOWED_MECHANISMS == 1073743360
+      && pkcs11.values.CKK_VENDOR_DEFINED == 2147483648
+      && pkcs11.values.CKU_USER == 1
+      && pkcs11.values.CKA_SUB_PRIME_BITS == pkcs11.values.CKA_SUBPRIME_BITS
+      && pkcs11.values.CKM_PBE_SHA1_DES3_EDE_CBC == 936
+      && !(pkcs11.values ? CKM_PBE_SHA1_DES3_EDGE_CBC)
+      && pkcs11.aliasOf.CKM_DSA_PROBABLISTIC_PARAMETER_GEN == "CKM_DSA_PROBABILISTIC_PARAMETER_GEN"
+      && builtins.elem "CKM_DSA_PROBABLISTIC_PARAMETER_GEN" pkcs11.deprecated
+    ))
+    (run "every name of a kind has a value" (
+      lib.all (kind: lib.all (n: pkcs11.values ? ${n}) pkcs11.names.${kind}) (
+        builtins.attrNames pkcs11.names
+      )
+    ))
+    (run "nameOf prefers the target to an alias" (
+      pkcs11.nameOf "keyTypes" 3 == "CKK_EC"
+      && pkcs11.nameOf "attributes" pkcs11.values.CKA_SUBPRIME_BITS == "CKA_SUBPRIME_BITS"
+      && pkcs11.nameOf "mechanisms" 4294967295 == null
+    ))
+    (run "array attributes are the templates and CKA_ALLOWED_MECHANISMS" (
+      lib.sort lib.lessThan pkcs11.arrayAttributes == [
+        "CKA_ALLOWED_MECHANISMS"
+        "CKA_DERIVE_TEMPLATE"
+        "CKA_UNWRAP_TEMPLATE"
+        "CKA_WRAP_TEMPLATE"
+      ]
+    ))
+    (run "parameter sets come from the header" (
+      builtins.mapAttrs (_: builtins.length) pkcs11.parameterSets == {
+        mlDsa = 3;
+        mlKem = 3;
+        slhDsa = 12;
+      }
+    ))
+    (run "the header marks deprecated and historical constants" (
+      builtins.elem "CKK_ECDSA" pkcs11.deprecated && builtins.elem "CKK_CAST128" pkcs11.historical
+    ))
+    (run "key type aliases are the header's same values" (
+      lib.all (kt: pkcs11.values.${kt} == pkcs11.values.${pkcs11.keyTypes.${kt}.aliasOf}) (
+        builtins.filter (kt: pkcs11.keyTypes.${kt} ? aliasOf) pkcs11.names.keyTypes
+      )
+    ))
+
+    # URIs: cakeys' own test vectors (crates/pkcs11/src/token/uri.rs) and every lock's.
+    (run "a URI escapes as cakeys does" (
+      pkcs11.uri.build {
+        token = {
+          label = "kmtest";
+          serial = "7c1ab3d4e5f60718";
+        };
+        object = {
+          label = "ec-lifecycle";
+          class = "CKO_PRIVATE_KEY";
+        };
+        query = {
+          modulePath = "/odd dir/m;1.so";
+          pinSource = "file:/run/km/pin";
+          pinValue = "12;34";
+        };
+      }
+      == "pkcs11:token=kmtest;serial=7c1ab3d4e5f60718;object=ec-lifecycle;type=private?module-path=/odd%20dir/m%3B1.so&pin-source=file:/run/km/pin&pin-value=12%3B34"
+    ))
+    (run "UTF-8 escapes byte by byte and reads back" (
+      pkcs11.uri.escapePath "é/😀" == "%C3%A9%2F%F0%9F%98%80"
+      && pkcs11.uri.unescape (pkcs11.uri.escapePath "é/😀 ;x") == "é/😀 ;x"
+    ))
+    (run "a class without an RFC 7512 type throws" (
+      fails (pkcs11.uri.build { object.class = "CKO_HW_FEATURE"; })
+    ))
+    (run "uriOf adds the module and the PIN source on request" (
+      pkcs11.uriOf {
+        token = {
+          tokenLabel = "main";
+          module = "/lib/m.so";
+          pinEnv = "PIN";
+        };
+        object = {
+          class = "CKO_SECRET_KEY";
+          locator.CKA_ID = "0a";
+        };
+        modulePath = true;
+        pinSource = true;
+      } == "pkcs11:token=main;id=%0A;type=secret-key?module-path=/lib/m.so&pin-source=env:PIN"
+      && fails (
+        pkcs11.uriOf {
+          token = {
+            tokenLabel = "main";
+            module = "$MODULE";
+          };
+          object.class = "CKO_DATA";
+          modulePath = true;
+        }
+      )
+    ))
+    # Values from derivations. `unbuildable` fails to build, so an evaluation that read it (IFD)
+    # would abort this check's instantiation; these tests only evaluate.
+    (run "an id from a build is not read to evaluate the URI's derivation" (
+      lib.hasSuffix ".drv"
+        (pkcs11.uri.buildFile pkgs.runCommand (uriArgs {
+          idFile = unbuildable;
+        })).drvPath
+    ))
+    (run "a store path needs no build to evaluate a URI, and its string depends on it" (
+      let
+        s = pkcs11.uri.build { query.modulePath = "${unbuildable}/lib/m.so"; };
+      in
+      s == "pkcs11:?module-path=${unbuildable}/lib/m.so"
+      && builtins.getContext s ? ${builtins.unsafeDiscardStringContext unbuildable.drvPath}
+    ))
+    (run "build refuses an id file, and an object takes an id or an id file" (
+      fails (
+        pkcs11.uri.build (uriArgs {
+          idFile = idFromBuild;
+        })
+      )
+      && fails (
+        pkcs11.uri.render (uriArgs {
+          id = "0a";
+          idFile = idFromBuild;
+        })
+      )
+    ))
+    (run "an id and an id file are refused together whether class or type is given" (
+      fails (
+        pkcs11.uri.render {
+          object = {
+            type = "private";
+            id = "0a";
+            idFile = idFromBuild;
+          };
+        }
+      )
+    ))
+    (run "the PIN source is pinEnv before pinFile, as cakeys' pin_ref" (
+      pkcs11.uriOf {
+        token = {
+          tokenLabel = "t";
+          pinEnv = "PIN";
+          pinFile = "/run/pin";
+        };
+        object.class = "CKO_DATA";
+        pinSource = true;
+      } == "pkcs11:token=t;type=data?pin-source=env:PIN"
+      # A relative pinFile is cakeys' to resolve only when no pinEnv is set.
+      &&
+        keysToml.uri {
+          keys = {
+            tokens.t = {
+              tokenLabel = "t";
+              pinEnv = "PIN";
+              pinFile = "pin";
+            };
+            objects.o.class = "CKO_DATA";
+            specs.s = {
+              object = "o";
+              tokens.t.locator.CKA_LABEL = "d";
+            };
+          };
+          spec = "s";
+          token = "t";
+          pinSource = true;
+        } == "pkcs11:token=t;object=d;type=data?pin-source=env:PIN"
+    ))
+    # The header parser, on headers of its own.
+    (run "the header parser reads indented defines and a comment's first word" (
+      let
+        h = import ../../pkcs11/header.nix {
+          inherit lib;
+          header = builtins.toFile "h.h" ''
+            #define CKM_A 0x1UL
+              #  define CKM_B CKM_A /* Deprecated in 3.0 */
+            #define CKM_C 7 /* Historical: gone */
+          '';
+        };
+      in
+      h.values == {
+        CKM_A = 1;
+        CKM_B = 1;
+        CKM_C = 7;
+      }
+      && h.deprecated == [ "CKM_B" ]
+      && h.historical == [ "CKM_C" ]
+    ))
+    (run "the header parser refuses a define it cannot read" (
+      fails
+        (import ../../pkcs11/header.nix {
+          inherit lib;
+          header = builtins.toFile "h.h" "#define CKM_A (1UL<<3)\n";
+        }).names
+    ))
+    (run "neither escaper keeps the id marker's character" (
+      pkcs11.uri.escapePath "@" == "%40" && pkcs11.uri.escapeQuery "@" == "%40"
+    ))
+    # The tables.
+    (run "profiles are the CKP_ names that are neither PBKDF2 PRFs nor parameter sets" (
+      builtins.elem "CKP_BASELINE_PROVIDER" pkcs11.names.profiles
+      && !builtins.elem "CKP_PKCS5_PBKD2_HMAC_SHA1" pkcs11.names.profiles
+      && !builtins.elem "CKP_ML_DSA_44" pkcs11.names.profiles
+    ))
+    (run "isHexBytes takes whole bytes of hex only" (
+      pkcs11.isHexBytes "0aFf" && !pkcs11.isHexBytes "0g" && !pkcs11.isHexBytes "abc"
+    ))
+    (run "nameOf falls back to a deprecated or historical name" (
+      pkcs11.nameOf "keyTypes" pkcs11.values.CKK_KEA == "CKK_KEA"
+    ))
+    (run "hssLevels is 1 to 8" (
+      let
+        hss =
+          n:
+          (lib.evalModules {
+            modules = [
+              { options.obj = pkcs11.mkObjectOption { }; }
+              {
+                obj = sample "CKK_HSS" // {
+                  hssLevels = n;
+                };
+              }
+            ];
+          }).config.obj;
+      in
+      !fails (hss 1) && !fails (hss 8) && fails (hss 0) && fails (hss 9)
+    ))
+    (run "a length error says the key type's lengths" (
+      let
+        lenError =
+          kt: class: n:
+          pkcs11.checkObject {
+            inherit class;
+            keyType = kt;
+            valueLen = n;
+          };
+      in
+      lenError "CKK_RC2" "CKO_SECRET_KEY" 129 == [ "valueLen 129 does not fit CKK_RC2 (1-128 bytes)" ]
+      && lenError "CKK_RC2" "CKO_SECRET_KEY" 128 == [ ]
+      &&
+        lenError "CKK_AES" "CKO_SECRET_KEY" 17 == [ "valueLen 17 does not fit CKK_AES (16, 24, 32 bytes)" ]
+      && lenError "CKK_SEED" "CKO_SECRET_KEY" 15 == [ "valueLen 15 does not fit CKK_SEED (16 bytes)" ]
+      && lenError "CKK_HOTP" "CKO_OTP_KEY" 0 == [ "valueLen 0 does not fit CKK_HOTP (1 or more bytes)" ]
+    ))
+    (run "a parameter error says what the key type takes" (
+      pkcs11.checkObject {
+        class = "CKO_SECRET_KEY";
+        keyType = "CKK_AES";
+        valueLen = 16;
+        curve = "secp256r1";
+      } == [ "curve does not apply to CKK_AES (it takes valueLen)" ]
+      &&
+        pkcs11.checkObject {
+          class = "CKO_DOMAIN_PARAMETERS";
+          keyType = "CKK_GOST28147";
+          valueLen = 32;
+        } == [ "valueLen does not apply to CKK_GOST28147" ]
+    ))
+    (run "checkObject names each misplaced field" (
+      pkcs11.checkObject {
+        class = "CKO_DATA";
+        keyType = "CKK_AES";
+      } == [
+        "keyType applies to CKO_PUBLIC_KEY, CKO_PRIVATE_KEY, CKO_SECRET_KEY, CKO_OTP_KEY, CKO_DOMAIN_PARAMETERS only"
+        "CKK_AES is no CKO_DATA: it is a CKO_SECRET_KEY"
+      ]
+      &&
+        pkcs11.checkObject {
+          class = "CKO_DATA";
+          certificateType = "CKC_X_509";
+        } == [ "certificateType applies to certificates only" ]
+      &&
+        pkcs11.checkObject (sample "CKK_XMSS" // { parameterSet = "x"; }) == [
+          "CKK_XMSS's parameterSet is an integer"
+        ]
+    ))
+    (run "checkAttributes names each wrong attribute" (
+      pkcs11.checkAttributes { class = "CKO_SECRET_KEY"; } { CKA_ALLOWED_MECHANISMS = "CKM_AES_GCM"; }
+      == [
+        "CKA_ALLOWED_MECHANISMS is a list of CKM_* names"
+      ]
+      &&
+        pkcs11.checkAttributes { class = "CKO_SECRET_KEY"; } { CKA_NOPE = true; } == [
+          "CKA_NOPE is no PKCS#11 attribute"
+        ]
+      &&
+        pkcs11.checkAttributes { class = "CKO_SECRET_KEY"; } { CKA_SIGN = "yes"; } == [
+          "CKA_SIGN is a boolean"
+        ]
+    ))
+    (run "checkToken holds CK_TOKEN_INFO's sizes" (
+      let
+        x = n: lib.fixedWidthString n "x" "";
+      in
+      pkcs11.checkToken {
+        tokenLabel = x 32;
+        tokenManufacturer = x 32;
+        tokenModel = x 16;
+        tokenSerial = x 16;
+      } == [ ]
+      &&
+        pkcs11.checkToken {
+          tokenManufacturer = x 33;
+          tokenModel = x 17;
+          tokenSerial = x 17;
+        } == [
+          "tokenManufacturer is longer than CK_TOKEN_INFO's 32 bytes"
+          "tokenModel is longer than CK_TOKEN_INFO's 16 bytes"
+          "tokenSerial is longer than CK_TOKEN_INFO's 16 bytes"
+        ]
+    ))
+    (run "tokenOptions gives the fields asked for" (
+      builtins.attrNames (pkcs11.tokenOptions { fields = [ "tokenLabel" ]; }) == [ "tokenLabel" ]
+    ))
+    (run "render removes nulls inside lists" (
+      pkcs11.render {
+        a = [
+          {
+            b = null;
+            c = 1;
+          }
+        ];
+      } == {
+        a = [ { c = 1; } ];
+      }
+    ))
+    (run "uriOf has a PIN source only on request, and reads a pinFile alone" (
+      let
+        data =
+          token: pinSource:
+          pkcs11.uriOf {
+            inherit token pinSource;
+            object.class = "CKO_DATA";
+          };
+      in
+      pkcs11.uriOf {
+        token = {
+          tokenLabel = "t";
+          pinEnv = "P";
+        };
+        object.class = "CKO_DATA";
+      } == "pkcs11:token=t;type=data"
+      &&
+        data {
+          tokenLabel = "t";
+          pinFile = "/run/pin";
+        } true == "pkcs11:token=t;type=data?pin-source=file:/run/pin"
+      && fails (data { tokenLabel = "t"; } true)
+    ))
+    (run "a slot id is written in decimal" (
+      pkcs11.uri.build {
+        slot.id = 3;
+        token.label = "t";
+      } == "pkcs11:slot-id=3;token=t"
+    ))
+    (run "buildFile hands the build the id file and a template with its marker" (
+      let
+        withId = pkcs11.uri.buildFile pkgs.runCommand (uriArgs {
+          idFile = idFromBuild;
+        });
+        withoutId = pkcs11.uri.buildFile pkgs.runCommand (uriArgs { });
+      in
+      "${withId.idFile}" == "${idFromBuild}"
+      && lib.hasInfix ";id=@id@;" withId.template
+      && withoutId.idFile == ""
+      && !lib.hasInfix "id=" withoutId.template
+    ))
+    (run "a known curve written as its OID is refused: cakeys reads a curve by name" (
+      !hasError "cakeys reads a curve by name" [
+        softhsm
+        (key { curve = "nope"; })
+        (spec { })
+      ]
+      && hasError "cakeys reads a curve by name" [
+        softhsm
+        (key { curve = pkcs11.curves.secp256r1.oid; })
+        (spec { })
+      ]
+    ))
+    (run "a certificate may declare CKA_TRUSTED" (
+      errorsOf [
+        softhsm
+        {
+          objects.k = {
+            class = "CKO_CERTIFICATE";
+            certificateType = "CKC_X_509";
+          };
+        }
+        {
+          specs.s = {
+            object = "k";
+            tokens.softhsm.locator.CKA_LABEL = "k";
+            attributes.CKA_TRUSTED = true;
+          };
+        }
+      ] == ""
+    ))
+    (run "a private key's publicAttributes are checked as a public key's" (
+      errorsOf [
+        softhsm
+        (key { })
+        (spec { publicAttributes.CKA_VERIFY = true; })
+      ] == ""
+      && hasError "publicAttributes: CKA_NOPE is no PKCS#11 attribute" [
+        softhsm
+        (key { })
+        (spec { publicAttributes.CKA_NOPE = true; })
+      ]
+    ))
+    (run "origin = \"create\" and publicOnly hold for their classes" (
+      hasError "makes private and secret keys only" [
+        softhsm
+        { objects.k.class = "CKO_DATA"; }
+        (spec { })
+      ]
+      && hasError "no binding beside it" [
+        softhsm
+        (key { })
+        {
+          specs.s = {
+            object = "k";
+            tokens.softhsm = {
+              locator.CKA_LABEL = "k";
+              publicOnly = true;
+              binding = "pop-sign";
+            };
+          };
+        }
+      ]
+    ))
+    (run "a migrate.file object is created by no pair" (
+      hasError "migrate.file is its birthplace" [
+        softhsm
+        (key { migrate.file = "/var/lib/k.pem"; })
+        (spec { })
+      ]
+    ))
+    (run "transportWith names a spec on its own token" (
+      hasError "is not realised on this token" [
+        softhsm
+        {
+          tokens.softhsm.migrate.transportWith = "s";
+          tokens.other.tokenLabel = "other";
+        }
+        (key { })
+        {
+          specs.s = {
+            object = "k";
+            tokens.other = {
+              locator.CKA_LABEL = "k";
+              origin = "create";
+            };
+          };
+        }
+      ]
+    ))
+    (run "a token's label and serial fit CK_TOKEN_INFO" (
+      errorsOf [ { tokens.softhsm.tokenLabel = lib.fixedWidthString 32 "x" ""; } ] == ""
+      && hasError "tokens.softhsm: tokenLabel is longer than CK_TOKEN_INFO's 32 bytes" [
+        { tokens.softhsm.tokenLabel = lib.fixedWidthString 33 "x" ""; }
+      ]
+      && hasError "tokenSerial is longer than CK_TOKEN_INFO's 16 bytes" [
+        softhsm
+        { tokens.softhsm.tokenSerial = lib.fixedWidthString 17 "s" ""; }
+      ]
+    ))
+    (run "a keys.toml with an error throws when its value is read" (
+      fails
+        (keysToml.eval {
+          modules = [
+            softhsm
+            (key { curve = "X25519"; })
+            (spec { })
+          ];
+        }).value
+    ))
+    (run "keysToml.uri refuses a relative pinFile without a pinEnv, and takes an absolute one" (
+      let
+        dataUri =
+          pinFile:
+          keysToml.uri {
+            keys = {
+              tokens.t = {
+                tokenLabel = "t";
+                inherit pinFile;
+              };
+              objects.o.class = "CKO_DATA";
+              specs.s = {
+                object = "o";
+                tokens.t.locator.CKA_LABEL = "d";
+              };
+            };
+            spec = "s";
+            token = "t";
+            pinSource = true;
+          };
+      in
+      fails (dataUri "pin")
+      && dataUri "/run/pin" == "pkcs11:token=t;object=d;type=data?pin-source=file:/run/pin"
+    ))
+    (run "keysToml.uri takes the token's serial, else one from another spec's lock entry" (
+      let
+        withSerial =
+          tok:
+          keysToml.uri {
+            keys = {
+              tokens.t = {
+                tokenLabel = "t";
+              }
+              // tok;
+              objects.o.class = "CKO_DATA";
+              specs.s = {
+                object = "o";
+                tokens.t.locator.CKA_LABEL = "d";
+              };
+            };
+            lock.realisations.other.t.observed.uri = "pkcs11:token=t;serial=S1;object=x;type=data";
+            spec = "s";
+            token = "t";
+          };
+      in
+      withSerial { } == "pkcs11:token=t;serial=S1;object=d;type=data"
+      && withSerial { tokenSerial = "S0"; } == "pkcs11:token=t;serial=S0;object=d;type=data"
+    ))
+    (run "classes match p11-names" (sameNames "classes" "class_names"))
+    (run "key types match p11-names" (sameNames "keyTypes" "key_type_names"))
+    (run "attributes match p11-names" (sameNames "attributes" "attribute_names"))
+    (run "mechanisms match p11-names" (sameNames "mechanisms" "mechanism_names"))
+    (run "every key type is described, and nothing else" (
+      lib.sort lib.lessThan (builtins.attrNames pkcs11.keyTypes)
+      == lib.sort lib.lessThan pkcs11.names.keyTypes
+    ))
+    (run "aliases name described key types" (
+      lib.all (kt: pkcs11.keyTypes ? ${pkcs11.keyTypes.${kt}.aliasOf}) (
+        builtins.filter (kt: pkcs11.keyTypes.${kt} ? aliasOf) pkcs11.names.keyTypes
+      )
+    ))
+    (run "every boolean attribute is a PKCS#11 attribute of a class" (
+      lib.all (
+        c:
+        builtins.elem c pkcs11.names.classes
+        && lib.all (a: builtins.elem a pkcs11.names.attributes) pkcs11.booleanAttributes.${c}
+      ) (builtins.attrNames pkcs11.booleanAttributes)
+    ))
+    (run "cakeys' key types and classes are PKCS#11's" (
+      lib.all (kt: builtins.elem kt pkcs11.names.keyTypes) keysToml.keyTypes
+      && lib.all (c: builtins.elem c pkcs11.names.classes) keysToml.classes
+    ))
+
+    # Every key type, consistent and not.
+    (run "every key type has a consistent example" (
+      lib.all (kt: pkcs11.checkObject (sample kt) == [ ]) pkcs11.canonicalKeyTypes
+    ))
+    (run "an alias checks as its key type" (
+      pkcs11.checkObject {
+        class = "CKO_PRIVATE_KEY";
+        keyType = "CKK_ECDSA";
+        curve = "prime256v1";
+      } == [ ]
+    ))
+    (run "a key class needs a key type" (pkcs11.checkObject { class = "CKO_SECRET_KEY"; } != [ ]))
+    (run "domain parameters take the key types that have them, with their parameters" (
+      pkcs11.checkObject {
+        class = "CKO_DOMAIN_PARAMETERS";
+        keyType = "CKK_DSA";
+        primeBits = 2048;
+      } == [ ]
+      &&
+        pkcs11.checkObject {
+          class = "CKO_DOMAIN_PARAMETERS";
+          keyType = "CKK_X9_42_DH";
+          primeBits = 2048;
+          subprimeBits = 256;
+        } == [ ]
+      # DSA domain parameters list no CKA_SUBPRIME_BITS; GOST ones none of the key's parameters.
+      &&
+        pkcs11.checkObject {
+          class = "CKO_DOMAIN_PARAMETERS";
+          keyType = "CKK_DSA";
+          subprimeBits = 256;
+        } != [ ]
+      &&
+        pkcs11.checkObject {
+          class = "CKO_DOMAIN_PARAMETERS";
+          keyType = "CKK_GOST28147";
+          valueLen = 32;
+        } != [ ]
+      &&
+        pkcs11.checkObject {
+          class = "CKO_DOMAIN_PARAMETERS";
+          keyType = "CKK_EC";
+        } != [ ]
+      && pkcs11.checkObject { class = "CKO_DOMAIN_PARAMETERS"; } != [ ]
+      &&
+        pkcs11.checkObject {
+          class = "CKO_DOMAIN_PARAMETERS";
+          keyType = "CKK_AES";
+        } != [ ]
+    ))
+    (run "a data object takes no key type" (
+      pkcs11.checkObject {
+        class = "CKO_DATA";
+        keyType = "CKK_AES";
+      } != [ ]
+    ))
+    (run "an OTP key type is no secret key" (
+      pkcs11.checkObject {
+        class = "CKO_SECRET_KEY";
+        keyType = "CKK_HOTP";
+      } != [ ]
+    ))
+    (run "a parameter of another key type is refused" (
+      pkcs11.checkObject (sample "CKK_EC" // { modulusBits = 2048; }) != [ ]
+    ))
+    (run "a curve of another family is refused" (
+      pkcs11.checkObject (sample "CKK_EC_EDWARDS" // { curve = "X25519"; }) != [ ]
+    ))
+    (run "a parameter set of another family is refused" (
+      pkcs11.checkObject (sample "CKK_ML_DSA" // { parameterSet = "CKP_ML_KEM_512"; }) != [ ]
+    ))
+    (run "a length the key type forbids is refused" (
+      pkcs11.checkObject (sample "CKK_DES3" // { valueLen = 16; }) != [ ]
+      && pkcs11.checkObject (sample "CKK_AES" // { valueLen = 20; }) != [ ]
+    ))
+    (run "a certificate needs a certificate type" (
+      pkcs11.checkObject { class = "CKO_CERTIFICATE"; } != [ ]
+    ))
+    (run "attributes fit their class" (
+      pkcs11.checkAttributes { class = "CKO_PUBLIC_KEY"; } { CKA_SIGN = true; } != [ ]
+      && pkcs11.checkAttributes { class = "CKO_PRIVATE_KEY"; } { CKA_SIGN = true; } == [ ]
+      && pkcs11.checkAttributes { class = "CKO_DATA"; } { CKA_ALLOWED_MECHANISMS = [ ]; } != [ ]
+    ))
+
+    # keys.toml.
+    (run "the minimal config is valid" ((keysToml.eval { modules = valid; }).errors == [ ]))
+    (run "a key type cakeys does not manage is refused" (
+      fails
+        (keysToml.eval {
+          modules = [
+            {
+              objects.d = {
+                class = "CKO_SECRET_KEY";
+                keyType = "CKK_DES2";
+              };
+            }
+          ];
+        }).value
+    ))
+    (run "a Montgomery key is refused" (
+      fails (keysToml.eval { modules = [ { objects.m = sample "CKK_EC_MONTGOMERY"; } ]; }).value
+    ))
+    (run "a curve of the wrong family is refused" (
+      hasError "montgomery curve" [ (key { curve = "X25519"; }) ]
+    ))
+    (run "a certificate type other than X.509 is refused" (
+      hasError "CKC_X_509 certificates only" [
+        {
+          objects.c = {
+            class = "CKO_CERTIFICATE";
+            certificateType = "CKC_WTLS";
+          };
+        }
+      ]
+    ))
+    (run "a PIN file in the store is refused" (
+      fails
+        (keysToml.eval {
+          modules = [
+            {
+              tokens.t = {
+                tokenLabel = "t";
+                pinFile = "${builtins.storeDir}/x-pin";
+              };
+            }
+          ];
+        }).value.tokens.t.pinFile
+    ))
+    (run "a PIN file as a Nix path is refused" (
+      fails
+        (keysToml.eval {
+          modules = [
+            {
+              tokens.t = {
+                tokenLabel = "t";
+                pinFile = ./default.nix;
+              };
+            }
+          ];
+        }).value.tokens.t.pinFile
+    ))
+    (run "pop-sign-pin is the lock's, not keys.toml's" (
+      fails
+        (keysToml.eval {
+          modules = valid ++ [ { specs.s.tokens.softhsm.binding = "pop-sign-pin"; } ];
+        }).value
+    ))
+    (run "a spec of an unknown object is refused" (
+      hasError "is not in [objects]" [
+        softhsm
+        (spec { object = "nope"; })
+      ]
+    ))
+    (run "a spec on an unknown token is refused" (
+      hasError "is not in [tokens]" [
+        (key { })
+        (spec { })
+      ]
+    ))
+    (run "CKA_TOKEN is observed, never declared" (
+      hasError "CKA_TOKEN" (valid ++ [ { specs.s.attributes.CKA_TOKEN = true; } ])
+    ))
+    (run "an unknown mechanism is refused" (
+      hasError "CKM_NOPE" (valid ++ [ { specs.s.attributes.CKA_ALLOWED_MECHANISMS = [ "CKM_NOPE" ]; } ])
+    ))
+    (run "a private key needs an origin" (
+      hasError "needs an origin" [
+        softhsm
+        (key { })
+        {
+          specs.s = {
+            object = "k";
+            tokens.softhsm.locator.CKA_LABEL = "k";
+          };
+        }
+      ]
+    ))
+    (run "an object has one birthplace" (
+      hasError "one birthplace" (
+        valid
+        ++ [
+          {
+            specs.s2 = {
+              object = "k";
+              tokens.softhsm = {
+                locator.CKA_LABEL = "k2";
+                origin = "create";
+              };
+            };
+          }
+        ]
+      )
+    ))
+    (run "a locator names something" (
+      hasError "CKA_LABEL and/or CKA_ID" [
+        softhsm
+        (key { })
+        {
+          specs.s = {
+            object = "k";
+            tokens.softhsm.origin = "adopt";
+            tokens.softhsm.locator = { };
+          };
+        }
+      ]
+    ))
+    (run "a transport key's spec exists" (
+      hasError "transportWith" (valid ++ [ { tokens.softhsm.migrate.transportWith = "nope"; } ])
+    ))
+    (run "a name cakeys refuses is refused" (
+      hasError "a name is" [ { tokens."a b".tokenLabel = "x"; } ]
+    ))
+    (run "a curve cakeys cannot read is refused" (
+      hasError "cakeys reads a curve by name" [ (key { curve = "1.2.840.10045.3.1.7"; }) ]
+      && hasError "cakeys reads a curve by name" [ (key { curve = "1.3.132.0.33"; }) ]
+    ))
+
+    # The composed token and object types of lib.pkcs11.
+    (run "a token with consistent objects is valid" (
+      let
+        e = lib.evalModules {
+          modules = [
+            { options.token = pkcs11.mkTokenOption { }; }
+            {
+              token = {
+                module = "/run/current-system/sw/lib/softhsm/libsofthsm2.so";
+                tokenLabel = "main";
+                objects.mldsa = sample "CKK_ML_DSA" // {
+                  class = "CKO_PRIVATE_KEY";
+                  locator.CKA_LABEL = "mldsa";
+                  attributes.CKA_SIGN = true;
+                };
+                objects.aes = sample "CKK_AES" // {
+                  locator.CKA_ID = "01";
+                  attributes.CKA_ALLOWED_MECHANISMS = [ "CKM_AES_GCM" ];
+                };
+              };
+            }
+          ];
+        };
+      in
+      e.config.token.objects.aes.valueLen == 16
+    ))
+    (run "a token's inconsistent object throws when read" (
+      fails
+        (lib.evalModules {
+          modules = [
+            { options.token = pkcs11.mkTokenOption { }; }
+            {
+              token = {
+                tokenLabel = "main";
+                objects.k = sample "CKK_EC" // {
+                  class = "CKO_PRIVATE_KEY";
+                  attributes.CKA_ENCRYPT = true;
+                };
+              };
+            }
+          ];
+        }).config.token
+    ))
+    (run "checkToken reports CK_TOKEN_INFO sizes and objects" (
+      let
+        errors = pkcs11.checkToken {
+          tokenLabel = lib.fixedWidthString 33 "x" "";
+          objects.k = {
+            class = "CKO_SECRET_KEY";
+            keyType = "CKK_DES3";
+            valueLen = 8;
+            locator = { };
+          };
+        };
+      in
+      builtins.length errors == 3
+    ))
+    (run "an object option checks its object" (
+      fails
+        (lib.evalModules {
+          modules = [
+            { options.obj = pkcs11.mkObjectOption { }; }
+            { obj.class = "CKO_PRIVATE_KEY"; }
+          ];
+        }).config.obj
+    ))
+    (run "a curve outside the table is written as its OID" (
+      pkcs11.checkObject (sample "CKK_EC" // { curve = "1.3.132.0.33"; }) == [ ]
+      && pkcs11.checkObject (sample "CKK_EC" // { curve = "P-224"; }) != [ ]
+    ))
+  ]
+  ++ lib.mapAttrsToList (n: data: run "${n} round-trips" (roundTrips n data)) repoConfigs
+  # Every URI a lock in the repo records, built again from its keys.toml (and the lock's serial).
+  ++ lib.concatMap (
+    base:
+    let
+      keys = root + "/${base}.toml";
+      lock = lib.importTOML (root + "/${base}.lock");
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (
+        spec: byToken:
+        lib.mapAttrsToList (
+          token: r:
+          run "${base}.lock: ${spec} on ${token} builds its URI" (
+            keysToml.uri {
+              inherit
+                keys
+                lock
+                spec
+                token
+                ;
+            } == r.observed.uri
+          )
+        ) (lib.filterAttrs (_: r: r ? observed.uri) byToken)
+      ) (lock.realisations or { })
+    )
+  ) lockedConfigs;
+
+  # Random inputs and the Rust encoder's vectors (properties.nix).
+  properties = import ./properties.nix {
+    inherit
+      lib
+      pkgs
+      pkcs11
+      keysToml
+      root
+      seed
+      ;
+  };
+  allTests = tests ++ properties.tests;
+  failed = builtins.filter (t: !t.ok) allTests;
+  # The random configurations, for `cakeys validate`: one JSON file, made while Nix evaluates.
+  randomConfigs = builtins.toFile "keys-toml-random-configs.json" (
+    builtins.toJSON properties.configs
+  );
+
+  # A URI whose id a build writes, mixed case and with a trailing newline, and the same URI
+  # with that id written in the configuration: the check's build compares them byte for byte.
+  uriFromBuild = pkcs11.uri.buildFile pkgs.runCommand (uriArgs {
+    idFile = idFromBuild;
+  });
+  uriFromConfig = pkgs.writeText "pkcs11-uri-expected" (
+    pkcs11.uri.build (uriArgs {
+      id = "0a1Bff";
+    })
+  );
+
+  everyType =
+    (keysToml.format pkgs).generate "every-type.toml"
+      (keysToml.eval {
+        modules = [
+          ./every-type.nix
+          # A profile directory beside the embedded profiles: empty, so it adds nothing.
+          { profileDirs = [ "${pkgs.emptyDirectory}" ]; }
+        ];
+      }).config;
+in
+pkgs.runCommand "cakeys-keys-toml"
+  {
+    nativeBuildInputs = [
+      cakeys
+      pkgs.jq
+      pkgs.remarshal
+    ];
+    passthru = {
+      withSeed = s: import ./. (args // { seed = s; });
+      # The eval-time tests alone, without the build: what `cargo xtask nix-mutants` runs.
+      tests = allTests;
+    };
+    # every-type.nix's `$NAME` references: validate resolves module and secret paths at load.
+    SOFTHSM_MODULE = "/nonexistent/libsofthsm2.so";
+    PIV_PIN_FILE = "/nonexistent/piv-pin";
+    WEB_TLS_KEY = "/nonexistent/web-tls.pem";
+    TPM_PIN = "0";
+  }
+  ''
+    ${
+      if failed == [ ] then
+        ''echo "keys-toml: ${toString (builtins.length allTests)} eval tests passed (seed ${seed})"''
+      else
+        ''
+          echo "keys-toml: ${toString (builtins.length failed)} of ${toString (builtins.length allTests)} eval tests failed:"
+          ${lib.concatMapStringsSep "\n" (
+            t: "echo ${lib.escapeShellArg "  - ${t.name}${lib.optionalString t.threw " (threw)"}"}"
+          ) failed}
+          exit 1
+        ''
+    }
+    echo "keys-toml: a URI with a build's id: $(cat ${uriFromBuild})"
+    cmp ${uriFromBuild} ${uriFromConfig}
+    ${lib.concatMapStrings (c: ''
+      cmp ${c.built} ${c.expected}
+    '') properties.buildFileCases}
+    echo "keys-toml: ${toString (builtins.length properties.buildFileCases)} random URIs with a build's id"
+
+    echo "keys-toml: cakeys validate ${everyType}"
+    cakeys --config ${everyType} --new-lock validate
+
+    # The random configurations: cakeys takes every one the schema takes, and refuses every
+    # single-fault one the schema refuses.
+    toml() { jq "$1" ${randomConfigs} >c.json && json2toml -i c.json -o c.toml; }
+    valid=$(jq '.valid | length' ${randomConfigs})
+    for i in $(seq 0 $((valid - 1))); do
+      toml ".valid[$i]"
+      cakeys --config c.toml --new-lock validate >log 2>&1 || {
+        echo "keys-toml: cakeys refused random configuration $i (seed ${seed}), which the schema takes:"
+        cat c.toml log
+        exit 1
+      }
+    done
+    faulty=$(jq '.faulty | length' ${randomConfigs})
+    for i in $(seq 0 $((faulty - 1))); do
+      toml ".faulty[$i].config"
+      if cakeys --config c.toml --new-lock validate >log 2>&1; then
+        echo "keys-toml: cakeys took a configuration with a fault the schema refuses (seed ${seed}): $(jq -r ".faulty[$i].name" ${randomConfigs})"
+        cat c.toml
+        exit 1
+      fi
+    done
+    echo "keys-toml: cakeys agrees with the schema on $valid random configurations and $faulty faults"
+    touch $out
+  ''
