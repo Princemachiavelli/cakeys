@@ -396,6 +396,12 @@ let
       pkcs11.uri.escapePath "@" == "%40" && pkcs11.uri.escapeQuery "@" == "%40"
     ))
     # The tables.
+    (run "without a header argument the library reads the one flake.lock pins" (
+      let
+        byDefault = import (root + "/nix/pkcs11") { inherit lib; };
+      in
+      byDefault.constants == pkcs11.constants && byDefault.values == pkcs11.values
+    ))
     (run "profiles are the CKP_ names that are neither PBKDF2 PRFs nor parameter sets" (
       builtins.elem "CKP_BASELINE_PROVIDER" pkcs11.names.profiles
       && !builtins.elem "CKP_PKCS5_PBKD2_HMAC_SHA1" pkcs11.names.profiles
