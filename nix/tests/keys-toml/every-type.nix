@@ -1,6 +1,6 @@
 # keys.toml written in Nix (nix/keys-toml.nix): every class and key type cakeys manages, every
 # curve it takes, and each token, spec and origin setting once. checks.keys-toml renders it and
-# runs `cakeys validate` on the file.
+# runs `cakeys validate` on the file. The TPM token is every-type-tpm.nix's, on Linux only.
 { lib, ... }:
 let
   ec = curve: {
@@ -37,19 +37,6 @@ in
       pinFile = "/var/lib/softhsm/pin";
       probe.scratch = true;
       migrate.transportWith = "transport";
-    };
-    tpm = {
-      module = "/run/current-system/sw/lib/libtpm2_pkcs11.so";
-      tokenLabel = "host";
-      pinEnv = "TPM_PIN";
-      provider = "tpm2-pkcs11";
-      moduleProfile = "tpm2-pkcs11/1.10+swtpm";
-      profiles = [ "swtpm" ];
-      nix.systemFeature = "token-tpm";
-      options = {
-        tcti = "device:/dev/tpmrm0";
-        akHandle = "0x81000016";
-      };
     };
     yubikey = {
       tokenLabel = "YubiKey PIV #1";
@@ -165,16 +152,6 @@ in
     };
     generic = created "generic" { CKA_SIGN = true; };
     des3 = created "des3" { CKA_ENCRYPT = true; };
-    p256-tpm = {
-      object = "p256";
-      attributes.CKA_SIGN = true;
-      migrate.noExport = true;
-      tokens.tpm = {
-        locator.CKA_LABEL = "p256";
-        origin = "import";
-        attestation = true;
-      };
-    };
     piv-signing = {
       object = "p256";
       tokens.yubikey = {
