@@ -379,7 +379,7 @@ firmware = "1.5"
 "derive.CKM_EXTRACT_KEY_FROM_KEY.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
 "derive.CKM_HKDF_DERIVE.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
 "derive.CKM_XOR_BASE_AND_DATA.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
-"derive.ecdh.CKK_EC_MONTGOMERY.curve25519" = { answer = "yes", by = "unverified" }
+"derive.ecdh.CKK_EC_MONTGOMERY.curve25519" = { answer = "yes", by = "host" }
 "sign.CKM_HASH_ML_DSA_SHA224.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
 "sign.CKM_HASH_ML_DSA_SHA256.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
 "sign.CKM_HASH_ML_DSA_SHA384.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
