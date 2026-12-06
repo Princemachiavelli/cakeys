@@ -11,13 +11,12 @@
   "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
   "predicate": {
     "command": "scripts/cloud/gcp.sh probe --write",
-    "commit": "1db4178bad38901c4e3e7add7de02eeadd6f97b0",
+    "commit": "dad87667a34020635f50984fe7c7a79983dc32d2-dirty",
     "date": "2026-12-06",
     "tool": {
       "caprobe": "0.1.0",
-      "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",
+      "cryptoki": "0.12.0 (rust-cryptoki 5d07d89)",
       "cryptoki-patches": [
-        "cryptoki-hmac-key-types.patch",
         "cryptoki-aes-key-wrap-kwp.patch",
         "cryptoki-rsa-aes-key-wrap.patch",
         "cryptoki-allowed-mechanisms-unnamed.patch",

@@ -11,13 +11,12 @@
   "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
   "predicate": {
     "command": "caprobe regenerate ykcs11/2.7 --token yubikey --accept (probe.scratchId = \"17\"), by crates/caprobe/tests/yubikey.rs under UPDATE_EXPECT=1 through scripts/local-tests.sh",
-    "commit": "11d307de04e936fea866a9d49ad79ad8f586d781",
+    "commit": "dad87667a34020635f50984fe7c7a79983dc32d2-dirty",
     "date": "2026-12-06",
     "tool": {
       "caprobe": "0.1.0",
-      "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",
+      "cryptoki": "0.12.0 (rust-cryptoki 5d07d89)",
       "cryptoki-patches": [
-        "cryptoki-hmac-key-types.patch",
         "cryptoki-aes-key-wrap-kwp.patch",
         "cryptoki-rsa-aes-key-wrap.patch",
         "cryptoki-allowed-mechanisms-unnamed.patch",
