@@ -212,7 +212,7 @@ fn deref_impls(file: &syn::File) -> Vec<usize> {
     struct Impls(Vec<usize>);
     impl Visit<'_> for Impls {
         fn visit_item_impl(&mut self, i: &syn::ItemImpl) {
-            if let Some((_, path, _)) = &i.trait_
+            if let Some((path, _)) = &i.trait_
                 && let Some(last) = path.segments.last()
                 && last.ident == "Deref"
             {

@@ -50,7 +50,7 @@ advertise: only observed: CKM_XOR_BASE_AND_DATA
 advertise: only observed: unknown 8007678c
 match.firmware: observed "1.5", claimed "2.7"
 match.manufacturer: observed "Kryoptic", claimed "SoftHSM"
-match.model: observed "v1", claimed "SoftHSM v2"
+match.model: observed "1.5.5", claimed "SoftHSM v2"
 match.module-version: only claimed: 2.7
 reported.CKK_RSA.min-bits: observed 1024, claimed 512
 error: unsupported: ref: 49 rows differ from profile softhsm/2.7

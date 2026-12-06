@@ -1,10 +1,8 @@
 # Draft PR for parallaxsecond/rust-cryptoki
 
-Status: **filed** as [#373](https://github.com/parallaxsecond/rust-cryptoki/pull/373)
-(2026-11-12, open).
-
-- When a release with the fix is out, drop `nix/patches/cryptoki-hmac-key-types.patch` and its
-  line in `nix/package-common.nix`.
+Status: **merged** as [#373](https://github.com/parallaxsecond/rust-cryptoki/pull/373)
+(filed 2026-11-12, merged 2026-12-03 as 6cfd28d). The rev in Cargo.toml (5d07d89) has it, so
+`nix/patches/cryptoki-hmac-key-types.patch` is gone; no release has it yet.
 
 Checked on 2026-11-11 against main `2e4ff5d` and release 0.12.1 (the bug is in both; cakeys uses
 0.12.1). There is no existing issue or PR for `SHA384_HMAC`.

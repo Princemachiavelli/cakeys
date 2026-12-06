@@ -83,8 +83,9 @@ The exit codes are the shared ones (see the table in [CAKEYS.md](CAKEYS.md#exit-
   key other than the target's transport key.
 - 15: an object cannot move as invoked, or the target lacks a capability. This includes an
   unwrap mechanism or an unwrap template that the target refuses.
-- 16: the module or the device failed. A failed unwrap is reported in this way, as a bundle that
-  may be damaged, because kryoptic reports a tampered blob as `CKR_DEVICE_ERROR`.
+- 16: the module or the device failed. A failed unwrap whose module gives no detail is reported
+  in this way, as a bundle that may be damaged, because some modules report a tampered blob as
+  `CKR_DEVICE_ERROR` (kryoptic 1.5.4; 1.5.5 says `CKR_WRAPPED_KEY_INVALID`, which is 13).
 - 17: invalid input: keys.toml, a transport file, a bundle, another key's IDs, or a key file that
   does not open with the given passphrase. Exit code 10 is kept for material that differs from
   the lock.

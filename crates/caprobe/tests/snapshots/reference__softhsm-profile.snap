@@ -50,7 +50,7 @@ advertise: only observed: CKM_DES3_KEY_GEN
 advertise: only observed: CKM_RSA_AES_KEY_WRAP
 match.firmware: observed "2.7", claimed "1.5"
 match.manufacturer: observed "SoftHSM", claimed "Kryoptic"
-match.model: observed "SoftHSM v2", claimed "v1"
+match.model: observed "SoftHSM v2", claimed "1.5.5"
 match.module-version: only observed: 2.7
 reported.CKK_RSA.min-bits: observed 512, claimed 1024
 error: unsupported: ref: 49 rows differ from profile kryoptic/1.5

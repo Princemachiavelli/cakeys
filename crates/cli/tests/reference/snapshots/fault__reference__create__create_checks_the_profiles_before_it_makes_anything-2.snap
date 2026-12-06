@@ -3,4 +3,4 @@ source: crates/cli/tests/reference/create.rs
 expression: stderr(&o)
 ---
 note: create: 1 pair cannot be created, as the capability profiles say: nothing was created; pass --skip-unsupported to create the others
-error: unsupported: 'k1' (spec 'k1') on token 'ref': token 'ref' cannot generate it: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+error: unsupported: 'k1' (spec 'k1') on token 'ref': token 'ref' cannot generate it: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
