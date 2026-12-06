@@ -754,8 +754,7 @@ fn rsa_raw(spki: &[u8], block: &[u8], signature: &[u8]) -> sig::Verdict {
         return refused("the signature is not below the modulus");
     }
     let Ok(m) = rsa::hazmat::rsa_encrypt(&key, &s) else { return refused("RSAVP1 fails") };
-    let trimmed = |b: &[u8]| b.iter().position(|&x| x != 0).map_or(0, |i| b.len() - i);
-    let block_value = &block[block.len() - trimmed(block)..];
+    let block_value = &block[block.iter().position(|&x| x != 0).unwrap_or(block.len())..];
     if *m.to_be_bytes_trimmed_vartime() == *block_value {
         Some(Ok(()))
     } else {
