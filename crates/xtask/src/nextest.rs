@@ -9,17 +9,19 @@ use serde::Deserialize;
 
 use crate::Unreadable;
 
-/// One test binary: its package and its tests, each with whether it is `#[ignore]`d.
+/// One test binary: its package and its tests, each with whether a run leaves it out.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Binary {
     /// The package that builds it.
     pub(crate) package: String,
-    /// Each test's full name (`tests::a_name`), and whether it is ignored.
+    /// Each test's full name (`tests::a_name`), and whether a run leaves it out: it is
+    /// `#[ignore]`d, or outside the list's filter or partition (`--partition`, which marks it
+    /// a mismatch, as a test slice's list does).
     pub(crate) tests: BTreeMap<String, bool>,
 }
 
 impl Binary {
-    /// The tests a plain run runs: those not ignored.
+    /// The tests a run with the list's arguments runs: those it does not leave out.
     pub(crate) fn run(&self) -> impl Iterator<Item = &str> {
         self.tests.iter().filter(|(_, ignored)| !**ignored).map(|(n, _)| n.as_str())
     }
@@ -44,6 +46,20 @@ struct Case {
     #[serde(default = "test_kind")]
     kind: String,
     ignored: bool,
+    #[serde(rename = "filter-match")]
+    filter_match: Option<FilterMatch>,
+}
+
+#[derive(Deserialize)]
+struct FilterMatch {
+    status: String,
+}
+
+impl Case {
+    /// Whether a run with the list's arguments leaves the test out.
+    fn left_out(&self) -> bool {
+        self.ignored || self.filter_match.as_ref().is_some_and(|m| m.status == "mismatch")
+    }
 }
 
 fn test_kind() -> String {
@@ -58,7 +74,7 @@ pub(crate) fn parse(json: &str) -> Result<BTreeMap<String, Binary>, String> {
         .into_iter()
         .map(|(id, s)| {
             let tests =
-                s.testcases.into_iter().filter(|(_, c)| c.kind == "test").map(|(n, c)| (n, c.ignored)).collect();
+                s.testcases.into_iter().filter(|(_, c)| c.kind == "test").map(|(n, c)| (n, c.left_out())).collect();
             (id, Binary { package: s.package, tests })
         })
         .collect())
@@ -103,5 +119,16 @@ pub(crate) mod tests {
         assert_eq!(got["a"].tests.len(), 2);
         assert_eq!(got["a"].run().collect::<Vec<_>>(), ["tests::one"]);
         assert!(got["a::bin/a"].tests.is_empty());
+    }
+
+    #[test]
+    fn a_test_outside_the_lists_partition_is_not_run() {
+        let mut json: serde_json::Value =
+            serde_json::from_str(&list(&[("a", "a", &[("one", false), ("two", false)])])).unwrap();
+        json["rust-suites"]["a"]["testcases"]["two"]["filter-match"] =
+            serde_json::json!({ "status": "mismatch", "reason": "partition" });
+        let got = parse(&json.to_string()).unwrap();
+        assert_eq!(got["a"].tests.len(), 2);
+        assert_eq!(got["a"].run().collect::<Vec<_>>(), ["one"]);
     }
 }
