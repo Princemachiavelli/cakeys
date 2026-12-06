@@ -928,8 +928,8 @@ fn sealed_moves_do_what_the_plan_says() {
 /// Checks that a bundle can cross untrusted channels (docs/CAMIGRATE.md D5, D6). `export --out`
 /// writes it, and `import --in` reads it and checks it against the lock before the target is
 /// touched: another key's IDs are refused with 17 or 10. The import also checks it afterward:
-/// tampered bytes do not unwrap (13, or 16 where the module says only that it failed:
-/// [`tampered_unwrap`]), and the blobs of another key unwrap into material that is not the locked
+/// tampered bytes do not unwrap (13: kryoptic says `CKR_WRAPPED_KEY_INVALID`; 1.5.4 said only
+/// `CKR_DEVICE_ERROR`, which is 16), and the blobs of another key unwrap into material that is not the locked
 /// key (a private key fails its proof of possession, 13, and a secret key fails its commitment,
 /// 10). Neither case leaves anything on the target. A transport file for a key that the lock does
 /// not pin is refused as a channel.
@@ -992,11 +992,11 @@ fn bundles_are_checked_against_the_lock() {
     ");
     // RFC 5649's integrity check refuses a flipped byte in the wrapped key, and the run reports it
     // as precisely as the module's return value allows.
-    let o = refused(text.replace(key_blob, &base64_flip(key_blob)), tampered_unwrap(kry), "a tampered blob");
+    let o = refused(text.replace(key_blob, &base64_flip(key_blob)), 13, "a tampered blob");
     assert_said!(o, @"
-    removed 1 object(s) just imported for 'ek1' (spec 'ek1-kry') on token 'kryoptic': unavailable: 'ek1' (spec 'ek1-kry') on token 'kryoptic': unwrapping the key on 'kryoptic': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
-    'ek1' (spec 'ek1-kry') on token 'kryoptic': not imported: unavailable: 'ek1' (spec 'ek1-kry') on token 'kryoptic': unwrapping the key on 'kryoptic': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
-    error: unavailable: 'ek1' (spec 'ek1-kry') on token 'kryoptic': unwrapping the key on 'kryoptic': Function::UnwrapKey: PKCS11 error: Some problem has occurred with the token and/or slot.  This error code can be returned by more than just the functions mentioned above; in particular, it is possible for C_GetSlotInfo to return CKR_DEVICE_ERROR. (the module says no more: some report a damaged or altered bundle this way, so check that it is the one exported)
+    removed 1 object(s) just imported for 'ek1' (spec 'ek1-kry') on token 'kryoptic': conflict: 'ek1' (spec 'ek1-kry') on token 'kryoptic': unwrapping the key on 'kryoptic': Function::UnwrapKey: PKCS11 error: This value can only be returned by C_UnwrapKey.  It indicates that the provided wrapped key is not valid.  If a call is made to C_UnwrapKey to unwrap a particular type of key (i.e., some particular key type is specified in the template provided to C_UnwrapKey), and the wrapped key provided to C_UnwrapKey is recognizably not a wrapped key of the proper type, then C_UnwrapKey should return CKR_WRAPPED_KEY_INVALID.  This return value has lower priority than CKR_WRAPPED_KEY_LEN_RANGE. (the bundle was tampered with, or wrapped to another key)
+    'ek1' (spec 'ek1-kry') on token 'kryoptic': not imported: conflict: 'ek1' (spec 'ek1-kry') on token 'kryoptic': unwrapping the key on 'kryoptic': Function::UnwrapKey: PKCS11 error: This value can only be returned by C_UnwrapKey.  It indicates that the provided wrapped key is not valid.  If a call is made to C_UnwrapKey to unwrap a particular type of key (i.e., some particular key type is specified in the template provided to C_UnwrapKey), and the wrapped key provided to C_UnwrapKey is recognizably not a wrapped key of the proper type, then C_UnwrapKey should return CKR_WRAPPED_KEY_INVALID.  This return value has lower priority than CKR_WRAPPED_KEY_LEN_RANGE. (the bundle was tampered with, or wrapped to another key)
+    error: conflict: 'ek1' (spec 'ek1-kry') on token 'kryoptic': unwrapping the key on 'kryoptic': Function::UnwrapKey: PKCS11 error: This value can only be returned by C_UnwrapKey.  It indicates that the provided wrapped key is not valid.  If a call is made to C_UnwrapKey to unwrap a particular type of key (i.e., some particular key type is specified in the template provided to C_UnwrapKey), and the wrapped key provided to C_UnwrapKey is recognizably not a wrapped key of the proper type, then C_UnwrapKey should return CKR_WRAPPED_KEY_INVALID.  This return value has lower priority than CKR_WRAPPED_KEY_LEN_RANGE. (the bundle was tampered with, or wrapped to another key)
     ");
     // The other key's blobs (its KEK and its key), wrapped to the same transport key, are
     // unwrapped, then refused by identity and removed again.
@@ -1046,14 +1046,6 @@ fn bundles_are_checked_against_the_lock() {
           - [TESTS]/camigrate-dry_run-xref-bundles/rogue.transport.toml: its object 'ek2' is not the transport key of 'kryoptic': the lock realises 'tk-kryoptic' there as 'tk-kryoptic'
           note: imported, so CKA_LOCAL is false on the target
     ");
-}
-
-/// Returns the exit code of an import into `r` for a tampered RFC 5649 blob. The exit code is 13
-/// ("tampered with") where the module says that the wrapped data is invalid. It is 16 where the
-/// module says only that it failed, and the message then says that the bundle may be damaged;
-/// kryoptic returns `CKR_DEVICE_ERROR` \[run\].
-fn tampered_unwrap(r: &Ref) -> i32 {
-    if r.name.starts_with("kryoptic") { 16 } else { 13 }
 }
 
 /// Checks the bundle's key type against the lock and against keys.toml separately. A bundle of

@@ -105,23 +105,23 @@ CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's 
 CKM_SHA_1 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SP800_108_COUNTER_KDF = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
 CKM_SP800_108_FEEDBACK_KDF = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-"generate.CKK_EC.brainpoolP256r1" = { why = "device", note = "generation refused: CKR_GENERAL_ERROR" }
-"generate.CKK_EC.brainpoolP384r1" = { why = "device", note = "generation refused: CKR_GENERAL_ERROR" }
-"generate.CKK_EC.secp256k1" = { why = "device", note = "generation refused: CKR_GENERAL_ERROR" }
 "unknown 8007678c" = { why = "vendor", note = "a vendor mechanism the baseline does not name: no known parameters or semantics to call it with" }
 
 [match]
 manufacturer = "Kryoptic"
-model = "v1"
+model = "1.5.5"
 firmware = "1.5"
 
 [capabilities]
-"generate.CKK_AES.8" = { answer = "yes", by = "host" }
+"generate.CKK_AES.8" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "valueLen = 8: CKR_KEY_SIZE_RANGE" }
 "generate.CKK_AES.16" = { answer = "yes", by = "host" }
 "generate.CKK_AES.24" = { answer = "yes", by = "host" }
 "generate.CKK_AES.32" = { answer = "yes", by = "host" }
-"generate.CKK_AES.48" = { answer = "yes", by = "host" }
-"generate.CKK_AES.64" = { answer = "yes", by = "host" }
+"generate.CKK_AES.48" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "valueLen = 48: CKR_KEY_SIZE_RANGE" }
+"generate.CKK_AES.64" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "valueLen = 64: CKR_KEY_SIZE_RANGE" }
+"generate.CKK_EC.brainpoolP256r1" = { answer = "no", by = "module", rv = "CKR_CURVE_NOT_SUPPORTED", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }
+"generate.CKK_EC.brainpoolP384r1" = { answer = "no", by = "module", rv = "CKR_CURVE_NOT_SUPPORTED", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }
+"generate.CKK_EC.secp256k1" = { answer = "no", by = "module", rv = "CKR_CURVE_NOT_SUPPORTED", evidence = "generation refused: CKR_CURVE_NOT_SUPPORTED" }
 "generate.CKK_EC.secp256r1" = { answer = "yes", by = "host" }
 "generate.CKK_EC.secp384r1" = { answer = "yes", by = "host" }
 "generate.CKK_EC.secp521r1" = { answer = "yes", by = "host" }
@@ -251,11 +251,11 @@ firmware = "1.5"
 "import.CKK_RSA.2048" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.3072" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.4096" = { answer = "yes", by = "host", via = "create-object" }
-"import.CKK_SHA224_HMAC.32" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"import.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "create-object" }
-"import.CKK_SHA_1_HMAC.32" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
+"import.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "create-object" }
 "create.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "create.CKO_DATA" = { answer = "yes", by = "host" }
 "create.CKO_PUBLIC_KEY.CKK_EC.brainpoolP256r1" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "C_CreateObject: CKR_ATTRIBUTE_VALUE_INVALID" }
@@ -283,9 +283,11 @@ firmware = "1.5"
 "export.host.CKK_RSA.2048" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
 "export.host.CKK_RSA.3072" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
 "export.host.CKK_RSA.4096" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
+"export.host.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
 "export.host.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
 "export.host.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
 "export.host.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
+"export.host.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "CKM_AES_KEY_WRAP_KWP" }
 "export.sealed.CKK_AES.16" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "export.sealed.CKK_AES.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "export.sealed.CKK_AES.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
@@ -299,9 +301,11 @@ firmware = "1.5"
 "export.sealed.CKK_RSA.2048" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "export.sealed.CKK_RSA.3072" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "export.sealed.CKK_RSA.4096" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
+"export.sealed.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "export.sealed.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "export.sealed.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "export.sealed.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
+"export.sealed.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "unwrap.CKK_AES.16" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "unwrap.CKK_AES.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "unwrap.CKK_AES.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
@@ -315,9 +319,11 @@ firmware = "1.5"
 "unwrap.CKK_RSA.2048" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_RSA.3072" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_RSA.4096" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
+"unwrap.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "unwrap.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "unwrap.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "unwrap.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
+"unwrap.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "delete.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "delete.CKO_DATA" = { answer = "yes", by = "host" }
 "delete.CKO_PRIVATE_KEY" = { answer = "yes", by = "host" }
@@ -329,32 +335,32 @@ firmware = "1.5"
 "commit.hmac-sha1.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
 "commit.hmac-sha1.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha1.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
-"commit.hmac-sha1.CKK_SHA_1_HMAC.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha1.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha1.CKK_SHA_1_HMAC.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha1.CKK_SHA_1_HMAC.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha1.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha1.CKK_SHA_1_HMAC.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha224.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
 "commit.hmac-sha224.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha224.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
-"commit.hmac-sha224.CKK_SHA224_HMAC.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha224.CKK_SHA224_HMAC.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha224.CKK_SHA224_HMAC.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha224.CKK_SHA224_HMAC.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha224.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha224.CKK_SHA224_HMAC.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha256.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
 "commit.hmac-sha256.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha256.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
-"commit.hmac-sha256.CKK_SHA256_HMAC.16" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha256.CKK_SHA256_HMAC.16" = { answer = "yes", by = "host" }
 "commit.hmac-sha256.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host" }
-"commit.hmac-sha256.CKK_SHA256_HMAC.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha256.CKK_SHA256_HMAC.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha384.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
 "commit.hmac-sha384.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha384.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
-"commit.hmac-sha384.CKK_SHA384_HMAC.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha384.CKK_SHA384_HMAC.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha384.CKK_SHA384_HMAC.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha384.CKK_SHA384_HMAC.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha384.CKK_SHA384_HMAC.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha384.CKK_SHA384_HMAC.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha512.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
 "commit.hmac-sha512.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha512.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
-"commit.hmac-sha512.CKK_SHA512_HMAC.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha512.CKK_SHA512_HMAC.32" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha512.CKK_SHA512_HMAC.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha512.CKK_SHA512_HMAC.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha512.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host" }
 "commit.kcv-ecb.CKK_AES.16" = { answer = "yes", by = "host" }
 "commit.kcv-ecb.CKK_AES.24" = { answer = "yes", by = "host" }
@@ -421,9 +427,9 @@ CKM_AES_GCM = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwr
 CKM_AES_KEY_GEN = { min = 16, max = 32, flags = ["generate"] }
 CKM_AES_KEY_WRAP = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
 CKM_AES_KEY_WRAP_KWP = { min = 16, max = 32, flags = ["encrypt", "decrypt", "wrap", "unwrap"] }
-CKM_CONCATENATE_BASE_AND_DATA = { min = 0, max = 4294967295, flags = ["derive"] }
-CKM_CONCATENATE_BASE_AND_KEY = { min = 0, max = 4294967295, flags = ["derive"] }
-CKM_CONCATENATE_DATA_AND_BASE = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_CONCATENATE_BASE_AND_DATA = { min = 0, max = 0, flags = ["derive"] }
+CKM_CONCATENATE_BASE_AND_KEY = { min = 0, max = 0, flags = ["derive"] }
+CKM_CONCATENATE_DATA_AND_BASE = { min = 0, max = 0, flags = ["derive"] }
 CKM_ECDH1_DERIVE = { min = 256, max = 521, flags = ["derive"] }
 CKM_ECDSA = { min = 256, max = 521, flags = ["sign", "verify"] }
 CKM_ECDSA_SHA1 = { min = 256, max = 521, flags = ["sign", "verify"] }
@@ -434,8 +440,8 @@ CKM_EC_EDWARDS_KEY_PAIR_GEN = { min = 256, max = 456, flags = ["generate-key-pai
 CKM_EC_KEY_PAIR_GEN = { min = 256, max = 521, flags = ["generate-key-pair"] }
 CKM_EC_MONTGOMERY_KEY_PAIR_GEN = { min = 256, max = 448, flags = ["generate-key-pair"] }
 CKM_EDDSA = { min = 256, max = 456, flags = ["sign", "verify"] }
-CKM_EXTRACT_KEY_FROM_KEY = { min = 0, max = 4294967295, flags = ["derive"] }
-CKM_GENERIC_SECRET_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_EXTRACT_KEY_FROM_KEY = { min = 0, max = 0, flags = ["derive"] }
+CKM_GENERIC_SECRET_KEY_GEN = { min = 8, max = 1048576, flags = ["generate"] }
 CKM_HASH_ML_DSA = { min = 1312, max = 2592, flags = ["sign", "verify"] }
 CKM_HASH_ML_DSA_SHA224 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
 CKM_HASH_ML_DSA_SHA256 = { min = 1312, max = 2592, flags = ["sign", "verify"] }
@@ -454,9 +460,9 @@ CKM_HASH_SLH_DSA_SHA3_256 = { min = 32, max = 64, flags = ["sign", "verify"] }
 CKM_HASH_SLH_DSA_SHA3_384 = { min = 32, max = 64, flags = ["sign", "verify"] }
 CKM_HASH_SLH_DSA_SHA3_512 = { min = 32, max = 64, flags = ["sign", "verify"] }
 CKM_HASH_SLH_DSA_SHA512 = { min = 32, max = 64, flags = ["sign", "verify"] }
-CKM_HKDF_DATA = { min = 0, max = 4294967295, flags = ["derive"] }
-CKM_HKDF_DERIVE = { min = 0, max = 4294967295, flags = ["derive"] }
-CKM_HKDF_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_HKDF_DATA = { min = 0, max = 0, flags = ["derive"] }
+CKM_HKDF_DERIVE = { min = 0, max = 0, flags = ["derive"] }
+CKM_HKDF_KEY_GEN = { min = 1, max = 131072, flags = ["generate"] }
 CKM_ML_DSA = { min = 1312, max = 2592, flags = ["sign", "verify"] }
 CKM_ML_DSA_KEY_PAIR_GEN = { min = 1312, max = 2592, flags = ["generate-key-pair"] }
 CKM_ML_KEM = { min = 800, max = 1568, flags = [] }
@@ -469,31 +475,31 @@ CKM_RSA_X_509 = { min = 1024, max = 16384, flags = ["encrypt", "decrypt", "sign"
 CKM_SHA1_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA1_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA224_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
-CKM_SHA224_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA224_KEY_GEN = { min = 1, max = 131072, flags = ["generate"] }
 CKM_SHA256 = { min = 0, max = 0, flags = [] }
 CKM_SHA256_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
-CKM_SHA256_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA256_KEY_GEN = { min = 1, max = 131072, flags = ["generate"] }
 CKM_SHA256_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA256_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA384 = { min = 0, max = 0, flags = [] }
 CKM_SHA384_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
-CKM_SHA384_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA384_KEY_GEN = { min = 1, max = 131072, flags = ["generate"] }
 CKM_SHA384_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA384_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA512 = { min = 0, max = 0, flags = [] }
 CKM_SHA512_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
-CKM_SHA512_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA512_KEY_GEN = { min = 1, max = 131072, flags = ["generate"] }
 CKM_SHA512_RSA_PKCS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA512_RSA_PKCS_PSS = { min = 1024, max = 16384, flags = ["sign", "verify"] }
 CKM_SHA_1 = { min = 0, max = 0, flags = [] }
 CKM_SHA_1_HMAC = { min = 0, max = 0, flags = ["sign", "verify"] }
-CKM_SHA_1_KEY_GEN = { min = 0, max = 0, flags = ["generate"] }
+CKM_SHA_1_KEY_GEN = { min = 1, max = 131072, flags = ["generate"] }
 CKM_SLH_DSA = { min = 32, max = 64, flags = ["sign", "verify"] }
 CKM_SLH_DSA_KEY_PAIR_GEN = { min = 32, max = 64, flags = ["generate-key-pair"] }
-CKM_SP800_108_COUNTER_KDF = { min = 0, max = 4294967295, flags = ["derive"] }
-CKM_SP800_108_FEEDBACK_KDF = { min = 0, max = 4294967295, flags = ["derive"] }
-CKM_XOR_BASE_AND_DATA = { min = 0, max = 4294967295, flags = ["derive"] }
-"unknown 8007678c" = { min = 0, max = 4294967295, flags = ["derive"] }
+CKM_SP800_108_COUNTER_KDF = { min = 0, max = 0, flags = ["derive"] }
+CKM_SP800_108_FEEDBACK_KDF = { min = 0, max = 0, flags = ["derive"] }
+CKM_XOR_BASE_AND_DATA = { min = 0, max = 0, flags = ["derive"] }
+"unknown 8007678c" = { min = 0, max = 0, flags = ["derive"] }
 
 [claims]
 interface = "Cryptoki 3.2"
@@ -509,7 +515,7 @@ interface = "Cryptoki 3.2"
 CKM_ECDSA_SHA224 = "not listed; works"
 CKM_SHA224_RSA_PKCS = "not listed; works"
 cryptoki = "the module reports Cryptoki 3.2"
-"mechanism-info.CKM_AES_KEY_GEN" = "generates 8, 48, 64 bytes, outside the 16..32 it reports"
+"mechanism-info.CKM_GENERIC_SECRET_KEY_GEN" = "generates 1 bytes, outside the 8..1048576 it reports"
 
 [manual.trusted-wrap]
 finding = "A CKA_WRAP_WITH_TRUSTED key is refused under any untrusted wrapping key (CKR_WRAPPING_KEY_HANDLE_INVALID), and the SO can create a CKA_TRUSTED AES key, but no RSA public key can carry CKA_TRUSTED (CKR_ATTRIBUTE_TYPE_INVALID when the SO creates one; CKR_ACTION_PROHIBITED when set later), and there is no CKM_RSA_AES_KEY_WRAP. A trusted key-encryption key could never leave toward a transport key, so such a key cannot move from kryoptic at all: `enforced` is impossible with it as the source."

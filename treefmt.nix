@@ -9,6 +9,7 @@ let
       "MD014" # `$` before commands: console blocks mix commands and their output
       "MD025" # several top-level headings: the archived prior-art excerpt is a set of documents in one file
       "MD036" # bold paragraph labels: the research notes use them as run-in headings
+      "MD076" # one spacing for every item of a list: a long item takes a blank line, a short one does not
     ];
   };
 
@@ -47,7 +48,12 @@ in
     rumdl-format.enable = true;
     rustfmt.enable = true; # settings in rustfmt.toml, shared with `cargo fmt` and editors
     shellcheck.enable = true;
-    shfmt.enable = true;
+    shfmt = {
+      enable = true;
+      # treefmt-nix's defaults until 2026-12 (tabs and no -s since): the scripts' layout.
+      indent_size = 2;
+      simplify = true;
+    };
     statix.enable = true;
     taplo = {
       enable = true;

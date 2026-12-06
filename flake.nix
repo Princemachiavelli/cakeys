@@ -9,7 +9,7 @@
   };
 
   inputs = {
-    nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
+    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -23,7 +23,7 @@
     # The OASIS PKCS#11 headers: nix/pkcs11 reads pkcs11t.h, and caprobe's baseline test reads
     # published/3-02 through $PKCS11_HEADERS (set by the dev shell and every crane build).
     pkcs11-oasis = {
-      url = "github:oasis-tcs/pkcs11/a110ba8aae5a9c6dd488107319a4cfa142bd599d";
+      url = "github:oasis-tcs/pkcs11/b5ecd251d63ec4bb6a73d9677c4099bcd03c18e6";
       flake = false;
     };
     # Rust builds with their dependencies built once per Cargo.lock (nix/package-crane.nix).
@@ -74,7 +74,16 @@
       perSystem = lib.genAttrs systems (
         system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          # nixpkgs with kryoptic (nix/kryoptic, a newer release) and the software TPM, swtpm and
+          # libtpms (nix/swtpm.nix, nix/libtpms.nix, master past nixpkgs' snapshots): every user
+          # of them, the tests, the demo and the dev shell, gets those.
+          pkgs = nixpkgs.legacyPackages.${system}.extend (
+            final: prev: {
+              kryoptic = final.callPackage ./nix/kryoptic/package.nix { };
+              libtpms = final.callPackage ./nix/libtpms.nix { inherit (prev) libtpms; };
+              swtpm = final.callPackage ./nix/swtpm.nix { inherit (prev) swtpm; };
+            }
+          );
           # The AWS CloudHSM client (nix/cloudhsm.nix) is unfree: it alone is allowed, on an
           # instance of nixpkgs evaluated only when one of its packages is.
           pkgsCloudhsm = import nixpkgs {
@@ -161,6 +170,9 @@
             cloud-tools
             pkcs11-check
             ;
+          # The overlay's modules (above), for what reaches them outside the flake's own builds
+          # (scripts/local-tests.sh).
+          inherit (pkgs) kryoptic swtpm libtpms;
           # What the tests reach, and what they would not notice changing (nix/package-crane.nix):
           # reports, not checks.
           inherit (local.cakeys-crane) coverage mutants spec-coverage;
