@@ -27,8 +27,19 @@ Status:
   itself: the module derives with an ephemeral host point, and the host computes the secret
   from the module's point (`curve25519-dalek`, pinned to the RFC 7748 §6.1 vector). kryoptic's
   `derive.ecdh.CKK_EC_MONTGOMERY.curve25519` is now `host`. X448 has no host side yet.
-- The aws-cloudhsm and kmsp11 rows move when those profiles are probed again
-  (`profiles/REPROBE.toml` already lists all four).
+- Tier 2 step 10 and Tier 3 are done (`probe/pq_host.rs`). ML-KEM: the host encapsulates to
+  the module's public key, and the module must decapsulate the host's secret. ML-DSA and
+  SLH-DSA: the host verifies the module's signature with `ml-dsa` and `slh-dsa`. Neither crate
+  implements the pre-hashed variants, so `pq_host` builds `M' = 1 ‖ 0 ‖ OID ‖ PH(M)` (FIPS 204
+  Algorithm 5, FIPS 205 Algorithm 23) and verifies it with the crate's internal verification.
+  kryoptic's 19 rows (pure and pre-hashed ML-DSA-44 and SLH-DSA-SHA2-128s, and ML-KEM-512) are
+  now `host`. kryoptic signs with an implementation independent of the RustCrypto crates, so
+  this also checks the `M'` construction. SHAKE128 and SHAKE256 pre-hashes are not computed on
+  the host. No row in this plan needed a second token.
+- Remaining `unverified` rows after the software re-probe: SoftHSM 0. kryoptic 13, all
+  `commit.hmac-*` on hash-bound HMAC key types that kryoptic does not import at that length.
+- The aws-cloudhsm, kmsp11, AMD fTPM and YubiKey rows move when those profiles are probed
+  again. `profiles/REPROBE.toml` lists all six (the last two since 47d8233).
 
 ## The problem
 
