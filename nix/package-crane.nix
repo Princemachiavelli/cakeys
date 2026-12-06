@@ -21,6 +21,9 @@
   # The OASIS PKCS#11 headers' directory (the flake input pkcs11-oasis), which caprobe's
   # baseline test reads through $PKCS11_HEADERS in every build that runs tests.
   pkcs11Headers,
+  # The newer kryoptic and swtpm (pkgs.nix), which the tests run on.
+  kryoptic,
+  swtpm,
   # Kani (nix/kani.nix), for `kani`; x86_64-linux only, null elsewhere.
   kani ? null,
   # See nix/package-common.nix.
@@ -29,7 +32,7 @@
 }:
 let
   common = callPackage ./package-common.nix (
-    lib.optionalAttrs (withTpm2 != null) { inherit withTpm2; }
+    { inherit kryoptic swtpm; } // lib.optionalAttrs (withTpm2 != null) { inherit withTpm2; }
   );
   workspaceDeps = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.dependencies // {
     cakeys.path = "crates/cli";
