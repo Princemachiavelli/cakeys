@@ -11,6 +11,7 @@
 }:
 swtpm.overrideAttrs {
   version = "0.11.0-unstable-2026-12-04";
+  patches = [ ];
   src = fetchFromGitHub {
     owner = "stefanberger";
     repo = "swtpm";
