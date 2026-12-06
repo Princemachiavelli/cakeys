@@ -2,8 +2,3 @@
 # `since` is the first commit that made the run owed. Remove the entry when the run's new
 # <path>.provenance.json is committed. checks.provenance checks that each path exists and has a
 # record, and that each record whose digest is not its file's is listed here.
-
-[[reprobe]]
-path = "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml"
-since = "47d8233"
-reason = "the host now verifies SHA-1 and raw RSA signatures, so the run moves its [untested] unverified entries"
