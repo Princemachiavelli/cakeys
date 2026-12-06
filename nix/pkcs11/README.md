@@ -37,6 +37,8 @@ pkcs11.uri.build {
 | `values.<CK*>`, `constants` | Every constant's numeric value, and all names in header order |
 | `aliasOf`, `deprecated`, `historical` | What the header says of a name: the name it is defined as, and its marks |
 | `nameOf kind value` | A value's name: the current one where several share it (`CKK_EC`, not `CKK_ECDSA`) |
+| `shortName name` | A formal name as one lowercase word, for a tool's own spelling: `CKK_GENERIC_SECRET` is `generic_secret`, `CKA_SIGN` is `sign`. Unambiguous within one kind only |
+| `fromShortName kind short` | The formal name of a short one among a kind's names (`fromShortName "keyTypes" "generic_secret"` is `CKK_GENERIC_SECRET`) |
 | `arrayAttributes` | The attributes with `CKF_ARRAY_ATTRIBUTE` (templates, `CKA_ALLOWED_MECHANISMS`) |
 | `parameterSets.{mlDsa,mlKem,slhDsa}` | The `CKP_*` parameter sets of each family |
 | `keyTypes.<CKK>` | Every key type: the classes it may be and its type parameters, or `aliasOf` |

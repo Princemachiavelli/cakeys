@@ -124,7 +124,10 @@ provider = "tpm2-pkcs11"
 # default is lib.mkKeys's `featurePrefix` (default "token-") followed by the token's name, which
 # is what the NixOS module advertises for its token of that name. Set it when the host names the
 # token differently.
-nix = { systemFeature = "token-tpm" }
+# nix.environment holds environment variables that a build needs to reach this token
+# (`P11_KIT_SERVER_ADDRESS`, a variable that names a PIN file). The Nix tools of the token and the
+# commands of its keyring export them. cakeys itself reads none of them.
+nix = { systemFeature = "token-tpm", environment = { P11_KIT_SERVER_ADDRESS = "unix:path=/run/p11-kit/server" } }
 
 # The provider's own settings. Each provider checks its own settings, and a provider that takes
 # none refuses any setting (17). The settings of tpm2-pkcs11 (`tcti`, `tpm2Store`, `akHandle`,
