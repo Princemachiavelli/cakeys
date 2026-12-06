@@ -483,6 +483,7 @@ let
       && lib.hasSuffix "-pin" token.pinFile
       && other.tokenDir == token.tokenDir
       && lib.hasPrefix "/other-cakeys/bin/cakeys " other.specs.made.check
+      && other.specs.made.requiredSystemFeatures == [ ]
     ))
     (run "a pair with no origin is adopted, and a token without pairs lists none" (
       let
