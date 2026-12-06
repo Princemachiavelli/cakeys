@@ -19,9 +19,6 @@ error: invalid: token 'old-mark': probe.scratchId 17 holds objects caprobe did n
 placeholder:
 error: invalid: token 'placeholder': probe.scratchId 18 holds objects caprobe did not leave there (a slot it probed holds its own certificate, CN=cakeys-probe, over the key beside it), so it may hold a real key: refusing to overwrite it; empty the slot or name another
 empty:
-note: probe: no generate.CKK_EC.secp256k1 row: generation refused: CKR_GENERAL_ERROR (the device failed: no answer of the module's)
-note: probe: no generate.CKK_EC.brainpoolP256r1 row: generation refused: CKR_GENERAL_ERROR (the device failed: no answer of the module's)
-note: probe: no generate.CKK_EC.brainpoolP384r1 row: generation refused: CKR_GENERAL_ERROR (the device failed: no answer of the module's)
 note: probe: no proofs on RSA-1024: the host computes with no RSA key of that size
 note: probe: no proofs on RSA-1536: the host computes with no RSA key of that size
 note: probe: no proofs on RSA-2048: the host computes with no RSA key of that size
@@ -31,9 +28,6 @@ note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that s
 note: probe: no import rows of edwards448: no test key of that curve the host reads
 note: probe: in a scratch slot: no secret-key, wrap, export or delete probes (each needs a second object, or erasing the slot's key)
 empty:
-note: probe: no generate.CKK_EC.secp256k1 row: generation refused: CKR_GENERAL_ERROR (the device failed: no answer of the module's)
-note: probe: no generate.CKK_EC.brainpoolP256r1 row: generation refused: CKR_GENERAL_ERROR (the device failed: no answer of the module's)
-note: probe: no generate.CKK_EC.brainpoolP384r1 row: generation refused: CKR_GENERAL_ERROR (the device failed: no answer of the module's)
 note: probe: no proofs on RSA-1024: the host computes with no RSA key of that size
 note: probe: no proofs on RSA-1536: the host computes with no RSA key of that size
 note: probe: no proofs on RSA-2048: the host computes with no RSA key of that size

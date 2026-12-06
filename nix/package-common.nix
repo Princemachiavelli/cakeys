@@ -58,25 +58,23 @@ in
 {
   # cryptoki is parallaxsecond/rust-cryptoki's main at the rev in Cargo.toml (the crate is 0.12.0
   # there; main has the vendor mechanisms in C_GetMechanismList, 6cc2278, and the single-part
-  # Session::sign_single, d1b283e, which 0.12.1 lacks), with these patches on it. Main and 0.12.1
-  # alike give KeyType::SHA224/384/512_HMAC the value of CKK_SHA256_HMAC, so those key types can be
-  # neither created nor told apart. Minimal local fix until upstream has one
-  # (upstream/rust-cryptoki/). Without it, cakeys refuses those key types. It also has no
-  # CKM_AES_KEY_WRAP_KWP (RFC 5649 under its PKCS#11 3.0 ID, which kryoptic offers): the second
-  # patch adds it for export and import (docs/CAMIGRATE.md). The third adds CKM_RSA_AES_KEY_WRAP (RSA-OAEP
+  # Session::sign_single, d1b283e, which 0.12.1 lacks), with these patches on it. (Main has
+  # KeyType::SHA224/384/512_HMAC at their own values since 6cfd28d, upstream/rust-cryptoki/PR.md;
+  # 0.12.1 still gives them CKK_SHA256_HMAC's.) Main has no CKM_AES_KEY_WRAP_KWP (RFC 5649 under its
+  # PKCS#11 3.0 ID, which kryoptic offers): the first patch adds it for export and import
+  # (docs/CAMIGRATE.md). The second adds CKM_RSA_AES_KEY_WRAP (RSA-OAEP
   # of a fresh AES key, then RFC 5649 under it), the one wrap of a CKA_WRAP_WITH_TRUSTED key whose
   # only trusted key is the transport key (docs/CAMIGRATE.md D2, `enforced`). Both constants and the
-  # parameter struct are already in cryptoki-sys. The fourth keeps a CKA_ALLOWED_MECHANISMS entry
+  # parameter struct are already in cryptoki-sys. The third keeps a CKA_ALLOWED_MECHANISMS entry
   # cryptoki has no name for (385 of the 3.2 mechanisms; a vendor one main keeps already) as its
-  # value, where main refuses the whole attribute (docs/OPEN.md). The fifth is the upstream draft
+  # value, where main refuses the whole attribute (docs/OPEN.md). The fourth is the upstream draft
   # itself, not a local copy: an RvError converts back to its CK_RV and names its CKR_* constant
   # (upstream/rust-cryptoki/PR-RV-VALUE.md). Drop each as the main in Cargo.toml gets it. The
   # patches are relative to the crate (cryptoki/), a subdirectory of the vendored git checkout.
-  # The sixth tolerates nonzero reserved CK_INFO.flags reported by some HSM modules.
+  # The fifth tolerates nonzero reserved CK_INFO.flags reported by some HSM modules.
   cryptoki = {
     version = "0.12.0";
     patches = [
-      ./patches/cryptoki-hmac-key-types.patch
       ./patches/cryptoki-aes-key-wrap-kwp.patch
       ./patches/cryptoki-rsa-aes-key-wrap.patch
       ./patches/cryptoki-allowed-mechanisms-unnamed.patch
