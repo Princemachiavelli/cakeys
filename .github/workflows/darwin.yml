@@ -1,0 +1,37 @@
+# darwin's checks: every check that needs no VM, the test slices included, on an aarch64 macOS
+# runner, daily on main and by hand on any branch. Not a pull request's check: it took 13 to 36
+# minutes, more than the gate's budget. Without it no check ran on darwin, and the darwin build
+# stayed broken unseen. checks.yml runs the rest, on x86_64 Linux.
+name: darwin
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: darwin
+    runs-on: macos-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
+        with:
+          diagnostic-endpoint: ""
+      # The cakeys Cachix cache, as checks.yml uses it: a scheduled run on main writes it.
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: cakeys
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov|-tests-build-)'
+      - run: nix build -L .#packages.aarch64-darwin.checks-no-vm

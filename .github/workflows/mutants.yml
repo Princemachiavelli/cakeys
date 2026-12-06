@@ -5,9 +5,10 @@
 # - the token tier: its files under their package's own tests first (`tokens-first`), then what
 #   that left (`tokens`) under every crate's tests with the token suites, minutes a mutant.
 #
-# - Pull request: the unit tier (T0) over the mutants in the lines the change touches
-#   (`--in-diff`), minutes; `unit` and `nix` are required checks. The token tier, up to an hour and
-#   more a change, is not run on a pull request.
+# - Pull request based on main: the unit tier (T0) over the mutants in the lines the change
+#   touches (`--in-diff`), minutes; `unit` and `nix` are required checks. The token tier, up to an
+#   hour and more a change, is not run on a pull request. A pull request higher in a stack runs
+#   nothing until it is retargeted to main, when stack.yml dispatches this as `pr` on its branch.
 # - Daily at 02:00 UTC: the last day's changes on main, both tiers, the gate in `touched` mode;
 #   the token tier is T1. The first Monday of a month, instead, every mutant of both tiers in
 #   shards (`sweep`): the gate fails on new survivors and on stale entries, and the README's badge
@@ -29,22 +30,23 @@ name: mutants
 
 on:
   pull_request:
+    branches: [main]
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       run:
-        description: "sweep: every mutant; daily: the last day's changes on this branch; calibrate: token/policy.rs"
+        description: "sweep: every mutant; daily: the last day's changes on this branch; pr: a pull request's gate against main; calibrate: token/policy.rs"
         type: choice
-        options: [sweep, daily, calibrate]
+        options: [sweep, daily, pr, calibrate]
         default: sweep
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'scheduled' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || inputs.run == 'pr') && github.ref || 'scheduled' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || inputs.run == 'pr' }}
 
 jobs:
   # What this run mutates: the diff (none for a sweep), each tier's shards and the gate's mode.
@@ -66,7 +68,8 @@ jobs:
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
+          # A dispatched `pr` (stack.yml, on retargeting) is against main.
+          BASE_REF: ${{ github.base_ref || 'main' }}
           RUN: ${{ inputs.run }}
         run: |
           # Shard k of n is "k/n", k from 0 (cargo-mutants' --shard); "" is the tier unsharded.
