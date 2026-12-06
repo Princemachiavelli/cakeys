@@ -5,12 +5,13 @@
 # - the token tier: its files under their package's own tests first (`tokens-first`), then what
 #   that left (`tokens`) under every crate's tests with the token suites, minutes a mutant.
 #
-# - Pull request: the mutants in the lines the change touches (`--in-diff`). `unit` is the unit
-#   tier (T0); the token tier is T1, in 4 shards, and refuses over 120 mutants rather than sample.
-#   No job is a required check, so a failure does not block a merge.
-# - Mondays at 02:00 UTC: the last week's changes on main, both tiers, the gate in `touched`
-#   mode. The first Monday of a month, instead, every mutant of both tiers in shards (`sweep`):
-#   the gate fails on new survivors and on stale entries, and the README's badge is published.
+# - Pull request: the unit tier (T0) over the mutants in the lines the change touches
+#   (`--in-diff`), minutes; `unit` and `nix` are required checks. The token tier, up to an hour and
+#   more a change, is not run on a pull request.
+# - Daily at 02:00 UTC: the last day's changes on main, both tiers, the gate in `touched` mode;
+#   the token tier is T1. The first Monday of a month, instead, every mutant of both tiers in
+#   shards (`sweep`): the gate fails on new survivors and on stale entries, and the README's badge
+#   is published.
 # - By hand: either scheduled run, on any branch (the badge only from main); or `calibrate`, the
 #   token tier's time per mutant: both passes over
 #   crates/pkcs11/src/token/policy.rs as if it were new, 67 mutants, the token pass in 2 shards.
@@ -18,7 +19,7 @@
 # The gate is in report mode until the first sweep seeds the baseline (`enforce = false`): it
 # prints what would fail and passes, and the sweep uploads the seeded baseline to commit.
 # Every gate also writes missed.md, the survivors grouped by file and function with their baseline
-# status (`mutants-gate --missed`). A pull request's and a week's missed.md go into the
+# status (`mutants-gate --missed`). A pull request's and a day's missed.md go into the
 # job summary. A sweep's is uploaded as the artifact `mutants-missed`, which a review starts from
 # (docs/REVIEWING.md).
 #
@@ -29,13 +30,13 @@ name: mutants
 on:
   pull_request:
   schedule:
-    - cron: "0 2 * * 1"
+    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       run:
-        description: "sweep: every mutant; weekly: the last week's changes on this branch; calibrate: token/policy.rs"
+        description: "sweep: every mutant; daily: the last day's changes on this branch; calibrate: token/policy.rs"
         type: choice
-        options: [sweep, weekly, calibrate]
+        options: [sweep, daily, calibrate]
         default: sweep
 
 permissions:
@@ -73,22 +74,23 @@ jobs:
           mkdir -p "$RUNNER_TEMP/diff"
           case $EVENT in
           pull_request) kind="pr" ;;
-          schedule) if [ "$(date -u +%-d)" -le 7 ]; then kind=sweep; else kind=weekly; fi ;;
+          schedule) if [ "$(date -u +%u)" = 1 ] && [ "$(date -u +%-d)" -le 7 ]; then kind=sweep; else kind=daily; fi ;;
           *) kind=$RUN ;;
           esac
           case $kind in
           pr)
             git diff --merge-base "origin/$BASE_REF" HEAD -- 'crates/**/*.rs' >"$RUNNER_TEMP/diff/changes.diff"
             echo "mode=diff" >>"$GITHUB_OUTPUT"
-            set -- 1 1 4
+            # The token tier does not run on a pull request (its jobs below): its counts are unused.
+            set -- 1 1 1
             ;;
-          weekly)
-            base=$(git rev-list -1 --before='7 days ago' HEAD)
+          daily)
+            base=$(git rev-list -1 --before='1 day ago' HEAD)
             git diff "${base:-$(git hash-object -t tree /dev/null)}" HEAD -- 'crates/**/*.rs' >"$RUNNER_TEMP/diff/changes.diff"
             echo "mode=touched" >>"$GITHUB_OUTPUT"
-            # A week of changes can be most of the tree: the week to 2026-11-30's unsharded first
-            # pass ran out of time (run 46403204948).
-            set -- 4 4 16
+            # A day of merges can be a stack of pull requests: a week's unsharded first pass ran out
+            # of time (run 46403204948), and a week took 4, 4 and 16 shards.
+            set -- 2 2 8
             ;;
           sweep)
             echo "mode=sweep" >>"$GITHUB_OUTPUT"
@@ -124,8 +126,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The unit tier on a pull request. When no Rust source changed, the job still runs and passes
-  # at once, because each step has its own condition and the job has none.
+  # The unit tier: on a pull request a required check. When no Rust source changed, the job still
+  # runs and passes at once, because each step has its own condition and the job has none.
   unit:
     needs: plan
     name: ${{ matrix.shard && format('unit {0}', matrix.shard) || 'unit' }}
@@ -213,7 +215,7 @@ jobs:
           path: ${{ runner.temp }}/reports/${{ env.ARTIFACT }}
           if-no-files-found: error
           retention-days: 30
-      # A pull request's or a week's unit tier gates here, each shard on its own report (its
+      # A pull request's or a day's unit tier gates here, each shard on its own report (its
       # survivors and caught mutants are its own). A sweep's is below.
       # The gate's verdict and missed.md go into the log and the job's summary; the gate's exit
       # code is the step's.
@@ -228,9 +230,10 @@ jobs:
           if [ -f "$RUNNER_TEMP/missed.md" ]; then cat "$RUNNER_TEMP/missed.md" >>"$GITHUB_STEP_SUMMARY"; fi
           exit "$status"
 
+  # The token tier: a day's, a sweep's or a calibration, never a pull request's.
   tokens-first:
     needs: plan
-    if: needs.plan.outputs.empty != 'true'
+    if: needs.plan.outputs.empty != 'true' && needs.plan.outputs.kind != 'pr'
     name: ${{ matrix.shard && format('tokens-first {0}', matrix.shard) || 'tokens-first' }}
     strategy:
       fail-fast: false
@@ -250,20 +253,10 @@ jobs:
       - *diff
       - *build
       - *upload
-      # Each mutant left costs minutes in the token tier: a pull request's job does not sample.
-      - name: At most 120 mutants for the token tier
-        if: env.KIND == 'pr'
-        run: |
-          n=$(cat result/*/missed.txt result/*/timeout.txt | wc -l)
-          echo "The first pass leaves $n mutants to the token tier." >>"$GITHUB_STEP_SUMMARY"
-          if [ "$n" -gt 120 ]; then
-            echo "::error::$n mutants left for the token tier, over 120: split the change, or run scripts/mutants-diff.sh --tokens on a Linux builder and record it in Ran:"
-            exit 1
-          fi
 
   tokens:
     needs: [plan, tokens-first]
-    if: needs.plan.outputs.empty != 'true'
+    if: needs.plan.outputs.empty != 'true' && needs.plan.outputs.kind != 'pr'
     name: ${{ format('tokens {0}', matrix.shard) }}
     strategy:
       fail-fast: false
@@ -288,7 +281,7 @@ jobs:
           path: ${{ runner.temp }}/first
       - *build
       - *upload
-      # What sets the shard counts and the 120-mutant cap: a mutant's build and tests, in seconds.
+      # What sets the shard counts: a mutant's build and tests, in seconds.
       - name: Time per mutant
         run: |
           for f in result/*/outcomes.json; do
@@ -299,10 +292,10 @@ jobs:
                | "\($scope): \($t | length) mutants, \($t | add / length | floor) s each, \($t | max | floor) s at most"' "$f"
           done | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # The token tier's gate for a pull request or a week: both passes, one run.
+  # The token tier's gate for a day: both passes, one run.
   tokens-gate:
     needs: [plan, tokens-first, tokens]
-    if: needs.plan.outputs.kind != 'sweep' && needs.plan.outputs.empty != 'true'
+    if: needs.plan.outputs.kind != 'sweep' && needs.plan.outputs.kind != 'pr' && needs.plan.outputs.empty != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
