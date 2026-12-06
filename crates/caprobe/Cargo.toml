@@ -63,6 +63,11 @@ des.workspace = true
 # The X25519 ECDH row, against an ephemeral key of the host.
 curve25519-dalek.workspace = true
 zeroize.workspace = true
+# The post-quantum rows (sign.CKM_ML_DSA, sign.CKM_SLH_DSA, encapsulate.CKK_ML_KEM), on the host.
+ml-kem.workspace = true
+ml-dsa.workspace = true
+slh-dsa.workspace = true
+sha3.workspace = true
 
 # The integration tests include crates/cli/tests/common (one harness for both tools), and with
 # it its dependencies.
