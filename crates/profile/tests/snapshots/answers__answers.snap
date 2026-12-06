@@ -267,9 +267,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit cmac CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit cmac CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
@@ -278,64 +278,64 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha1 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
@@ -344,9 +344,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
@@ -564,9 +564,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit cmac CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit cmac CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
@@ -575,64 +575,64 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha1 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
@@ -642,7 +642,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb CKK_DES3 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 16 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
-  commit kcv-ecb CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb CKK_DES3 32 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
@@ -652,9 +652,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
@@ -664,7 +664,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_DES3 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 16 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
-  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb-dec CKK_DES3 32 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
