@@ -12,10 +12,16 @@ process (SECCOMP_RET_USER_NOTIF). An open of a rule's PATH is not given to the k
 `sh -c`, in this process's environment, not the program's), and what it prints on stdout becomes the
 file, a memfd injected into the program as the descriptor open returns (SECCOMP_IOCTL_NOTIF_ADDFD).
 Every other open is let through. The program needs no change and no pipe or file ever holds the
-content: PATH on disk is never read. A program that stats it first (OpenSSL does) needs it to exist,
-and the size that stat reports is the placeholder's.
+content: PATH on disk is never read, and need not exist.
 
-COMMAND runs once per open, so what it checks is checked at each use: with
+A program that stats PATH before it opens it (cp, OpenSSL) is answered too: stat, lstat, newfstatat and
+statx of PATH get the metadata of the memfd (device, inode, size, times), written into the program's
+memory, and access, faccessat and faccessat2 say it is readable. The COMMAND run for a stat is the one
+whose output the next open of PATH by that process is given, so the two agree on inode and size, which
+is what cp compares. The permission bits are the placeholder's when PATH exists, else 0600. Every
+call on the descriptor (fstat, read, lseek, copy_file_range, sendfile, mmap, FICLONE) is the memfd's.
+
+COMMAND runs once per open, and once per stat, so what it checks is checked at each use: with
 `cakeys check <object> --format pkcs11-provider-pem` the key file the program reads is a key cakeys
 just verified, and a check that fails fails the open (EACCES) and this command with the check's exit
 code. READS, when given, is the number of opens PATH must get: one more is refused, and one more
@@ -51,6 +57,13 @@ EXIT_READS = 125
 
 X86_64 = 0xC000003E  # AUDIT_ARCH_X86_64
 SYS_OPEN, SYS_OPENAT, SYS_SECCOMP, SYS_OPENAT2 = 2, 257, 317, 437
+SYS_STAT, SYS_LSTAT, SYS_ACCESS, SYS_NEWFSTATAT, SYS_FACCESSAT, SYS_STATX, SYS_FACCESSAT2 = 4, 6, 21, 262, 269, 332, 439
+OPENS = (SYS_OPEN, SYS_OPENAT, SYS_OPENAT2)
+STATS = (SYS_STAT, SYS_LSTAT, SYS_NEWFSTATAT, SYS_STATX)
+ACCESSES = (SYS_ACCESS, SYS_FACCESSAT, SYS_FACCESSAT2)
+NOTIFIED = OPENS + STATS + ACCESSES
+STATX_BASIC_STATS = 0x7FF
+W_OK, X_OK = 2, 1
 
 PR_SET_PDEATHSIG, PR_SET_NO_NEW_PRIVS = 1, 38
 SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER = 1, 8
@@ -123,16 +136,14 @@ def ioctl(fd: int, request: int, arg) -> int:
 
 
 def filter_program() -> SockFprog:
-    """Notify on open, openat and openat2; kill what is not x86-64; allow the rest."""
+    """Notify on the opens, stats and access checks; kill what is not x86-64; allow the rest."""
     ld, jeq, ret = 0x20, 0x15, 0x06  # BPF_LD|W|ABS, BPF_JMP|JEQ|K, BPF_RET|K
     code = [
         SockFilter(ld, 0, 0, 4),  # seccomp_data.arch
         SockFilter(jeq, 1, 0, X86_64),
         SockFilter(ret, 0, 0, SECCOMP_RET_KILL_PROCESS),
         SockFilter(ld, 0, 0, 0),  # seccomp_data.nr
-        SockFilter(jeq, 3, 0, SYS_OPEN),
-        SockFilter(jeq, 2, 0, SYS_OPENAT),
-        SockFilter(jeq, 1, 0, SYS_OPENAT2),
+        *(SockFilter(jeq, len(NOTIFIED) - i, 0, nr) for i, nr in enumerate(NOTIFIED)),
         SockFilter(ret, 0, 0, SECCOMP_RET_ALLOW),
         SockFilter(ret, 0, 0, SECCOMP_RET_USER_NOTIF),
     ]
@@ -192,10 +203,45 @@ class Rule:
         self.path = os.path.normpath(os.path.abspath(self.path))
 
 
+@dataclass
+class Request:
+    path: str
+    flags: int
+
+
+def stat_bytes(info: os.stat_result) -> bytes:
+    """x86-64's struct stat."""
+    times = [part for ns in (info.st_atime_ns, info.st_mtime_ns, info.st_ctime_ns) for part in divmod(ns, 10**9)]
+    return struct.pack(
+        "<QQQIII4xQqqq6q24x",
+        info.st_dev, info.st_ino, info.st_nlink, info.st_mode, info.st_uid, info.st_gid,
+        info.st_rdev, info.st_size, info.st_blksize, info.st_blocks, *times,
+    )  # fmt: skip
+
+
+def statx_bytes(info: os.stat_result) -> bytes:
+    """Linux's struct statx, the basic fields."""
+
+    def stamp(ns: int) -> bytes:
+        return struct.pack("<qII", *divmod(ns, 10**9), 0)
+
+    head = struct.pack(
+        "<IIQIIIHxxQQQQ",
+        STATX_BASIC_STATS, info.st_blksize, 0, info.st_nlink, info.st_uid, info.st_gid,
+        info.st_mode, info.st_ino, info.st_size, info.st_blocks, 0,
+    )  # fmt: skip
+    times = stamp(info.st_atime_ns) + bytes(16) + stamp(info.st_ctime_ns) + stamp(info.st_mtime_ns)
+    devices = struct.pack(
+        "<IIII", os.major(info.st_rdev), os.minor(info.st_rdev), os.major(info.st_dev), os.minor(info.st_dev)
+    )
+    return (head + times + devices).ljust(256, b"\0")
+
+
 class Injector:
     def __init__(self, listener: int, rules: list[Rule]):
         self.listener = listener
         self.rules = {rule.path: rule for rule in rules}
+        self.staged: dict[tuple[int, str], int] = {}
 
     def respond(self, notif: Notif, error: int = 0, flags: int = 0) -> None:
         try:
@@ -228,48 +274,107 @@ class Injector:
                 raise
             self.handle(notif)
 
+    def read_request(self, notif: Notif) -> Request | None:
+        nr, args = notif.data.nr, notif.data.args
+        with open(f"/proc/{notif.pid}/mem", "rb", buffering=0) as mem:
+            fd = mem.fileno()
+            dirfd = AT_FDCWD
+            if nr == SYS_OPEN:
+                where, flags = args[0], args[1]
+            elif nr == SYS_OPENAT:
+                dirfd, where, flags = ctypes.c_int32(args[0]).value, args[1], args[2]
+            elif nr == SYS_OPENAT2:
+                dirfd, where = ctypes.c_int32(args[0]).value, args[1]
+                flags = int.from_bytes(os.pread(fd, 8, args[2]), "little")  # the first field of open_how
+            elif nr in (SYS_STAT, SYS_LSTAT):
+                where, flags = args[0], args[1]
+            elif nr == SYS_NEWFSTATAT:
+                dirfd, where, flags = ctypes.c_int32(args[0]).value, args[1], args[2]
+            elif nr == SYS_STATX:
+                dirfd, where, flags = ctypes.c_int32(args[0]).value, args[1], args[4]
+            elif nr == SYS_ACCESS:
+                where, flags = args[0], args[1]
+            else:
+                dirfd, where, flags = ctypes.c_int32(args[0]).value, args[1], args[2]
+            raw = read_cstring(fd, where)
+        if not raw:
+            return None  # an empty path names a descriptor (AT_EMPTY_PATH), or nothing: the kernel's
+        return Request(target_path(notif.pid, dirfd, raw), flags)
+
     def handle(self, notif: Notif) -> None:
-        data, args = notif.data, notif.data.args
+        nr, args = notif.data.nr, notif.data.args
         try:
-            with open(f"/proc/{notif.pid}/mem", "rb", buffering=0) as mem:
-                fd = mem.fileno()
-                if data.nr == SYS_OPEN:
-                    dirfd, where, flags = AT_FDCWD, args[0], args[1]
-                elif data.nr == SYS_OPENAT:
-                    dirfd, where, flags = ctypes.c_int32(args[0]).value, args[1], args[2]
-                else:  # openat2: the flags are the first field of its open_how
-                    dirfd, where = ctypes.c_int32(args[0]).value, args[1]
-                    flags = int.from_bytes(os.pread(fd, 8, args[2]), "little")
-                raw = read_cstring(fd, where)
-            path = target_path(notif.pid, dirfd, raw)
+            request = self.read_request(notif)
         except OSError:
-            path = None  # unreadable: the kernel will find the same fault, or the program is gone
+            request = None  # unreadable: the kernel will find the same fault, or the program is gone
         if not self.valid(notif):
             return
-        rule = self.rules.get(path)
+        rule = self.rules.get(request.path) if request else None
         if rule is None:
             self.respond(notif, flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE)
-        elif flags & (os.O_ACCMODE | os.O_CREAT | os.O_TRUNC) or flags & os.O_DIRECTORY:
+        elif nr in ACCESSES:
+            self.respond(notif, error=13 if request.flags & (W_OK | X_OK) else 0)
+        elif nr in STATS:
+            buf = {SYS_STAT: args[1], SYS_LSTAT: args[1], SYS_NEWFSTATAT: args[2], SYS_STATX: args[4]}[nr]
+            self.stat(notif, rule, buf, nr == SYS_STATX)
+        elif request.flags & (os.O_ACCMODE | os.O_CREAT | os.O_TRUNC) or request.flags & os.O_DIRECTORY:
             self.respond(notif, error=13)  # EACCES: the file is for reading
         elif rule.reads is not None and rule.served >= rule.reads:
             rule.refused += 1
             print(f"unotify-inject: {rule.path}: refused an open by {notif.pid}, past {rule.reads}", file=sys.stderr)
             self.respond(notif, error=13)
         else:
-            self.inject(notif, rule, flags)
+            self.inject(notif, rule, request.flags)
 
-    def inject(self, notif: Notif, rule: Rule, flags: int) -> None:
+    def content(self, rule: Rule) -> int | None:
+        """What COMMAND prints, in a memfd with the placeholder's permissions; None when COMMAND failed."""
         run = subprocess.run(rule.command, shell=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         if run.returncode != 0:
             if rule.failed is None:
                 rule.failed = run.returncode
             print(f"unotify-inject: {rule.path}: `{rule.command}` exited {run.returncode}", file=sys.stderr)
-            self.respond(notif, error=13)
-            return
+            return None
         memfd = os.memfd_create("unotify-inject", os.MFD_CLOEXEC)
         os.write(memfd, run.stdout)
+        try:
+            mode = os.stat(rule.path).st_mode & 0o7777
+        except OSError:
+            mode = 0o600
+        os.fchmod(memfd, mode | 0o400)
+        return memfd
+
+    def stat(self, notif: Notif, rule: Rule, buf: int, extended: bool) -> None:
+        """Answer a stat of PATH with the metadata of the file the next open of it gets (same device and
+        inode, the size of the content), so what a program compares between the two agrees."""
+        memfd = self.content(rule)
+        if memfd is None:
+            self.respond(notif, error=13)
+            return
+        previous = self.staged.pop((notif.pid, rule.path), None)
+        if previous is not None:
+            os.close(previous)
+        self.staged[(notif.pid, rule.path)] = memfd
+        info = os.fstat(memfd)
+        try:
+            with open(f"/proc/{notif.pid}/mem", "r+b", buffering=0) as mem:
+                os.pwrite(mem.fileno(), statx_bytes(info) if extended else stat_bytes(info), buf)
+        except OSError:
+            self.respond(notif, error=14)  # EFAULT
+            return
+        if self.valid(notif):
+            self.respond(notif)
+
+    def inject(self, notif: Notif, rule: Rule, flags: int) -> None:
+        memfd = self.staged.pop((notif.pid, rule.path), None)
+        if memfd is None:
+            memfd = self.content(rule)
+        if memfd is None:
+            self.respond(notif, error=13)
+            return
+        size = os.fstat(memfd).st_size
         # A description of its own at offset 0, read-only: the one written through has its offset
-        # at the end, and every open must get a file that reads from the start.
+        # at the end, and every open must get a file that reads from the start. It is the same
+        # inode, so what fstat reports is what a stat of PATH reported.
         readable = os.open(f"/proc/self/fd/{memfd}", os.O_RDONLY | os.O_CLOEXEC)
         os.close(memfd)
         try:
@@ -282,7 +387,7 @@ class Injector:
         finally:
             os.close(readable)
         rule.served += 1
-        print(f"unotify-inject: {rule.path}: {len(run.stdout)} bytes to {notif.pid}", file=sys.stderr)
+        print(f"unotify-inject: {rule.path}: {size} bytes to {notif.pid}", file=sys.stderr)
 
 
 def usage() -> NoReturn:
