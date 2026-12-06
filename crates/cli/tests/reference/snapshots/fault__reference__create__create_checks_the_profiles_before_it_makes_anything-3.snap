@@ -2,6 +2,6 @@
 source: crates/cli/tests/reference/create.rs
 expression: stderr(&o)
 ---
-warning: create: skipped, unsupported: unsupported: 'k1' (spec 'k1') on token 'ref': token 'ref' cannot generate it: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
+warning: create: skipped, unsupported: unsupported: 'k1' (spec 'k1') on token 'ref': token 'ref' cannot generate it: no — kryoptic/1.5.5: generation refused: CKR_CURVE_NOT_SUPPORTED
 created 'p256' (spec 'p256') on token 'ref'
 updated [TESTS]/cakeys-fault-create_gate/keys.lock
