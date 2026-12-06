@@ -528,8 +528,10 @@ pub const SOFTHSM: Reference = Reference {
     through_fault_shim: false,
 };
 
-/// kryoptic 1.5.4 (with its `OpenSSL` backend) generates neither secp256k1 nor the brainpool
-/// curves, and it has no DES mechanism (`pkcs11-tool -M` \[run\], 2026-11-15). The harness
+/// kryoptic 1.5.5 (with its `OpenSSL` backend) generates neither secp256k1 nor the brainpool
+/// curves (`CKR_CURVE_NOT_SUPPORTED`; 1.5.4 failed them with `CKR_GENERAL_ERROR`), and it has no
+/// DES mechanism (`pkcs11-tool -M` \[run\], 2026-11-15). Its token model is its version (1.5.5;
+/// 1.5.4 reported "v1"). The harness
 /// (nix/package-common.nix) ends `KRYOPTIC_CONF` with the token's `[[slots]]` table, so a key that
 /// is appended to the file belongs to that table.
 pub const KRYOPTIC: Reference = Reference {
@@ -538,7 +540,7 @@ pub const KRYOPTIC: Reference = Reference {
     conf_var: "KRYOPTIC_CONF",
     provider: "kryoptic",
     manufacturer: "Kryoptic",
-    model: "v1",
+    model: "1.5.5",
     missing_curves: &["secp256k1", "brainpoolP256r1", "brainpoolP384r1"],
     des3: false,
     hmac_key_gen: true,

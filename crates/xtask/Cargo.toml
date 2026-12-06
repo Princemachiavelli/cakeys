@@ -19,10 +19,10 @@ quick-xml = "0.42"
 regex = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
-syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+syn = { version = "3", features = ["full", "visit", "extra-traits"] }
 toml = { workspace = true }
 toml_edit.workspace = true
-rnix = "0.12"
+rnix = "0.15"
 
 [dev-dependencies]
 tempfile = { workspace = true }

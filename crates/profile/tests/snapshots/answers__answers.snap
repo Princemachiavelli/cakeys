@@ -1040,7 +1040,7 @@ expression: "answers(&Set::embedded().unwrap())"
   derive.read-only Some(true)
   migration exports None unwraps None secret-unwraps None trusted-wrap Some(false) plaintext None
   migration accepts [] [] []
-  generate CKK_AES: can [] cannot [] bits None..None can [] cannot [] by-name [] bytes can [8, 16, 24, 32, 48, 64] cannot []
+  generate CKK_AES: can [] cannot [] bits None..None can [] cannot [] by-name [] bytes can [16, 24, 32] cannot [8, 48, 64]
   generate CKK_EC: can ["secp256r1", "secp384r1", "secp521r1"] cannot ["brainpoolP256r1", "brainpoolP384r1", "secp256k1"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_EDWARDS: can ["edwards25519", "edwards448"] cannot [] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
   generate CKK_EC_MONTGOMERY: can ["curve25519", "curve448"] cannot [] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
@@ -1059,12 +1059,12 @@ expression: "answers(&Set::embedded().unwrap())"
   CKK_ACTI: unknown — module profile kryoptic/1.5 records no CKK_ACTI generation
   CKK_AES: yes (kryoptic/1.5)
   CKK_AES 1 bytes: unknown — module profile kryoptic/1.5 probed 8, 16, 24, 32, 48, 64 bytes only
-  CKK_AES 8 bytes: yes (kryoptic/1.5)
+  CKK_AES 8 bytes: no — kryoptic/1.5: valueLen = 8: CKR_KEY_SIZE_RANGE
   CKK_AES 16 bytes: yes (kryoptic/1.5)
   CKK_AES 24 bytes: yes (kryoptic/1.5)
   CKK_AES 32 bytes: yes (kryoptic/1.5)
-  CKK_AES 48 bytes: yes (kryoptic/1.5)
-  CKK_AES 64 bytes: yes (kryoptic/1.5)
+  CKK_AES 48 bytes: no — kryoptic/1.5: valueLen = 48: CKR_KEY_SIZE_RANGE
+  CKK_AES 64 bytes: no — kryoptic/1.5: valueLen = 64: CKR_KEY_SIZE_RANGE
   CKK_AES 128 bytes: unknown — module profile kryoptic/1.5 probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 1024 bytes: unknown — module profile kryoptic/1.5 probed 8, 16, 24, 32, 48, 64 bytes only
   CKK_AES 4096 bytes: unknown — module profile kryoptic/1.5 probed 8, 16, 24, 32, 48, 64 bytes only
@@ -1089,13 +1089,13 @@ expression: "answers(&Set::embedded().unwrap())"
   CKK_DH: unknown — module profile kryoptic/1.5 records no CKK_DH generation
   CKK_DSA: unknown — module profile kryoptic/1.5 records no CKK_DSA generation
   CKK_EC: yes (kryoptic/1.5)
-  CKK_EC brainpoolP256r1: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
-  CKK_EC brainpoolP384r1: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+  CKK_EC brainpoolP256r1: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
+  CKK_EC brainpoolP384r1: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
   CKK_EC curve25519: unknown — module profile kryoptic/1.5 records neither can nor cannot for it (partial)
   CKK_EC curve448: unknown — module profile kryoptic/1.5 records neither can nor cannot for it (partial)
   CKK_EC edwards25519: unknown — module profile kryoptic/1.5 records neither can nor cannot for it (partial)
   CKK_EC edwards448: unknown — module profile kryoptic/1.5 records neither can nor cannot for it (partial)
-  CKK_EC secp256k1: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+  CKK_EC secp256k1: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
   CKK_EC secp256r1: yes (kryoptic/1.5)
   CKK_EC secp384r1: yes (kryoptic/1.5)
   CKK_EC secp521r1: yes (kryoptic/1.5)
@@ -1276,13 +1276,13 @@ expression: "answers(&Set::embedded().unwrap())"
   CKK_X9_42_DH: unknown — module profile kryoptic/1.5 records no CKK_X9_42_DH generation
   CKK_XMSS: unknown — module profile kryoptic/1.5 records no CKK_XMSS generation
   CKK_XMSSMT: unknown — module profile kryoptic/1.5 records no CKK_XMSSMT generation
-  curve brainpoolP256r1: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
-  curve brainpoolP384r1: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+  curve brainpoolP256r1: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
+  curve brainpoolP384r1: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
   curve curve25519: yes (kryoptic/1.5)
   curve curve448: yes (kryoptic/1.5)
   curve edwards25519: yes (kryoptic/1.5)
   curve edwards448: yes (kryoptic/1.5)
-  curve secp256k1: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+  curve secp256k1: no — kryoptic/1.5: generation refused: CKR_CURVE_NOT_SUPPORTED
   curve secp256r1: yes (kryoptic/1.5)
   curve secp384r1: yes (kryoptic/1.5)
   curve secp521r1: yes (kryoptic/1.5)
@@ -1313,11 +1313,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha1 CKK_SHA_1_HMAC: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_SHA_1_HMAC 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_SHA_1_HMAC 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_SHA_1_HMAC 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha1 CKK_SHA_1_HMAC 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_SHA_1_HMAC 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha1 CKK_SHA_1_HMAC 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha1 CKK_SHA_1_HMAC 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_SHA_1_HMAC 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha1 CKK_SHA_1_HMAC 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha1 CKK_SHA_1_HMAC 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_SHA_1_HMAC 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_SHA_1_HMAC 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_SHA_1_HMAC 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
@@ -1335,11 +1335,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha224 CKK_SHA224_HMAC: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_SHA224_HMAC 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_SHA224_HMAC 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_SHA224_HMAC 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha224 CKK_SHA224_HMAC 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_SHA224_HMAC 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha224 CKK_SHA224_HMAC 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha224 CKK_SHA224_HMAC 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_SHA224_HMAC 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha224 CKK_SHA224_HMAC 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha224 CKK_SHA224_HMAC 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_SHA224_HMAC 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_SHA224_HMAC 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_SHA224_HMAC 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
@@ -1357,11 +1357,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha256 CKK_SHA256_HMAC: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_SHA256_HMAC 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_SHA256_HMAC 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_SHA256_HMAC 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha256 CKK_SHA256_HMAC 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_SHA256_HMAC 24 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_SHA256_HMAC 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_SHA256_HMAC 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha256 CKK_SHA256_HMAC 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha256 CKK_SHA256_HMAC 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_SHA256_HMAC 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_SHA256_HMAC 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_SHA256_HMAC 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
@@ -1379,11 +1379,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha384 CKK_SHA384_HMAC: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_SHA384_HMAC 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_SHA384_HMAC 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_SHA384_HMAC 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha384 CKK_SHA384_HMAC 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_SHA384_HMAC 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha384 CKK_SHA384_HMAC 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha384 CKK_SHA384_HMAC 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_SHA384_HMAC 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha384 CKK_SHA384_HMAC 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha384 CKK_SHA384_HMAC 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_SHA384_HMAC 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_SHA384_HMAC 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_SHA384_HMAC 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
@@ -1401,9 +1401,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha512 CKK_SHA512_HMAC: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_SHA512_HMAC 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_SHA512_HMAC 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_SHA512_HMAC 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha512 CKK_SHA512_HMAC 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_SHA512_HMAC 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha512 CKK_SHA512_HMAC 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha512 CKK_SHA512_HMAC 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_SHA512_HMAC 48 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_SHA512_HMAC 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_SHA512_HMAC 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
