@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate the committed module profiles the reference suites check (docs/CAPROBE.md phase
-# 3): softhsm/2.7, kryoptic/1.5 and tpm2-pkcs11/1.10+swtpm, each probed with --write-probes on a fresh
+# 3): softhsm/2.7, kryoptic/1.5.5 and tpm2-pkcs11/1.10+swtpm, each probed with --write-probes on a fresh
 # token set up the way the Nix check phase sets it up (nix/package-common.nix), and written
 # beside its committed file as <file>.new, or over it with CAKEYS_ACCEPT=1 (caprobe's --accept;
 # docs/DEVELOPMENT.md, "Golden files") — [migration] and [manual] kept. Afterwards the .new
@@ -67,7 +67,7 @@ token() {
 } >"$dir/keys.toml"
 
 status=0
-for t in softhsm:softhsm/2.7:softhsm/2.7.toml kryoptic:kryoptic/1.5:kryoptic/1.5.toml \
+for t in softhsm:softhsm/2.7:softhsm/2.7.toml kryoptic:kryoptic/1.5.5:kryoptic/1.5.5.toml \
   tpm:tpm2-pkcs11/1.10+swtpm:tpm2-pkcs11/1.10+swtpm.toml; do
   IFS=: read -r token name file <<<"$t"
   echo "== $name"

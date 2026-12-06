@@ -332,7 +332,7 @@ corrupt = true
 lies = ["forge.wrap"]
 verbs = ["migrate"]
 objects = ["ec", "aes"]
-expect = { exit = 16, rule = "import.unwraps", device = true }
+expect = { exit = 13, rule = "import.unwraps" }
 
 # A bundle is sealed to the target's transport key: the source cannot read it back, so a changed
 # blob is written, and the target's import refuses it (forge.sign's import cells take the target).
@@ -377,14 +377,14 @@ transcode = true
 '''
 
 # Between two tokens the transcoded blob reaches a module that never made it: the target's unwrap
-# refuses it, and the target is left as it was. kryoptic says only CKR_GENERAL_ERROR of a blob it
-# cannot unwrap, which camigrate cannot tell from a device failing (sealed.rs UnwrapFailure::Opaque):
-# 16, the deferred rule refused, and the device bit its return value carries.
+# refuses it, and the target is left as it was. kryoptic says the blob is invalid
+# (CKR_ENCRYPTED_DATA_INVALID, CKR_WRAPPED_KEY_INVALID; 1.5.4 said only CKR_GENERAL_ERROR, which
+# camigrate cannot tell from a device failing): 13, the deferred rule refused.
 [[block]]
 lies = ["blob.transcode"]
 verbs = ["migrate"]
 objects = ["ec", "aes", "hmac"]
-expect = { exit = 16, rule = "import.unwraps", device = true }
+expect = { exit = 13, rule = "import.unwraps" }
 
 # The host unwraps what the source wrapped for it, and nothing unwraps (13).
 [[block]]

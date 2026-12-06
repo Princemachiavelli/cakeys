@@ -262,7 +262,8 @@ fn create_checks_the_profiles_before_it_makes_anything() {
     };
     let tokens = reference_tokens(&e.module, &e.dir).replacen(
         "tokenLabel = \"kmtest\"\n",
-        "tokenLabel = \"kmtest\"\nprovider = \"kryoptic\"\n",
+        // The pin: no token is open at the gate, and only one tells kryoptic 1.5.4 from 1.5.5.
+        "tokenLabel = \"kmtest\"\nprovider = \"kryoptic\"\nmoduleProfile = \"kryoptic/1.5.5\"\n",
         1,
     );
     e.write_config(&(tokens + &key("p256", "secp256r1") + &key("k1", "secp256k1")));

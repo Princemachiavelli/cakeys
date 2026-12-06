@@ -5,6 +5,9 @@
 module = "/nonexistent/libkryoptic_pkcs11.so"
 tokenLabel = "x"
 provider = "kryoptic"
+# kryoptic has two profiles (1.5.4 and 1.5.5) that only an open token tells apart, and they differ
+# on secp256k1, which this fixture refuses by: the pin keeps 1.5.5's row.
+moduleProfile = "kryoptic/1.5.5"
 
 [tokens.fwd]
 module = "/nonexistent/p11-kit-client.so"

@@ -29,14 +29,14 @@ let
 in
 python3Packages.buildPythonApplication rec {
   pname = "pkcs11-check";
-  version = "0.2.3";
+  version = "0.3.5";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "mingulov";
     repo = "pkcs11-check";
     tag = "v${version}";
-    hash = "sha256-h5sVOpDVjJ9VO3JB5GWQ3fW6L4f9EvsFvSYqfsExyB8=";
+    hash = "sha256-QJwKef7I3K0s6RGl4qgx0vbLHEQkb7UpUt363kBeotg=";
   };
 
   build-system = [ python3Packages.hatchling ];

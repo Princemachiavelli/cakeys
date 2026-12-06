@@ -209,10 +209,11 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   the five HMAC types and Triple DES, checked by commitment. What remains: the object matrix
   (`spec-coverage/objects`) makes one HMAC type (SHA-256) beside AES, Triple DES and a generic
   secret. The commitments of the five HMAC types are checked on the host by
-  `reference/identity.rs`, which generates only the SHA-384 type on a token. kryoptic generates
-  AES keys at 8, 48 and 64 bytes (SoftHSM refuses them with `CKR_ATTRIBUTE_VALUE_INVALID`). This
-  is a module quirk, which is harmless while keys.toml takes only the three AES lengths, and the
-  profile records it.
+  `reference/identity.rs`, which generates only the SHA-384 type on a token. kryoptic 1.5.4
+  generated AES keys at 8, 48 and 64 bytes. 1.5.5 refuses them with `CKR_KEY_SIZE_RANGE` (SoftHSM
+  with `CKR_ATTRIBUTE_VALUE_INVALID`), and the profile records that. Its generic secret keygen
+  still makes a 1-byte key below the 8 it reports (`[mechanism-info]`), which keys.toml's lengths
+  never ask for.
 - **tpm2-pkcs11 over swtpm: P-521 signing fails with `CKR_HOST_MEMORY`** (2026-11-15, the proofs
   at every curve): `pop-sign` on secp521r1 fails at `C_SignInit` on every run, while `pop-ecdh`
   on the same key proves possession. The cause is a module defect or a P-521 limit of swtpm's

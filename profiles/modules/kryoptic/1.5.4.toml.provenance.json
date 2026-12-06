@@ -1,0 +1,29 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "profiles/modules/kryoptic/1.5.4.toml",
+      "digest": {
+        "sha256": "f3de74321c71afba8251d26597c33b764c2c78edfee376e0252e2080acddde16"
+      }
+    }
+  ],
+  "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
+  "predicate": {
+    "command": "caprobe regenerate kryoptic/1.5.4 --token kryoptic --accept, on a fresh slot set up as scripts/regen-profiles.sh sets kryoptic's up (nix/token-env.sh: kryoptic_conf, kryoptic_init), probe = { scratch = true }",
+    "commit": "6404981b77f4bfe4e2d71d4f6366b1891ad94820",
+    "date": "2026-12-06",
+    "tool": {
+      "caprobe": "0.1.0",
+      "cryptoki": "0.12.0 (rust-cryptoki 5d07d89)",
+      "cryptoki-patches": [
+        "cryptoki-aes-key-wrap-kwp.patch",
+        "cryptoki-rsa-aes-key-wrap.patch",
+        "cryptoki-allowed-mechanisms-unnamed.patch",
+        "0003-Add-RvError-to-CK_RV-and-its-name.patch",
+        "cryptoki-nonzero-info-flags.patch"
+      ]
+    },
+    "device": "kryoptic 1.5.4 (nixpkgs' build, without the flake's overlay: nix build --inputs-from . nixpkgs#kryoptic), software token, slot 1 on sqlite"
+  }
+}

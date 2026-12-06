@@ -38,10 +38,11 @@ Status:
   now `host`. kryoptic signs with an implementation independent of the RustCrypto crates, so
   this also checks the `M'` construction. SHAKE128 and SHAKE256 pre-hashes are not computed on
   the host. No row in this plan needed a second token.
-- Remaining `unverified` rows after the software re-probe: SoftHSM 0. kryoptic 13, all
-  `commit.hmac-*` on hash-bound HMAC key types (`CKK_SHA*_HMAC`) whose length is not the hash's
-  output length. kryoptic 1.5.4 generates such keys but refuses them in `C_CreateObject`, a bug
-  that latchset/kryoptic#582 fixed in 1.5.5. A re-probe on 1.5.5 should make them `host`.
+- Remaining `unverified` rows after the software re-probe: SoftHSM 0, kryoptic 0. On kryoptic
+  1.5.4, 13 stayed: every `commit.hmac-*` on hash-bound HMAC key types (`CKK_SHA*_HMAC`) whose
+  length is not the hash's output length, since 1.5.4 generates such keys but refuses them in
+  `C_CreateObject`. latchset/kryoptic#582 fixed that in 1.5.5, and the re-probe on 1.5.5 made
+  all 13 `host`.
 - The six hardware and cloud profiles were probed again, and `profiles/REPROBE.toml` is empty.
   Both aws-cloudhsm profiles have no `unverified` row left: every import, unwrap, commitment and
   AES mode row is the host's yes. The AMD fTPM and YubiKey lose their `[untested]` SHA-1 and raw

@@ -47,7 +47,7 @@ done
 
 case $module in
 softhsm) lib=$SOFTHSM_MODULE profile=$PROFILES/softhsm/2.7.toml ;;
-kryoptic) lib=$KRYOPTIC_MODULE profile=$PROFILES/kryoptic/1.5.toml ;;
+kryoptic) lib=$KRYOPTIC_MODULE profile=$PROFILES/kryoptic/1.5.5.toml ;;
 tpm2-pkcs11) lib=$TPM2_PKCS11_MODULE profile=$PROFILES/tpm2-pkcs11/1.10+swtpm.toml ;;
 *) usage ;;
 esac

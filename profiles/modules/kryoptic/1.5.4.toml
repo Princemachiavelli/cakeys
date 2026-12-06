@@ -4,7 +4,7 @@
 # and profiles/REPROBE.toml lists it while a new run is owed. Only [migration], the
 # move.* capabilities and [manual] are not probe output: this repo's claims and hand
 # findings, preserved across regenerations.
-profile = "kryoptic/1.5"
+profile = "kryoptic/1.5.4"
 mode = "observed"
 advertise = [
   "CKM_AES_CBC",

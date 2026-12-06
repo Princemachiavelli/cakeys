@@ -34,7 +34,7 @@ mkdir -p "$work"
 
 # The modules and tools the check phase uses: the flake's own packages and nixpkgs.
 mapfile -t paths < <(nix build --no-link --print-out-paths --inputs-from . .#softhsm-unwrap-value-len .#tpm2-pkcs11-vendor.out \
-  nixpkgs#kryoptic nixpkgs#p11-kit.out nixpkgs#p11-kit.bin nixpkgs#tpm2-pkcs11.out nixpkgs#cargo-nextest nixpkgs#rsync nixpkgs#gnupatch nixpkgs#jq \
+  .#kryoptic nixpkgs#p11-kit.out nixpkgs#p11-kit.bin nixpkgs#tpm2-pkcs11.out nixpkgs#cargo-nextest nixpkgs#rsync nixpkgs#gnupatch nixpkgs#jq \
   nixpkgs#openssl.bin nixpkgs#pkcs11-provider)
 path_of() {
   local p

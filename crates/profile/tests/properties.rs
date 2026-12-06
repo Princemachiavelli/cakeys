@@ -8,7 +8,7 @@
 use cakeys_profile::{Capability, Profile, Row};
 
 const SOFTHSM: &str = "profiles/modules/softhsm/2.7.toml";
-const KRYOPTIC: &str = "profiles/modules/kryoptic/1.5.toml";
+const KRYOPTIC: &str = "profiles/modules/kryoptic/1.5.5.toml";
 const TPM2: &str = "profiles/modules/tpm2-pkcs11/1.10+swtpm.toml";
 
 /// A property of one profile. The `Err` value says how the profile breaks the property.
@@ -324,23 +324,16 @@ const PROPERTIES: &[Property] = &[
     },
     Property {
         profile: KRYOPTIC,
-        name: "aes-without-a-length-check",
-        source: "OPEN.md: kryoptic generates AES at 8, 48 and 64 bytes as at 16, 24 and 32 (a module quirk)",
+        name: "aes-with-a-length-check",
+        source: "OPEN.md: kryoptic generates AES at 16, 24 and 32 bytes only (1.5.5; 1.5.4 also made 8, 48 and 64)",
         check: |p| {
             says(
                 p,
-                &[
-                    "generate.CKK_AES.8",
-                    "generate.CKK_AES.16",
-                    "generate.CKK_AES.24",
-                    "generate.CKK_AES.32",
-                    "generate.CKK_AES.48",
-                    "generate.CKK_AES.64",
-                ],
-                &[],
+                &["generate.CKK_AES.16", "generate.CKK_AES.24", "generate.CKK_AES.32"],
+                &["generate.CKK_AES.8", "generate.CKK_AES.48", "generate.CKK_AES.64"],
             )
         },
-        flip: |t| set(t, "generate.CKK_AES.48", false),
+        flip: |t| set(t, "generate.CKK_AES.48", true),
     },
     Property {
         profile: KRYOPTIC,

@@ -42,7 +42,7 @@ fn supports_answers_from_the_embedded_profiles() {
     };
     unknown(&["--profile", "softhsm/2.7", "CKM_NOT_A_MECHANISM"]);
     assert_eq!(exit(&["--profile", "softhsm/2.7", "--layer", "p11-kit/0.26", "CKM_AES_KEY_WRAP"]), 15);
-    assert_eq!(exit(&["--profile", "kryoptic/1.5", "secp256k1"]), 15);
+    assert_eq!(exit(&["--profile", "kryoptic/1.5.5", "secp256k1"]), 15);
     assert_eq!(exit(&["--profile", "tpm2-pkcs11/1.10+swtpm", "--bits", "4096", "CKK_RSA"]), 15);
     // The same fact, moved by hand into the swtpm layer.
     assert_eq!(exit(&["--profile", "tpm2-pkcs11", "--layer", "swtpm", "--bits", "4096", "CKK_RSA"]), 15);

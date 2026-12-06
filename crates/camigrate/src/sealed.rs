@@ -889,7 +889,7 @@ mod tests {
     /// is bad. A refused mechanism, parameter, unwrapping key or template is the target's refusal
     /// (15), and a failure of the device, the session or the login is 16. When a module fails and
     /// gives no detail, the error is 16, and its message says that the bundle may be damaged
-    /// (kryoptic returns `CKR_DEVICE_ERROR` for a tampered blob \[run\]). A PIN or session error
+    /// (kryoptic 1.5.4 returned `CKR_DEVICE_ERROR` for a tampered blob \[run\]). A PIN or session error
     /// never gets that message. Each error keeps the return value that it came with.
     #[test]
     fn an_unwrap_failure_is_tampering_only_when_the_data_is_bad() {

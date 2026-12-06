@@ -75,9 +75,9 @@ fn validate_prints_the_modes_only_when_it_passes() {
     assert_said!(stderr(&refused), @"
     note: validate: 'p256' (spec 'p256-kry') on token 'unknown': token 'unknown': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: templates, capability)
     note: validate: token 'fwd' (keys.toml's provider): module profile softhsm/2.7 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
-    note: validate: token 'kry' (keys.toml's provider): module profile kryoptic/1.5 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+    note: validate: token 'kry' (keys.toml's provider): module profile kryoptic/1.5.5 chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
     exit 15: unsupported: 'aes' (spec 'aes-kw') on token 'fwd': token 'fwd' cannot do what mode 'commitment' needs (CKM_AES_KEY_WRAP: no — p11-kit/0.26: the RPC does not marshal these mechanisms [run])
-    exit 15: unsupported: 'k1' (spec 'k1-kry') on token 'kry': token 'kry' cannot generate it: no — kryoptic/1.5: unknown, not the module's no: the probe could not decide it (device: generation refused: CKR_GENERAL_ERROR); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
+    exit 15: unsupported: 'k1' (spec 'k1-kry') on token 'kry': token 'kry' cannot generate it: no — kryoptic/1.5.5: generation refused: CKR_CURVE_NOT_SUPPORTED
     error: objects failed: 2 refusals by the static gate, each listed above with its exit code
     ");
     assert_eq!(stdout_lines(&refused), Vec::<String>::new());
