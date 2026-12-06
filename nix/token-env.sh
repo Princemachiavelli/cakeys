@@ -7,7 +7,8 @@
 # place, and the tokens the profiles are probed on are the ones the check phase re-probes.
 # Not here: the NixOS tests' VMs (nix/test.nix, nix/module-test.nix), scripts/xversion.sh's older
 # SoftHSM releases, the upstream reports' self-contained repros, a cloud host's setup, and p11-kit's
-# own token (nix/p11kit-test-env.sh).
+# own token (nix/p11kit-test-env.sh), and the keyring's tokenSetup (nix/keyring.nix), which
+# copies its built token into a writable directory and sources nothing, so shellcheck reads it.
 
 # softhsm_conf DIR: SoftHSM keeps its tokens in DIR/softhsm-tokens (SOFTHSM2_CONF, exported).
 softhsm_conf() {
