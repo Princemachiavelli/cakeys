@@ -311,6 +311,46 @@ attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = false }
 tokens.softhsm = { locator = { CKA_LABEL = "web-tls" }, origin = "file" }
 ```
 
+### A secret key that may only derive
+
+A generic secret that may derive, and that neither signs nor is extractable, is identified by the
+`kdf-hkdf` commitment ([DESIGN.md §3.1](DESIGN.md#31-schemes)). Nothing in keys.toml names the
+scheme: the declared attributes choose it. It needs a module with `CKM_HKDF_DERIVE` (kryoptic has
+it; SoftHSM does not, and refuses the spec with 15):
+
+```toml
+[tokens.kryoptic]
+module = "/run/current-system/sw/lib/libkryoptic_pkcs11.so"
+tokenLabel = "keys"
+pinFile = "/run/secrets/kryoptic-pin"
+
+[objects.seed]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_GENERIC_SECRET"
+valueLen = 32
+
+[specs.seed]
+object = "seed"
+attributes = { CKA_DERIVE = true, CKA_SIGN = false, CKA_EXTRACTABLE = false }
+tokens.kryoptic = { locator = { CKA_LABEL = "seed" }, origin = "create" }
+```
+
+The lock then records the scheme, and only the SHA-256 of the token's MAC (the ID is shortened
+here):
+
+```toml
+[objects.seed.ids]
+kdf-hkdf = "sha256-…"
+
+[realisations.seed.kryoptic]
+mode = "commitment"
+schemes = ["kdf-hkdf"]
+```
+
+Nothing is left on the token besides the key: the derived key is a session object that cakeys
+destroys after the MAC, and `check` derives it again. The key must keep `CKA_DERIVE`, and a
+declared `CKA_ALLOWED_MECHANISMS` must include `CKM_HKDF_DERIVE`.
+
 ## Rules worth knowing
 
 - **Each spec names exactly one object, and one spec has at most one realisation per token.** A

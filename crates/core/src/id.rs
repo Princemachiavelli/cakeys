@@ -501,8 +501,8 @@ pub enum Commit {
     /// (`CKA_WRAP`).
     Kw,
     /// An HMAC-SHA-256 over the label under a session key that the token derives from the key with
-    /// `CKM_HKDF_DERIVE` (SHA-256, extract and expand, a null salt, the label as the info), and
-    /// that it never lets out (`CKA_DERIVE`; generic secrets that neither sign nor are
+    /// `CKM_HKDF_DERIVE` (SHA-256, extract and expand, the label as both the salt and the info),
+    /// and that it never lets out (`CKA_DERIVE`; generic secrets that neither sign nor are
     /// extractable, docs/DESIGN.md §3.1).
     KdfHkdf,
 }
