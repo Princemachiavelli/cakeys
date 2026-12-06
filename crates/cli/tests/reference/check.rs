@@ -117,6 +117,18 @@ object = "signing-pub"
 tokens.ref-anon = { locator = { CKA_LABEL = "check-pem" }, origin = "adopt" }
 "#;
 
+/// `check --format value-hex` reads the value of a data object only: a key has none to print, and
+/// the request is refused (15) before any token is opened.
+#[test]
+fn check_value_hex_refuses_an_object_that_is_not_data() {
+    let Some(e) = env("value_hex_not_data") else { return };
+    e.config(&EC.replace("ec-lifecycle", "value-hex-not-data"));
+    assert_eq!(e.code(&["create", "--spec", "signing-soft", "--token", "ref"]), 22);
+    let o = e.run(&["check", "signing", "--format", "value-hex"]);
+    assert_eq!(code(&o), 15, "{}", stderr(&o));
+    assert_eq!(stdout(&o), "");
+}
+
 #[test]
 fn scheme_the_token_lacks_is_refused_before_create() {
     let Some(e) = env("token_lacks") else { return };

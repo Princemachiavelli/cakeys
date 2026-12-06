@@ -218,6 +218,7 @@ decrypts through its own PKCS#11 library as before.
 | "The key `signing`, verified" | `cakeys check signing` | the URI on stdout, and exit 0 | writes the lock |
 | "…by this scheme" | `cakeys check signing.id.rfc7093m4` | as above, but only if that scheme is pinned | passes on another scheme |
 | "…as a key file" | `cakeys check signing --format pkcs11-provider-pem` | pkcs11-provider's key file (`PKCS#11 PROVIDER URI`, as its `uri2pem.py` writes it), which wraps the URI; a warning when the key has no `CKA_ID` | wraps anything but a private key (15) |
+| "…its value, for a data object" | `cakeys check blob --format value-hex` | the object's `CKA_VALUE` as lowercase hex on one line, read in the check's own session and printed after its `valuehash` matched the lock | refuses a key or certificate (15), a value that the module does not give (15), a value whose hash differs from the verified one (10), and `--uri-module` or `--uri-pin` (17) |
 | "…with the module and PIN" | `--uri-module`, `--uri-pin source` or `value` | the URI with `?module-path=` (the module file that the check loaded) and the PIN as `pin-source=file:`/`env:` (`pinFile`/`pinEnv`) or as `pin-value=` | adds either one unasked; adds a PIN for a token that has none (17) |
 | "What is on the token?" | `cakeys resolve <object> [--spec s] [--token t]` | JSON: `uri`, `ids`, `mode`, `binding`, `policy`, `immutables`, `specDigest`, … | compares with the lock |
 | "Make it, then pin it" | `cakeys create` / `lock` | JSON, and the record in the lock | regenerates a pinned key |
@@ -417,11 +418,12 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   checkArgs ? [ ] }` is its check with another identity scheme or `cakeys check`'s own flags
   (`--uri-pin source`, `--format pkcs11-provider-pem`).
 - **`objects.<object>`**: for each object with a spec on the token, that one spec's view (an
-  object with several specs on the token throws when read). It adds three commands, each a
+  object with several specs on the token throws when read). It adds four commands, each a
   function `{ pkgs, cakeys ? pkgs.cakeys }` that returns the path of an executable made with
   `pkgs.writeShellApplication`. The executable exports the token's `environment`, then runs
   `check` of that `cakeys`: `uri` (`--uri-module --uri-pin source`), `uriWithoutQuery` (no
-  flags) and `pem` (`--format pkcs11-provider-pem --uri-pin source`). A consumer on another
+  flags), `pem` (`--format pkcs11-provider-pem --uri-pin source`) and `value` (`--format
+  value-hex`, for a data object). A consumer on another
   package set passes that set's `pkgs` and `cakeys`.
 - **`environment`**: the token's `nix.environment`, an attribute set of strings.
 - **`softhsm { softhsm ? pkgs.softhsm, setup ? "", pin ? "1234", sources ? { } }`**: the token built on SoftHSM

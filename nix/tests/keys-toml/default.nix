@@ -514,6 +514,12 @@ let
           cakeys = standIn;
         }
       )
+      && lib.hasSuffix "-t-k-value" (
+        object.value {
+          inherit pkgs;
+          cakeys = standIn;
+        }
+      )
       && lib.hasSuffix "-t-k-uri" (
         object.uri {
           pkgs = pkgs // {
@@ -1571,6 +1577,12 @@ let
           *"BEGIN PKCS#11 PROVIDER URI"*) ;;
           *) echo "keys-toml: the object's pem command printed $pem"; exit 1 ;;
         esac
+        # The data object's value command prints the source's hex, verified, on one line.
+        test "$(${softhsmToken.objects.note.value { inherit pkgs cakeys; }})" = 68656c6c6f0a
+        # A key has no value to print.
+        if ${softhsmToken.objects.made.value { inherit pkgs cakeys; }} >/dev/null 2>&1; then
+          echo "keys-toml: the value command printed for a key"; exit 1
+        fi
         # The test token's openssl.cnf loads its module with its PIN file.
         grep -q 'pkcs11-module-token-pin = file:${softhsmToken.pinFile}' ${softhsmToken.opensslConf}
         grep -q 'pkcs11-module-path = ${softhsmToken.module}' ${softhsmToken.opensslConf}

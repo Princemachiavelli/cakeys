@@ -208,6 +208,10 @@ rec {
               "--uri-pin"
               "source"
             ];
+            value = command object "value" [
+              "--format"
+              "value-hex"
+            ];
           }
         );
 
