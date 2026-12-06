@@ -352,6 +352,48 @@ keys.errors   # the same errors as a list
   `cakeys validate` on a configuration written in Nix that covers every class, key type and
   curve that cakeys manages (`nix/tests/keys-toml/every-type.nix`).
 
+### Provisioning from Nix
+
+`lib.mkKeys`' `_tools` and `lib.keysToml.eval`'s `tools` are the programs that provision the
+tokens, built and run rather than used by another derivation (`nix/tools.nix`). Each one needs
+`pkgs` and `cakeys` (the package, whose `camigrate` and `caprobe` outputs are the other tools):
+
+```nix
+keys = cakeys.lib.keysToml.eval {
+  modules = [ (lib.importTOML ./keys.toml) ];
+  inherit pkgs;
+  cakeys = cakeys.packages.${system}.cakeys;
+};
+apps.${system}.keys-create = {
+  type = "app";
+  program = lib.getExe keys.tools.tokens.softhsm.create;
+};
+```
+
+```console
+$ nix run .#keys-create -- --new-lock      # writes ./keys.lock
+$ nix run .#keys-create -- --dry-run --lock /srv/keys/keys.lock
+```
+
+- **`cakeys`, `camigrate`, `caprobe`** run that tool, any verb, and **`validate`** and
+  **`gc`** run cakeys' verb over the whole file.
+- **`tokens.<t>`** has, for each token, `create`, `lock`, `delete` and `check` (cakeys' verb
+  with `--token <t>`), `import` (camigrate's, `--to <t>`), `transport` (camigrate's,
+  `--token <t>`) and `probe` (caprobe's, `--token <t>`). `create` and `check` take every object
+  on the token when none is named; `lock` and `delete` take only the objects named
+  (`keys-softhsm-lock signing`).
+- **The config** is the store's copy (`CAKEYS_CONFIG`): mkKeys' `config`, or the file that
+  `format` writes as eval's `name` (default `keys.toml`).
+- **The lock** is `<config name>.lock`, cakeys' own name for it, in the directory the program
+  runs in (`CAKEYS_LOCK`, unless it is already set), because a config in the store would put
+  cakeys' default lock in the store. `--lock` names another; it may follow the verb. mkKeys'
+  `lock` argument is a store copy, for evaluation; the programs write the working directory's.
+- **Every other argument** is the tool's own and follows the program's. A lock that does not
+  exist is refused (17) unless `--new-lock` is given, so a run in the wrong directory stops
+  instead of starting a second lock. A run that writes the lock exits 22 (see "Exit codes").
+- `checks.keys-toml` creates, checks and locks a key on a SoftHSM token through both
+  (`nix/tests/keys-toml/provision.toml`).
+
 ### Pseudo-FOD check
 
 A consumer derivation requires the token's feature and runs `check` before it uses the URI.

@@ -115,3 +115,15 @@ fn gc_says_what_it_did_through_the_notes() {
     assert_eq!(stdout_lines(&again), Vec::<String>::new());
     assert_eq!(std::fs::read(&lock).unwrap(), collected, "a gc with nothing to collect changed the lock");
 }
+
+/// `--lock` is global: it may follow the verb, as a program that fixes the verb (nix/tools.nix)
+/// passes it, and it is read there: a lock that does not exist is refused with its own path.
+#[test]
+fn the_lock_option_follows_the_verb() {
+    let w = Workdir::new("lock-after-verb");
+    w.write_config("[tokens.ref]\ntokenLabel = \"ref\"\nmodule = \"/nonexistent/libref.so\"\n");
+    let other = w.dir.join("other.lock");
+    let o = w.run(&["gc", "--lock", other.to_str().unwrap()]);
+    assert_eq!(code(&o), 17, "{}", stderr(&o));
+    assert!(stderr(&o).contains(&format!("no lock at {}", other.display())), "{}", stderr(&o));
+}

@@ -441,16 +441,22 @@ in
   type = types.submodule module;
 
   /**
-    eval { modules, specialArgs ? { } } -> { config, options, value, errors }
+    eval { modules, specialArgs ? { }, pkgs ?, cakeys ?, name ? "keys.toml" }
+      -> { config, options, value, errors, tools }
 
     Evaluates keys.toml definitions: Nix modules, and keys.toml files read with lib.importTOML
     (an attribute set is a module). `value` is the keys.toml data and throws listing every error;
-    `errors` lists them without throwing.
+    `errors` lists them without throwing. `tools` (given `pkgs` and `cakeys`) are the programs
+    that provision the tokens, on the file `format` writes as `name` (nix/tools.nix, as
+    lib.mkKeys' `_tools`): their lock is `<name>.lock` in the directory they run in.
   */
   eval =
     {
       modules,
       specialArgs ? { },
+      pkgs ? null,
+      cakeys ? null,
+      name ? "keys.toml",
     }:
     let
       evaluated = lib.evalModules {
@@ -463,6 +469,11 @@ in
       inherit (evaluated) config options;
       value = checked data;
       errors = check data;
+      tools = (import ./tools.nix { inherit lib; }).make {
+        inherit pkgs cakeys;
+        config = (pkgs.formats.toml { }).generate name (checked data);
+        tokens = builtins.attrNames evaluated.config.tokens;
+      };
     };
 
   /**
