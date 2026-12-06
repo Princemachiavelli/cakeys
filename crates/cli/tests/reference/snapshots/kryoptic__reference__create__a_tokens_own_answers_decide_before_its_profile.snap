@@ -2,6 +2,6 @@
 source: crates/cli/tests/reference/create.rs
 expression: stderr(&o)
 ---
-note: validate: token 'ref' (the lock's recorded module and token): module profile kryoptic/1.5 matched by the token's firmware '1.5': the module reports version '0.0', which says nothing (secondary evidence, D9)
-note: validate: token 'ref' (the lock's recorded module and token): 3 answer(s) recorded for token 'ref' decide before profile kryoptic/1.5
-error: unsupported: 'derive' (spec 'derive') on token 'ref': token 'ref' cannot prove possession by prove.pop-ecdh.CKK_EC.secp256r1 (kryoptic/1.5: as recorded (a legacy row: provenance unknown))
+note: validate: token 'ref' (the lock's recorded module and token): module profile kryoptic/1.5.5 matched by the token's firmware '1.5': the module reports version '0.0', which says nothing (secondary evidence, D9)
+note: validate: token 'ref' (the lock's recorded module and token): 3 answer(s) recorded for token 'ref' decide before profile kryoptic/1.5.5
+error: unsupported: 'derive' (spec 'derive') on token 'ref': token 'ref' cannot prove possession by prove.pop-ecdh.CKK_EC.secp256r1 (kryoptic/1.5.5: as recorded (a legacy row: provenance unknown))
