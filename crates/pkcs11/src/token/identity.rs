@@ -71,6 +71,22 @@ impl Token {
         Ok(ids)
     }
 
+    /// Returns the `CKA_VALUE` of the data object under the locator, read in this token's session.
+    ///
+    /// # Errors
+    ///
+    /// - `NotFound` when no data object is under the locator, and `Ambiguous` when several are.
+    /// - `Unsupported` when the module does not give the value (a sensitive or unreadable value).
+    pub fn data_value(&self, object: &ObjectCfg, loc: &Locator) -> Result<Vec<u8>> {
+        let handle = self
+            .find_key(object, loc, false)?
+            .ok_or_else(|| KmError::NotFound(format!("data object under locator {loc}").into()))?;
+        match self.attr(handle, AttributeType::Value)? {
+            Some(Attribute::Value(value)) => Ok(value),
+            _ => Err(KmError::Unsupported("data object has no readable CKA_VALUE".into())),
+        }
+    }
+
     /// Returns the canonical SPKI of a key, computed from key material and not from what the
     /// module asserts. The sources are tried in this order:
     /// 1. the object's own material (the RSA modulus and exponent, or the EC parameters and
