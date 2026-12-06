@@ -156,13 +156,27 @@ rec {
           let
             object = specs.${s}.object;
             pair = specs.${s}.tokens.${t};
+            view =
+              args:
+              objectView object cfg.objects.${object} (
+                {
+                  token = t;
+                  spec = s;
+                }
+                // args
+              );
           in
-          objectView object cfg.objects.${object} {
-            token = t;
-            spec = s;
-          }
+          view { }
           // {
             inherit object;
+            # The pair's check with `cakeys check`'s own flags (what it prints, and how), or
+            # with another identity scheme: the object view's, on this token and spec.
+            checkWith =
+              {
+                scheme ? null,
+                checkArgs ? [ ],
+              }:
+              (view { inherit scheme checkArgs; }).check;
             locator = pair.locator or { };
             attributes = specs.${s}.attributes or { };
             origin = originOf t s;
@@ -178,6 +192,8 @@ rec {
         {
           softhsm ? pkgs.softhsm,
           setup ? "",
+          # The user PIN: a consumer that has its own (a test's fixed PIN) needs the token on it.
+          pin ? "1234",
         }:
         assert pkgs != null || throw "cakeys: the SoftHSM token needs pkgs";
         assert cakeys != null || throw "cakeys: the SoftHSM token needs cakeys";
@@ -226,11 +242,11 @@ rec {
               ''
                 source ${./token-env.sh}
                 softhsm_conf $out
-                softhsm_init ${escapeShellArg label}
+                softhsm_init ${escapeShellArg label} ${escapeShellArg pin}
                 cp ${file} $out/keys.toml
                 # The lock is written inside the build.
                 export CAKEYS_CONFIG=$out/keys.toml CAKEYS_LOCK=$out/keys.lock \
-                  CAKEYS_ALLOW_NIX_STORE_KEYS=1 CAKEYS_TEST_PIN=1234 \
+                  CAKEYS_ALLOW_NIX_STORE_KEYS=1 CAKEYS_TEST_PIN=${escapeShellArg pin} \
                   CAKEYS_TEST_MODULE=${module} CAKEYS_TEST_TOKEN=${escapeShellArg label}
                 # A run that wrote the lock exits 22.
                 wrote() { "$@" --new-lock >/dev/null || [ $? = 22 ]; }
@@ -246,37 +262,47 @@ rec {
                 ''}
                 ${cakeys}/bin/cakeys check --token ${escapeShellArg t} --new-lock >/dev/null
               '';
-          keyring =
-            (make {
-              cfg = testCfg;
+          # The token's keyring on the built config and lock, its checks run by `checker`: the
+          # token is built once, and a consumer on another package set checks it with its own
+          # cakeys, without reading the built lock while evaluating.
+          keyringCheckedBy =
+            checker:
+            let
+              keyring =
+                (make {
+                  cfg = testCfg;
+                  config = "${built}/keys.toml";
+                  lockFile = "${built}/keys.lock";
+                  cakeys = checker;
+                  inherit pkgs featurePrefix;
+                })._keyring.${t};
+            in
+            removeAttrs keyring [ "softhsm" ]
+            // {
+              # The token is in the store: a consumer needs no builder's system feature.
+              specs = builtins.mapAttrs (_: v: v // { requiredSystemFeatures = [ ]; }) keyring.specs;
+              tokenDir = "${built}/softhsm-tokens";
               config = "${built}/keys.toml";
-              lockFile = "${built}/keys.lock";
-              inherit cakeys pkgs featurePrefix;
-            })._keyring.${t};
+              lock = "${built}/keys.lock";
+              # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF,
+              # the PIN and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR is shell,
+              # put inside double quotes (`$PWD`).
+              tokenSetup = dir: ''
+                source ${./token-env.sh}
+                softhsm_conf "${dir}"
+                cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
+                chmod -R u+w "${dir}/softhsm-tokens"
+                export CAKEYS_TEST_PIN=${escapeShellArg pin} CAKEYS_ALLOW_NIX_STORE_KEYS=1
+              '';
+              checkedBy = keyringCheckedBy;
+            };
         in
         if imported != [ ] then
           throw "cakeys: the SoftHSM token '${t}': ${
             lib.concatMapStringsSep ", " (s: "'${s}'") imported
           } say origin = \"import\", material from another token, which one build cannot hold"
         else
-          removeAttrs keyring [ "softhsm" ]
-          // {
-            # The token is in the store: a consumer needs no builder's system feature.
-            specs = builtins.mapAttrs (_: v: v // { requiredSystemFeatures = [ ]; }) keyring.specs;
-            tokenDir = "${built}/softhsm-tokens";
-            config = "${built}/keys.toml";
-            lock = "${built}/keys.lock";
-            # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF, the
-            # PIN (1234; SO PIN 5678) and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR
-            # is shell, put inside double quotes (`$PWD`).
-            tokenSetup = dir: ''
-              source ${./token-env.sh}
-              softhsm_conf "${dir}"
-              cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
-              chmod -R u+w "${dir}/softhsm-tokens"
-              export CAKEYS_TEST_PIN=1234 CAKEYS_ALLOW_NIX_STORE_KEYS=1
-            '';
-          };
+          keyringCheckedBy cakeys;
     in
     builtins.mapAttrs objectView (cfg.objects or { })
     // {
