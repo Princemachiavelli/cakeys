@@ -55,6 +55,11 @@ rsa = { workspace = true, features = ["hazmat"] }
 sha1.workspace = true
 # The scratch slot's mark, signed on the host by the P-256 test key.
 p256.workspace = true
+# The crypt.* rows, computed again on the host: AES-CBC, -CTR and -GCM, and Triple DES CBC.
+aes-gcm.workspace = true
+cbc.workspace = true
+ctr.workspace = true
+des.workspace = true
 
 # The integration tests include crates/cli/tests/common (one harness for both tools), and with
 # it its dependencies.
@@ -67,7 +72,6 @@ serde.workspace = true
 p11-fault = { path = "../p11-fault" }
 base64.workspace = true
 cmac.workspace = true
-des.workspace = true
 toml.workspace = true
 x509-cert.workspace = true
 
