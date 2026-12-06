@@ -1075,11 +1075,3 @@ table = "flags"
 match = "CKF_*"
 status = "out-of-scope"
 reason = "passed by no tool and read back set by none: the slot flags (C_GetSlotInfo is not used), the mechanism-info flags (a module is asked only for RSA generation's key sizes; caprobe measures mechanisms by using them), and the flags of interfaces, OTP, HKDF, message-based and asynchronous operations"
-
-# ---- functions, added after the fault suites left the trace ------------------------------------
-
-[[rule]]
-table = "functions"
-match = "C_GetSessionInfo"
-status = "out-of-scope"
-reason = "cakeys logs in and out explicitly and reads no session state"
