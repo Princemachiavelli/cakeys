@@ -4,21 +4,6 @@
 # record, and that each record whose digest is not its file's is listed here.
 
 [[reprobe]]
-path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml"
-since = "3b9b44e"
-reason = "the probe and token code changed after the run; the owner deferred the re-probe"
-
-[[reprobe]]
-path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-non-fips.toml"
-since = "3b9b44e"
-reason = "the probe and token code changed after the run; the owner deferred the re-probe"
-
-[[reprobe]]
 path = "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml"
-since = "47d8233"
-reason = "the host now verifies SHA-1 and raw RSA signatures, so the run moves its [untested] unverified entries"
-
-[[reprobe]]
-path = "profiles/modules/ykcs11/2.7.toml"
 since = "47d8233"
 reason = "the host now verifies SHA-1 and raw RSA signatures, so the run moves its [untested] unverified entries"

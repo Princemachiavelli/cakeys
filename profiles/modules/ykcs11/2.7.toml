@@ -38,10 +38,6 @@ advertise = [
 add = ["CKM_ECDSA_SHA224"]
 
 [untested]
-CKM_ECDSA_SHA1 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-CKM_RSA_X_509 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-CKM_SHA1_RSA_PKCS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-CKM_SHA1_RSA_PKCS_PSS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
 CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
