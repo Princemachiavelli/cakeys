@@ -1,6 +1,7 @@
 # PKCS#11 primitives that cakeys builds on its own
 
-Status: plan, nothing is built. Each gap below is measured against PKCS#11 3.2 (OASIS Standard,
+Status: plan, nothing is built. Decided (2026-12-06): P1 takes shape A, and P2 to P7 are taken
+as proposed; the order is under "A prototype". Each gap below is measured against PKCS#11 3.2 (OASIS Standard,
 03 June 2026), and the facts about 3.2 cite its sections; they were read from the specification
 text on 2026-12-06. The proposed names are hypothetical and in vendor-defined space
 (`CKM_VENDOR_DEFINED`, `CKA_VENDOR_DEFINED`), for a prototype; none is in any standard. PSA
@@ -22,7 +23,7 @@ each gap in one of three kinds:
 
 | # | Idea | cakeys today | Kind | Proposed primitive |
 |---|---|---|---|---|
-| P1 | A wrapped key carries its policy | checks the policy after import | caller-driven | a policy-bound wrap mechanism |
+| P1 | A wrapped key carries its policy | checks the policy after import | caller-driven | a policy-bound wrap mechanism (shape A) |
 | P2 | A copy keeps its provenance | a lock entry per realisation | missing | provenance through a policy-bound wrap |
 | P3 | The source names its targets | `enforced`: `CKA_WRAP_WITH_TRUSTED` and the SO | caller-driven | a list of permitted wrapping keys on the key |
 | P4 | The token vouches for a key | per-provider attestation | missing | a key attestation mechanism |
@@ -68,8 +69,9 @@ mechanism, not a function.
   stricter one, and the unwrapper must know the exact policy in advance, which cakeys' lock
   records (`policy` and `immutables` of each realisation, LOCK.md).
 
-**Recommendation:** A, since a target may tighten and the policy is readable without a key; B
-as the fallback for KW-only hardware, where cakeys can supply the locked policy.
+**Decided: A.** A target may tighten the policy, and the policy is readable without a key. B is
+not planned; it stays here as the option for hardware that has KW but no AEAD wrap, should
+such a token need it.
 
 **The canonical policy** is the hard part, shared by P1 to P4:
 
@@ -203,8 +205,8 @@ new one (§5.18.4). It does not identify material across tokens, which the CA-ID
 on one token a changed `CKA_UNIQUE_ID` under the same locator shows a replacement even when the
 material is the same. "Reinitializing the token ... MAY cause reuse" (§4.4.1).
 
-**Proposal:** nothing new. cakeys could record `CKA_UNIQUE_ID` as an observation (it reads none
-today), and caprobe could measure which modules assign one.
+**Proposal:** no new primitive. cakeys records `CKA_UNIQUE_ID` as an observation (it reads none
+today), and caprobe measures which modules assign one.
 
 **PSA.** The key ID is chosen by the application and reused after a destroy (PSA.md).
 
@@ -227,14 +229,23 @@ trying, so a module may answer "unknown", and caprobe stays for those.
 ## A prototype
 
 kryoptic is the target: it is in Rust, cakeys tests every build against it, and cakeys already
-carries patches to the `cryptoki` crate (ARCHITECTURE.md, "cryptoki patches"). The order:
+carries patches to the `cryptoki` crate (ARCHITECTURE.md, "cryptoki patches"). Every item is
+taken; the order:
 
-1. P5's measurement: a caprobe row for `C_DigestKey`. No module change.
-2. P6's observation: record `CKA_UNIQUE_ID`. No module change.
-3. P1 shape A in kryoptic, with the canonical policy as its own crate, and camigrate's sealed
-   move using it when both profiles list the mechanism.
-4. P3, then P4, whose statement reuses the encoding of 3.
-5. P2, which needs P1, P3 and P4.
+1. P5's measurement: a caprobe row for `C_DigestKey`, per key type, sensitive and not. No module
+   change. If modules digest sensitive keys, it becomes a commitment scheme in cakeys; if not,
+   `CKM_VENDOR_KEY_COMMIT` joins step 4.
+2. P6's observation: record `CKA_UNIQUE_ID` in the lock's observed facts, and a caprobe row for
+   whether a module assigns one. No module change.
+3. P1 shape A in kryoptic: the canonical policy as its own crate (shared by steps 3 to 6), the
+   mechanism, and camigrate's sealed move using it when both profiles list it.
+4. P3, the list of wrap targets, written by cakeys from the lock's transport key hash; and
+   `CKM_VENDOR_KEY_COMMIT` if step 1 needs it.
+5. P4, key attestation, whose statement reuses the encoding of step 3, read by a provider like
+   the existing attestation schemes.
+6. P2, provenance through the header of step 3, which needs steps 3 to 5.
+7. P7, the template dry run, as a vendor interface in kryoptic; caprobe keeps trials for modules
+   that answer "unknown".
 
 A proposal to the OASIS PKCS#11 TC would follow a working prototype, P1 first.
 
