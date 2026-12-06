@@ -50,7 +50,8 @@ so run the repository's scripts through `nix develop -c`.
   `.github/workflows/stack.yml` bases the ones on its branch on its base, and comments with the
   rebase that drops the merged commits (`main`'s history is linear, so they are not the same
   commits). The rebase's push runs the checks. Retargeting to `main` by hand dispatches both
-  workflows; adding `full-ci` higher in a stack dispatches `checks.yml`. The builds of this
+  workflows; adding `full-ci` higher in a stack dispatches one `checks.yml` run (re-add it for
+  another). The builds of this
   repository's own pull requests are pushed to the Cachix cache, as `main`'s are, so each re-push,
   and the next pull request of a stack, reuse what was built before. A fork's pull request only
   reads the cache.

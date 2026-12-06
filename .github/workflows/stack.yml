@@ -7,8 +7,9 @@
 #          so its commits are not theirs: the rebase's push runs the full checks against main.
 # full     a pull request retargeted to main by hand gets checks.yml's run and mutants.yml's
 #          pull request gate on its branch, as a retarget raises no event those two take; one
-#          labelled `full-ci` higher in a stack gets checks.yml's (its diff against main would
-#          hold the pull requests below it). restack's retargets raise no event (the workflow's
+#          labelled `full-ci` higher in a stack gets one checks.yml run, then and there (its diff
+#          against main would hold the pull requests below it). The label does nothing on a pull
+#          request based on main, which runs both already. restack's retargets raise no event (the workflow's
 #          own token): the rebase's push starts their runs.
 name: stack
 
@@ -49,7 +50,7 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.state == 'open'
       && ((github.event.action == 'edited' && github.event.changes.base && github.base_ref == 'main')
-      || (github.event.action == 'labeled' && github.event.label.name == 'full-ci'))
+      || (github.event.action == 'labeled' && github.event.label.name == 'full-ci' && github.base_ref != 'main'))
     runs-on: ubuntu-latest
     permissions:
       actions: write
