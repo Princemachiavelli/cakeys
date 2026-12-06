@@ -112,7 +112,7 @@ the write: the failed pair's row keeps its own code, and a note on stderr says w
 |---|---|---|
 | private/public keys | EC P-256/384/521, secp256k1, brainpoolP256r1/P384r1; Ed25519/Ed448; RSA 1024–8192 | `rfc7093m4` (SHA-256 of canonical SPKI) |
 | certificates | X.509 | `certhash` plus the subject key's `rfc7093m4` |
-| secret keys | AES-128/192/256; Triple DES (`CKK_DES3`); generic secrets; `CKK_SHA{1,224,256,384,512}_HMAC` | on-token commitments: `cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`, `commitment` (HMAC); DES3 by `kcv-ecb`, `kcv-ecb-dec` |
+| secret keys | AES-128/192/256; Triple DES (`CKK_DES3`); generic secrets; `CKK_SHA{1,224,256,384,512}_HMAC` | on-token commitments: `cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`, `commitment` (HMAC); DES3 by `kcv-ecb`, `kcv-ecb-dec`; a derive-only generic secret by `kdf-hkdf` (HKDF, then HMAC) |
 | data objects | `CKO_DATA`: public, or private when the spec declares `CKA_PRIVATE = true` | `valuehash` (SHA-256 of the value) |
 
 Attestation is opt-in (`attestation = true` on a spec's token entry), and it adds signed
