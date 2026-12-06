@@ -137,8 +137,10 @@ fn commits_of(t: &Target) -> Vec<Commit> {
 }
 
 /// Computes the commitment `c` of the secret key `key` over `input`, as a token computes it.
-/// Returns `None` when `c` cannot take a key of this length.
-fn host_commit(c: Commit, key: &[u8], input: &[u8]) -> Option<Vec<u8>> {
+/// Returns `None` when `c` cannot take a key of this length. caprobe compares it with what a
+/// module computes for a key whose value the host chose.
+#[must_use]
+pub fn host_commit(c: Commit, key: &[u8], input: &[u8]) -> Option<Vec<u8>> {
     use aes::cipher::{BlockCipherDecrypt as _, BlockCipherEncrypt as _};
     macro_rules! hmac_of {
         ($hash:ty) => {{

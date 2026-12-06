@@ -148,7 +148,7 @@ firmware = "2.7"
 "import.CKK_AES.16" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_AES.24" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_AES.32" = { answer = "yes", by = "host", via = "create-object" }
-"import.CKK_DES3.24" = { answer = "yes", by = "unverified", via = "create-object" }
+"import.CKK_DES3.24" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_EC.brainpoolP256r1" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_EC.brainpoolP384r1" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_EC.secp256k1" = { answer = "yes", by = "host", via = "create-object" }
@@ -156,17 +156,17 @@ firmware = "2.7"
 "import.CKK_EC.secp384r1" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_EC.secp521r1" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_EC_EDWARDS.edwards25519" = { answer = "yes", by = "host", via = "create-object" }
-"import.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified", via = "create-object" }
+"import.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.1024" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.1536" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.2048" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.3072" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.4096" = { answer = "yes", by = "host", via = "create-object" }
-"import.CKK_SHA224_HMAC.32" = { answer = "yes", by = "unverified", via = "create-object" }
-"import.CKK_SHA256_HMAC.32" = { answer = "yes", by = "unverified", via = "create-object" }
-"import.CKK_SHA384_HMAC.48" = { answer = "yes", by = "unverified", via = "create-object" }
-"import.CKK_SHA512_HMAC.64" = { answer = "yes", by = "unverified", via = "create-object" }
-"import.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "unverified", via = "create-object" }
+"import.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "create-object" }
+"import.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "create-object" }
+"import.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "create-object" }
+"import.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "create-object" }
+"import.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "create-object" }
 "create.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "create.CKO_DATA" = { answer = "yes", by = "host" }
 "create.CKO_PUBLIC_KEY.CKK_EC.brainpoolP256r1" = { answer = "yes", by = "host" }
@@ -228,7 +228,7 @@ firmware = "2.7"
 "unwrap.CKK_AES.16" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
 "unwrap.CKK_AES.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
 "unwrap.CKK_AES.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
-"unwrap.CKK_DES3.24" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1" }
+"unwrap.CKK_DES3.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
 "unwrap.CKK_EC.brainpoolP256r1" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_EC.brainpoolP384r1" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_EC.secp256k1" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
@@ -236,17 +236,17 @@ firmware = "2.7"
 "unwrap.CKK_EC.secp384r1" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_EC.secp521r1" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_EC_EDWARDS.edwards25519" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
-"unwrap.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1" }
+"unwrap.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
 "unwrap.CKK_RSA.1024" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_RSA.1536" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_RSA.2048" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_RSA.3072" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
 "unwrap.CKK_RSA.4096" = { answer = "yes", by = "host", via = "rsa-oaep-sha1+aes-kwp" }
-"unwrap.CKK_SHA224_HMAC.32" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1" }
-"unwrap.CKK_SHA256_HMAC.32" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1" }
-"unwrap.CKK_SHA384_HMAC.48" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1" }
-"unwrap.CKK_SHA512_HMAC.64" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1" }
-"unwrap.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha1" }
+"unwrap.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
+"unwrap.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
+"unwrap.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
+"unwrap.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
+"unwrap.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha1" }
 "delete.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "delete.CKO_DATA" = { answer = "yes", by = "host" }
 "delete.CKO_PRIVATE_KEY" = { answer = "yes", by = "host" }

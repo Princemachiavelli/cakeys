@@ -20,6 +20,7 @@ use cakeys_core::migrate::OaepHash;
 use cakeys_core::plaintext::{private_from_pkcs8, spki_of_pkcs8};
 use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
 use cakeys_core::{Check, KmError, Reason, Result, id};
+use cakeys_pkcs11::ops::host_commit;
 use cakeys_pkcs11::provider::PlaintextKind;
 use cakeys_pkcs11::token::{self, SessionObject, locator_attrs, public_object_attrs};
 use cakeys_pkcs11::{Declared, SessionKey, Template, Topic, Via};
@@ -1042,15 +1043,7 @@ impl Ways {
 /// Returns the check value of the AES key `value`: the zero block encrypted under the key (like
 /// `kcv-ecb`, but without the label).
 fn host_kcv(value: &[u8]) -> Option<Vec<u8>> {
-    use aes::cipher::{BlockCipherEncrypt as _, KeyInit as _};
-    let mut block = aes::Block::default();
-    match value.len() {
-        16 => aes::Aes128::new_from_slice(value).ok()?.encrypt_block(&mut block),
-        24 => aes::Aes192::new_from_slice(value).ok()?.encrypt_block(&mut block),
-        32 => aes::Aes256::new_from_slice(value).ok()?.encrypt_block(&mut block),
-        _ => return None,
-    }
-    Some(block.to_vec())
+    host_commit(id::Commit::KcvEcb(id::BlockCipher::Aes), value, &[0; 16])
 }
 
 /// Checks that the AES key `h` computes the check value of `value`.
@@ -1093,14 +1086,13 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
             return;
         }
     };
-    // An AES key is checked by a check value that the host computes. A key of any other type is
-    // checked by its own commitment, and the export round trip then shows that the key holds the
-    // imported value.
-    let commit = match kt {
-        Kt::Aes => None,
-        Kt::Des3 => Some(id::Commit::KcvEcb(id::BlockCipher::Des3)),
-        _ => id::HmacHash::for_key_type(kt).map(id::Commit::Hmac),
-    };
+    let commit = import_commit(kt);
+    let want = commit.map(|c| (c, host_commit(c, value, &c.input(IMPORT_COMMITMENT_LABEL, object.cfg()))));
+    if let Some((c, None)) = want {
+        made.undetermined.push(format!("no {cap} row: the host does not compute its {} commitment", c.scheme()));
+        return;
+    }
+    let want = want.and_then(|(c, v)| Some((c, v?)));
     let usage = match commit {
         Some(id::Commit::KcvEcb(_)) | None => Attribute::Encrypt(true),
         Some(_) => Attribute::Sign(true),
@@ -1128,20 +1120,18 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
         }
     };
     made.track(h, Some(&label));
-    // The imported key's commitment, which an unwrapped copy must also produce. An AES key is
-    // checked against the value that the host knows. A key of another type is checked by its own
-    // commitment, which only the module computes, so that yes is unverified.
-    let checked = match commit {
-        Some(c) => made
-            .tok
-            .commit(h, object.cfg(), c, "cakeys probe: import")
-            .map(|v| (Some(v), Checked::unverified()))
-            .map_err(|e| ("commitment", e)),
-        None => Checked::verified(same_aes(made, h, value)).map(|c| (None, c)).map_err(|e| ("check value", e)),
+    // The imported key, and each copy of it that comes back, must give the check value or the
+    // commitment that the host computed from the value.
+    let same = |m: &Made, h2: ObjectHandle| -> Result<Checked> {
+        let Some((c, want)) = &want else { return Checked::verified(same_aes(m, h2, value)) };
+        let got = m.tok.commit(h2, object.cfg(), *c, IMPORT_COMMITMENT_LABEL)?;
+        Checked::same(&got, want)
+            .ok_or_else(|| KmError::Conflict(Reason::check(Check::ProbeSameKey, "its commitment is another key's")))
     };
-    let (first, checked) = match checked {
-        Ok(v) => v,
-        Err((what, e)) => {
+    let checked = match same(made, h) {
+        Ok(checked) => checked,
+        Err(e) => {
+            let what = if want.is_some() { "commitment" } else { "check value" };
             made.undetermined.push(format!("no {cap} row: imported, but its {what}: {}", evidence(made.tok, &e)));
             return;
         }
@@ -1157,14 +1147,6 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
         ];
         adjusted(label, Via::Unwrap, t)
     };
-    let same = |m: &Made, h2| match (commit, &first) {
-        (Some(c), Some(first)) => match m.tok.commit(h2, object.cfg(), c, "cakeys probe: import") {
-            Ok(v) if &v == first => Ok(Checked::unverified()),
-            Ok(_) => Err(KmError::Conflict(Reason::check(Check::ProbeSameKey, "its commitment is another key's"))),
-            Err(e) => Err(e),
-        },
-        _ => Checked::verified(same_aes(m, h2, value)),
-    };
     let test_key = TestKey {
         key_type: &key_kind,
         on: &on,
@@ -1175,6 +1157,21 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
         host_same: &|plain| Checked::same(plain, value),
     };
     exports(made, profile, &test_key, transport);
+}
+
+/// The label of the commitments by which [`import_secret`] checks a secret key that is not AES.
+const IMPORT_COMMITMENT_LABEL: &str = "cakeys probe: import";
+
+/// Returns the commitment by which [`import_secret`] checks an imported key of the type `kt`.
+/// An AES key is checked by a check value that the host computes (`None`). A key of any other
+/// type is checked by its own commitment, which the host computes again from the value that it
+/// imports.
+fn import_commit(kt: Kt) -> Option<id::Commit> {
+    match kt {
+        Kt::Aes => None,
+        Kt::Des3 => Some(id::Commit::KcvEcb(id::BlockCipher::Des3)),
+        _ => id::HmacHash::for_key_type(kt).map(id::Commit::Hmac),
+    }
 }
 
 /// The secret key types other than AES whose import and export the probes test, each with the
@@ -1273,6 +1270,13 @@ mod tests {
         for (value, len) in AES_KEYS.iter().zip([16, 24, 32]) {
             assert_eq!(value.len(), len);
             assert!(host_kcv(value).is_some());
+        }
+        // The host computes the commitment of each other imported secret, so each of its
+        // `import.*` and `unwrap.*` rows can be the host's.
+        for (kt, n) in OTHER_SECRETS {
+            let c = import_commit(kt).unwrap_or_else(|| panic!("{kt:?}: no commitment"));
+            let input = c.input(IMPORT_COMMITMENT_LABEL, &super::super::secrets::secret_object(kt, n));
+            assert!(host_commit(c, &secret_value(n), &input).is_some(), "{kt:?}");
         }
         assert!(id::cert_spki(CERTIFICATE).is_ok());
         // These are the curves that cakeys names but that have no test key. The run names each of
