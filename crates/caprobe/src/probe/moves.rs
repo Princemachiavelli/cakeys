@@ -1184,12 +1184,11 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
 const IMPORT_COMMITMENT_LABEL: &str = "cakeys probe: import";
 
 /// Returns the commitment by which [`import_secret`] checks an imported key of the type `kt`.
-/// An AES key is checked by a check value that the host computes (`None`). A key of any other
-/// type is checked by its own commitment, which the host computes again from the value that it
-/// imports.
+/// An AES key has none (`None`): it is checked by a check value that the host computes. A key of
+/// any other type is checked by its own commitment, which the host computes again from the value
+/// that it imports.
 fn import_commit(kt: Kt) -> Option<id::Commit> {
     match kt {
-        Kt::Aes => None,
         Kt::Des3 => Some(id::Commit::KcvEcb(id::BlockCipher::Des3)),
         _ => id::HmacHash::for_key_type(kt).map(id::Commit::Hmac),
     }
@@ -1292,6 +1291,7 @@ mod tests {
             assert_eq!(value.len(), len);
             assert!(host_kcv(value).is_some());
         }
+        assert!(import_commit(Kt::Aes).is_none(), "an AES key is checked by its check value");
         // The host computes the commitment of each other imported secret, so each of its
         // `import.*` and `unwrap.*` rows can be the host's.
         for (kt, n) in OTHER_SECRETS {
