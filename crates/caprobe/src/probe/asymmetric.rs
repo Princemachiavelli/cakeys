@@ -482,14 +482,18 @@ pub(super) fn sign(
 }
 
 /// Runs ECDSA, raw and with each hash, and verifies each signature on the host against the
-/// digest that it signs. The host does not compute SHA-1, so the SHA-1 signature is not checked.
+/// digest that it signs.
 pub(super) fn ec_ops(made: &mut Made, private: ObjectHandle, spki: &[u8], on: &str, hash: Option<HashAlg>) {
     // Raw ECDSA signs the message's digest with the curve's hash (SHA-256 when the curve has
     // none).
     let raw = sig::digest(hash.unwrap_or(HashAlg::Sha256), MSG);
+    // The SHA-1 digest is shorter than the verifier takes for P-384 and P-521. Zero bytes in front
+    // leave its value, which is what ECDSA signs (FIPS 186-5 §6.4.1, a digest shorter than the
+    // order is used whole), so it is checked padded to the length of the curve's own digest.
+    let sha1 = [vec![0u8; raw.len().saturating_sub(20)], sha1::Sha1::digest(MSG).to_vec()].concat();
     let tries = [
         (Mechanism::Ecdsa, raw.clone(), Some(raw)),
-        (Mechanism::EcdsaSha1, MSG.to_vec(), None),
+        (Mechanism::EcdsaSha1, MSG.to_vec(), Some(sha1)),
         (Mechanism::EcdsaSha224, MSG.to_vec(), Some(Sha224::digest(MSG).to_vec())),
         (Mechanism::EcdsaSha256, MSG.to_vec(), Some(sig::digest(HashAlg::Sha256, MSG))),
         (Mechanism::EcdsaSha384, MSG.to_vec(), Some(sig::digest(HashAlg::Sha384, MSG))),
@@ -734,6 +738,31 @@ pub(super) fn derived_once(
 /// or `None` where the host does not compute the hash.
 pub(super) type RsaCheck = Option<fn(&[u8], &[u8], &[u8]) -> sig::Verdict>;
 
+/// Verifies a raw RSA signature (`CKM_RSA_X_509`) of `block` on the host: RSAVP1 (RFC 8017
+/// §5.2.2) of a signature below the modulus must give `block` back. Returns `None` when `spki` is
+/// not an RSA key that the `rsa` crate reads.
+fn rsa_raw(spki: &[u8], block: &[u8], signature: &[u8]) -> sig::Verdict {
+    use rsa::pkcs8::DecodePublicKey as _;
+    use rsa::traits::PublicKeyParts as _;
+    let key = rsa::PublicKey::from_public_key_der(spki).ok()?;
+    let n = key.n().as_ref();
+    let refused = |why: &str| Some(Err(sig::Refused::Signature(why.into())));
+    let Ok(s) = rsa::BoxedUint::from_be_slice(signature, n.bits_precision()) else {
+        return refused("the signature is longer than the modulus");
+    };
+    if s >= *n {
+        return refused("the signature is not below the modulus");
+    }
+    let Ok(m) = rsa::hazmat::rsa_encrypt(&key, &s) else { return refused("RSAVP1 fails") };
+    let trimmed = |b: &[u8]| b.iter().position(|&x| x != 0).map_or(0, |i| b.len() - i);
+    let block_value = &block[block.len() - trimmed(block)..];
+    if *m.to_be_bytes_trimmed_vartime() == *block_value {
+        Some(Ok(()))
+    } else {
+        refused("the signature does not open to the block that was signed")
+    }
+}
+
 /// Runs RSA signing (PKCS#1 v1.5 raw and hashed, PSS raw and hashed, and raw X.509) and
 /// decryption (PKCS#1 v1.5, and OAEP with each hash: `decrypt.oaep`) on the operation key, which
 /// has 2048 bits or, when that key is not usable, the next larger usable size ([`operates_on`]).
@@ -748,11 +777,11 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
     let block = pop::rsa_modulus_len(spki).map(|n| [vec![0u8], vec![0x5a; n.saturating_sub(1)]].concat());
     let sha256 = Sha256::digest(MSG).to_vec();
     // The host verifies each signature over the message with the mechanism's hash (the raw
-    // forms sign the message's SHA-256 digest). The host does not compute SHA-1, so the SHA-1
-    // signatures are not checked, and an unchecked signature produces no `add` row.
+    // forms sign the message's SHA-256 digest). The SHA-1 verifiers are instantiated here, so
+    // that the verbs, which use `sig` too, are not offered SHA-1.
     let signs: [(Mechanism, Vec<u8>, RsaCheck); 11] = [
         (Mechanism::RsaPkcs, digest_info, Some(sig::rsa_pkcs1v15::<Sha256>)),
-        (Mechanism::Sha1RsaPkcs, MSG.to_vec(), None),
+        (Mechanism::Sha1RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<sha1::Sha1>)),
         (Mechanism::Sha224RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<Sha224>)),
         (Mechanism::Sha256RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<Sha256>)),
         (Mechanism::Sha384RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<Sha384>)),
@@ -762,7 +791,11 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
             sha256,
             Some(sig::rsa_pss::<Sha256>),
         ),
-        (Mechanism::Sha1RsaPkcsPss(pss(MechanismType::SHA1, PkcsMgfType::MGF1_SHA1, 20)), MSG.to_vec(), None),
+        (
+            Mechanism::Sha1RsaPkcsPss(pss(MechanismType::SHA1, PkcsMgfType::MGF1_SHA1, 20)),
+            MSG.to_vec(),
+            Some(sig::rsa_pss::<sha1::Sha1>),
+        ),
         (
             Mechanism::Sha256RsaPkcsPss(pss(MechanismType::SHA256, PkcsMgfType::MGF1_SHA256, 32)),
             MSG.to_vec(),
@@ -788,7 +821,7 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
     }
     if made.tries(MechanismType::RSA_X_509) {
         let outcome = match &block {
-            Ok(block) => sign(made.session, &Mechanism::RsaX509, private, block, |_| None),
+            Ok(block) => sign(made.session, &Mechanism::RsaX509, private, block, |s| rsa_raw(spki, block, s)),
             Err(e) => Err(e.to_string().into()),
         };
         made.record_signed(MechanismType::RSA_X_509, on, outcome);
@@ -831,5 +864,34 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
         // An empty list means that the probe ran and no hash decrypts, which differs from
         // `None` (never probed).
         profile.decrypt_oaep = Some(works);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A raw RSA signature verifies on the host when it opens to the block that was signed, and
+    /// not when the block or the signature differs, or when the signature is not below the
+    /// modulus.
+    #[test]
+    fn a_raw_rsa_signature_opens_to_its_block() {
+        use rsa::pkcs8::{DecodePrivateKey as _, EncodePublicKey as _};
+        use rsa::traits::PublicKeyParts as _;
+        let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("../../fixtures/import/rsa-2048.der")).unwrap();
+        let spki = key.to_public_key().to_public_key_der().unwrap().into_vec();
+        let n = key.n().as_ref();
+        let block = [vec![0u8], vec![0x5a; 255]].concat();
+        let m = rsa::BoxedUint::from_be_slice(&block, n.bits_precision()).unwrap();
+        let s = rsa::hazmat::rsa_decrypt(None::<&mut getrandom::SysRng>, &key, &m).unwrap().to_be_bytes();
+        assert_eq!(rsa_raw(&spki, &block, &s), Some(Ok(())));
+        let mut other = block.clone();
+        other[255] ^= 1;
+        assert!(matches!(rsa_raw(&spki, &other, &s), Some(Err(_))));
+        let mut flipped = s.to_vec();
+        flipped[255] ^= 1;
+        assert!(matches!(rsa_raw(&spki, &block, &flipped), Some(Err(_))));
+        assert!(matches!(rsa_raw(&spki, &block, &n.to_be_bytes()), Some(Err(_))));
+        assert_eq!(rsa_raw(b"not an SPKI", &block, &s), None);
     }
 }
