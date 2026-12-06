@@ -26,6 +26,9 @@ let
   # mold does not write Mach-O.
   linkerStdenv =
     p: if p.stdenv.hostPlatform.isLinux then p.stdenvAdapters.useMoldLinker p.stdenv else p.stdenv;
+  # crane with every derivation on that stdenv: the workspace's builds and the fuzz run. Kani's own
+  # build (below) keeps the plain one.
+  craneLinker = craneLib.overrideScope (_: _: { stdenvSelector = linkerStdenv; });
 in
 rec {
   inherit linkerStdenv;
@@ -48,8 +51,7 @@ rec {
       kryoptic
       swtpm
       ;
-    # Every derivation of it on the mold stdenv. Kani's own build (below) keeps the plain one.
-    craneLib = craneLib.overrideScope (_: _: { stdenvSelector = linkerStdenv; });
+    craneLib = craneLinker;
     kani = if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then kani else null;
   };
   # The module measurer, the key mover (README.md, "Three tools") and the fault-injecting PKCS#11
@@ -101,7 +103,10 @@ rec {
       ;
   };
   # cargo-fuzz (fuzz/): a fixed-seed smoke run in checks.fuzz, and apps.fuzz for long runs.
-  fuzz = pkgs.callPackage ./nix/fuzz.nix { stdenv = linkerStdenv pkgs; };
+  fuzz = pkgs.callPackage ./nix/fuzz.nix {
+    stdenv = linkerStdenv pkgs;
+    craneLib = craneLinker;
+  };
   # SoftHSM with the upstream/softhsm/ patch (CKA_VALUE_LEN on unwrapped keys, SoftHSMv2 #628),
   # and the same with SoftHSM's own test suite run: checks.softhsm-unwrap-value-len.
   softhsm-unwrap-value-len = pkgs.callPackage ./nix/softhsm-unwrap-value-len.nix { };
