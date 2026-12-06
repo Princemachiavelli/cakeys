@@ -74,16 +74,10 @@
       perSystem = lib.genAttrs systems (
         system:
         let
-          # nixpkgs with kryoptic (nix/kryoptic, a newer release) and the software TPM, swtpm and
-          # libtpms (nix/swtpm.nix, nix/libtpms.nix, master past nixpkgs' snapshots): every user
-          # of them, the tests, the demo and the dev shell, gets those.
-          pkgs = nixpkgs.legacyPackages.${system}.extend (
-            final: prev: {
-              kryoptic = final.callPackage ./nix/kryoptic/package.nix { };
-              libtpms = final.callPackage ./nix/libtpms.nix { inherit (prev) libtpms; };
-              swtpm = final.callPackage ./nix/swtpm.nix { inherit (prev) swtpm; };
-            }
-          );
+          # nixpkgs as it is: no overlay. The newer kryoptic, swtpm and libtpms are pkgs.nix's,
+          # handed to what tests on them, so nothing of nixpkgs (tpm2-tss, then systemd) is
+          # rebuilt against them and cache.nixos.org still serves it.
+          pkgs = nixpkgs.legacyPackages.${system};
           # The AWS CloudHSM client (nix/cloudhsm.nix) is unfree: it alone is allowed, on an
           # instance of nixpkgs evaluated only when one of its packages is.
           pkgsCloudhsm = import nixpkgs {
@@ -170,9 +164,9 @@
             cloud-tools
             pkcs11-check
             ;
-          # The overlay's modules (above), for what reaches them outside the flake's own builds
+          # The newer modules (pkgs.nix), for what reaches them outside the flake's own builds
           # (scripts/local-tests.sh).
-          inherit (pkgs) kryoptic swtpm libtpms;
+          inherit (local) kryoptic swtpm libtpms;
           # What the tests reach, and what they would not notice changing (nix/package-crane.nix):
           # reports, not checks.
           inherit (local.cakeys-crane) coverage mutants spec-coverage;
@@ -259,9 +253,11 @@
             demo
             deny
             fuzz
+            kryoptic
             pcsc-probe
             pkcs11-check
             softhsm-unwrap-value-len
+            swtpm
             ;
         }
       );
@@ -285,7 +281,9 @@
             pcsc-probe
             deny
             fuzz
+            kryoptic
             softhsm-unwrap-value-len-tested
+            swtpm
             ;
           kani-library-lock = local.kani.libraryLock;
           # Every check runs the crane build (packages.cakeys-crane).
@@ -318,7 +316,7 @@
                 cargo-depgraph
                 graphviz
                 softhsm
-                kryoptic
+                local.kryoptic
                 opensc
                 openssl
                 pcsc-tools
@@ -337,7 +335,7 @@
               # The TPM stack the tpm2 tests and probes run on (nix/tpm2-test-env.sh).
               ++ lib.optionals isLinux [
                 tpm2-tss
-                swtpm
+                local.swtpm
                 tpm2-abrmd
                 tpm2-tools
                 tpm2-pkcs11

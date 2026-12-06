@@ -3,13 +3,15 @@
 # 0.10.x releases since (0.10.2) are backports on stable-0.10, which lacks the fuse3 and OpenSSL
 # work nixpkgs' package is written for. HEAD has the fixes 0.10.2 shipped
 # (SWTPM_NVRAM_CheckHeader's length check, snprintf truncation; 2026-08), the snapshot does not.
-# On the libtpms of nix/libtpms.nix, the same line. The flake's overlay puts it at pkgs.swtpm
-# (flake.nix). Drop this when nixpkgs' snapshot has caught up, or 0.11.0 is out.
+# On the libtpms of nix/libtpms.nix, the same line (`libtpmsHead`). pkgs.nix hands it to what
+# tests on it; no overlay, so nixpkgs' tpm2-tss, which tests on swtpm, stays cache.nixos.org's.
+# Drop this when nixpkgs' snapshot has caught up, or 0.11.0 is out.
 {
   fetchFromGitHub,
   swtpm,
+  libtpmsHead,
 }:
-swtpm.overrideAttrs {
+(swtpm.override { libtpms = libtpmsHead; }).overrideAttrs {
   version = "0.11.0-unstable-2026-12-04";
   patches = [ ];
   src = fetchFromGitHub {

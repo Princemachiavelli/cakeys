@@ -1,9 +1,8 @@
 # libtpms at master HEAD (0.11.0 in development), past nixpkgs' snapshot of master
 # (0.10.2-unstable-2026-05-06), under the swtpm of nix/swtpm.nix. As with swtpm, the 0.10.x
 # releases (0.10.3, 2026-11-30) are backports on stable-0.10; master has been 0.11.0-dev since
-# 2024-11. nixpkgs' one patch (2d9b00c, a GCC 15 stringop-overflow fix) is in HEAD. The flake's
-# overlay puts it at pkgs.libtpms (flake.nix). Drop this when nixpkgs' snapshot has caught up,
-# or 0.11.0 is out.
+# 2024-11. nixpkgs' one patch (2d9b00c, a GCC 15 stringop-overflow fix) is in HEAD. pkgs.nix
+# builds nix/swtpm.nix on it. Drop this when nixpkgs' snapshot has caught up, or 0.11.0 is out.
 {
   fetchFromGitHub,
   libtpms,

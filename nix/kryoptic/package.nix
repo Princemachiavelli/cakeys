@@ -1,7 +1,7 @@
 # kryoptic 1.5.5, ahead of nixpkgs (1.5.4): nixpkgs' package.nix with NixOS/nixpkgs#598196
 # applied, which vendors the Cargo.lock upstream does not ship (Cargo.lock here, made with
-# `cargo generate-lockfile` in the v1.5.5 source) in place of the cargoPatches lockfile. The
-# flake's overlay puts it at pkgs.kryoptic (flake.nix). Drop this when nixpkgs has 1.5.5.
+# `cargo generate-lockfile` in the v1.5.5 source) in place of the cargoPatches lockfile. pkgs.nix
+# hands it to what tests on it. Drop this when nixpkgs has 1.5.5.
 {
   lib,
   stdenv,
