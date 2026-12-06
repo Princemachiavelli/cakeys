@@ -117,7 +117,7 @@ const HMAC: &str = "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_GENERIC_SECRET\"
 
 /// The profile to which `kryoptic-u` is pinned. It is kryoptic's own profile, with its sealed rows
 /// (`export.sealed.*`, `unwrap.*`) marked as claimed by the module alone.
-const UNVERIFIED: &str = "kryoptic/1.5+unverified";
+const UNVERIFIED: &str = "kryoptic/1.5.5+unverified";
 
 impl Moves {
     /// Plants `softhsm` behind the shim and kryoptic for the test `name`. It makes the transport
@@ -217,7 +217,7 @@ impl Moves {
     /// Writes kryoptic's committed profile under the name [`UNVERIFIED`], with its sealed rows set
     /// to `by = "unverified"`, in the directory that keys.toml's `profileDirs` names.
     fn unverified_profile(&self) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profiles/modules/kryoptic/1.5.toml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profiles/modules/kryoptic/1.5.5.toml");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let mut profile: toml::Table = toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         profile.insert("profile".into(), UNVERIFIED.into());

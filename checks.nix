@@ -317,7 +317,7 @@
     expect 16 --profile softhsm/2.7 CKM_NOT_A_MECHANISM
     expect 0 --profile softhsm/2.7 secp256r1
     expect 0 --profile softhsm/2.7 --oaep
-    expect 15 --profile kryoptic/1.5 secp256k1
+    expect 15 --profile kryoptic/1.5.5 secp256k1
     expect 15 --profile tpm2-pkcs11/1.10+swtpm --bits 4096 CKK_RSA
     # The same fact, factored out by hand into the swtpm layer.
     expect 15 --profile tpm2-pkcs11 --layer swtpm --bits 4096 CKK_RSA
