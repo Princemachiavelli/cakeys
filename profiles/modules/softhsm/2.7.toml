@@ -252,35 +252,35 @@ firmware = "2.7"
 "delete.CKO_PRIVATE_KEY" = { answer = "yes", by = "host" }
 "delete.CKO_PUBLIC_KEY" = { answer = "yes", by = "host" }
 "delete.CKO_SECRET_KEY" = { answer = "yes", by = "host" }
-"commit.cmac.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.cmac.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.cmac.CKK_AES.32" = { answer = "yes", by = "unverified" }
+"commit.cmac.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.cmac.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.cmac.CKK_AES.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha1.CKK_GENERIC_SECRET.16" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA_1_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
-"commit.hmac-sha1.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha1.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha1.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha1.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha224.CKK_GENERIC_SECRET.16" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA224_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
-"commit.hmac-sha224.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha224.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha224.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha224.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha256.CKK_GENERIC_SECRET.16" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA256_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
-"commit.hmac-sha256.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha256.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha256.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha256.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha384.CKK_GENERIC_SECRET.16" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
 "commit.hmac-sha384.CKK_GENERIC_SECRET.32" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
-"commit.hmac-sha384.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha384.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha512.CKK_GENERIC_SECRET.16" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
 "commit.hmac-sha512.CKK_GENERIC_SECRET.32" = { answer = "no", by = "module", rv = "CKR_KEY_SIZE_RANGE", evidence = "the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit" }
-"commit.hmac-sha512.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb.CKK_DES3.24" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb-dec.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb-dec.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb-dec.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb-dec.CKK_DES3.24" = { answer = "yes", by = "unverified" }
-"commit.kw.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.kw.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.kw.CKK_AES.32" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha512.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
+"commit.kcv-ecb.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.kcv-ecb.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.kcv-ecb.CKK_AES.32" = { answer = "yes", by = "host" }
+"commit.kcv-ecb.CKK_DES3.24" = { answer = "yes", by = "host" }
+"commit.kcv-ecb-dec.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.kcv-ecb-dec.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.kcv-ecb-dec.CKK_AES.32" = { answer = "yes", by = "host" }
+"commit.kcv-ecb-dec.CKK_DES3.24" = { answer = "yes", by = "host" }
+"commit.kw.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.kw.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.kw.CKK_AES.32" = { answer = "yes", by = "host" }
 "crypt.CKM_AES_CBC.CKK_AES.32" = { answer = "yes", by = "unverified" }
 "crypt.CKM_AES_CBC_PAD.CKK_AES.32" = { answer = "yes", by = "unverified" }
 "crypt.CKM_AES_CTR.CKK_AES.32" = { answer = "yes", by = "unverified" }
