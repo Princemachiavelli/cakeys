@@ -260,8 +260,9 @@ tokens.softhsm = { locator = { CKA_LABEL = "signing", CKA_ID = "0e" }, origin = 
 object = "backup-kek"
 # The declared usage attributes choose the secret key's identity schemes: CKA_SIGN gives `cmac`,
 # CKA_ENCRYPT gives `kcv-ecb`, CKA_DECRYPT gives `kcv-ecb-dec`, and CKA_WRAP gives `kw` (DESIGN.md
-# §3.1). The token's default attributes never choose a scheme. CKA_ALLOWED_MECHANISMS is the one
-# attribute whose value is a list (for key objects only).
+# §3.1); a generic secret that may only derive (CKA_DERIVE, neither CKA_SIGN nor extractable)
+# gets `kdf-hkdf`. The token's default attributes never choose a scheme. CKA_ALLOWED_MECHANISMS
+# is the one attribute whose value is a list (for key objects only).
 attributes = { CKA_SIGN = true, CKA_WRAP = true, CKA_EXTRACTABLE = false, CKA_ALLOWED_MECHANISMS = ["CKM_AES_CMAC", "CKM_AES_KEY_WRAP"] }
 tokens.softhsm = { locator = { CKA_LABEL = "backup-kek" }, origin = "create" }
 

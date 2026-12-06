@@ -51,8 +51,9 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   Our patch keeps the raw value. The patch is a candidate for an upstream PR, and it is not
   filed.
 - **Weaker identity modes for keys cakeys did not create** ([DESIGN.md §3.4](DESIGN.md#34-identity-modes)). Non-extractable keys
-  with no usage bit that a commitment can use (keys that may only derive, keys that may only
-  unwrap, and keys whose allowed mechanisms all take a random IV) are common, especially among
+  with no usage bit that a commitment can use (keys that may only derive, except a generic secret
+  on a token with HKDF, which `kdf-hkdf` identifies; keys that may only unwrap; and keys whose
+  allowed mechanisms all take a random IV) are common, especially among
   existing and legacy keys, and cakeys refuses them today (17). The candidate modes are
   `commit-at-creation`, `host-at-import` and `token-specific` (for example, a TPM Name). Each
   mode must rank below `wrap-rebind` and must report that cakeys does not check the token again.

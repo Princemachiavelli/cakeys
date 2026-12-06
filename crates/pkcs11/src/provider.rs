@@ -562,6 +562,9 @@ pub enum SessionKey {
     RebindCopy,
     /// The `kw` commitment's fixed key, which the key under commitment wraps.
     KwInput,
+    /// The `kdf-hkdf` commitment's key, which the token derives from the key under commitment and
+    /// computes the MAC with: sealed.
+    KdfOutput,
     /// The AES key that the host draws and creates on the token to take a key out (`host`
     /// export).
     HostKek,
@@ -942,7 +945,7 @@ mod tests {
     }
 
     /// Returns every session template that cakeys builds (`templates::session`).
-    fn session_keys() -> [SessionKey; 9] {
+    fn session_keys() -> [SessionKey; 10] {
         let proof = |sealed| SessionKey::ProofSecret { binding: Binding::PopEcdh, sealed };
         [
             proof(true),
@@ -950,6 +953,7 @@ mod tests {
             SessionKey::RebindKek,
             SessionKey::RebindCopy,
             SessionKey::KwInput,
+            SessionKey::KdfOutput,
             SessionKey::HostKek,
             SessionKey::TransportKey,
             SessionKey::ExportKek,

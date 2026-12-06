@@ -207,7 +207,7 @@ pub enum Capability {
     Delete(String),
     /// A secret key's commitment, computed by the operation that `kind` names
     /// (`cakeys_core::id::Commit::profile_kind`: `hmac-sha256`, `cmac`, `kcv-ecb`, `kcv-ecb-dec`,
-    /// `kw`) on a key of `key_type` that is `bytes` long:
+    /// `kw`, `kdf-hkdf`) on a key of `key_type` that is `bytes` long:
     /// `commit.hmac-sha256.CKK_GENERIC_SECRET.32`. A check value uses the cipher of the key's own
     /// type (`commit.kcv-ecb.CKK_DES3.24`).
     Commit {

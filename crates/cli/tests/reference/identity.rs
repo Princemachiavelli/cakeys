@@ -124,6 +124,90 @@ tokens.ref = {{ locator = {{ CKA_LABEL = "locked" }}, origin = "create"{extra} }
     assert_said!(stderr(&v));
 }
 
+/// A generic secret that may only derive, and that is neither extractable nor able to sign, is
+/// identified by `kdf-hkdf` (docs/DESIGN.md §3.1). The oracle is HKDF-SHA-256 written out from
+/// HMAC-SHA-256 (extract with a zero salt, one expand block with the label as the info), and then
+/// the HMAC of the label under the 32 bytes. A module whose committed profile does not say *yes*
+/// to the commitment (`SoftHSM`: no `CKM_HKDF_DERIVE`) refuses the key (15), so the test also holds
+/// the profile row to what the module does. The lock never records the token's output itself, and
+/// `check` computes it again.
+#[test]
+fn derive_only_secrets_commit_through_hkdf() {
+    let Some(e) = env("kdf_hkdf") else { return };
+    let value = *b"key-management hkdf test vector!";
+    e.session()
+        .create_object(&[
+            Attribute::Class(ObjectClass::SECRET_KEY),
+            Attribute::KeyType(cryptoki::object::KeyType::GENERIC_SECRET),
+            Attribute::Token(true),
+            Attribute::Label(b"seed".to_vec()),
+            Attribute::Value(value.to_vec()),
+            Attribute::Derive(true),
+            Attribute::Sign(false),
+            Attribute::Sensitive(true),
+            Attribute::Extractable(false),
+        ])
+        .unwrap();
+    e.config(
+        r#"
+[objects.seed]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_GENERIC_SECRET"
+valueLen = 32
+
+[specs.seed]
+object = "seed"
+attributes = { CKA_DERIVE = true, CKA_SIGN = false, CKA_SENSITIVE = true, CKA_EXTRACTABLE = false }
+tokens.ref = { locator = { CKA_LABEL = "seed" }, origin = "adopt" }
+
+[objects.made]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_GENERIC_SECRET"
+valueLen = 32
+
+[specs.made]
+object = "made"
+attributes = { CKA_DERIVE = true, CKA_SIGN = false, CKA_SENSITIVE = true, CKA_EXTRACTABLE = false }
+tokens.ref = { locator = { CKA_LABEL = "made" }, origin = "create" }
+"#,
+    );
+    let o = e.run(&["lock", "--spec", "seed", "--token", "ref"]);
+    let profile = std::fs::read_to_string(committed_profile(REF.profile.1)).unwrap();
+    if !profile.contains(r#""commit.kdf-hkdf.CKK_GENERIC_SECRET.32" = { answer = "yes"#) {
+        assert_eq!(code(&o), 15, "{}", stderr(&o));
+        return;
+    }
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    let r = lock_result(&o);
+    assert_eq!(scheme_names(&r), ["kdf-hkdf"]);
+    assert_eq!(r.more.mode.name(), "commitment");
+    let label = b"key-management/v1/kdf-hkdf/CKK_GENERIC_SECRET/256";
+    let hmac = |key: &[u8], parts: &[&[u8]]| {
+        let mut m = Hmac::<sha2::Sha256>::new_from_slice(key).unwrap();
+        for p in parts {
+            m.update(p);
+        }
+        m.finalize().into_bytes()
+    };
+    let prk = hmac(&[0u8; 32], &[&value]);
+    let derived = hmac(&prk, &[label, &[1]]);
+    let out = hmac(&derived, &[label]);
+    assert_eq!(e.locked_id("seed", "kdf-hkdf"), sri(&out));
+    let lock_text = std::fs::read_to_string(e.dir.join("keys.lock")).unwrap();
+    let raw = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(out)
+    };
+    assert!(!lock_text.contains(&raw), "the lock holds only the output's hash");
+    assert_eq!(e.code(&["check", "seed"]), 0);
+    // A key that cakeys generates commits the same way.
+    let o = e.run(&["create", "--spec", "made", "--token", "ref"]);
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    assert_eq!(e.lock()["realisations"]["made"]["ref"]["schemes"].as_array().map(Vec::len), Some(1));
+    assert!(e.lock()["objects"]["made"]["ids"].get("kdf-hkdf").is_some());
+    assert_eq!(e.code(&["check", "made"]), 0);
+}
+
 /// A known AES-256 value, planted several times with different usage bits. The host knows the
 /// material, and the token holds it as sensitive and (in most cases) non-extractable.
 const AES_VALUE: [u8; 32] = *b"key-management aes test vector!!";
@@ -269,6 +353,63 @@ tokens.ref = { locator = { CKA_LABEL = "only-kek" }, origin = "adopt" }
     assert!(e.lock()["realisations"].get("k-kek").is_none());
 }
 
+/// A generic secret that signs is identified by `commitment` and one that may only derive by
+/// `kdf-hkdf`, which share no ID. So, as for AES (`disjoint_schemes_never_link_material`), the
+/// second spec of one object is refused (14) in either order, even on the same material, and the
+/// lock records nothing for it. On a module without HKDF, the derive-only spec is refused (15).
+#[test]
+fn a_derive_only_secret_never_links_to_a_signing_one() {
+    let Some(e) = env("disjoint_hkdf") else { return };
+    let hkdf = std::fs::read_to_string(committed_profile(REF.profile.1))
+        .unwrap()
+        .contains(r#""commit.kdf-hkdf.CKK_GENERIC_SECRET.32" = { answer = "yes"#);
+    let s = e.session();
+    for (label, sign) in [("mac", true), ("seed", false)] {
+        s.create_object(&[
+            Attribute::Class(ObjectClass::SECRET_KEY),
+            Attribute::KeyType(cryptoki::object::KeyType::GENERIC_SECRET),
+            Attribute::Token(true),
+            Attribute::Label(label.as_bytes().to_vec()),
+            Attribute::Value([3u8; 32].to_vec()),
+            Attribute::Sign(sign),
+            Attribute::Derive(!sign),
+            Attribute::Sensitive(true),
+            Attribute::Extractable(false),
+        ])
+        .unwrap();
+    }
+    let config = r#"
+[objects.k]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_GENERIC_SECRET"
+valueLen = 32
+
+[specs.k-mac]
+object = "k"
+attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = false }
+tokens.ref = { locator = { CKA_LABEL = "mac" }, origin = "adopt" }
+
+[specs.k-derive]
+object = "k"
+attributes = { CKA_DERIVE = true, CKA_SIGN = false, CKA_EXTRACTABLE = false }
+tokens.ref = { locator = { CKA_LABEL = "seed" }, origin = "adopt" }
+"#;
+    let lock = e.dir.join("keys.lock");
+    let fresh = std::fs::read(&lock).unwrap();
+    for (first, second) in [("k-mac", "k-derive"), ("k-derive", "k-mac")] {
+        e.config(config);
+        std::fs::write(&lock, &fresh).unwrap();
+        if !hkdf && "k-derive" == first {
+            assert_eq!(e.code(&["lock", "--spec", first, "--token", "ref"]), 15);
+            continue;
+        }
+        assert_eq!(e.code(&["lock", "--spec", first, "--token", "ref"]), 22, "{first}");
+        let want = if !hkdf && second == "k-derive" { 15 } else { 14 };
+        assert_eq!(e.code(&["lock", "--spec", second, "--token", "ref"]), want, "{first} then {second}");
+        assert_eq!(e.lock()["objects"]["k"]["ids"].as_table().unwrap().len(), 1, "{first} then {second}");
+        assert!(e.lock()["realisations"].get(second).is_none(), "{first} then {second}");
+    }
+}
 #[test]
 #[expect(clippy::format_push_string, reason = "the fixture TOML bodies are appended as += format!(...)")]
 fn curves_and_rsa_sizes_match_an_independent_der_oracle() {
