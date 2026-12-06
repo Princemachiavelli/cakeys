@@ -14,16 +14,6 @@ since = "3b9b44e"
 reason = "the probe and token code changed after the run; the owner deferred the re-probe"
 
 [[reprobe]]
-path = "profiles/modules/kmsp11/1.9+hsm.toml"
-since = "3b9b44e"
-reason = "the probe and token code changed after the run; the owner deferred the re-probe"
-
-[[reprobe]]
-path = "profiles/modules/kmsp11/1.9+hsm-fips.toml"
-since = "3b9b44e"
-reason = "the probe and token code changed after the run; the owner deferred the re-probe"
-
-[[reprobe]]
 path = "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml"
 since = "47d8233"
 reason = "the host now verifies SHA-1 and raw RSA signatures, so the run moves its [untested] unverified entries"
