@@ -1,14 +1,12 @@
 # Pure-eval view of keys.toml + keys.lock (docs/CAKEYS.md, "Nix integration"). Takes nixpkgs'
-# `lib`. keys.toml's names reach `check` unvalidated (this file reads it with fromTOML, never
-# through cakeys' own loader), so every word of the command is shell-escaped.
+# `lib`. mkKeys reads the files, and nix/keyring.nix builds the view from their data. keys.toml's
+# names reach `check` unvalidated (this file reads it with fromTOML, never through cakeys' own
+# loader), so every word of the command is shell-escaped.
 { lib }:
-let
-  inherit (lib) optionalString escapeShellArg;
-in
 {
   /**
     mkKeys { config, lock ?, cakeys ?, modules ? { }, featurePrefix ? "token-", pkgs ? }
-      -> { <object> = f; _tools }
+      -> { <object> = f; _tools; _keyring }
 
     One calling convention: every object is a function, and the call resolves the (spec, token)
     pair the arguments name — optional when the object has exactly one.
@@ -51,8 +49,24 @@ in
     (nix/tools.nix): cakeys, camigrate and caprobe on this config, and per token `create`,
     `lock`, `delete`, `check`, `import`, `transport` and `probe`. Their lock is
     `<config name>.lock` in the directory they run in, or the tool's own `--lock`; never the
-    `lock` given here, which is read from the store. The name is outside keys.toml's names
-    (`[A-Za-z0-9][A-Za-z0-9_-]*`), so no object shadows it.
+    `lock` given here, which is read from the store.
+
+    `_keyring.<token>` is what keys.toml places on a token (nix/keyring.nix):
+
+      specNames      the specs with a pair on it
+      specs.<spec>   the pair's object view (as `keys.<object> { token; spec; }`: type, id,
+                     check, ...) with its `object`, `locator`, the spec's `attributes`, and the
+                     pair's `origin` ("adopt" when keys.toml gives none)
+      softhsm { softhsm ? pkgs.softhsm, setup ? "" }
+                     the token on SoftHSM, made in one build for tests: create, camigrate's
+                     file imports, `setup` (shell that puts adopted objects there), lock of the
+                     adopted, check. It is this keyring, on that token's keys.toml and lock, with
+                     `tokenDir`, `config`, `lock`, and `tokenSetup dir` (shell: a writable copy
+                     in dir, SOFTHSM2_CONF and the PIN set for the checks). Throwaway keys: born
+                     in a build, the store holds them.
+
+    `_tools` and `_keyring` are named outside keys.toml's names (`[A-Za-z0-9][A-Za-z0-9_-]*`),
+    so no object shadows them.
   */
   mkKeys =
     {
@@ -83,133 +97,17 @@ in
             }; this library reads version 1"
         else
           { };
-      specs = cfg.specs or { };
-      tokens = cfg.tokens or { };
-
-      featuresOf = t: [ (tokens.${t}.nix.systemFeature or "${featurePrefix}${t}") ];
-
-      objectView =
-        obj: type:
-        let
-          specNames = builtins.filter (s: specs.${s}.object == obj) (builtins.attrNames specs);
-          allPairs = builtins.concatMap (
-            s:
-            map (t: {
-              spec = s;
-              token = t;
-            }) (builtins.attrNames specs.${s}.tokens)
-          ) specNames;
-          show = p: "'${p.spec}' on '${p.token}'";
-          fail = msg: throw "cakeys: object '${obj}': ${msg}";
-          chosen =
-            {
-              token ? null,
-              spec ? null,
-              # The call's other arguments (`scheme`), already checked by its own pattern.
-              ...
-            }:
-            let
-              matching = builtins.filter (
-                p: (token == null || p.token == token) && (spec == null || p.spec == spec)
-              ) allPairs;
-            in
-            if matching == [ ] then
-              fail (
-                "no (spec, token) pair"
-                + optionalString (token != null) " on token '${token}'"
-                + optionalString (spec != null) " for spec '${spec}'"
-                + (
-                  if allPairs == [ ] then
-                    "; the object is realised by no spec"
-                  else
-                    "; the object has " + lib.concatStringsSep ", " (map show allPairs)
-                )
-              )
-            else if builtins.length matching > 1 then
-              fail (
-                "several (spec, token) pairs match; pass token and/or spec: "
-                + lib.concatStringsSep ", " (map show matching)
-              )
-            else
-              builtins.head matching;
-        in
-        args@{
-          token ? null,
-          spec ? null,
-          # null: whatever the spec computes; else require that identity (e.g. "certhash").
-          scheme ? null,
-          # `cakeys check`'s own flags, appended as given: what it prints, and how.
-          checkArgs ? [ ],
-        }:
-        let
-          pick = chosen args;
-          ids = lk.objects.${obj}.ids or { };
-        in
-        # seq pick: the call itself resolves the (spec, token) pair — missing or ambiguous throws
-        # here, whether or not any attribute of the result is demanded. Everything is usable
-        # before anything is recorded in the lock (the first-use pseudo-FOD flow): `id` is then
-        # empty.
-        builtins.seq pick {
-          # The object's type: as the lock pins it, in canonical form (`curve = "secp256r1"`
-          # whatever keys.toml spelled), once it does; before that, keys.toml's, without its
-          # `migrate` table (camigrate's), which is no part of it.
-          type = lk.objects.${obj}.type or (removeAttrs type [ "migrate" ]);
-          inherit (pick) spec token;
-          # `pubkeyhash` is an input alias of rfc7093m4 (the lock only uses the scheme name).
-          id = ids // (if ids ? rfc7093m4 then { pubkeyhash = ids.rfc7093m4; } else { });
-          requiredSystemFeatures = featuresOf pick.token;
-          check =
-            assert cakeys != null || throw "cakeys: mkKeys needs cakeys for check";
-            lib.concatStringsSep " " (
-              map escapeShellArg (
-                [
-                  "${cakeys}/bin/cakeys"
-                  "--config"
-                  "${config}"
-                ]
-                ++ (
-                  # Forcing `lk` first: a missing lock throws its own message here too. With
-                  # `lock = null`, nothing recorded yet: `--new-lock` reads the absent lock as empty,
-                  # so the check is a first use (18) and never a missing lock (17).
-                  if hasLock then
-                    builtins.seq lk [
-                      "--lock"
-                      "${lock}"
-                    ]
-                  else
-                    [ "--new-lock" ]
-                )
-                ++ builtins.concatLists (
-                  builtins.attrValues (
-                    builtins.mapAttrs (t: p: [
-                      "--module"
-                      "${t}=${p}"
-                    ]) modules
-                  )
-                )
-                ++ [
-                  "check"
-                  "${obj}${optionalString (scheme != null) ".id.${scheme}"}"
-                  "--token"
-                  pick.token
-                  "--spec"
-                  pick.spec
-                ]
-                ++ checkArgs
-              )
-            );
-        };
     in
-    builtins.mapAttrs objectView (cfg.objects or { })
-    // {
-      _tools = (import ./tools.nix { inherit lib; }).make {
-        inherit
-          pkgs
-          cakeys
-          config
-          modules
-          ;
-        tokens = builtins.attrNames tokens;
-      };
+    (import ./keyring.nix { inherit lib; }).make {
+      inherit
+        cfg
+        config
+        cakeys
+        modules
+        featurePrefix
+        pkgs
+        ;
+      lock = lk;
+      lockFile = lock;
     };
 }
