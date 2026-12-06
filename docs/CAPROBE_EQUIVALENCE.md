@@ -23,6 +23,10 @@ Status:
   ciphertext. `host_encrypt` is pinned to the NIST SP 800-38A vectors. The 8 `crypt.CKM_AES_*`
   rows of SoftHSM and kryoptic are now `host`. A bound key (kmsp11) is not imported, so its
   rows stay `unverified`.
+- Tier 2 step 9 is done. After the two-sided check on the token, `host_x25519` takes one side
+  itself: the module derives with an ephemeral host point, and the host computes the secret
+  from the module's point (`curve25519-dalek`, pinned to the RFC 7748 §6.1 vector). kryoptic's
+  `derive.ecdh.CKK_EC_MONTGOMERY.curve25519` is now `host`. X448 has no host side yet.
 - The aws-cloudhsm and kmsp11 rows move when those profiles are probed again
   (`profiles/REPROBE.toml` already lists all four).
 

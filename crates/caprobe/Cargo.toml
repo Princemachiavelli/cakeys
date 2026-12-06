@@ -60,6 +60,9 @@ aes-gcm.workspace = true
 cbc.workspace = true
 ctr.workspace = true
 des.workspace = true
+# The X25519 ECDH row, against an ephemeral key of the host.
+curve25519-dalek.workspace = true
+zeroize.workspace = true
 
 # The integration tests include crates/cli/tests/common (one harness for both tools), and with
 # it its dependencies.
