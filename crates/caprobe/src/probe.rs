@@ -41,6 +41,7 @@ mod bound;
 mod checked;
 mod extras;
 mod moves;
+mod pq_host;
 mod scratch;
 mod secrets;
 mod wraps;
@@ -698,7 +699,7 @@ struct Ops {
     worked: BTreeSet<String>,
     /// The signing mechanisms whose signature the host verified at least once.
     checked: BTreeSet<String>,
-    /// The signing mechanisms that signed where the host has no verifier (SHA-1, raw X.509). An
+    /// The signing mechanisms that signed where the host has no verifier (`EdDSA` on an Ed448 key). An
     /// unlisted mechanism that is in this set and not in `checked` does not become an `add` row.
     unchecked: BTreeSet<String>,
     failed: BTreeMap<String, Vec<String>>,

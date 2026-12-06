@@ -267,9 +267,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit cmac CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit cmac CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed cmac at 16, 24, 32 bytes only
@@ -278,64 +278,64 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha1 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb at 16, 24, 32 bytes only
@@ -344,9 +344,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-fips)
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
@@ -564,9 +564,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit cmac CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit cmac CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit cmac CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit cmac CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit cmac CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed cmac at 16, 24, 32 bytes only
@@ -575,64 +575,64 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha1 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 16, 24, 32 bytes only
@@ -642,7 +642,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb CKK_DES3 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 16 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
-  commit kcv-ecb CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb CKK_DES3 32 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb at 24 bytes only
@@ -652,9 +652,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_AES: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 16, 24, 32 bytes only
@@ -664,7 +664,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_DES3 1 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 8 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 16 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
-  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips): unverified: only the module says so
+  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (aws-cloudhsm/5.18+hsm2m-non-fips)
   commit kcv-ecb-dec CKK_DES3 32 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 48 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 64 bytes: unknown — module profile aws-cloudhsm/5.18+hsm2m-non-fips probed kcv-ecb-dec at 24 bytes only
@@ -1291,9 +1291,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit cmac CKK_AES: unknown — module profile kryoptic/1.5 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile kryoptic/1.5 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile kryoptic/1.5 probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit cmac CKK_AES 24 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit cmac CKK_AES 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit cmac CKK_AES 16 bytes: yes (kryoptic/1.5)
+  commit cmac CKK_AES 24 bytes: yes (kryoptic/1.5)
+  commit cmac CKK_AES 32 bytes: yes (kryoptic/1.5)
   commit cmac CKK_AES 48 bytes: unknown — module profile kryoptic/1.5 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile kryoptic/1.5 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile kryoptic/1.5 probed cmac at 16, 24, 32 bytes only
@@ -1302,11 +1302,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha1 CKK_GENERIC_SECRET: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha1 at 16, 32, 64 bytes only
@@ -1324,11 +1324,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha224 CKK_GENERIC_SECRET: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha224 at 16, 32, 64 bytes only
@@ -1346,11 +1346,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha256 CKK_GENERIC_SECRET: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
@@ -1359,7 +1359,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha256 CKK_SHA256_HMAC 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_SHA256_HMAC 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
   commit hmac-sha256 CKK_SHA256_HMAC 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha256 CKK_SHA256_HMAC 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha256 CKK_SHA256_HMAC 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_SHA256_HMAC 48 bytes: yes (kryoptic/1.5)
   commit hmac-sha256 CKK_SHA256_HMAC 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
   commit hmac-sha256 CKK_SHA256_HMAC 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha256 at 16, 32, 64 bytes only
@@ -1368,11 +1368,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha384 CKK_GENERIC_SECRET: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha384 at 16, 32, 64 bytes only
@@ -1390,11 +1390,11 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha512 CKK_GENERIC_SECRET: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: yes (kryoptic/1.5)
-  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
@@ -1405,16 +1405,16 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha512 CKK_SHA512_HMAC 24 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_SHA512_HMAC 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
   commit hmac-sha512 CKK_SHA512_HMAC 48 bytes: yes (kryoptic/1.5)
-  commit hmac-sha512 CKK_SHA512_HMAC 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit hmac-sha512 CKK_SHA512_HMAC 64 bytes: yes (kryoptic/1.5)
   commit hmac-sha512 CKK_SHA512_HMAC 128 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_SHA512_HMAC 1024 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_SHA512_HMAC 4096 bytes: unknown — module profile kryoptic/1.5 probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile kryoptic/1.5 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit kcv-ecb CKK_AES 24 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit kcv-ecb CKK_AES 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit kcv-ecb CKK_AES 16 bytes: yes (kryoptic/1.5)
+  commit kcv-ecb CKK_AES 24 bytes: yes (kryoptic/1.5)
+  commit kcv-ecb CKK_AES 32 bytes: yes (kryoptic/1.5)
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb at 16, 24, 32 bytes only
@@ -1423,9 +1423,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_AES: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (kryoptic/1.5)
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (kryoptic/1.5)
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (kryoptic/1.5)
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
@@ -1434,20 +1434,20 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kdf-hkdf CKK_GENERIC_SECRET: yes (kryoptic/1.5)
   commit kdf-hkdf CKK_GENERIC_SECRET 1 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
   commit kdf-hkdf CKK_GENERIC_SECRET 8 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
-  commit kdf-hkdf CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit kdf-hkdf CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5)
   commit kdf-hkdf CKK_GENERIC_SECRET 24 bytes: yes (kryoptic/1.5)
-  commit kdf-hkdf CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit kdf-hkdf CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5)
   commit kdf-hkdf CKK_GENERIC_SECRET 48 bytes: yes (kryoptic/1.5)
-  commit kdf-hkdf CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit kdf-hkdf CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5)
   commit kdf-hkdf CKK_GENERIC_SECRET 128 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
   commit kdf-hkdf CKK_GENERIC_SECRET 1024 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
   commit kdf-hkdf CKK_GENERIC_SECRET 4096 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
   commit kw CKK_AES: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 1 bytes: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 8 bytes: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
-  commit kw CKK_AES 16 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit kw CKK_AES 24 bytes: yes (kryoptic/1.5): unverified: only the module says so
-  commit kw CKK_AES 32 bytes: yes (kryoptic/1.5): unverified: only the module says so
+  commit kw CKK_AES 16 bytes: yes (kryoptic/1.5)
+  commit kw CKK_AES 24 bytes: yes (kryoptic/1.5)
+  commit kw CKK_AES 32 bytes: yes (kryoptic/1.5)
   commit kw CKK_AES 48 bytes: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 64 bytes: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 128 bytes: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
@@ -1653,9 +1653,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit cmac CKK_AES: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
-  commit cmac CKK_AES 16 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit cmac CKK_AES 24 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit cmac CKK_AES 32 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit cmac CKK_AES 16 bytes: yes (softhsm/2.7)
+  commit cmac CKK_AES 24 bytes: yes (softhsm/2.7)
+  commit cmac CKK_AES 32 bytes: yes (softhsm/2.7)
   commit cmac CKK_AES 48 bytes: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 64 bytes: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 128 bytes: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
@@ -1666,9 +1666,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile softhsm/2.7 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: no — softhsm/2.7: the commitment: unsupported: commitment commitment (CKM_SHA_1_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
   commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: unknown — module profile softhsm/2.7 probed hmac-sha1 at 16, 32, 64 bytes only
-  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (softhsm/2.7)
   commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (softhsm/2.7)
-  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7)
   commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile softhsm/2.7 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile softhsm/2.7 probed hmac-sha1 at 16, 32, 64 bytes only
   commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile softhsm/2.7 probed hmac-sha1 at 16, 32, 64 bytes only
@@ -1677,9 +1677,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile softhsm/2.7 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: no — softhsm/2.7: the commitment: unsupported: commitment commitment (CKM_SHA224_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
   commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: unknown — module profile softhsm/2.7 probed hmac-sha224 at 16, 32, 64 bytes only
-  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (softhsm/2.7)
   commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (softhsm/2.7)
-  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7)
   commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile softhsm/2.7 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile softhsm/2.7 probed hmac-sha224 at 16, 32, 64 bytes only
   commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile softhsm/2.7 probed hmac-sha224 at 16, 32, 64 bytes only
@@ -1688,9 +1688,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: no — softhsm/2.7: the commitment: unsupported: commitment commitment (CKM_SHA256_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
   commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only
-  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (softhsm/2.7)
   commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (softhsm/2.7)
-  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7)
   commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only
   commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile softhsm/2.7 probed hmac-sha256 at 16, 32, 64 bytes only
@@ -1701,7 +1701,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: unknown — module profile softhsm/2.7 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: no — softhsm/2.7: the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
   commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: unknown — module profile softhsm/2.7 probed hmac-sha384 at 16, 32, 64 bytes only
-  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7)
   commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile softhsm/2.7 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile softhsm/2.7 probed hmac-sha384 at 16, 32, 64 bytes only
   commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile softhsm/2.7 probed hmac-sha384 at 16, 32, 64 bytes only
@@ -1712,16 +1712,16 @@ expression: "answers(&Set::embedded().unwrap())"
   commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: unknown — module profile softhsm/2.7 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: no — softhsm/2.7: the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
   commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: unknown — module profile softhsm/2.7 probed hmac-sha512 at 16, 32, 64 bytes only
-  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (softhsm/2.7)
   commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile softhsm/2.7 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile softhsm/2.7 probed hmac-sha512 at 16, 32, 64 bytes only
   commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile softhsm/2.7 probed hmac-sha512 at 16, 32, 64 bytes only
   commit kcv-ecb CKK_AES: unknown — module profile softhsm/2.7 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 1 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 8 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 16, 24, 32 bytes only
-  commit kcv-ecb CKK_AES 16 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit kcv-ecb CKK_AES 24 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit kcv-ecb CKK_AES 32 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit kcv-ecb CKK_AES 16 bytes: yes (softhsm/2.7)
+  commit kcv-ecb CKK_AES 24 bytes: yes (softhsm/2.7)
+  commit kcv-ecb CKK_AES 32 bytes: yes (softhsm/2.7)
   commit kcv-ecb CKK_AES 48 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 64 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 16, 24, 32 bytes only
   commit kcv-ecb CKK_AES 128 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 16, 24, 32 bytes only
@@ -1731,7 +1731,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb CKK_DES3 1 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 8 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 16 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 24 bytes only
-  commit kcv-ecb CKK_DES3 24 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit kcv-ecb CKK_DES3 24 bytes: yes (softhsm/2.7)
   commit kcv-ecb CKK_DES3 32 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 48 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 24 bytes only
   commit kcv-ecb CKK_DES3 64 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb at 24 bytes only
@@ -1741,9 +1741,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_AES: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
-  commit kcv-ecb-dec CKK_AES 16 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 24 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit kcv-ecb-dec CKK_AES 32 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (softhsm/2.7)
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (softhsm/2.7)
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (softhsm/2.7)
   commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
@@ -1753,7 +1753,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_DES3 1 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 8 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 16 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 24 bytes only
-  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit kcv-ecb-dec CKK_DES3 24 bytes: yes (softhsm/2.7)
   commit kcv-ecb-dec CKK_DES3 32 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 48 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 24 bytes only
   commit kcv-ecb-dec CKK_DES3 64 bytes: unknown — module profile softhsm/2.7 probed kcv-ecb-dec at 24 bytes only
@@ -1763,9 +1763,9 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kw CKK_AES: unknown — module profile softhsm/2.7 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 1 bytes: unknown — module profile softhsm/2.7 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 8 bytes: unknown — module profile softhsm/2.7 probed kw at 16, 24, 32 bytes only
-  commit kw CKK_AES 16 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit kw CKK_AES 24 bytes: yes (softhsm/2.7): unverified: only the module says so
-  commit kw CKK_AES 32 bytes: yes (softhsm/2.7): unverified: only the module says so
+  commit kw CKK_AES 16 bytes: yes (softhsm/2.7)
+  commit kw CKK_AES 24 bytes: yes (softhsm/2.7)
+  commit kw CKK_AES 32 bytes: yes (softhsm/2.7)
   commit kw CKK_AES 48 bytes: unknown — module profile softhsm/2.7 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 64 bytes: unknown — module profile softhsm/2.7 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 128 bytes: unknown — module profile softhsm/2.7 probed kw at 16, 24, 32 bytes only

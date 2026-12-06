@@ -130,6 +130,7 @@ files = [
   "crates/caprobe/src/probe/wraps.rs",
   "crates/caprobe/src/probe/scratch.rs",
   "crates/caprobe/src/probe/checked.rs",
+  "crates/caprobe/src/probe/pq_host.rs",
 ]
 
 [[tokens]]

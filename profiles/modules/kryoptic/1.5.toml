@@ -96,13 +96,9 @@ add = ["CKM_ECDSA_SHA224", "CKM_SHA224_RSA_PKCS"]
 
 [untested]
 CKM_AES_CFB128 = { why = "cryptoki", note = "the pinned cryptoki has no name or parameter type for it; see profiles/layers/cryptoki.toml" }
-CKM_ECDSA_SHA1 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
 CKM_HASH_ML_DSA = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
 CKM_HASH_SLH_DSA = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
 CKM_HKDF_DATA = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-CKM_RSA_X_509 = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-CKM_SHA1_RSA_PKCS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
-CKM_SHA1_RSA_PKCS_PSS = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
 CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
@@ -249,16 +245,16 @@ firmware = "1.5"
 "import.CKK_EC.secp384r1" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_EC.secp521r1" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_EC_EDWARDS.edwards25519" = { answer = "yes", by = "host", via = "create-object" }
-"import.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified", via = "create-object" }
+"import.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.1024" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.1536" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.2048" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.3072" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_RSA.4096" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_SHA224_HMAC.32" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
-"import.CKK_SHA256_HMAC.32" = { answer = "yes", by = "unverified", via = "create-object" }
-"import.CKK_SHA384_HMAC.48" = { answer = "yes", by = "unverified", via = "create-object" }
-"import.CKK_SHA512_HMAC.64" = { answer = "yes", by = "unverified", via = "create-object" }
+"import.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "create-object" }
+"import.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "create-object" }
+"import.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "create-object" }
 "import.CKK_SHA_1_HMAC.32" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "CKR_ATTRIBUTE_VALUE_INVALID" }
 "create.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "create.CKO_DATA" = { answer = "yes", by = "host" }
@@ -313,69 +309,69 @@ firmware = "1.5"
 "unwrap.CKK_EC.secp384r1" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_EC.secp521r1" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_EC_EDWARDS.edwards25519" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
-"unwrap.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha256" }
+"unwrap.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "unwrap.CKK_RSA.1024" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_RSA.1536" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_RSA.2048" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_RSA.3072" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
 "unwrap.CKK_RSA.4096" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp" }
-"unwrap.CKK_SHA256_HMAC.32" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha256" }
-"unwrap.CKK_SHA384_HMAC.48" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha256" }
-"unwrap.CKK_SHA512_HMAC.64" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha256" }
+"unwrap.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
+"unwrap.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
+"unwrap.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha256" }
 "delete.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "delete.CKO_DATA" = { answer = "yes", by = "host" }
 "delete.CKO_PRIVATE_KEY" = { answer = "yes", by = "host" }
 "delete.CKO_PUBLIC_KEY" = { answer = "yes", by = "host" }
 "delete.CKO_SECRET_KEY" = { answer = "yes", by = "host" }
-"commit.cmac.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.cmac.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.cmac.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha1.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha1.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha1.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.cmac.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.cmac.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.cmac.CKK_AES.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha1.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha1.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha1.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha1.CKK_SHA_1_HMAC.16" = { answer = "yes", by = "unverified" }
 "commit.hmac-sha1.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "unverified" }
 "commit.hmac-sha1.CKK_SHA_1_HMAC.64" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha224.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha224.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha224.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha224.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha224.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha224.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha224.CKK_SHA224_HMAC.16" = { answer = "yes", by = "unverified" }
 "commit.hmac-sha224.CKK_SHA224_HMAC.32" = { answer = "yes", by = "unverified" }
 "commit.hmac-sha224.CKK_SHA224_HMAC.64" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha256.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha256.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha256.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha256.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha256.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha256.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha256.CKK_SHA256_HMAC.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha256.CKK_SHA256_HMAC.32" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha256.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host" }
 "commit.hmac-sha256.CKK_SHA256_HMAC.64" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha384.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha384.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha384.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha384.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha384.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha384.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha384.CKK_SHA384_HMAC.16" = { answer = "yes", by = "unverified" }
 "commit.hmac-sha384.CKK_SHA384_HMAC.32" = { answer = "yes", by = "unverified" }
 "commit.hmac-sha384.CKK_SHA384_HMAC.64" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha512.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha512.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha512.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha512.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
+"commit.hmac-sha512.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.hmac-sha512.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.hmac-sha512.CKK_SHA512_HMAC.16" = { answer = "yes", by = "unverified" }
 "commit.hmac-sha512.CKK_SHA512_HMAC.32" = { answer = "yes", by = "unverified" }
-"commit.hmac-sha512.CKK_SHA512_HMAC.64" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb-dec.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb-dec.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.kcv-ecb-dec.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"commit.kdf-hkdf.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "unverified" }
-"commit.kdf-hkdf.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "unverified" }
-"commit.kdf-hkdf.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "unverified" }
-"commit.kw.CKK_AES.16" = { answer = "yes", by = "unverified" }
-"commit.kw.CKK_AES.24" = { answer = "yes", by = "unverified" }
-"commit.kw.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"crypt.CKM_AES_CBC.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"crypt.CKM_AES_CBC_PAD.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"crypt.CKM_AES_CTR.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"crypt.CKM_AES_GCM.CKK_AES.32" = { answer = "yes", by = "unverified" }
+"commit.hmac-sha512.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host" }
+"commit.kcv-ecb.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.kcv-ecb.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.kcv-ecb.CKK_AES.32" = { answer = "yes", by = "host" }
+"commit.kcv-ecb-dec.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.kcv-ecb-dec.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.kcv-ecb-dec.CKK_AES.32" = { answer = "yes", by = "host" }
+"commit.kdf-hkdf.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
+"commit.kdf-hkdf.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.kdf-hkdf.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
+"commit.kw.CKK_AES.16" = { answer = "yes", by = "host" }
+"commit.kw.CKK_AES.24" = { answer = "yes", by = "host" }
+"commit.kw.CKK_AES.32" = { answer = "yes", by = "host" }
+"crypt.CKM_AES_CBC.CKK_AES.32" = { answer = "yes", by = "host" }
+"crypt.CKM_AES_CBC_PAD.CKK_AES.32" = { answer = "yes", by = "host" }
+"crypt.CKM_AES_CTR.CKK_AES.32" = { answer = "yes", by = "host" }
+"crypt.CKM_AES_GCM.CKK_AES.32" = { answer = "yes", by = "host" }
 "derive.CKM_AES_CBC_ENCRYPT_DATA.CKK_AES" = { answer = "yes", by = "host" }
 "derive.CKM_CONCATENATE_BASE_AND_DATA.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
 "derive.CKM_CONCATENATE_BASE_AND_KEY.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
@@ -383,26 +379,26 @@ firmware = "1.5"
 "derive.CKM_EXTRACT_KEY_FROM_KEY.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
 "derive.CKM_HKDF_DERIVE.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
 "derive.CKM_XOR_BASE_AND_DATA.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
-"derive.ecdh.CKK_EC_MONTGOMERY.curve25519" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA224.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA256.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA384.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA3_224.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA3_256.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA3_384.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA3_512.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_ML_DSA_SHA512.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA224.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA256.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA384.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA3_224.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA3_256.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA3_384.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA3_512.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_HASH_SLH_DSA_SHA512.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"sign.CKM_ML_DSA.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "unverified" }
-"sign.CKM_SLH_DSA.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "unverified" }
-"encapsulate.CKK_ML_KEM.CKP_ML_KEM_512" = { answer = "yes", by = "unverified" }
+"derive.ecdh.CKK_EC_MONTGOMERY.curve25519" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA224.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA256.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA384.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA3_224.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA3_256.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA3_384.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA3_512.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_ML_DSA_SHA512.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA224.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA256.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA384.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA3_224.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA3_256.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA3_384.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA3_512.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_HASH_SLH_DSA_SHA512.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"sign.CKM_ML_DSA.CKK_ML_DSA.CKP_ML_DSA_44" = { answer = "yes", by = "host" }
+"sign.CKM_SLH_DSA.CKK_SLH_DSA.CKP_SLH_DSA_SHA2_128S" = { answer = "yes", by = "host" }
+"encapsulate.CKK_ML_KEM.CKP_ML_KEM_512" = { answer = "yes", by = "host" }
 "attr.set.CKA_ALLOWED_MECHANISMS.CKK_AES" = { answer = "yes", by = "host", via = "enforced" }
 "attr.read.CKA_ALWAYS_SENSITIVE.CKK_AES" = { answer = "yes", by = "host" }
 "attr.read.CKA_KEY_GEN_MECHANISM.CKK_AES" = { answer = "yes", by = "host" }

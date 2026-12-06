@@ -4,15 +4,15 @@
     {
       "name": "profiles/modules/ykcs11/2.7.toml",
       "digest": {
-        "sha256": "90535a55d3c962eb40f8f3c3444a8e60c126dc721b4b637a11ff62d0f6b02276"
+        "sha256": "426aceedac840f739ab85c5b50c2e2430ea699826268646937b687b94406bda9"
       }
     }
   ],
   "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
   "predicate": {
     "command": "caprobe regenerate ykcs11/2.7 --token yubikey --accept (probe.scratchId = \"17\"), by crates/caprobe/tests/yubikey.rs under UPDATE_EXPECT=1 through scripts/local-tests.sh",
-    "commit": "ef19b935ce675f2808dc7f7bc2651fbcbc027c54",
-    "date": "2026-12-02",
+    "commit": "11d307de04e936fea866a9d49ad79ad8f586d781",
+    "date": "2026-12-06",
     "tool": {
       "caprobe": "0.1.0",
       "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",

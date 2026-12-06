@@ -2,10 +2,12 @@
 //! Montgomery keys, the key types that cakeys does not manage (`CKK_DES2`, `CKK_HKDF`),
 //! post-quantum generation, signing and encapsulation, and what the module and the token claim
 //! about themselves. Every key here is a session object, and the probe destroys it itself. The
-//! Montgomery ECDH, post-quantum signature and ML-KEM rows rest only on the module
-//! (`by = "unverified"`), because both sides of each of those checks run on the token.
+//! Montgomery ECDH, post-quantum signature and ML-KEM rows first run both sides on the token,
+//! and the host then takes one side itself (an X25519 key, a verification, an encapsulation;
+//! [`pq_host`]). Where the host does not compute the curve, the set or the hash (X448, SHAKE
+//! pre-hashes), the yes rests on the module (`by = "unverified"`).
 
-use super::{Checked, Draft, Made, ck_said, ckr};
+use super::{Checked, Draft, Made, ck_said, ckr, pq_host};
 use cakeys_pkcs11::token::{self, Token};
 use cakeys_profile::{Capability, KeyKind, On};
 use cryptoki::mechanism::dsa::{HedgeType, SignAdditionalContext};
@@ -322,8 +324,17 @@ pub(super) fn montgomery_ecdh(
     };
     if let (Some(a), Some(b)) = (point(public_a), point(public_b)) {
         match (secret(private_a, &b), secret(private_b, &a)) {
-            // Both sides ran on this one module, so the yes is unverified.
-            (Ok(x), Ok(y)) if x == y => profile.yes(cap, Checked::unverified(), None),
+            // Both sides ran on this one module. The host then takes one side itself where it
+            // computes the curve (X25519): the module derives with the host's ephemeral point, and
+            // the host derives with the module's. Otherwise the yes is unverified.
+            (Ok(x), Ok(y)) if x == y => {
+                let host = (curve == "curve25519").then(|| host_x25519(&a, |peer| secret(private_a, peer).ok()));
+                match host.flatten() {
+                    Some(Ok(checked)) => profile.yes(cap, checked, None),
+                    Some(Err(why)) => profile.wrong(cap, why),
+                    None => profile.yes(cap, Checked::unverified(), None),
+                }
+            }
             (Ok(_), Ok(_)) => profile.wrong(cap, "the two sides derive different secrets".into()),
             (Err(e), _) | (_, Err(e)) => profile.refused(&mut made.undetermined, cap, e.rv(), e.to_string()),
         }
@@ -333,6 +344,28 @@ pub(super) fn montgomery_ecdh(
     for h in [public_b, private_b] {
         let _ = s.destroy_object(h);
     }
+}
+
+/// Runs X25519 (RFC 7748) between the module's key, whose public point is `point`, and a new
+/// ephemeral key of the host. `derive` derives on the module with the host's public point. Returns
+/// a host check when the module's secret is the one that the host computes from `point`, the
+/// host's finding when it is not, and `None` when the module does not derive with the host's
+/// point or the point is not 32 bytes.
+fn host_x25519(
+    point: &[u8],
+    derive: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> Option<std::result::Result<Checked, String>> {
+    use curve25519_dalek::montgomery::MontgomeryPoint;
+    let module = MontgomeryPoint(point.try_into().ok()?);
+    let mut scalar = zeroize::Zeroizing::new([0u8; 32]);
+    getrandom::fill(scalar.as_mut()).ok()?;
+    let host_point = curve25519_dalek::constants::X25519_BASEPOINT.mul_clamped(*scalar);
+    let got = derive(&host_point.0)?;
+    let want = module.mul_clamped(*scalar);
+    Some(
+        Checked::same(got.as_slice(), want.0.as_slice())
+            .ok_or_else(|| "the module's secret with a host key is not the one that the host computes".to_owned()),
+    )
 }
 
 /// The parameter sets of one post-quantum key type.
@@ -470,6 +503,15 @@ pub(super) fn probe_pq(made: &mut Made, profile: &mut Draft) {
     }
 }
 
+/// Returns the `CKA_VALUE` of the object `h` (a post-quantum public key's encoding), or `None`
+/// when the module does not return it.
+fn value_of(s: &Session, h: ObjectHandle) -> Option<Vec<u8>> {
+    match s.get_attributes(h, &[AttributeType::Value]).ok()?.into_iter().next() {
+        Some(Attribute::Value(v)) => Some(v),
+        _ => None,
+    }
+}
+
 /// Writes a `sign.<mechanism>.<type>.<set>` row for each signing mechanism that the module
 /// lists.
 fn sign_rows(
@@ -482,6 +524,7 @@ fn sign_rows(
     private: ObjectHandle,
 ) {
     let s = made.session;
+    let public_value = value_of(s, public);
     for mech in pq_signers(key_type) {
         let mt = mech.mechanism_type();
         if !made.tok.lists(mt) {
@@ -490,10 +533,16 @@ fn sign_rows(
         let cap = Capability::Sign { mechanism: mt.to_string(), key_type: kind.clone(), on: On::Item(set.to_owned()) };
         match s.sign(&mech, private, MSG) {
             Err(e) => profile.refused(&mut made.undetermined, cap, token::rv_of(&e), ckr(&e)),
-            // The module signed and verified, because the host has no verifier, so the yes is
-            // unverified.
+            // The module signed and verified. The host then verifies the signature where it
+            // computes the set and the hash. Otherwise the yes is unverified.
             Ok(sig) => match s.verify(&mech, public, MSG, &sig) {
-                Ok(()) => profile.yes(cap, Checked::unverified(), None),
+                Ok(()) => match public_value.as_deref().and_then(|p| pq_host::verify(set, mt, p, MSG, &sig)) {
+                    Some(verdict) => match Checked::verified(verdict) {
+                        Ok(checked) => profile.yes(cap, checked, None),
+                        Err(why) => profile.wrong(cap, why),
+                    },
+                    None => profile.yes(cap, Checked::unverified(), None),
+                },
                 Err(e) => profile.refused(
                     &mut made.undetermined,
                     cap,
@@ -545,8 +594,28 @@ fn kem_row(made: &mut Made, profile: &mut Draft, set: &str, public: ObjectHandle
             }
             Ok(decapsulated) => {
                 match (value(encapsulated), value(decapsulated)) {
-                    // Both sides ran on this one module, so the yes is unverified.
-                    (Some(ours), Some(theirs)) if ours == theirs => profile.yes(cap, Checked::unverified(), None),
+                    // Both sides ran on this one module. The host then encapsulates to the
+                    // module's public key itself, and the module must decapsulate the host's
+                    // secret. Otherwise the yes is unverified.
+                    (Some(ours), Some(theirs)) if ours == theirs => {
+                        let host = value_of(s, public).and_then(|p| pq_host::encapsulate(set, &p)).map(|(ct, want)| {
+                            let got = s.decapsulate_key(&mech, private, &template, &ct).ok().and_then(|h| {
+                                let v = value(h);
+                                let _ = s.destroy_object(h);
+                                v
+                            });
+                            got.map(|got| {
+                                Checked::same(got.as_slice(), want.as_slice()).ok_or_else(|| {
+                                    "the module does not decapsulate what the host encapsulates".to_owned()
+                                })
+                            })
+                        });
+                        match host.flatten() {
+                            Some(Ok(checked)) => profile.yes(cap, checked, None),
+                            Some(Err(why)) => profile.wrong(cap, why),
+                            None => profile.yes(cap, Checked::unverified(), None),
+                        }
+                    }
                     (Some(_), Some(_)) => profile.wrong(cap, "the two sides derive different secrets".into()),
                     _ => made.undetermined.push(format!("no {cap} row: the shared secrets are unreadable")),
                 }
@@ -579,5 +648,24 @@ mod tests {
         assert_eq!(raw_point(&raw), raw);
         let tagged: Vec<u8> = [&[0x04, 7][..], &raw[2..]].concat();
         assert_eq!(raw_point(&tagged), tagged, "a raw point whose second byte is not the length of the rest");
+    }
+
+    /// With RFC 7748's Alice (§6.1) as the module, the secret that the module derives with the
+    /// host's point is the one that the host computes. A module that derives another value is the
+    /// host's finding, and a point that is not 32 bytes, or a module that does not derive, is no
+    /// check.
+    #[test]
+    fn x25519_is_checked_against_the_host() {
+        use curve25519_dalek::montgomery::MontgomeryPoint;
+        let hex = |s: &str| cakeys_core::hex::decode(s).unwrap();
+        let alice: [u8; 32] =
+            hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a").try_into().unwrap();
+        let alice_public = hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
+        assert_eq!(curve25519_dalek::constants::X25519_BASEPOINT.mul_clamped(alice).0.to_vec(), alice_public);
+        let module = |peer: &[u8]| Some(MontgomeryPoint(peer.try_into().unwrap()).mul_clamped(alice).0.to_vec());
+        assert!(matches!(host_x25519(&alice_public, module), Some(Ok(_))));
+        assert!(matches!(host_x25519(&alice_public, |_| Some(vec![0; 32])), Some(Err(_))));
+        assert!(host_x25519(&alice_public[..31], module).is_none());
+        assert!(host_x25519(&alice_public, |_| None).is_none());
     }
 }

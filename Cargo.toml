@@ -103,6 +103,19 @@ serde_norway = "0.9"
 tss-esapi = "7.7"
 rusqlite = { version = "0.42", features = ["bundled"] }
 aes-gcm = "0.11"
+# caprobe's crypt.* rows, computed again on the host: CBC (with and without padding) and CTR, on
+# the cipher 0.5 line of aes and des.
+cbc = { version = "0.2", features = ["alloc"] }
+ctr = "0.10"
+# caprobe's X25519 ECDH row, computed again on the host (the version ed25519-dalek already uses).
+curve25519-dalek = { version = "5", default-features = false, features = ["zeroize"] }
+# caprobe's post-quantum rows, checked on the host (FIPS 203, 204 and 205). Pre-1.0, so pinned
+# exactly: each is checked against its NIST known-answer vectors before it is moved.
+ml-kem = { version = "=0.3.4", features = ["getrandom"] }
+ml-dsa = "=0.1.2"
+slh-dsa = "=0.2.0"
+# The SHA-3 pre-hashes of HashML-DSA and HashSLH-DSA (caprobe), on the line of sha2 0.11.
+sha3 = "0.12"
 # Passphrase-protected key files (camigrate, docs/CAMIGRATE.md phase 4b): PKCS#8 EncryptedPrivateKeyInfo
 # under PBES2, and PKCS#12. pkcs12 0.2 and its cms are release candidates of the same RustCrypto
 # line as der 0.8 / x509-cert 0.3 (no second copy of anything). A release candidate promises no

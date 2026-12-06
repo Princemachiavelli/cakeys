@@ -4,15 +4,15 @@
     {
       "name": "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml",
       "digest": {
-        "sha256": "b475a518f2cd5bfda52075bf1dbdb930fa8c92f0df73cef59b3264f417239296"
+        "sha256": "1df4072f7a453b33a4ac449fe519473d31a6677ce30738fe974715951d4b7121"
       }
     }
   ],
   "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
   "predicate": {
     "command": "caprobe regenerate tpm2-pkcs11/1.10+amd-ftpm --token ftpm --accept, by crates/caprobe/tests/ftpm.rs under UPDATE_EXPECT=1 through nix/ftpm-test-env.sh and scripts/local-tests.sh",
-    "commit": "ef19b935ce675f2808dc7f7bc2651fbcbc027c54",
-    "date": "2026-12-02",
+    "commit": "1508123fb7f37173bc677ebe32608d846925ceaa",
+    "date": "2026-12-06",
     "tool": {
       "caprobe": "0.1.0",
       "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",
