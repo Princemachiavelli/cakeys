@@ -458,6 +458,30 @@ let
         spec = "k";
       }).check
       && lib.hasInfix "check k --token t --spec k" mk._keyring.t.specs.k.check
+      && lib.hasSuffix "check k.id.certhash --token t --spec k --uri-pin source" (
+        mk._keyring.t.specs.k.checkWith {
+          scheme = "certhash";
+          checkArgs = [
+            "--uri-pin"
+            "source"
+          ];
+        }
+      )
+    ))
+    (run "a SoftHSM token keeps its PIN, and another cakeys checks it without a rebuild" (
+      let
+        token =
+          (keysToml.eval {
+            modules = [ softhsmKeys ];
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring.hsm.softhsm
+            { pin = "4321"; };
+        other = token.checkedBy (standIn // { outPath = "/other-cakeys"; });
+      in
+      lib.hasInfix "CAKEYS_TEST_PIN=4321" (token.tokenSetup "$PWD")
+      && other.tokenDir == token.tokenDir
+      && lib.hasPrefix "/other-cakeys/bin/cakeys " other.specs.made.check
     ))
     (run "a pair with no origin is adopted, and a token without pairs lists none" (
       let

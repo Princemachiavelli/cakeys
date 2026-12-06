@@ -25,9 +25,10 @@ kryoptic_conf() {
   export KRYOPTIC_CONF=$1/kryoptic.conf
 }
 
-# softhsm_init LABEL: a new SoftHSM token LABEL, where softhsm_conf put them.
+# softhsm_init LABEL [PIN]: a new SoftHSM token LABEL, where softhsm_conf put them, its user PIN
+# PIN (1234 by default).
 softhsm_init() {
-  softhsm2-util --init-token --free --label "$1" --pin 1234 --so-pin 5678 >/dev/null
+  softhsm2-util --init-token --free --label "$1" --pin "${2:-1234}" --so-pin 5678 >/dev/null
 }
 
 # kryoptic_init MODULE LABEL: kryoptic's slot 1 initialised as LABEL, with its user PIN.
