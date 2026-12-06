@@ -96,12 +96,17 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<Lookup> {
         Ok(mut resolved) => {
             if recorded.is_none() {
                 // Resolution's version notes compare against a module that nobody has seen yet,
-                // so they are replaced with one note that says so.
-                resolved.notes = vec![format!(
+                // so they are replaced with one note that says so. A tie among the family's
+                // profiles is kept: it says which rows answer unknown, and how to pin one.
+                let ties: Vec<String> =
+                    resolved.notes.drain(..).filter(|n| n.starts_with("module profiles ")).collect();
+                resolved.notes = std::iter::once(format!(
                     "module profile {} chosen by provider alone: no module recorded yet, so neither \
                      its version nor its hardware is checked",
                     resolved.module_name().unwrap_or("(none)")
-                )];
+                ))
+                .chain(ties)
+                .collect();
             }
             // This runs after the notes above are set, so that the note that the recorded
             // answers add is kept.
