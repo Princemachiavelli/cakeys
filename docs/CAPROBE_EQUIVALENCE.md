@@ -7,9 +7,11 @@ Status:
   and `unwrap.*` rows of SoftHSM 2.7 and kryoptic 1.5 are now `host`.
 - Tier 1 step 4 is done. `commit_yes` imports a key with a known value
   (`Made::import_value`) and compares the module's commitment with `host_commit`. 51 `commit.*`
-  rows of SoftHSM and kryoptic are now `host`, and none is a host no. 18 kryoptic rows stay
-  `unverified`: kryoptic refuses `C_CreateObject` for a hash-bound HMAC key (`CKK_SHA*_HMAC`)
-  whose length is not the hash's output length, so only the generated-key checks run there.
+  rows of SoftHSM and kryoptic are now `host`, and none is a host no. Decided: the row still
+  describes the generated key, whose checks (stable twice, distinct across two keys) run first;
+  the imported key adds the host's check. Some kryoptic rows stay `unverified` (see below).
+  `commit.kdf-hkdf`, which main added meanwhile, takes the same check: kryoptic's three rows
+  are `host`.
 - Tier 1 steps 5 to 7 are done. `CKM_ECDSA_SHA1` is checked with `sig::ecdsa_prehash` on the
   SHA-1 digest, zero-padded to the curve's digest length (the `ecdsa` crate refuses a 20-byte
   prehash on P-384 and P-521, and the padding leaves its value). `CKM_SHA1_RSA_PKCS` and
@@ -37,7 +39,9 @@ Status:
   this also checks the `M'` construction. SHAKE128 and SHAKE256 pre-hashes are not computed on
   the host. No row in this plan needed a second token.
 - Remaining `unverified` rows after the software re-probe: SoftHSM 0. kryoptic 13, all
-  `commit.hmac-*` on hash-bound HMAC key types that kryoptic does not import at that length.
+  `commit.hmac-*` on hash-bound HMAC key types (`CKK_SHA*_HMAC`) whose length is not the hash's
+  output length. kryoptic 1.5.4 generates such keys but refuses them in `C_CreateObject`, a bug
+  that latchset/kryoptic#582 fixed in 1.5.5. A re-probe on 1.5.5 should make them `host`.
 - The six hardware and cloud profiles were probed again, and `profiles/REPROBE.toml` is empty.
   Both aws-cloudhsm profiles have no `unverified` row left: every import, unwrap, commitment and
   AES mode row is the host's yes. The AMD fTPM and YubiKey lose their `[untested]` SHA-1 and raw
@@ -166,8 +170,7 @@ before using them as an oracle.
 ## Order of work
 
 1. Tier 1, steps 1 to 3 (`import.*`, `unwrap.*`): no new dependency or probe shape, and 28 rows.
-2. Tier 1, step 4 (`commit.*`): the largest group (114 rows). It depends on the decision about
-   imported versus generated keys.
+2. Tier 1, step 4 (`commit.*`): the largest group (114 rows).
 3. Tier 1, steps 5 to 7: 27 `[untested]` entries become measured rows.
 4. Tier 2: `crypt.*`, then ECDH, then ML-KEM.
 5. Tier 3, starting with checking what the post-quantum crates support.
