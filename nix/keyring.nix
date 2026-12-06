@@ -1,0 +1,291 @@
+# What lib.mkKeys and keysToml.eval return, from keys.toml's data: an object view per object, the
+# provisioning programs (`_tools`, nix/tools.nix) and a keyring per token (`_keyring`), with its
+# SoftHSM test token. mkKeys reads the files; keysToml.eval passes its rendered data and the file
+# `format` writes.
+{ lib }:
+let
+  inherit (lib) optionalString escapeShellArg;
+in
+rec {
+  /**
+    make { cfg, config, lock ? { }, lockFile ? null, cakeys ? null, modules ? { },
+           featurePrefix ? "token-", pkgs ? null }
+      -> { <object> = f; _tools; _keyring }
+
+    `cfg` is keys.toml's data and `config` the file `check` passes; `lock` is keys.lock's data
+    and `lockFile` the file passed as `--lock`, which this never reads (`null`: `--new-lock`).
+  */
+  make =
+    {
+      cfg,
+      config,
+      lock ? { },
+      lockFile ? null,
+      cakeys ? null,
+      modules ? { },
+      featurePrefix ? "token-",
+      pkgs ? null,
+    }:
+    let
+      specs = cfg.specs or { };
+      tokens = cfg.tokens or { };
+
+      featuresOf = t: [ (tokens.${t}.nix.systemFeature or "${featurePrefix}${t}") ];
+
+      objectView =
+        obj: type:
+        let
+          specNames = builtins.filter (s: specs.${s}.object == obj) (builtins.attrNames specs);
+          allPairs = builtins.concatMap (
+            s:
+            map (t: {
+              spec = s;
+              token = t;
+            }) (builtins.attrNames specs.${s}.tokens)
+          ) specNames;
+          show = p: "'${p.spec}' on '${p.token}'";
+          fail = msg: throw "cakeys: object '${obj}': ${msg}";
+          chosen =
+            {
+              token ? null,
+              spec ? null,
+              # The call's other arguments (`scheme`), already checked by its own pattern.
+              ...
+            }:
+            let
+              matching = builtins.filter (
+                p: (token == null || p.token == token) && (spec == null || p.spec == spec)
+              ) allPairs;
+            in
+            if matching == [ ] then
+              fail (
+                "no (spec, token) pair"
+                + optionalString (token != null) " on token '${token}'"
+                + optionalString (spec != null) " for spec '${spec}'"
+                + (
+                  if allPairs == [ ] then
+                    "; the object is realised by no spec"
+                  else
+                    "; the object has " + lib.concatStringsSep ", " (map show allPairs)
+                )
+              )
+            else if builtins.length matching > 1 then
+              fail (
+                "several (spec, token) pairs match; pass token and/or spec: "
+                + lib.concatStringsSep ", " (map show matching)
+              )
+            else
+              builtins.head matching;
+        in
+        args@{
+          token ? null,
+          spec ? null,
+          # null: whatever the spec computes; else require that identity (e.g. "certhash").
+          scheme ? null,
+          # `cakeys check`'s own flags, appended as given: what it prints, and how.
+          checkArgs ? [ ],
+        }:
+        let
+          pick = chosen args;
+          ids = lock.objects.${obj}.ids or { };
+        in
+        # seq pick: the call itself resolves the (spec, token) pair — missing or ambiguous throws
+        # here, whether or not any attribute of the result is demanded. Everything is usable
+        # before anything is recorded in the lock (the first-use pseudo-FOD flow): `id` is then
+        # empty.
+        builtins.seq pick {
+          # The object's type: as the lock pins it, in canonical form (`curve = "secp256r1"`
+          # whatever keys.toml spelled), once it does; before that, keys.toml's, without its
+          # `migrate` table (camigrate's), which is no part of it.
+          type = lock.objects.${obj}.type or (removeAttrs type [ "migrate" ]);
+          inherit (pick) spec token;
+          # `pubkeyhash` is an input alias of rfc7093m4 (the lock only uses the scheme name).
+          id = ids // (if ids ? rfc7093m4 then { pubkeyhash = ids.rfc7093m4; } else { });
+          requiredSystemFeatures = featuresOf pick.token;
+          check =
+            assert cakeys != null || throw "cakeys: check needs cakeys";
+            lib.concatStringsSep " " (
+              map escapeShellArg (
+                [
+                  "${cakeys}/bin/cakeys"
+                  "--config"
+                  "${config}"
+                ]
+                ++ (
+                  # Forcing the lock first: mkKeys' missing lock throws its own message here too.
+                  # Without one, nothing recorded yet: `--new-lock` reads the absent lock as empty,
+                  # so the check is a first use (18) and never a missing lock (17).
+                  if lockFile != null then
+                    builtins.seq lock [
+                      "--lock"
+                      "${lockFile}"
+                    ]
+                  else
+                    [ "--new-lock" ]
+                )
+                ++ builtins.concatLists (
+                  builtins.attrValues (
+                    builtins.mapAttrs (t: p: [
+                      "--module"
+                      "${t}=${p}"
+                    ]) modules
+                  )
+                )
+                ++ [
+                  "check"
+                  "${obj}${optionalString (scheme != null) ".id.${scheme}"}"
+                  "--token"
+                  pick.token
+                  "--spec"
+                  pick.spec
+                ]
+                ++ checkArgs
+              )
+            );
+        };
+
+      # The specs with a pair on token t, and the origin of a pair: certificates, public keys
+      # and data objects are adopted unless the pair says otherwise, as cakeys reads it.
+      specsOn = t: builtins.filter (s: specs.${s}.tokens ? ${t}) (builtins.attrNames specs);
+      originOf = t: s: specs.${s}.tokens.${t}.origin or "adopt";
+
+      keyringOf = t: {
+        specNames = specsOn t;
+        specs = lib.genAttrs (specsOn t) (
+          s:
+          let
+            object = specs.${s}.object;
+            pair = specs.${s}.tokens.${t};
+          in
+          objectView object cfg.objects.${object} {
+            token = t;
+            spec = s;
+          }
+          // {
+            inherit object;
+            locator = pair.locator or { };
+            attributes = specs.${s}.attributes or { };
+            origin = originOf t s;
+          }
+        );
+        softhsm = softhsmToken t;
+      };
+
+      # A SoftHSM token in the store holding token t's objects, made in one build, for tests:
+      # its keys are born in the build, so anything that can read the store has them.
+      softhsmToken =
+        t:
+        {
+          softhsm ? pkgs.softhsm,
+          setup ? "",
+        }:
+        assert pkgs != null || throw "cakeys: the SoftHSM token needs pkgs";
+        assert cakeys != null || throw "cakeys: the SoftHSM token needs cakeys";
+        let
+          tok = tokens.${t};
+          label = tok.tokenLabel or t;
+          module = "${softhsm}/lib/softhsm/libsofthsm2.so";
+          withOrigin = o: builtins.filter (s: originOf t s == o) (specsOn t);
+          objectsOf = ss: lib.unique (map (s: specs.${s}.object) ss);
+          imported = withOrigin "import";
+          # keys.toml with token t on this SoftHSM, its PIN from the environment. The token's
+          # other settings name the real device (its module, provider and profiles, its serial,
+          # its PIN and SO credential), so they go.
+          testCfg = cfg // {
+            tokens = tokens // {
+              ${t} =
+                removeAttrs tok [
+                  "module"
+                  "pinFile"
+                  "pinEnv"
+                  "soCredentialFile"
+                  "soCredentialEnv"
+                  "provider"
+                  "moduleProfile"
+                  "profiles"
+                  "options"
+                  "tokenSerial"
+                  "nix"
+                ]
+                // {
+                  tokenLabel = label;
+                  inherit module;
+                  pinEnv = "CAKEYS_TEST_PIN";
+                };
+            };
+          };
+          file = (pkgs.formats.toml { }).generate "keys.toml" testCfg;
+          built =
+            pkgs.runCommand "cakeys-softhsm-${t}"
+              {
+                nativeBuildInputs = [
+                  softhsm
+                  pkgs.opensc
+                ];
+              }
+              ''
+                source ${./token-env.sh}
+                softhsm_conf $out
+                softhsm_init ${escapeShellArg label}
+                cp ${file} $out/keys.toml
+                # Throwaway keys: cakeys writes their lock inside the build.
+                export CAKEYS_CONFIG=$out/keys.toml CAKEYS_LOCK=$out/keys.lock \
+                  CAKEYS_ALLOW_NIX_STORE_KEYS=1 CAKEYS_TEST_PIN=1234 \
+                  CAKEYS_TEST_MODULE=${module} CAKEYS_TEST_TOKEN=${escapeShellArg label}
+                # A run that wrote the lock exits 22.
+                wrote() { "$@" --new-lock >/dev/null || [ $? = 22 ]; }
+                ${optionalString (withOrigin "create" != [ ]) ''
+                  wrote ${cakeys}/bin/cakeys create --token ${escapeShellArg t}
+                ''}
+                ${optionalString (withOrigin "file" != [ ]) ''
+                  wrote ${cakeys.camigrate}/bin/camigrate import --to ${escapeShellArg t} --allow-host-plaintext
+                ''}
+                ${setup}
+                ${optionalString (withOrigin "adopt" != [ ]) ''
+                  wrote ${cakeys}/bin/cakeys lock ${lib.escapeShellArgs (objectsOf (withOrigin "adopt"))} --token ${escapeShellArg t}
+                ''}
+                ${cakeys}/bin/cakeys check --token ${escapeShellArg t} --new-lock >/dev/null
+              '';
+          keyring =
+            (make {
+              cfg = testCfg;
+              config = "${built}/keys.toml";
+              lockFile = "${built}/keys.lock";
+              inherit cakeys pkgs featurePrefix;
+            })._keyring.${t};
+        in
+        if imported != [ ] then
+          throw "cakeys: the SoftHSM token '${t}': ${
+            lib.concatMapStringsSep ", " (s: "'${s}'") imported
+          } say origin = \"import\", material from another token, which one build cannot hold"
+        else
+          removeAttrs keyring [ "softhsm" ]
+          // {
+            tokenDir = "${built}/softhsm-tokens";
+            config = "${built}/keys.toml";
+            lock = "${built}/keys.lock";
+            # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF, the
+            # PIN (1234; SO PIN 5678) and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks.
+            tokenSetup = dir: ''
+              source ${./token-env.sh}
+              softhsm_conf ${dir}
+              cp -r ${built}/softhsm-tokens/. ${dir}/softhsm-tokens
+              chmod -R u+w ${dir}/softhsm-tokens
+              export CAKEYS_TEST_PIN=1234 CAKEYS_ALLOW_NIX_STORE_KEYS=1
+            '';
+          };
+    in
+    builtins.mapAttrs objectView (cfg.objects or { })
+    // {
+      _tools = (import ./tools.nix { inherit lib; }).make {
+        inherit
+          pkgs
+          cakeys
+          config
+          modules
+          ;
+        tokens = builtins.attrNames tokens;
+      };
+      _keyring = lib.genAttrs (builtins.attrNames tokens) keyringOf;
+    };
+}

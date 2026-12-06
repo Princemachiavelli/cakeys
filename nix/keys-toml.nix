@@ -441,14 +441,14 @@ in
   type = types.submodule module;
 
   /**
-    eval { modules, specialArgs ? { }, pkgs ?, cakeys ?, name ? "keys.toml" }
-      -> { config, options, value, errors, tools }
+    eval { modules, specialArgs ? { }, pkgs ?, cakeys ?, name ? "keys.toml", lock ? }
+      -> { config, options, value, errors, tools, keyring }
 
     Evaluates keys.toml definitions: Nix modules, and keys.toml files read with lib.importTOML
     (an attribute set is a module). `value` is the keys.toml data and throws listing every error;
-    `errors` lists them without throwing. `tools` (given `pkgs` and `cakeys`) are the programs
-    that provision the tokens, on the file `format` writes as `name` (nix/tools.nix, as
-    lib.mkKeys' `_tools`): their lock is `<name>.lock` in the directory they run in.
+    `errors` lists them without throwing. `tools` and `keyring` are lib.mkKeys' `_tools` and
+    `_keyring` (nix/tools.nix, nix/keyring.nix), on the file `format` writes as `name` and on
+    `lock` (keys.lock's path, read for the ids and passed to `check`; none: `--new-lock`).
   */
   eval =
     {
@@ -457,6 +457,7 @@ in
       pkgs ? null,
       cakeys ? null,
       name ? "keys.toml",
+      lock ? null,
     }:
     let
       evaluated = lib.evalModules {
@@ -464,16 +465,20 @@ in
         inherit specialArgs;
       };
       data = render evaluated.config;
+      view = (import ./keyring.nix { inherit lib; }).make {
+        cfg = checked data;
+        config = (pkgs.formats.toml { }).generate name (checked data);
+        lock = lib.optionalAttrs (lock != null) (lib.importTOML lock);
+        lockFile = lock;
+        inherit cakeys pkgs;
+      };
     in
     {
       inherit (evaluated) config options;
       value = checked data;
       errors = check data;
-      tools = (import ./tools.nix { inherit lib; }).make {
-        inherit pkgs cakeys;
-        config = (pkgs.formats.toml { }).generate name (checked data);
-        tokens = builtins.attrNames evaluated.config.tokens;
-      };
+      tools = view._tools;
+      keyring = view._keyring;
     };
 
   /**
