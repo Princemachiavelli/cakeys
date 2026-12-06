@@ -75,3 +75,30 @@ pkcs11-tool "${tpm[@]}" --delete-object --type pubkey --label signing >/dev/null
 pkcs11-tool "${tpm[@]}" --keypairgen --key-type EC:prime256v1 --label signing --id 01 --usage-sign >/dev/null 2>&1
 expect 10 "${inject[@]}" "$work/signing.pem" "$check_pem" 1 -- openssl req -new -key signing.pem -subj /CN=swapped -out swapped.csr
 [ ! -e swapped.csr ]
+
+# A program that stats the path before it opens it, or asks the descriptor for its size: cp
+# compares the path's device and inode with the descriptor's, and reads st_size; stat(1) asks of
+# the path alone. The path need not exist. Every one gets the content, byte for byte.
+seq 1 50000 >expected.txt
+size=$(wc -c <expected.txt)
+payload='seq 1 50000'
+expect 0 "${inject[@]}" "$work/absent.txt" "$payload" 1 -- cp absent.txt copied.txt
+cmp expected.txt copied.txt
+expect 0 "${inject[@]}" "$work/absent.txt" "$payload" 1 -- sh -c 'cat absent.txt >cat.txt'
+cmp expected.txt cat.txt
+expect 0 "${inject[@]}" "$work/absent.txt" "$payload" 1 -- dd if=absent.txt of=dd.txt bs=4096
+cmp expected.txt dd.txt
+python_read='import os
+by_path = os.stat("absent.txt")
+with open("absent.txt", "rb") as f:
+    by_descriptor = os.fstat(f.fileno())
+    assert (by_path.st_dev, by_path.st_ino, by_path.st_size) == (by_descriptor.st_dev, by_descriptor.st_ino, by_descriptor.st_size)
+    open("python.txt", "wb").write(f.read())'
+expect 0 "${inject[@]}" "$work/absent.txt" "$payload" 1 -- python3 -c "$python_read"
+cmp expected.txt python.txt
+expect 0 "${inject[@]}" "$work/absent.txt" "$payload" -- stat -c %s absent.txt
+[ "$(<stdout)" = "$size" ] || {
+  echo "  → stat reports $(<stdout), expected $size"
+  exit 1
+}
+expect 0 "${inject[@]}" "$work/absent.txt" "$payload" -- test -r absent.txt -a -f absent.txt -a ! -w absent.txt
