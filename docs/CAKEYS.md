@@ -396,34 +396,20 @@ $ nix run .#keys-create -- --dry-run --lock /srv/keys/keys.lock
 
 ### A token's keyring
 
-`lib.mkKeys`' `_keyring.<token>` and `lib.keysToml.eval`'s `keyring.<token>` are what keys.toml
-places on a token (`nix/keyring.nix`). eval reads its `lock` argument as mkKeys reads its own.
+`lib.mkKeys`' `_keyring.<token>` and `lib.keysToml.eval`'s `keyring.<token>` (which takes `lock`
+as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
 
-- **`specNames`** lists the specs that have a pair on the token.
-- **`specs.<spec>`** is the pair's object view, the one that `keys.<object> { token; spec; }`
-  returns (`type`, `id`, `check`, ...). It adds the `object`, the pair's `locator` and
-  `origin`, and the spec's `attributes`. A pair without an `origin` is adopted, as cakeys
-  reads it.
-- **`softhsm { softhsm ? pkgs.softhsm, setup ? "" }`** builds the token on SoftHSM for
-  tests, and its keys are throwaway: they are born in a build, so the store holds them.
-  - **The config** keeps keys.toml but swaps the token's own settings for SoftHSM's. Its
-    module, provider, profiles, options, serial and credentials go, and its PIN is
-    `CAKEYS_TEST_PIN` (1234; SO PIN 5678).
-  - **The build** runs in this order:
-    1. `cakeys create` makes the `create` pairs.
-    2. `camigrate import` imports the `file` pairs.
-    3. `setup` runs. It is shell that puts the adopted objects there, with `pkcs11-tool`,
-       `CAKEYS_TEST_MODULE`, `CAKEYS_TEST_TOKEN` and `CAKEYS_TEST_PIN`.
-    4. `cakeys lock` locks the adopted objects.
-    5. `cakeys check` checks the token.
-  - **An `import` pair** brings material from another token, which one build cannot hold.
-    Evaluation refuses it.
-  - **The result** is the token's keyring, on the built config and lock. It adds `tokenDir`,
-    `config`, `lock` and `tokenSetup dir`, shell that copies the token into `dir` so it can
-    be written, and sets `SOFTHSM2_CONF`, the PIN and `CAKEYS_ALLOW_NIX_STORE_KEYS` for its
-    checks.
-  - **`checks.keys-toml`** builds one with an object of each origin, and a derivation that
-    runs every spec's check against it.
+- **`specNames`**: the specs with a pair on the token.
+- **`specs.<spec>`**: the object view `keys.<object> { token; spec; }` returns, plus `object`,
+  `locator`, `attributes` and `origin` (default `adopt`).
+- **`softhsm { softhsm ? pkgs.softhsm, setup ? "" }`**: the token built on SoftHSM for tests,
+  PIN 1234. Its keys are throwaway, since they live in the store. The build runs `cakeys create`,
+  `camigrate import`, `setup` (shell that makes the `adopt` objects, given `CAKEYS_TEST_MODULE`,
+  `CAKEYS_TEST_TOKEN` and `CAKEYS_TEST_PIN`), `cakeys lock` of those, and `cakeys check`.
+  `import` pairs are refused. It returns the keyring on the built config, with no
+  `requiredSystemFeatures`, plus `tokenDir`, `config`, `lock` and `tokenSetup dir` (shell: a
+  writable copy in `dir`, env for the checks). Only `check` reads the built lock: `id` is empty
+  and `type` is keys.toml's.
 
 ### Pseudo-FOD check
 
