@@ -4,15 +4,15 @@
     {
       "name": "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml",
       "digest": {
-        "sha256": "760d09b5acd2667867a9818b10f2a48a148b5d6be4d1981f8702efbd6edc1e72"
+        "sha256": "5d730f9aa6d11d02f2598530177d946abd903084d4f34a0ebd9edd98770335e3"
       }
     }
   ],
   "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
   "predicate": {
-    "command": "scripts/cloud/aws.sh probe",
-    "commit": "e15d86cb69beea985fceeea85b036e890af736a0",
-    "date": "2026-11-30",
+    "command": "CAKEYS_AWS_MODE=FIPS scripts/cloud/aws.sh probe aws-cloudhsm/5.18+hsm2m-fips",
+    "commit": "11d307de04e936fea866a9d49ad79ad8f586d781",
+    "date": "2026-12-06",
     "tool": {
       "caprobe": "0.1.0",
       "cryptoki": "0.12.0 (rust-cryptoki 2e4ff5d)",
@@ -21,9 +21,10 @@
         "cryptoki-aes-key-wrap-kwp.patch",
         "cryptoki-rsa-aes-key-wrap.patch",
         "cryptoki-allowed-mechanisms-unnamed.patch",
-        "0003-Add-RvError-to-CK_RV-and-its-name.patch"
+        "0003-Add-RvError-to-CK_RV-and-its-name.patch",
+        "cryptoki-nonzero-info-flags.patch"
       ]
     },
-    "device": "AWS CloudHSM hsm2m.medium FIPS cluster, us-west-1, through the CloudHSM client SDK 5.18"
+    "device": "AWS CloudHSM FIPS cluster, us-west-1, through cloudhsm-pkcs11-5.18.1"
   }
 }
