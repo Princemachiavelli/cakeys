@@ -832,6 +832,26 @@ fn data_objects_are_identified_by_their_public_value() {
         stdout(&e.run(&["check", "--spec", "blob", "--token", "ref-anon"])).ends_with("object=data-public;type=data")
     );
     assert_eq!(e.code(&["check", "blob.id.valuehash"]), 0);
+    // `--format value-hex` prints the verified value as lowercase hex on one line, and nothing
+    // else on stdout.
+    let o = e.run(&["check", "blob", "--format", "value-hex"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(o.stdout, format!("{}\n", cakeys_core::hex::encode(&value)).into_bytes());
+    // A value is not a URI, so the URI's options are refused (17).
+    assert_eq!(e.code(&["check", "blob", "--format", "value-hex", "--uri-module"]), 17);
+    assert_eq!(e.code(&["check", "blob", "--format", "value-hex", "--uri-pin", "source"]), 17);
+    // The value is printed only after the check passes: a value that the lock does not pin is
+    // not printed (10).
+    for h in s.find_objects(&[Attribute::Label(b"data-public".to_vec())]).unwrap() {
+        s.destroy_object(h).unwrap();
+    }
+    let mut swapped = data("data-public", false);
+    swapped.pop();
+    swapped.push(Attribute::Value(b"another value".to_vec()));
+    s.create_object(&swapped).unwrap();
+    let o = e.run(&["check", "blob", "--format", "value-hex"]);
+    assert_eq!(code(&o), 10, "{}", stderr(&o));
+    assert_eq!(stdout(&o), "");
     // The hash of a private value would let anyone test guesses of the value offline, so the
     // lock is refused (15), and nothing is recorded.
     let o = e.run(&["lock", "--spec", "secret-blob", "--token", "ref"]);
@@ -893,6 +913,9 @@ fn private_data_objects_are_identified_when_declared() {
     assert_eq!(e.lock()["realisations"]["secret"]["ref"]["policy"]["CKA_PRIVATE"].as_bool(), Some(true));
     assert!(stdout(&e.run(&["check", "--spec", "secret", "--token", "ref"])).ends_with("object=data-secret;type=data"));
     assert_eq!(e.code(&["check", "secret.id.valuehash", "--token", "ref"]), 0);
+    let o = e.run(&["check", "secret", "--token", "ref", "--format", "value-hex"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(o.stdout, format!("{}\n", cakeys_core::hex::encode(&value)).into_bytes());
     // A declaration of private does not make a public object private: the declared policy is
     // checked (13).
     let o = e.run(&["lock", "--spec", "open-as-private", "--token", "ref", "--dry-run"]);

@@ -310,6 +310,10 @@ enum Format {
     /// programs that take a private key only as a PEM file and load it through OpenSSL with
     /// pkcs11-provider.
     Pkcs11ProviderPem,
+    /// The `CKA_VALUE` of a data object, as lowercase hex on one line. It is the value that the
+    /// check read in its own session, and it is printed only if its `valuehash` is the verified
+    /// identity.
+    ValueHex,
 }
 
 /// How `check` puts the user PIN in the URI. `check --help` lists each value with its doc comment.
@@ -506,6 +510,21 @@ impl Run<'_> {
             )
             .into());
         }
+        let value_hex = format == Format::ValueHex;
+        if value_hex {
+            if cfg.object(object).is_some_and(|o| o.class() != ObjectClass::Data) {
+                return Err(KmError::Unsupported(
+                    format!("--format value-hex for '{object}': only a CKO_DATA object has a value to read").into(),
+                )
+                .into());
+            }
+            if uri_module || uri_pin.is_some() {
+                return Err(KmError::Validation(
+                    "--format value-hex prints a value, not a URI: --uri-module and --uri-pin do not apply".into(),
+                )
+                .into());
+            }
+        }
         let pin = match uri_pin {
             None => None,
             Some(how) => Some(pin_ref(&token_name, token_cfg(cfg, &token_name)?, how == UriPin::Value)?),
@@ -515,6 +534,23 @@ impl Run<'_> {
         let (spec, token) = (Some(spec_name.as_str()), Some(token_name.as_str()));
         let (r, tok) = ops::check_open(cfg, reference, spec, token, open, &self.lock, notes)?;
         let uri = with_query(&r.uri, uri_module.then_some(tok.module.path.as_str()), pin.as_ref());
+        if value_hex {
+            let t = Target::new(cfg, &r.spec, &r.token)?;
+            let value = tok.data_value(t.object.cfg(), &t.on_token.locator)?;
+            let read = cakeys_core::id::sri(&value);
+            let verified = r.ids.get(cakeys_core::id::Scheme::Valuehash.name());
+            if verified != Some(&read) {
+                return Err(KmError::HashMismatch {
+                    what: format!("'{object}' (the value read after the check)"),
+                    expected: verified.map(ToString::to_string).unwrap_or_default(),
+                    got: read.to_string(),
+                    check: cakeys_core::Check::IdentityMaterial,
+                }
+                .into());
+            }
+            println!("{}", cakeys_core::hex::encode(&value));
+            return Ok(());
+        }
         if !key_file {
             println!("{uri}");
             return Ok(());
