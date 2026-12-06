@@ -1,13 +1,15 @@
 # Stacked pull requests (docs/DEVELOPMENT.md, "Stacked pull requests"): each based on the one
 # below it, so its diff, its review and its mutants (mutants.yml) are its own commits, and only
-# the one based on main runs checks.yml's heavy jobs.
+# the one based on main runs checks.yml and mutants.yml (their `branches: [main]`).
 #
 # restack  when a pull request merges, the open ones based on its branch are based on its base
 #          instead, with a comment that says how to rebase them. main keeps a linear history,
 #          so its commits are not theirs: the rebase's push runs the full checks against main.
-# full     a pull request retargeted to main by hand, or labelled `full-ci`, gets checks.yml's
-#          full run on its branch. A run started with the workflow's own token raises no
-#          pull_request event, so this dispatches one.
+# full     a pull request retargeted to main by hand gets checks.yml's run and mutants.yml's
+#          pull request gate on its branch, as a retarget raises no event those two take; one
+#          labelled `full-ci` higher in a stack gets checks.yml's (its diff against main would
+#          hold the pull requests below it). restack's retargets raise no event (the workflow's
+#          own token): the rebase's push starts their runs.
 name: stack
 
 on:
@@ -55,5 +57,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       HEAD: ${{ github.event.pull_request.head.ref }}
+      BASE: ${{ github.base_ref }}
     steps:
-      - run: gh workflow run checks.yml --ref "$HEAD"
+      - run: |
+          gh workflow run checks.yml --ref "$HEAD"
+          if [ "$BASE" = main ]; then gh workflow run mutants.yml --ref "$HEAD" -f run=pr; fi
