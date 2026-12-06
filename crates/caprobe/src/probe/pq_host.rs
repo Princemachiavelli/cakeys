@@ -167,6 +167,42 @@ mod tests {
         assert_eq!(message(MechanismType::HASH_SLH_DSA_SHAKE256, MSG), None);
     }
 
+    /// The host computes each parameter set that the probe names: ML-DSA and ML-KEM on a key of
+    /// the set, and SLH-DSA, whose keys are slow to sign with, by its finding on a key that
+    /// does not decode.
+    #[test]
+    fn the_host_computes_each_parameter_set() {
+        use ml_kem::kem::KeyExport as _;
+        macro_rules! ml_dsa {
+            ($set:literal, $p:ty) => {{
+                let key = ml_dsa::SigningKey::<$p>::from_seed(&[5u8; 32].into());
+                let key = key.expanded_key();
+                let public = key.verifying_key().encode().to_vec();
+                let sig = key.sign_deterministic(MSG, &[]).unwrap().encode().to_vec();
+                assert_eq!(verify($set, MechanismType::ML_DSA, &public, MSG, &sig), Some(Ok(())), $set);
+            }};
+        }
+        ml_dsa!("CKP_ML_DSA_44", ml_dsa::MlDsa44);
+        ml_dsa!("CKP_ML_DSA_65", ml_dsa::MlDsa65);
+        ml_dsa!("CKP_ML_DSA_87", ml_dsa::MlDsa87);
+        for set in ["128S", "128F", "192S", "192F", "256S", "256F"]
+            .into_iter()
+            .flat_map(|s| [format!("CKP_SLH_DSA_SHA2_{s}"), format!("CKP_SLH_DSA_SHAKE_{s}")])
+        {
+            assert!(matches!(verify(&set, MechanismType::SLH_DSA, &[0; 3], MSG, &[0; 3]), Some(Err(_))), "{set}");
+        }
+        macro_rules! ml_kem {
+            ($set:literal, $k:ty) => {{
+                let key = <$k>::from_seed([4u8; 64].into());
+                let public = key.encapsulation_key().to_bytes().to_vec();
+                assert!(encapsulate($set, &public).is_some(), $set);
+            }};
+        }
+        ml_kem!("CKP_ML_KEM_512", ml_kem::DecapsulationKey512);
+        ml_kem!("CKP_ML_KEM_768", ml_kem::DecapsulationKey768);
+        ml_kem!("CKP_ML_KEM_1024", ml_kem::DecapsulationKey1024);
+    }
+
     /// What the host encapsulates to an ML-KEM public key is what its private key decapsulates.
     #[test]
     fn ml_kem_encapsulates_to_the_key() {
