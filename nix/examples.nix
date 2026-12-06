@@ -7,6 +7,9 @@
   lib,
   self,
   cakeys,
+  # The newer kryoptic and swtpm (pkgs.nix).
+  kryoptic,
+  swtpm,
 }:
 let
   tpm2Module = "${pkgs.tpm2-pkcs11}/lib/libtpm2_pkcs11.so";
@@ -67,7 +70,7 @@ pkgs.runCommand "cakeys-examples"
       (python3.withPackages (p: [ p.python-pkcs11 ]))
     ];
     SOFTHSM_MODULE = "${pkgs.softhsm}/lib/softhsm/libsofthsm2.so";
-    KRYOPTIC_MODULE = "${pkgs.kryoptic}/lib/libkryoptic_pkcs11${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
+    KRYOPTIC_MODULE = "${kryoptic}/lib/libkryoptic_pkcs11${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
     TPM2_PKCS11_MODULE = tpm2Module;
     TPM2_TEST_ENV = ./tpm2-test-env.sh;
     CAKEYS_TOKEN_ENV_SH = ./token-env.sh;

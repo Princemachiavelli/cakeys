@@ -5,6 +5,8 @@
   pkgs,
   module,
   cakeys,
+  # The newer swtpm (pkgs.nix), the guest's TPM.
+  swtpm,
 }:
 let
   inherit (pkgs) lib;
@@ -52,7 +54,10 @@ let
     };
     # The usual host setup: /dev/tpmrm0 is tss:tss 0660; the ACL extends it.
     security.tpm2.enable = true;
-    virtualisation.tpm.enable = true;
+    virtualisation.tpm = {
+      enable = true;
+      package = swtpm;
+    };
     environment.systemPackages = [ pkgs.acl ];
     environment.etc."km/builds.nix".source = guestBuilds;
     virtualisation.additionalPaths = [ guestBuilds ];

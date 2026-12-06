@@ -29,13 +29,25 @@ let
 in
 rec {
   inherit linkerStdenv;
+  # kryoptic (nix/kryoptic, a newer release) and the software TPM, swtpm and libtpms
+  # (nix/swtpm.nix, nix/libtpms.nix, master past nixpkgs' snapshots). Not an overlay: each is
+  # handed to what tests on it (the crane build's tests, the examples, the demo, the apps, the
+  # VM's TPM, the dev shell), so no package of nixpkgs is rebuilt against them.
+  kryoptic = pkgs.callPackage ./nix/kryoptic/package.nix { };
+  libtpms = pkgs.callPackage ./nix/libtpms.nix { };
+  swtpm = pkgs.callPackage ./nix/swtpm.nix { libtpmsHead = libtpms; };
   # What users get (packages.default, the NixOS module's default, the apps): the build every check
   # and CI job builds, without running its test suites again.
   cakeys = cakeys-crane.unchecked;
   # The build with crane (nix/package-crane.nix) and its test suites: its dependencies built once
   # per Cargo.lock, so the checks (and their clippy and minimal builds) rebuild only cakeys' crates.
   cakeys-crane = pkgs.callPackage ./nix/package-crane.nix {
-    inherit msrvToolchain pkcs11Headers;
+    inherit
+      msrvToolchain
+      pkcs11Headers
+      kryoptic
+      swtpm
+      ;
     # Every derivation of it on the mold stdenv. Kani's own build (below) keeps the plain one.
     craneLib = craneLib.overrideScope (_: _: { stdenvSelector = linkerStdenv; });
     kani = if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then kani else null;
@@ -97,7 +109,10 @@ rec {
     withTests = true;
   };
   # The walkthrough of cakeys' main ideas on SoftHSM and kryoptic: apps.demo, checks.demo.
-  demo = pkgs.callPackage ./nix/demo.nix { inherit cakeys; };
+  demo = pkgs.callPackage ./nix/demo.nix { inherit cakeys kryoptic; };
   # The demo the checks run, on the crane build.
-  demo-crane = pkgs.callPackage ./nix/demo.nix { cakeys = cakeys-crane; };
+  demo-crane = pkgs.callPackage ./nix/demo.nix {
+    cakeys = cakeys-crane;
+    inherit kryoptic;
+  };
 }
