@@ -29,7 +29,8 @@ pub const PROFILE_FILES: &[(&str, &str)] = &[
     ("profiles/modules/kryoptic/1.5.5.toml", include_str!("../../../profiles/modules/kryoptic/1.5.5.toml")),
     // kryoptic 1.5.4, nixpkgs' release, re-probed on demand (its provenance record): it hides its
     // version as 1.5.5 does, and only the token's model ("v1", where 1.5.5 says "1.5.5") tells
-    // them apart. 1.5.5 comes first, so with no token to tell, its module rows are the ones used.
+    // them apart. 1.5.5 comes first, so with no token to tell, it is used, with the measured rows
+    // that both answer alike (resolution.rs, release_unknown).
     ("profiles/modules/kryoptic/1.5.4.toml", include_str!("../../../profiles/modules/kryoptic/1.5.4.toml")),
     ("profiles/modules/softhsm/2.7.toml", include_str!("../../../profiles/modules/softhsm/2.7.toml")),
     (

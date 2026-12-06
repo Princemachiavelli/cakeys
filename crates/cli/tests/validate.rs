@@ -202,6 +202,7 @@ fn the_gate_refuses_what_it_can_decide_and_says_what_it_cannot() {
         assert_said!(tpm, @"
         note: validate: 'tpm' (spec 'p-tpm') on token 'tpm': generation not decided: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no CKK_EC generation (deferred: capability)
         note: validate: token 'tpm' (keys.toml's provider): module profile tpm2-pkcs11/1.10+amd-ftpm chosen by provider alone: no module recorded yet, so neither its version nor its hardware is checked
+        note: validate: token 'tpm' (keys.toml's provider): module profiles tpm2-pkcs11/1.10+amd-ftpm, tpm2-pkcs11/1.10+swtpm fit equally and the hardware is not known here: using tpm2-pkcs11/1.10+amd-ftpm's module rows, its measured rows are not used (unknown); name the hardware in tokens.<token>.profiles, or the pair in tokens.<token>.moduleProfile
         ");
     } else {
         assert_eq!(tpm, "");
