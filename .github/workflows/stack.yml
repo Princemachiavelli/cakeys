@@ -1,0 +1,59 @@
+# Stacked pull requests (docs/DEVELOPMENT.md, "Stacked pull requests"): each based on the one
+# below it, so its diff, its review and its mutants (mutants.yml) are its own commits, and only
+# the one based on main runs checks.yml's heavy jobs.
+#
+# restack  when a pull request merges, the open ones based on its branch are based on its base
+#          instead, with a comment that says how to rebase them. main keeps a linear history,
+#          so its commits are not theirs: the rebase's push runs the full checks against main.
+# full     a pull request retargeted to main by hand, or labelled `full-ci`, gets checks.yml's
+#          full run on its branch. A run started with the workflow's own token raises no
+#          pull_request event, so this dispatches one.
+name: stack
+
+on:
+  pull_request:
+    types: [closed, edited, labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  restack:
+    if: >-
+      github.event.action == 'closed' && github.event.pull_request.merged
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MERGED: ${{ github.event.pull_request.head.ref }}
+      MERGED_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE: ${{ github.event.pull_request.base.ref }}
+      NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - run: |
+          gh pr list --base "$MERGED" --state open --json number -q '.[].number' | while read -r n; do
+            gh pr edit "$n" --base "$BASE"
+            gh pr comment "$n" --body "#$NUMBER merged, so this is now based on \`$BASE\`. Rebase it on that, dropping #$NUMBER's commits:
+
+          \`\`\`sh
+          git fetch origin && git rebase --onto origin/$BASE $MERGED_SHA
+          \`\`\`"
+          done
+  full:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.state == 'open'
+      && ((github.event.action == 'edited' && github.event.changes.base && github.base_ref == 'main')
+      || (github.event.action == 'labeled' && github.event.label.name == 'full-ci'))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - run: gh workflow run checks.yml --ref "$HEAD"
