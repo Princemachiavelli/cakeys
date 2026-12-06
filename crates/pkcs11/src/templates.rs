@@ -346,6 +346,16 @@ fn session_attributes(key: SessionKey) -> Vec<Attribute> {
             t.extend([Attribute::Sensitive(false), Attribute::Extractable(true)]);
             t
         }
+        SessionKey::KdfOutput => {
+            let mut t = secret(KeyType::GENERIC_SECRET);
+            t.extend([
+                Attribute::ValueLen(32.into()),
+                Attribute::Sign(true),
+                Attribute::Sensitive(true),
+                Attribute::Extractable(false),
+            ]);
+            t
+        }
         SessionKey::HostKek => {
             let mut t = secret(KeyType::AES);
             t.extend([Attribute::Sensitive(true), Attribute::Extractable(false), Attribute::Wrap(true)]);
@@ -390,6 +400,9 @@ pub fn rebind_copy(object: Object<'_>, commits: &[Commit]) -> Result<SessionTemp
     for c in commits {
         let usage = match c {
             Commit::Hmac(_) | Commit::Cmac => Attribute::Sign(true),
+            // Never computed in wrap-rebind (`wanted_commits`), which a generic secret identifies by
+            // its HMAC; a copy for it would have to derive.
+            Commit::KdfHkdf => Attribute::Derive(true),
             Commit::KcvEcb(_) => Attribute::Encrypt(true),
             Commit::KcvEcbDecrypt(_) => Attribute::Decrypt(true),
             Commit::Kw => Attribute::Wrap(true),
@@ -491,6 +504,7 @@ mod tests {
             (SessionKey::RebindKek, sealed),
             (SessionKey::RebindCopy, sealed),
             (SessionKey::KwInput, readable),
+            (SessionKey::KdfOutput, sealed),
             (SessionKey::HostKek, sealed),
             (SessionKey::TransportKey, public),
             (SessionKey::ExportKek, wrappable),

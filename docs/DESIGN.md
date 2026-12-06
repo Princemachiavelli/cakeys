@@ -49,6 +49,7 @@ CA-IDs per object.
 | `kcv-ecb` | AES, DES3 | the ECB encryption (`CKM_AES_ECB`, `CKM_DES3_ECB`) of one block: the first 16 (AES) or 8 (DES3) bytes of SHA-256(label) | `CKA_ENCRYPT` | the same tests, and `tpm2_aes_key_is_identified_by_its_kcv`, `des3_check_values_match_host_oracles` |
 | `kcv-ecb-dec` | AES, DES3 | the ECB *decryption* of such a block | `CKA_DECRYPT` | `aes_128_192_and_decrypt_only_match_host_oracles`, `des3_check_values_match_host_oracles` |
 | `kw` | AES | the RFC 3394 key wrap of a fixed key (SHA-256(label)) | `CKA_WRAP` | `aes_commitments_match_host_oracles` |
+| `kdf-hkdf` | generic secrets that are not extractable and do not sign | `CKM_HKDF_DERIVE` (`prfHashMechanism = CKM_SHA256`, extract and expand, a null salt (`CKF_HKDF_SALT_NULL`), the label as `pInfo`) into a session key (`CKO_SECRET_KEY`, `CKK_GENERIC_SECRET`, `CKA_VALUE_LEN = 32`, `CKA_TOKEN`, `CKA_EXTRACTABLE` false, `CKA_SIGN`, `CKA_SENSITIVE` true), then the `CKM_SHA256_HMAC` of the label under that key | `CKA_DERIVE`; not `CKA_SIGN`, not `CKA_EXTRACTABLE = true` | `derive_only_secrets_commit_through_hkdf`, `scheme_definitions_are_pinned` |
 | `piv-attestation` | private and public keys (YubiKey PIV) | a canonical digest of what the slot's attestation certificate asserts (§3.7), verified to the pinned Yubico root; one per realisation | the opt-in `attestation = true` (reading the certificates needs no login) | `fixture_chain_verifies_and_pins`, `the_yubico_roots_are_pinned`, `issuers_must_be_cas_within_their_path_length` |
 | `tpm-certify` | private keys on tpm2-pkcs11 tokens, and HMAC and generic secret keys through the store path | a canonical digest of the Name and the qualified Name that a native `TPM2_Certify` attests (§3.7). The host verifies it against a provisioned AK, and it is bound to the material: to a private key's SPKI, or to a secret key's HMAC commitment, which the certified object computes again. One per realisation | the opt-in `attestation = true`, the module's TCTI and store, and the PIN | `tpm2_keys_attest_their_tpm_residence`, `tpm2_each_token_pins_its_own_attestation`, `tpm2_attested_material_travels_to_a_second_hsm` |
 
@@ -65,6 +66,16 @@ CA-IDs per object.
   distinguishes them.
 - **Only mechanisms that the token offers are used.** If none fits, the result is *unsupported*
   (exit 15).
+- **`kdf-hkdf` is for the generic secret that nothing else identifies:** one that may only
+  derive. A key that signs has `commitment`, and an extractable key has wrap-rebind (§3.4), so
+  neither ever computes `kdf-hkdf`, and no identity recorded before the scheme existed changes.
+  The derived key is a session object that cannot leave the token, and the lock holds only the
+  SHA-256 of its MAC, as for every commitment. HKDF takes a generic secret as its base key
+  (PKCS#11 3.2, `CKM_HKDF_DERIVE`; kryoptic refuses AES and HMAC key types \[run\]), so an AES,
+  DES3 or `CKK_SHA*_HMAC` key that may only derive is still refused (17). `commitment` and
+  `kdf-hkdf` share no ID, so a spec that signs and a spec that may only derive, of one object, are
+  disjoint: the second is refused (14), even on the same material
+  (`a_derive_only_secret_never_links_to_a_signing_one`).
 - **Attestation schemes are computed only after an explicit opt-in** (`attestation = true` on the
   spec's token entry, §3.7), because they promise provenance signed by a TPM or a vendor from then
   on. Without the opt-in, a run that cannot attest
@@ -79,7 +90,7 @@ computes a weaker scheme only when the spec's declared usage attributes allow no
 | private and public keys | `rfc7093m4` | The host verifies it against the material that it hashes, and the private half proves possession (§3.6). |
 | certificates | `certhash`, then `rfc7093m4` | `certhash` pins the exact bytes. `rfc7093m4` only names the subject key, which renewed certificates share. |
 | data objects | `valuehash` | The SHA-256 of the content, equal to Nix's flat fixed-output hash. |
-| generic secret, `CKK_SHA*_HMAC` | `commitment` | An HMAC over the domain-separated label (§3.3), with the key type's hash. |
+| generic secret, `CKK_SHA*_HMAC` | `commitment`, then `kdf-hkdf` (generic secrets) | An HMAC over the domain-separated label (§3.3), with the key type's hash. `kdf-hkdf` MACs its label under a key that the token derives from the key, so it needs the token's HKDF. |
 | AES | `cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw` | CMAC is a PRF over the whole label. Each KCV exposes one ECB relation for a fixed block. `kw` needs the wrap of a fixed key. |
 | DES3 (`CKK_DES3`, 24 bytes) | `kcv-ecb`, `kcv-ecb-dec` | The same order as for AES. There is no `cmac` yet (`CKM_DES3_CMAC` needs a cryptoki patch, [OPEN.md](OPEN.md)), and AES key wrap does not apply. |
 
@@ -166,13 +177,13 @@ and a downgrade fails (exit 14): `downgrade_is_an_error`.
 |---|---|
 | `direct` | public keys, certificates, data objects (a hash of public material) |
 | `commitment` | secret keys whose declared usage attributes allow a commitment scheme that their declared `CKA_ALLOWED_MECHANISMS` (if any) also allows. Only those schemes are computed |
-| `wrap-rebind` | extractable secret keys without such attributes. The key is wrapped under a session KEK, and unwrapped as a session copy that allows every scheme of its type. The copy computes the commitments, and then both session objects are destroyed. This mode computes every scheme (AES: all four; DES3: both check values). |
+| `wrap-rebind` | extractable secret keys without such attributes. The key is wrapped under a session KEK, and unwrapped as a session copy that allows every scheme of its type. The copy computes the commitments, and then both session objects are destroyed. This mode computes every scheme (AES: all four; DES3: both check values; a generic secret: `commitment`, never `kdf-hkdf`). |
 
-A secret key that fits none of these modes is refused at validation (17). Such a key is not
-extractable, and either it has no usage attribute that a commitment scheme can use (derive-only,
-unwrap-only), or its declared `CKA_ALLOWED_MECHANISMS` allows none of the commitments that its
-attributes enable (only modes with a random IV). The message names the spec change that would make
-the key identifiable (`a_secret_key_without_a_reverifiable_identity_is_refused`).
+extractable, and either it has no usage attribute that a commitment scheme can use (unwrap-only,
+or derive-only other than a generic secret, which `kdf-hkdf` identifies), or its declared
+`CKA_ALLOWED_MECHANISMS` allows none of the commitments that its attributes enable (only modes
+with a random IV). The message names the spec change that would make the key identifiable
+(`a_secret_key_without_a_reverifiable_identity_is_refused`).
 
 **Weaker modes may have to come back** (they were removed from the schema before they were built). Such keys
 are common in real deployments, especially existing and legacy keys that cakeys did not create and
@@ -888,13 +899,13 @@ the values that determine each ID: the scheme name, the commitment label and the
 Definitions fix everything else:
 
 - **Scheme definitions are immutable.** A scheme name (`rfc7093m4`, `certhash`, `valuehash`,
-  `commitment`, `cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`) always denotes exactly the computation in
-  §3. A changed computation gets a *new* scheme name, never an edit. The known-answer test
-  `scheme_definitions_are_pinned` pins each one: the bytes every commitment scheme feeds the
-  token (for each key type that it takes: `kcv-ecb` and `kcv-ecb-dec` on AES and DES3), and the
-  `rfc7093m4` of fixed keys on every curve and RSA (including the canonical encoding). A new key
-  type under an existing scheme is an addition to its definition, never a change for the types
-  that it already took.
+  `commitment`, `cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`, `kdf-hkdf`) always denotes exactly the
+  computation in §3. A changed computation gets a *new* scheme name, never an edit. The
+  known-answer test `scheme_definitions_are_pinned` pins each one: the bytes every commitment
+  scheme feeds the token (for each key type that it takes: `kcv-ecb` and `kcv-ecb-dec` on AES and
+  DES3), and the `rfc7093m4` of fixed keys on every curve and RSA (including the canonical
+  encoding). A new key type under an existing scheme is an addition to its definition, never a
+  change for the types that it already took.
 - **The lock records everything else an ID depends on:** the object `type` (the key type and
   length feed the commitment label), the commitment label, the spec digest, and, as provenance,
   the module, the token, the provider and the cakeys version. A changed `keys.toml` is reported

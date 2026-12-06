@@ -27,12 +27,13 @@ const COMMIT_LABEL: &str = "cakeys probe: commitment";
 
 /// Returns the commitments that each secret key type offers, as the verbs compute them
 /// (`Commit`): an HMAC with each hash for a generic secret (the verbs use SHA-256, and the other
-/// hashes measure the mechanisms), an HMAC with its own hash for each hash-bound HMAC key type,
-/// four commitments for AES, and the check values (by encryption and by decryption) for Triple
-/// DES.
+/// hashes measure the mechanisms) and its `kdf-hkdf`, an HMAC with its own hash for each hash-bound
+/// HMAC key type, four commitments for AES, and the check values (by encryption and by decryption)
+/// for Triple DES.
 fn commit_plan() -> Vec<(Kt, Vec<Commit>)> {
     let hashes = [HmacHash::Sha1, HmacHash::Sha224, HmacHash::Sha256, HmacHash::Sha384, HmacHash::Sha512];
-    let mut plan = vec![(Kt::GenericSecret, hashes.map(Commit::Hmac).to_vec())];
+    let generic = hashes.map(Commit::Hmac).into_iter().chain([Commit::KdfHkdf]).collect();
+    let mut plan = vec![(Kt::GenericSecret, generic)];
     for (kt, hash) in [
         (Kt::Sha1Hmac, HmacHash::Sha1),
         (Kt::Sha224Hmac, HmacHash::Sha224),

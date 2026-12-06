@@ -128,7 +128,12 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
 /// Returns every commitment by which the lock may record a secret key of the key type of `t`.
 fn commits_of(t: &Target) -> Vec<Commit> {
     let Some(kt) = t.object.key_type() else { return vec![] };
-    block_commits(kt).map_or_else(|| HmacHash::for_key_type(kt).map(Commit::Hmac).into_iter().collect(), <[_]>::to_vec)
+    if let Some(all) = block_commits(kt) {
+        return all.to_vec();
+    }
+    let hmac = HmacHash::for_key_type(kt).map(Commit::Hmac);
+    // A generic secret that may only derive is recorded by `kdf-hkdf`.
+    hmac.into_iter().chain((kt == cakeys_core::types::KeyType::GenericSecret).then_some(Commit::KdfHkdf)).collect()
 }
 
 /// Computes the commitment `c` of the secret key `key` over `input`, as a token computes it.
@@ -166,7 +171,7 @@ fn host_commit(c: Commit, key: &[u8], input: &[u8]) -> Option<Vec<u8>> {
                     let mut out = vec![0u8; input.len() + 8];
                     <$kw as aes_kw::cipher::KeyInit>::new_from_slice(key).ok()?.wrap_key(input, &mut out).ok()?.to_vec()
                 }
-                Commit::Hmac(_) => return None,
+                Commit::Hmac(_) | Commit::KdfHkdf => return None,
             }
         }};
     }
@@ -176,6 +181,13 @@ fn host_commit(c: Commit, key: &[u8], input: &[u8]) -> Option<Vec<u8>> {
         Commit::Hmac(HmacHash::Sha256) => hmac_of!(sha2::Sha256),
         Commit::Hmac(HmacHash::Sha384) => hmac_of!(sha2::Sha384),
         Commit::Hmac(HmacHash::Sha512) => hmac_of!(sha2::Sha512),
+        Commit::KdfHkdf => {
+            let mut derived = zeroize::Zeroizing::new([0u8; 32]);
+            hkdf::Hkdf::<sha2::Sha256>::new(None, key).expand(input, derived.as_mut()).ok()?;
+            let mut m = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(derived.as_ref()).ok()?;
+            hmac::Mac::update(&mut m, input);
+            hmac::Mac::finalize(m).into_bytes().to_vec()
+        }
         Commit::KcvEcb(BlockCipher::Des3) | Commit::KcvEcbDecrypt(BlockCipher::Des3) => {
             use des::cipher::{BlockCipherDecrypt as _, BlockCipherEncrypt as _};
             let cipher = <des::TdesEde3 as des::cipher::KeyInit>::new_from_slice(key).ok()?;
@@ -258,6 +270,28 @@ mod tests {
         assert_eq!(kcv.input(id::DEFAULT_COMMITMENT_LABEL, t.object.cfg()), digest[..16].to_vec());
     }
 
+    /// The host's `kdf-hkdf` is HKDF-SHA-256 (a null salt, the label as the info, 32 bytes) and
+    /// then HMAC-SHA-256 of the label under the result: the known answer is Python's `hmac` and
+    /// `hashlib` on the same inputs. A generic secret that may only derive is checked by it.
+    #[test]
+    fn a_derive_only_secret_is_its_kdf_commitment() {
+        let cfg = config("class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_GENERIC_SECRET\"\nvalueLen = 32");
+        let t = Target::new(&cfg, "s", "t").unwrap();
+        let key = [7u8; 32];
+        let out =
+            host_commit(Commit::KdfHkdf, &key, &Commit::KdfHkdf.input(id::DEFAULT_COMMITMENT_LABEL, t.object.cfg()));
+        assert_eq!(
+            cakeys_core::hex::encode(&out.unwrap()),
+            "9bc65c83bfac406e3e9f81762058a8e48f8b2badcaa145a27ca42719c09e6b3b"
+        );
+        let lock = pinning(&t, &[(Commit::KdfHkdf, &key)]);
+        assert_eq!(
+            lock.objects["k"].ids.get("kdf-hkdf").map(ToString::to_string).as_deref(),
+            Some("sha256-gj32fS/DagXEb8ZsWPrm2hBR+KB34PJ8SLtS1Mjf9bc=")
+        );
+        assert!(checked(&t, &lock, &key).is_ok());
+        assert!(matches!(checked(&t, &lock, &[8u8; 32]), Err(KmError::HashMismatch { .. })));
+    }
     /// HMAC keys of each hash, AES keys of each size and DES3 keys are each checked by the
     /// commitment of their key type.
     #[test]

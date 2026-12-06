@@ -63,7 +63,9 @@ impl<'a> Target<'a> {
                 // extractable) computes all of them.
                 (Some(all), d) if d.is_empty() => all.iter().map(|c| c.scheme()).collect(),
                 (Some(_), d) => d.iter().map(|c| c.scheme()).collect(),
-                (None, _) => vec![Scheme::Commitment],
+                // The HMAC, or `kdf-hkdf` for a key that may only derive; wrap-rebind computes the
+                // HMAC.
+                (None, d) => d.first().map_or_else(|| vec![Scheme::Commitment], |c| vec![c.scheme()]),
             },
         }
     }
@@ -377,6 +379,7 @@ pub fn plan_mode(t: &Target) -> Result<Mode> {
             // are not implemented: docs/DESIGN.md §3.4.
             let bits: Vec<&str> = match block_commits(kt) {
                 Some(all) => all.iter().map(|c| c.usage()).collect(),
+                None if kt == Kt::GenericSecret => vec!["CKA_SIGN", "CKA_DERIVE"],
                 None => vec!["CKA_SIGN"],
             };
             return Err(KmError::Validation(format!(
@@ -408,6 +411,11 @@ fn enabled_commits(t: &Target) -> Vec<Commit> {
         Some(all) => all.iter().copied().filter(|c| on(c.usage())).collect(),
         None => match t.object.key_type().and_then(HmacHash::for_key_type) {
             Some(hash) if on("CKA_SIGN") => vec![Commit::Hmac(hash)],
+            // A generic secret that may only derive, and that wrap-rebind cannot copy: the one key
+            // `kdf-hkdf` is for, so no key that another mode identifies ever changes its scheme.
+            Some(_) if t.object.key_type() == Some(Kt::GenericSecret) && on("CKA_DERIVE") && !on("CKA_EXTRACTABLE") => {
+                vec![Commit::KdfHkdf]
+            }
             _ => vec![],
         },
     }
@@ -638,5 +646,42 @@ mod tests {
         assert!(matches!(&e, KmError::Validation(m) if m.contains("allows none of the commitments")), "{e}");
         let extractable = "CKA_SIGN = true, CKA_EXTRACTABLE = true";
         assert_eq!(plan(&format!("{extractable}, {gcm}")).unwrap().1, Mode::WrapRebind);
+    }
+
+    /// `kdf-hkdf` identifies only a generic secret that may derive and that nothing else
+    /// identifies: one that neither signs nor is extractable. A key that signs keeps its HMAC, an
+    /// extractable one keeps wrap-rebind, so no lock that already records such a key changes. A
+    /// derive-only AES or HMAC-typed key is still refused (17), and the refusal names `CKA_DERIVE`
+    /// only for a generic secret.
+    #[test]
+    fn only_a_derive_only_generic_secret_commits_through_hkdf() {
+        let plan = |kt: &str, attrs: &str| {
+            let cfg = crate::testing::load_config(&format!(
+                "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.k]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"{kt}\"\n\
+                 valueLen = 32\n\n[specs.s]\nobject = \"k\"\nattributes = {{ {attrs} }}\n\
+                 tokens.t = {{ locator = {{ CKA_LABEL = \"x\" }}, origin = \"adopt\" }}\n"
+            ))?;
+            let t = Target::new(&cfg, "s", "t")?;
+            Ok::<_, KmError>((declared_commits(&t), plan_mode(&t)?, t.schemes()))
+        };
+        let g = "CKK_GENERIC_SECRET";
+        let derive = "CKA_DERIVE = true, CKA_EXTRACTABLE = false";
+        assert_eq!(plan(g, derive).unwrap(), (vec![Commit::KdfHkdf], Mode::Commitment, vec![Scheme::KdfHkdf]));
+        let signs = plan(g, &format!("{derive}, CKA_SIGN = true")).unwrap();
+        assert_eq!(signs, (vec![Commit::Hmac(HmacHash::Sha256)], Mode::Commitment, vec![Scheme::Commitment]));
+        let extractable = plan(g, "CKA_DERIVE = true, CKA_EXTRACTABLE = true").unwrap();
+        assert_eq!(extractable, (vec![], Mode::WrapRebind, vec![Scheme::Commitment]));
+        for kt in ["CKK_AES", "CKK_SHA256_HMAC"] {
+            let e = plan(kt, derive).unwrap_err();
+            assert!(matches!(&e, KmError::Validation(m) if !m.contains("CKA_DERIVE")), "{kt}: {e}");
+        }
+        let e = plan(g, "CKA_EXTRACTABLE = false").unwrap_err();
+        assert!(matches!(&e, KmError::Validation(m) if m.contains("CKA_DERIVE")), "{e}");
+        // The key itself runs only the derivation (the derived key computes the HMAC), so that is
+        // the mechanism that its allowed list must name.
+        let allowed = |m: &str| format!("{derive}, CKA_ALLOWED_MECHANISMS = [\"{m}\"]");
+        assert_eq!(plan(g, &allowed("CKM_HKDF_DERIVE")).unwrap().1, Mode::Commitment);
+        let e = plan(g, &allowed("CKM_SHA256_HMAC")).unwrap_err();
+        assert!(matches!(&e, KmError::Validation(m) if m.contains("allows none of the commitments")), "{e}");
     }
 }

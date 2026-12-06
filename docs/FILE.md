@@ -132,10 +132,10 @@ name, as [CONFIG.md](CONFIG.md) already says for any object.
 - A private key is identified by `rfc7093m4` of the SPKI derived from the file's key, which
   is computed already (`plaintext::spki_of_pkcs8`). After the import, the token's own public
   half has to hash to the same value.
-- A secret key's commitments (`cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`, HMAC) are computed on the
-  host from the plaintext, under the object's commitment label. The token then has to compute
-  the same ones. Built in `cakeys_pkcs11::ops::check_identity`: the host
-  side of each scheme, using RustCrypto's `aes`, `cmac`, `hmac` and `des`. Once a first token
+- A secret key's commitments (`cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`, HMAC, `kdf-hkdf`) are
+  computed on the host from the plaintext, under the object's commitment label. The token then
+  has to compute the same ones. Built in `cakeys_pkcs11::ops::check_identity`: the host side of
+  each scheme, using RustCrypto's `aes`, `cmac`, `hmac`, `hkdf` and `des`. Once a first token
   has pinned a secret key, its file is checked against those commitments before any later
   import writes it, as a private key's is. On its first use the lock pins nothing to check yet,
   and the first token's own commitments pin it.

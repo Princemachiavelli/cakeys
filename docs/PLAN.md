@@ -1,6 +1,7 @@
 # Plan: PKCS#11 spec coverage review and boot-chain integration tests
 
-Two pieces of work, planned 2026-11-14. Built: A1 (2026-11-15) and A3 (p11-fault).
+Two pieces of work, planned 2026-11-14. Built: A1 (2026-11-15), A3 (p11-fault) and A5's
+`kdf-hkdf` scheme (2026-12-05).
 
 - **Part A** reviews how much of PKCS#11 3.2 cakeys implements, handles or deliberately
   refuses, and turns the answer into data and tests.
@@ -234,6 +235,18 @@ commit to it: derive from the key under a fixed label into a sealed, sign-only s
 MAC the label with that, hash the MAC. That is a new scheme with a frozen definition per KDF
 (a name such as `kdf-hkdf`), ranked with the other commitments, and the probe rows say which
 tokens can compute it. The camigrate planner reads the same rows for derive-based transport.
+
+**Built: the `kdf-hkdf` scheme** (2026-12-05), defined in [DESIGN.md §3.1](DESIGN.md#31-schemes):
+`CKM_HKDF_DERIVE` with SHA-256, a null salt and the label as the info, into a sealed sign-only
+session key that MACs the label with `CKM_SHA256_HMAC`. Only a generic secret that may derive and
+neither signs nor is extractable takes it, so no identity recorded before changes; HKDF takes
+no AES or HMAC-typed base key (kryoptic: `CKR_KEY_TYPE_INCONSISTENT` \[run\]), so those stay
+refused (17). caprobe's commitment probe writes `commit.kdf-hkdf.CKK_GENERIC_SECRET.*` rows:
+yes on kryoptic, none on SoftHSM, which has no HKDF. caprobe's `probe_kdfs` already writes
+`derive.*` rows for HKDF, the `CONCATENATE_*` family, XOR, extract and
+`CKM_AES_CBC_ENCRYPT_DATA`. **Not built:** probes of the SP 800-108 KDFs,
+`CKM_AES_ECB_ENCRYPT_DATA` and `CKM_ECDH1_DERIVE` with a KDF, and commitments through any KDF
+other than HKDF.
 
 **Define KDF operations in keys.toml: no, with one parked exception.**
 
