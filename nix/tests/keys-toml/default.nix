@@ -1388,14 +1388,22 @@ let
             --pin "$CAKEYS_TEST_PIN" --keypairgen --key-type EC:prime256v1 --label adopted >/dev/null
         '';
       };
-  # A consumer of the built token: each spec's check, on a writable copy of it.
-  softhsmChecked = pkgs.runCommand "cakeys-softhsm-token-checked" { } ''
-    ${softhsmToken.tokenSetup "$PWD"}
-    ${lib.concatMapStringsSep "\n" (
-      s: "${softhsmToken.specs.${s}.check} >/dev/null"
-    ) softhsmToken.specNames}
-    echo "keys-toml: the SoftHSM token's ${toString (builtins.length softhsmToken.specNames)} specs check" | tee $out
-  '';
+  # A consumer of the built token: each spec's check, on a writable copy of it, requiring the
+  # specs' features (none: the token is in the store).
+  softhsmChecked =
+    pkgs.runCommand "cakeys-softhsm-token-checked"
+      {
+        requiredSystemFeatures = lib.concatMap (
+          s: softhsmToken.specs.${s}.requiredSystemFeatures
+        ) softhsmToken.specNames;
+      }
+      ''
+        ${softhsmToken.tokenSetup "$PWD"}
+        ${lib.concatMapStringsSep "\n" (
+          s: "${softhsmToken.specs.${s}.check} >/dev/null"
+        ) softhsmToken.specNames}
+        echo "keys-toml: the SoftHSM token's ${toString (builtins.length softhsmToken.specNames)} specs check" | tee $out
+      '';
   failed = builtins.filter (t: !t.ok) allTests;
   # The random configurations, for `cakeys validate`: one JSON file, made while Nix evaluates.
   randomConfigs = builtins.toFile "keys-toml-random-configs.json" (

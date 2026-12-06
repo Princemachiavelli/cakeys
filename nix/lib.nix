@@ -51,19 +51,8 @@
     `<config name>.lock` in the directory they run in, or the tool's own `--lock`; never the
     `lock` given here, which is read from the store.
 
-    `_keyring.<token>` is what keys.toml places on a token (nix/keyring.nix):
-
-      specNames      the specs with a pair on it
-      specs.<spec>   the pair's object view (as `keys.<object> { token; spec; }`: type, id,
-                     check, ...) with its `object`, `locator`, the spec's `attributes`, and the
-                     pair's `origin` ("adopt" when keys.toml gives none)
-      softhsm { softhsm ? pkgs.softhsm, setup ? "" }
-                     the token on SoftHSM, made in one build for tests: create, camigrate's
-                     file imports, `setup` (shell that puts adopted objects there), lock of the
-                     adopted, check. It is this keyring, on that token's keys.toml and lock, with
-                     `tokenDir`, `config`, `lock`, and `tokenSetup dir` (shell: a writable copy
-                     in dir, SOFTHSM2_CONF and the PIN set for the checks). Throwaway keys: born
-                     in a build, the store holds them.
+    `_keyring.<token>`: the token's specs and its SoftHSM test token (nix/keyring.nix;
+    docs/CAKEYS.md, "A token's keyring").
 
     `_tools` and `_keyring` are named outside keys.toml's names (`[A-Za-z0-9][A-Za-z0-9_-]*`),
     so no object shadows them.

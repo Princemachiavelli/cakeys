@@ -228,7 +228,7 @@ rec {
                 softhsm_conf $out
                 softhsm_init ${escapeShellArg label}
                 cp ${file} $out/keys.toml
-                # Throwaway keys: cakeys writes their lock inside the build.
+                # The lock is written inside the build.
                 export CAKEYS_CONFIG=$out/keys.toml CAKEYS_LOCK=$out/keys.lock \
                   CAKEYS_ALLOW_NIX_STORE_KEYS=1 CAKEYS_TEST_PIN=1234 \
                   CAKEYS_TEST_MODULE=${module} CAKEYS_TEST_TOKEN=${escapeShellArg label}
@@ -261,16 +261,19 @@ rec {
         else
           removeAttrs keyring [ "softhsm" ]
           // {
+            # The token is in the store: a consumer needs no builder's system feature.
+            specs = builtins.mapAttrs (_: v: v // { requiredSystemFeatures = [ ]; }) keyring.specs;
             tokenDir = "${built}/softhsm-tokens";
             config = "${built}/keys.toml";
             lock = "${built}/keys.lock";
             # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF, the
-            # PIN (1234; SO PIN 5678) and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks.
+            # PIN (1234; SO PIN 5678) and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR
+            # is shell, put inside double quotes (`$PWD`).
             tokenSetup = dir: ''
               source ${./token-env.sh}
-              softhsm_conf ${dir}
-              cp -r ${built}/softhsm-tokens/. ${dir}/softhsm-tokens
-              chmod -R u+w ${dir}/softhsm-tokens
+              softhsm_conf "${dir}"
+              cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
+              chmod -R u+w "${dir}/softhsm-tokens"
               export CAKEYS_TEST_PIN=1234 CAKEYS_ALLOW_NIX_STORE_KEYS=1
             '';
           };
