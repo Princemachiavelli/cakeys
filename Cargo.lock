@@ -468,6 +468,7 @@ name = "caprobe"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "aes-gcm",
  "aes-kw",
  "anyhow",
  "base64",
@@ -476,10 +477,12 @@ dependencies = [
  "cakeys-names",
  "cakeys-pkcs11",
  "cakeys-profile",
+ "cbc",
  "clap",
  "clap_complete",
  "cmac",
  "cryptoki",
+ "ctr",
  "des",
  "expect-test",
  "getrandom 0.4.3",

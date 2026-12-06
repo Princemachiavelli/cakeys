@@ -17,6 +17,12 @@ Status:
   caprobe. `CKM_RSA_X_509` is checked by RSAVP1 (`rsa_raw`, with the `rsa` crate's `hazmat`
   feature, enabled for caprobe only). The 12 `[untested]` entries of the three software
   profiles are gone. EdDSA on an Ed448 key is now the only signer without a host verifier.
+- Tier 2 step 8 is done. Each mode variant carries its `HostMode`. After the round trip on the
+  generated key, `crypt_row` imports a key with a known value, and `host_crypt` checks that the
+  module's ciphertext equals `host_encrypt`'s and that the module decrypts the host's
+  ciphertext. `host_encrypt` is pinned to the NIST SP 800-38A vectors. The 8 `crypt.CKM_AES_*`
+  rows of SoftHSM and kryoptic are now `host`. A bound key (kmsp11) is not imported, so its
+  rows stay `unverified`.
 - The aws-cloudhsm and kmsp11 rows move when those profiles are probed again
   (`profiles/REPROBE.toml` already lists all four).
 
