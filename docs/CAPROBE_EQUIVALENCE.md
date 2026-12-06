@@ -38,8 +38,11 @@ Status:
   the host. No row in this plan needed a second token.
 - Remaining `unverified` rows after the software re-probe: SoftHSM 0. kryoptic 13, all
   `commit.hmac-*` on hash-bound HMAC key types that kryoptic does not import at that length.
-- The aws-cloudhsm, kmsp11, AMD fTPM and YubiKey rows move when those profiles are probed
-  again. `profiles/REPROBE.toml` lists all six (the last two since 47d8233).
+- The six hardware and cloud profiles were probed again, and `profiles/REPROBE.toml` is empty.
+  Both aws-cloudhsm profiles have no `unverified` row left: every import, unwrap, commitment and
+  AES mode row is the host's yes. The AMD fTPM and YubiKey lose their `[untested]` SHA-1 and raw
+  RSA signers. kmsp11 is unchanged except for the refusals' `rv`, since its keys are bound and
+  take none of these checks. No row on any device became a no.
 
 ## The problem
 
