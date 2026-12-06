@@ -30,16 +30,19 @@ so run the repository's scripts through `nix develop -c`.
 - **At the end of a piece of work:** run the tiers below. T0 must pass. T1 and T2 must be run, or
   recorded as not run.
 - **CI** runs on GitHub Actions, on x86_64 Linux, for pushes to `main`, for pull requests, and by
-  hand. `.github/workflows/checks.yml` builds every check once, on three runners:
-  `.#checks-no-vm` (every check except the VM tests, the fuzz run and Kani) after
-  `nix flake check --no-build` has evaluated every output; `.#checks-vm` (the VM tests and the fuzz
-  run) on a runner with KVM; and Kani on a runner of its own. One list in flake.nix (`vmChecks`)
-  makes the split, and `checks.ci-jobs` fails when the workflow does not build each part exactly
-  once. The jobs run Determinate Nix (determinate-nix-action, pinned to a commit) with the Magic
-  Nix Cache.
+  hand. `.github/workflows/checks.yml` builds every check once, on separate runners that all
+  start at once: `.#checks-light` (every check except the test suites, the VM tests, the fuzz run
+  and Kani) after `nix flake check --no-build` has evaluated every output; `tests-1` and `tests-2`,
+  each a slice of the crane build's test suites on test binaries built the same way, so that a
+  slice compiles nothing of its own; `.#checks-vm` (the VM tests and the fuzz run) on a runner
+  with KVM; and Kani on a runner of its own. No check but the slices waits for the test suites:
+  the others run the tools from `packages.cakeys`, the build without its check phase. Two lists in
+  flake.nix (`vmChecks`, `testChecks`) make the split, and `checks.ci-jobs` fails when the
+  workflow does not build each part exactly once. The jobs run Determinate Nix
+  (determinate-nix-action, pinned to a commit) with the Cachix cache.
 - **Stacked pull requests.** A pull request that builds on another one is based on that one's
   branch, not on `main`, so that its diff, its review and its mutants are its own commits. Every
-  pull request runs `light` (`.#checks-no-vm`). `vm`, `kani` and `darwin` run only on the pull
+  pull request runs `light` and the test slices. `vm`, `kani` and `darwin` run only on the pull
   request based on `main`, which is the next to merge, or on one labelled `full-ci`. Higher in a
   stack, they skip with a notice. When a pull request merges, `.github/workflows/stack.yml` bases
   the ones on its branch on its base, and comments with the rebase that drops the merged commits
@@ -137,8 +140,8 @@ what it needs, and when it must pass.
 
 | Tier | What | Needs | Must pass |
 |---|---|---|---|
-| T0 | `.#checks-no-vm`. It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each security promise of the documents that say what the tools guarantee names its tests in the test plan `docs/claims.toml`). It holds `test-count` (each test binary keeps the tests that `nix/test-count.toml` gives it), `source-lint` (`cargo xtask tidy`: the policies over the Rust sources that no type, visibility or clippy lint holds) and `mutants-scopes`. It holds `provenance`: each hardware or cloud artifact is the file that its provenance record names, or `profiles/REPROBE.toml` lists it. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
-| T1 | `.#checks-vm`: the NixOS VM tests and the fuzz smoke run. On a pull request, the token tier of the mutation gate is also T1 | Linux with KVM | before a merge, or within a day after it. When T1 fails, the fix is a new commit, and it comes before other work |
+| T0 | `.#checks-no-vm` (in CI, `light` and the test slices `tests-1` and `tests-2`). It holds the crane build with its software-token suites (SoftHSM, kryoptic, p11-kit, swtpm, the fault shim), clippy, rustdoc, formatting, `doc-references` and `claims` (each security promise of the documents that say what the tools guarantee names its tests in the test plan `docs/claims.toml`). It holds `test-count` (each test binary keeps the tests that `nix/test-count.toml` gives it), `source-lint` (`cargo xtask tidy`: the policies over the Rust sources that no type, visibility or clippy lint holds) and `mutants-scopes`. It holds `provenance`: each hardware or cloud artifact is the file that its provenance record names, or `profiles/REPROBE.toml` lists it. It holds `fuzz-lock` and `kani-library-lock`, which check that the second lockfiles still match: `fuzz/Cargo.lock` must hold what the fuzz crate needs at the versions of `Cargo.lock`, and `nix/kani/library-Cargo.lock` must be the Kani nightly's own (a drifted `fuzz/Cargo.lock` kept the `vm` job failing from 38967ae to 61b7000). On a pull request, the `unit` job of `.github/workflows/mutants.yml` is also T0 | Linux, no hardware | before a merge to `main` |
+| T1 | `.#checks-vm`: the NixOS VM tests and the fuzz smoke run. The token tier of the mutation gate, run daily on `main`, is also T1 | Linux with KVM | before a merge, or within a day after it. When T1 fails, the fix is a new commit, and it comes before other work |
 | T2 | the YubiKey, AMD fTPM, Cloud KMS and CloudHSM suites and probes (`nix run .#coverage-full`, `scripts/cloud/*.sh`) | the device, or a cloud account that bills | on a schedule or before a release, and recorded in the artifact's [provenance record](CAPROBE.md#provenance) |
 
 - **A change does not merge while T0 fails.** On macOS, single Linux checks build locally through

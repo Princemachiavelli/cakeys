@@ -1,14 +1,18 @@
-# CI: every flake check, split over three runners so none waits on or shares memory with
-# another (flake.nix, `vmChecks`). `light` builds every check that needs no VM, no fuzz run and
-# no Kani (the crane build with its token suites, clippy, rustdoc, formatting, cargo-deny, MSRV,
-# the demo, the SoftHSM repros, ...) and evaluates every output; `vm` the NixOS VM tests and
-# the fuzz smoke run; `kani` the Kani proofs, up to 5.7 GB each (nix/package-crane.nix); `darwin`
-# every check that needs no VM, on an aarch64 macOS runner. The other three run on x86_64 Linux.
+# CI: every flake check, split over runners so none waits on or shares memory with another
+# (flake.nix, `vmChecks`, `testChecks`). `tests-1` and `tests-2` each run a slice of the crane
+# build's test suites, on test binaries both build the same way (checks.nix); `light` builds every
+# other check that needs no VM, no fuzz run and no Kani (the tools, clippy, rustdoc, formatting,
+# cargo-deny, MSRV, the demo, the examples, the SoftHSM repros, ...) and evaluates every output;
+# `vm` the NixOS VM tests and the fuzz smoke run; `kani` the Kani proofs, up to 5.7 GB each
+# (nix/package-crane.nix); `darwin` every check that needs no VM, the test slices included, on an
+# aarch64 macOS runner. The others run on x86_64 Linux. Every job starts at once: what two of them
+# build alike (the dependencies, the tools, the test binaries) each builds, or substitutes from
+# Cachix when an earlier run pushed it, rather than waiting on a job that builds it first.
 #
 # Stacked pull requests (each based on the one below it, docs/DEVELOPMENT.md): every one runs
-# `light`; `vm`, `kani` and `darwin` run only on the one based on main, the next to merge, or on
-# one labelled `full-ci`. stack.yml starts that full run when a pull request is retargeted to
-# main or labelled.
+# `light` and the test slices; `vm`, `kani` and `darwin` run only on the one based on main, the
+# next to merge, or on one labelled `full-ci`. stack.yml starts that full run when a pull request
+# is retargeted to main or labelled.
 name: checks
 
 on:
@@ -31,22 +35,29 @@ jobs:
       matrix:
         include:
           - job: light
-            build: .#checks-no-vm
+            build: .#checks-light
+          - job: tests-1
+            build: .#checks.x86_64-linux.tests-1
+          - job: tests-2
+            build: .#checks.x86_64-linux.tests-2
           - job: vm
             build: .#checks-vm
+            heavy: true
           - job: kani
             build: .#checks.x86_64-linux.kani
+            heavy: true
           # Without this job no check ran on darwin, and the darwin build stayed broken unseen.
           - job: darwin
             build: .#packages.aarch64-darwin.checks-no-vm
             os: macos-latest
+            heavy: true
     name: ${{ matrix.job }}
     runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 300
     env:
       # A heavy job on a pull request higher in a stack: skipped (above).
       SKIP: >-
-        ${{ github.event_name == 'pull_request' && matrix.job != 'light' && github.base_ref != 'main'
+        ${{ github.event_name == 'pull_request' && matrix.heavy && github.base_ref != 'main'
         && !contains(github.event.pull_request.labels.*.name, 'full-ci') }}
     steps:
       - name: Skipped higher in a stack

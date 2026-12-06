@@ -97,12 +97,13 @@
           inherit system pkgs local;
           inherit (pkgs.stdenv.hostPlatform) isLinux;
           treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
-          # The integration tests run the crane build (nix/package-crane.nix), as every check does.
+          # The integration tests run the crane build (nix/package-crane.nix) without its check
+          # phase, as every check does: the VM job runs no test suite of its own.
           mkTest =
             kind:
             import ./nix/test.nix {
               inherit pkgs kind;
-              cakeys = local.cakeys-crane;
+              inherit (local) cakeys;
               module = self.nixosModules.default;
             };
         }
@@ -151,6 +152,11 @@
             "module"
             "tpm"
           ];
+          # The test slices (checks.nix), a Linux job each; darwin builds them in checks-no-vm.
+          testChecks = [
+            "tests-1"
+            "tests-2"
+          ];
         in
         {
           default = local.cakeys;
@@ -196,10 +202,14 @@
               "kani"
             ]
           );
-          # Every check that needs no VM, no fuzz run and no Kani, and the VM tests with the fuzz
-          # run: two of CI's three jobs, Kani the third.
+          # Every check that needs no VM, no fuzz run and no Kani (darwin's job), and the same
+          # without the test slices (Linux's `light` job, beside a job per slice); the VM tests
+          # with the fuzz run (the `vm` job). Kani has a job of its own.
           checks-no-vm = pkgs.linkFarm "checks-no-vm" (
             builtins.removeAttrs self.checks.${system} (vmChecks ++ [ "kani" ])
+          );
+          checks-light = pkgs.linkFarm "checks-light" (
+            builtins.removeAttrs self.checks.${system} (vmChecks ++ testChecks ++ [ "kani" ])
           );
           checks-vm = pkgs.linkFarm "checks-vm" (
             lib.filterAttrs (name: _: builtins.elem name vmChecks) self.checks.${system}
@@ -286,9 +296,10 @@
             swtpm
             ;
           kani-library-lock = local.kani.libraryLock;
-          # Every check runs the crane build (packages.cakeys-crane).
-          cakeys = local.cakeys-crane;
-          demo = local.demo-crane;
+          # The crane build (packages.cakeys-crane) for its test slices, lints and reports, and
+          # its binaries (packages.cakeys) for every check that runs them.
+          crane = local.cakeys-crane;
+          inherit (local) cakeys demo;
         }
       );
 

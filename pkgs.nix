@@ -110,9 +110,4 @@ rec {
   };
   # The walkthrough of cakeys' main ideas on SoftHSM and kryoptic: apps.demo, checks.demo.
   demo = pkgs.callPackage ./nix/demo.nix { inherit cakeys kryoptic; };
-  # The demo the checks run, on the crane build.
-  demo-crane = pkgs.callPackage ./nix/demo.nix {
-    cakeys = cakeys-crane;
-    inherit kryoptic;
-  };
 }
