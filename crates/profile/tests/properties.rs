@@ -79,6 +79,7 @@ fn mechanism(key: &str) -> Option<String> {
         ["commit", "kcv-ecb" | "kcv-ecb-dec", "CKK_DES3", ..] => "CKM_DES3_ECB".into(),
         ["commit", "kcv-ecb" | "kcv-ecb-dec", ..] => "CKM_AES_ECB".into(),
         ["commit", "kw", ..] => "CKM_AES_KEY_WRAP".into(),
+        ["commit", "kdf-hkdf", ..] => "CKM_HKDF_DERIVE".into(),
         ["commit", hmac, ..] => {
             format!("CKM_{}_HMAC", hmac.strip_prefix("hmac-")?.to_uppercase().replace("SHA1", "SHA_1"))
         }

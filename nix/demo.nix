@@ -22,7 +22,7 @@ let
     runtimeEnv = {
       SOFTHSM_MODULE = "${pkgs.softhsm}/lib/softhsm/libsofthsm2.so";
       KRYOPTIC_MODULE = "${pkgs.kryoptic}/lib/libkryoptic_pkcs11${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
-      CAKEYS_LIB = ./lib.nix;
+      CAKEYS_LIB = "${import ./lib-source.nix { inherit (pkgs) lib; }}/lib.nix";
       # nixpkgs' lib, which nix/lib.nix takes.
       CAKEYS_NIXPKGS_LIB = builtins.path {
         path = pkgs.path + "/lib";

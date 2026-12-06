@@ -88,6 +88,9 @@ pub fn session_templates(
         out.push(session(SessionKey::RebindKek));
         out.push(rebind_copy(t.object, &commits)?);
     }
+    if commits.contains(&Commit::KdfHkdf) {
+        out.push(session(SessionKey::KdfOutput));
+    }
     if commits.contains(&Commit::Kw) {
         out.push(session(SessionKey::KwInput));
     }

@@ -6,8 +6,8 @@ baseline = "pkcs11-3.2"
 
 [summary]
 gap = 53
-out-of-scope = 794
-used = 250
+out-of-scope = 793
+used = 251
 
 [functions]
 C_AsyncComplete = "out-of-scope"
@@ -61,7 +61,7 @@ C_GetMechanismInfo = "used"
 C_GetMechanismList = "used"
 C_GetObjectSize = "out-of-scope"
 C_GetOperationState = "out-of-scope"
-C_GetSessionInfo = "out-of-scope"
+C_GetSessionInfo = "used"
 C_GetSessionValidationFlags = "out-of-scope"
 C_GetSlotInfo = "out-of-scope"
 C_GetSlotList = "used"

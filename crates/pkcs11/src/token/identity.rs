@@ -338,7 +338,33 @@ impl Token {
                 let fixed = SessionObject::new(s, fixed);
                 s.wrap_key(&m, h, fixed.handle()).map_err(fail)
             }
+            Commit::KdfHkdf => self.kdf_commit(h, &input)?.map_err(fail),
         }
+    }
+
+    /// The `kdf-hkdf` commitment (docs/DESIGN.md §3.1): HKDF-SHA-256 of the key `h` (`input` as
+    /// both the salt and the info) into a sealed session key, and the HMAC-SHA-256 of `input` under
+    /// it. A module that derives only in a read-write session derives in one opened for it, as a
+    /// `pop-ecdh` proof does. The outer error is cakeys' own; the inner one is the module's
+    /// refusal.
+    fn kdf_commit(&self, h: ObjectHandle, input: &[u8]) -> Result<std::result::Result<Vec<u8>, CkError>> {
+        let template = self.session_template(SessionKey::KdfOutput)?;
+        let salt = Some(HkdfSalt::Data(input));
+        let mech = Mechanism::HkdfDerive(HkdfParams::new(MechanismType::SHA256, salt, Some(input)));
+        let rw;
+        let (session, derived) = match self.session.derive_key(&mech, h, &template) {
+            Ok(derived) => (&self.session, derived),
+            Err(CkError::Pkcs11(RvError::SessionReadOnly, _)) => {
+                rw = self.extra_session(Access::Write)?;
+                match rw.derive_key(&mech, h, &template) {
+                    Ok(derived) => (&rw, derived),
+                    Err(e) => return Ok(Err(e)),
+                }
+            }
+            Err(e) => return Ok(Err(e)),
+        };
+        let derived = SessionObject::new(session, derived);
+        Ok(session.sign(&Mechanism::Sha256Hmac, derived.handle(), input))
     }
 
     /// Computes the commitments through a temporary session copy of the key (docs/DESIGN.md
@@ -409,6 +435,9 @@ fn operation(c: Commit) -> Mechanism<'static> {
         Commit::KcvEcb(BlockCipher::Aes) | Commit::KcvEcbDecrypt(BlockCipher::Aes) => Mechanism::AesEcb,
         Commit::KcvEcb(BlockCipher::Des3) | Commit::KcvEcbDecrypt(BlockCipher::Des3) => Mechanism::Des3Ecb,
         Commit::Kw => Mechanism::AesKeyWrap,
+        // The derivation, of which only the mechanism type is read here: [`Token::kdf_commit`] sets
+        // its salt and info, and its MAC is always `CKM_SHA256_HMAC`.
+        Commit::KdfHkdf => Mechanism::HkdfDerive(HkdfParams::new(MechanismType::SHA256, Some(HkdfSalt::Null), None)),
     }
 }
 

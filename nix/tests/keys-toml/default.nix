@@ -421,6 +421,7 @@ let
       && evaluated.tokens.t.create.name == "keys-t-create"
       &&
         builtins.attrNames mk == [
+          "_keyring"
           "_tools"
           "k"
         ]
@@ -429,6 +430,116 @@ let
     (run "the tools need pkgs and cakeys" (
       fails (keysToml.eval { modules = [ (lib.importTOML ./provision.toml) ]; }).tools
       && fails (toolsWith null).mkKeys._tools
+    ))
+    # The keyring (nix/keyring.nix): each token's pairs, by spec, from mkKeys and from eval alike.
+    (run "a token's keyring lists its specs with their locator, attributes and origin" (
+      let
+        item = {
+          object = "k";
+          spec = "k";
+          token = "t";
+          locator.CKA_LABEL = "k";
+          attributes.CKA_SIGN = true;
+          origin = "create";
+        };
+        shown = r: builtins.intersectAttrs item r.t.specs.k;
+      in
+      (toolsWith standIn).mkKeys._keyring.t.specNames == [ "k" ]
+      && (toolsWith standIn).eval.keyring.t.specNames == [ "k" ]
+      && shown (toolsWith standIn).mkKeys._keyring == item
+      && shown (toolsWith standIn).eval.keyring == item
+    ))
+    (run "a keyring's check is the object view's, on the token and spec" (
+      let
+        mk = (toolsWith standIn).mkKeys;
+      in
+      mk._keyring.t.specs.k.check == (mk.k {
+        token = "t";
+        spec = "k";
+      }).check
+      && lib.hasInfix "check k --token t --spec k" mk._keyring.t.specs.k.check
+      && lib.hasSuffix "check k.id.certhash --token t --spec k --uri-pin source" (
+        mk._keyring.t.specs.k.checkWith {
+          scheme = "certhash";
+          checkArgs = [
+            "--uri-pin"
+            "source"
+          ];
+        }
+      )
+    ))
+    (run "a SoftHSM token keeps its PIN, and another cakeys checks it without a rebuild" (
+      let
+        token =
+          (keysToml.eval {
+            modules = [ softhsmKeys ];
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring.hsm.softhsm
+            { pin = "4321"; };
+        other = token.checkedBy (standIn // { outPath = "/other-cakeys"; });
+      in
+      lib.hasInfix "CAKEYS_TEST_PIN=4321" (token.tokenSetup "$PWD")
+      && lib.hasSuffix "-pin" token.pinFile
+      && other.tokenDir == token.tokenDir
+      && lib.hasPrefix "/other-cakeys/bin/cakeys " other.specs.made.check
+      && other.specs.made.requiredSystemFeatures == [ ]
+    ))
+    (run "a pair with no origin is adopted, and a token without pairs lists none" (
+      let
+        r =
+          (keysToml.eval {
+            modules = [
+              {
+                tokens.a.tokenLabel = "a";
+                tokens.b.tokenLabel = "b";
+                objects.c = {
+                  class = "CKO_CERTIFICATE";
+                  certificateType = "CKC_X_509";
+                };
+                specs.c = {
+                  object = "c";
+                  tokens.a.locator.CKA_LABEL = "c";
+                };
+              }
+            ];
+          }).keyring;
+      in
+      r.a.specs.c.origin == "adopt" && r.b.specNames == [ ]
+    ))
+    (run "eval's keyring reads a lock: the ids, and `--lock` in the check" (
+      let
+        k =
+          (keysToml.eval {
+            modules = [ (lib.importTOML (root + "/crates/cli/tests/fixtures/keys.toml")) ];
+            lock = root + "/crates/cli/tests/fixtures/keys.lock";
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring;
+        withIds = lib.filter (i: i.id != { }) (
+          lib.concatMap (t: builtins.attrValues t.specs) (builtins.attrValues k)
+        );
+      in
+      withIds != [ ] && lib.all (i: lib.hasInfix " --lock " i.check) withIds
+    ))
+    (run "a SoftHSM token refuses a pair imported from another token" (
+      fails (
+        (keysToml.eval {
+          modules = [
+            softhsmKeys
+            {
+              tokens.other.tokenLabel = "other";
+              specs.made.tokens.other = {
+                locator.CKA_LABEL = "made";
+                origin = "import";
+              };
+            }
+          ];
+          inherit pkgs;
+          cakeys = standIn;
+        }).keyring.other.softhsm
+          { }
+      )
     ))
     (run "neither escaper keeps the id marker's character" (
       pkcs11.uri.escapePath "@" == "%40" && pkcs11.uri.escapeQuery "@" == "%40"
@@ -1252,6 +1363,73 @@ let
     caprobe = "/caprobe";
   };
   tools = toolsWith cakeys;
+  # A token's SoftHSM test token (nix/keyring.nix), with one object of each origin it makes: a
+  # key `create` makes, one camigrate imports from its file, and one `setup` puts there. The
+  # token's settings name a real device, which the test token replaces.
+  softhsmKeys =
+    let
+      ec = {
+        class = "CKO_PRIVATE_KEY";
+        keyType = "CKK_EC";
+        curve = "secp256r1";
+      };
+      pair = name: origin: {
+        object = name;
+        attributes.CKA_SIGN = true;
+        tokens.hsm = {
+          locator.CKA_LABEL = name;
+          inherit origin;
+        };
+      };
+    in
+    {
+      tokens.hsm = {
+        tokenLabel = "hsm #1";
+        tokenSerial = "0123456789abcdef";
+        module = "/run/current-system/sw/lib/softhsm/libsofthsm2.so";
+        pinFile = "/run/keys/hsm.pin";
+      };
+      objects = {
+        made = ec;
+        filed = ec // {
+          migrate.file = "${root + "/crates/camigrate/tests/fixtures/keyfiles/p256.pkcs8.pem"}";
+        };
+        adopted = ec;
+      };
+      specs = {
+        made = pair "made" "create";
+        filed = pair "filed" "file";
+        adopted = pair "adopted" "adopt";
+      };
+    };
+  softhsmToken =
+    (keysToml.eval {
+      modules = [ softhsmKeys ];
+      inherit pkgs cakeys;
+    }).keyring.hsm.softhsm
+      {
+        softhsm = softhsmPackage;
+        setup = ''
+          pkcs11-tool --module "$CAKEYS_TEST_MODULE" --token-label "$CAKEYS_TEST_TOKEN" --login \
+            --pin "$CAKEYS_TEST_PIN" --keypairgen --key-type EC:prime256v1 --label adopted >/dev/null
+        '';
+      };
+  # A consumer of the built token: each spec's check, on a writable copy of it, requiring the
+  # specs' features (none: the token is in the store).
+  softhsmChecked =
+    pkgs.runCommand "cakeys-softhsm-token-checked"
+      {
+        requiredSystemFeatures = lib.concatMap (
+          s: softhsmToken.specs.${s}.requiredSystemFeatures
+        ) softhsmToken.specNames;
+      }
+      ''
+        ${softhsmToken.tokenSetup "$PWD"}
+        ${lib.concatMapStringsSep "\n" (
+          s: "${softhsmToken.specs.${s}.check} >/dev/null"
+        ) softhsmToken.specNames}
+        echo "keys-toml: the SoftHSM token's ${toString (builtins.length softhsmToken.specNames)} specs check" | tee $out
+      '';
   failed = builtins.filter (t: !t.ok) allTests;
   # The random configurations, for `cakeys validate`: one JSON file, made while Nix evaluates.
   randomConfigs = builtins.toFile "keys-toml-random-configs.json" (
@@ -1384,5 +1562,6 @@ pkgs.runCommand "cakeys-keys-toml"
     test -s provision.lock
     ${lib.getExe tools.mkKeys._tools.tokens.t.check} >/dev/null
     echo "keys-toml: the provisioning programs created k, and checked it at $uri"
+    cat ${softhsmChecked}
     touch $out
   ''

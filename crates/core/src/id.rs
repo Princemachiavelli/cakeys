@@ -238,6 +238,9 @@ pub enum Scheme {
     KcvEcbDec,
     /// The RFC 3394 key wrap of a fixed key derived from the label (`Commit::Kw`).
     Kw,
+    /// An HMAC over the label under a key that the token derives from the key with HKDF, for
+    /// generic secrets that may only derive (`Commit::KdfHkdf`).
+    KdfHkdf,
     /// A `YubiKey` PIV attestation, verified to the pinned Yubico root (recorded for each
     /// realisation).
     PivAttestation,
@@ -248,7 +251,7 @@ pub enum Scheme {
 
 impl Scheme {
     /// Every scheme, in declaration order.
-    pub(crate) const ALL: [Scheme; 10] = [
+    pub(crate) const ALL: [Scheme; 11] = [
         Scheme::Rfc7093m4,
         Scheme::Certhash,
         Scheme::Valuehash,
@@ -257,6 +260,7 @@ impl Scheme {
         Scheme::KcvEcb,
         Scheme::KcvEcbDec,
         Scheme::Kw,
+        Scheme::KdfHkdf,
         Scheme::PivAttestation,
         Scheme::TpmCertify,
     ];
@@ -277,6 +281,7 @@ impl Scheme {
             Scheme::KcvEcb => "kcv-ecb",
             Scheme::KcvEcbDec => "kcv-ecb-dec",
             Scheme::Kw => "kw",
+            Scheme::KdfHkdf => "kdf-hkdf",
             Scheme::PivAttestation => "piv-attestation",
             Scheme::TpmCertify => "tpm-certify",
         }
@@ -298,7 +303,10 @@ impl Scheme {
     /// Returns whether the scheme is computed from a commitment label (every `Commit` variant).
     #[must_use]
     pub fn is_commitment(self) -> bool {
-        matches!(self, Scheme::Commitment | Scheme::Cmac | Scheme::KcvEcb | Scheme::KcvEcbDec | Scheme::Kw)
+        matches!(
+            self,
+            Scheme::Commitment | Scheme::Cmac | Scheme::KcvEcb | Scheme::KcvEcbDec | Scheme::Kw | Scheme::KdfHkdf
+        )
     }
 
     /// Returns whether the scheme is an attestation scheme (docs/DESIGN.md §3.7). An attestation
@@ -492,6 +500,11 @@ pub enum Commit {
     /// The `CKM_AES_KEY_WRAP` (RFC 3394, deterministic) of a fixed key, SHA-256(label)
     /// (`CKA_WRAP`).
     Kw,
+    /// An HMAC-SHA-256 over the label under a session key that the token derives from the key with
+    /// `CKM_HKDF_DERIVE` (SHA-256, extract and expand, the label as both the salt and the info),
+    /// and that it never lets out (`CKA_DERIVE`; generic secrets that neither sign nor are
+    /// extractable, docs/DESIGN.md §3.1).
+    KdfHkdf,
 }
 
 impl Commit {
@@ -504,6 +517,7 @@ impl Commit {
             Commit::KcvEcb(_) => Scheme::KcvEcb,
             Commit::KcvEcbDecrypt(_) => Scheme::KcvEcbDec,
             Commit::Kw => Scheme::Kw,
+            Commit::KdfHkdf => Scheme::KdfHkdf,
         }
     }
 
@@ -516,6 +530,7 @@ impl Commit {
             Commit::KcvEcb(_) => "CKA_ENCRYPT",
             Commit::KcvEcbDecrypt(_) => "CKA_DECRYPT",
             Commit::Kw => "CKA_WRAP",
+            Commit::KdfHkdf => "CKA_DERIVE",
         }
     }
 
@@ -538,6 +553,7 @@ impl Commit {
             Commit::KcvEcb(_) => K::KcvEcb,
             Commit::KcvEcbDecrypt(_) => K::KcvEcbDec,
             Commit::Kw => K::Kw,
+            Commit::KdfHkdf => K::KdfHkdf,
         }
     }
 
@@ -550,7 +566,7 @@ impl Commit {
         let key_type = match self {
             Commit::KcvEcb(c) | Commit::KcvEcbDecrypt(c) => c.key_type().name(),
             // These commitments have no cipher, so the kind alone names the mechanism.
-            Commit::Hmac(_) | Commit::Cmac | Commit::Kw => "",
+            Commit::Hmac(_) | Commit::Cmac | Commit::Kw | Commit::KdfHkdf => "",
         };
         self.kind().mechanism(key_type)
     }
@@ -581,7 +597,7 @@ impl Commit {
     pub fn input(self, commitment_label: &str, object: &ObjectCfg) -> Vec<u8> {
         let label = self.label(commitment_label, object);
         match self {
-            Commit::Hmac(_) | Commit::Cmac => label,
+            Commit::Hmac(_) | Commit::Cmac | Commit::KdfHkdf => label,
             Commit::KcvEcb(c) | Commit::KcvEcbDecrypt(c) => Sha256::digest(&label)[..c.block_len()].to_vec(),
             Commit::Kw => Sha256::digest(&label).to_vec(),
         }
@@ -1185,7 +1201,7 @@ mod tests {
     fn every_commitment_is_a_kind_of_the_names_table() {
         let ciphers = [BlockCipher::Aes, BlockCipher::Des3];
         let hashes = [HmacHash::Sha1, HmacHash::Sha224, HmacHash::Sha256, HmacHash::Sha384, HmacHash::Sha512];
-        let all: Vec<Commit> = [Commit::Cmac, Commit::Kw]
+        let all: Vec<Commit> = [Commit::Cmac, Commit::Kw, Commit::KdfHkdf]
             .into_iter()
             .chain(ciphers.into_iter().flat_map(|c| [Commit::KcvEcb(c), Commit::KcvEcbDecrypt(c)]))
             .chain(hashes.map(Commit::Hmac))
@@ -1289,6 +1305,8 @@ mod tests {
                 "sha256-Ht1do336beKCgXkt86UdPfbUUdqLPc7Md3/3IybSftI=",
             ),
             ("CKK_AES", 32, Commit::Kw, "sha256-woiHkSVHlbF2VQCQbiHKffrxo2ShyBOMzsdtKDPtH7c="),
+            // kdf-hkdf: the label is both the HKDF info and the message of the derived key's HMAC.
+            ("CKK_GENERIC_SECRET", 32, Commit::KdfHkdf, "sha256-9MHU7PPWKy5StBQdvvC+ucEmgNFzvgOWgMWrRje+TYA="),
             // DES3 uses the same construction, with one 8-byte block, which is the length that
             // the key type fixes.
             ("CKK_DES3", 24, Commit::KcvEcb(BlockCipher::Des3), "sha256-NRjuYQG3VCPqI2KhH8s3pChrlFGSWwvCQNd4BedHPeo="),
@@ -1369,12 +1387,13 @@ mod tests {
                 "kcv-ecb",
                 "kcv-ecb-dec",
                 "kw",
+                "kdf-hkdf",
                 "piv-attestation",
                 "tpm-certify"
             ]
         );
         let commitments: Vec<&str> = Scheme::ALL.into_iter().filter(|s| s.is_commitment()).map(Scheme::name).collect();
-        assert_eq!(commitments, ["commitment", "cmac", "kcv-ecb", "kcv-ecb-dec", "kw"]);
+        assert_eq!(commitments, ["commitment", "cmac", "kcv-ecb", "kcv-ecb-dec", "kw", "kdf-hkdf"]);
         assert_eq!(Scheme::from_input("pubkeyhash"), Some(Scheme::Rfc7093m4));
         assert_eq!(Scheme::from_name("pubkeyhash"), None, "a lock never uses an alias");
     }

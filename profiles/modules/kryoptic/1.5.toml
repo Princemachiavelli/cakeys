@@ -362,6 +362,9 @@ firmware = "1.5"
 "commit.kcv-ecb-dec.CKK_AES.16" = { answer = "yes", by = "host" }
 "commit.kcv-ecb-dec.CKK_AES.24" = { answer = "yes", by = "host" }
 "commit.kcv-ecb-dec.CKK_AES.32" = { answer = "yes", by = "host" }
+"commit.kdf-hkdf.CKK_GENERIC_SECRET.16" = { answer = "yes", by = "host" }
+"commit.kdf-hkdf.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host" }
+"commit.kdf-hkdf.CKK_GENERIC_SECRET.64" = { answer = "yes", by = "host" }
 "commit.kw.CKK_AES.16" = { answer = "yes", by = "host" }
 "commit.kw.CKK_AES.24" = { answer = "yes", by = "host" }
 "commit.kw.CKK_AES.32" = { answer = "yes", by = "host" }

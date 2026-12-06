@@ -282,11 +282,14 @@ pub enum CommitKind {
     KcvEcbDec,
     /// AES key wrap (RFC 3394) of a fixed key.
     Kw,
+    /// HKDF-SHA-256 of the key into a sealed session key, which computes an HMAC-SHA-256 over the
+    /// label, for generic secrets that may only derive.
+    KdfHkdf,
 }
 
 impl CommitKind {
     /// Every kind.
-    pub const ALL: [CommitKind; 9] = [
+    pub const ALL: [CommitKind; 10] = [
         CommitKind::HmacSha1,
         CommitKind::HmacSha224,
         CommitKind::HmacSha256,
@@ -296,6 +299,7 @@ impl CommitKind {
         CommitKind::KcvEcb,
         CommitKind::KcvEcbDec,
         CommitKind::Kw,
+        CommitKind::KdfHkdf,
     ];
 
     /// Returns the kind's name in a `commit.*` row.
@@ -311,6 +315,7 @@ impl CommitKind {
             CommitKind::KcvEcb => "kcv-ecb",
             CommitKind::KcvEcbDec => "kcv-ecb-dec",
             CommitKind::Kw => "kw",
+            CommitKind::KdfHkdf => "kdf-hkdf",
         }
     }
 
@@ -336,6 +341,7 @@ impl CommitKind {
             CommitKind::KcvEcb | CommitKind::KcvEcbDec if key_type == "CKK_DES3" => "CKM_DES3_ECB",
             CommitKind::KcvEcb | CommitKind::KcvEcbDec => "CKM_AES_ECB",
             CommitKind::Kw => "CKM_AES_KEY_WRAP",
+            CommitKind::KdfHkdf => "CKM_HKDF_DERIVE",
         }
     }
 }

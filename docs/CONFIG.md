@@ -260,8 +260,9 @@ tokens.softhsm = { locator = { CKA_LABEL = "signing", CKA_ID = "0e" }, origin = 
 object = "backup-kek"
 # The declared usage attributes choose the secret key's identity schemes: CKA_SIGN gives `cmac`,
 # CKA_ENCRYPT gives `kcv-ecb`, CKA_DECRYPT gives `kcv-ecb-dec`, and CKA_WRAP gives `kw` (DESIGN.md
-# §3.1). The token's default attributes never choose a scheme. CKA_ALLOWED_MECHANISMS is the one
-# attribute whose value is a list (for key objects only).
+# §3.1); a generic secret that may only derive (CKA_DERIVE, neither CKA_SIGN nor extractable)
+# gets `kdf-hkdf`. The token's default attributes never choose a scheme. CKA_ALLOWED_MECHANISMS
+# is the one attribute whose value is a list (for key objects only).
 attributes = { CKA_SIGN = true, CKA_WRAP = true, CKA_EXTRACTABLE = false, CKA_ALLOWED_MECHANISMS = ["CKM_AES_CMAC", "CKM_AES_KEY_WRAP"] }
 tokens.softhsm = { locator = { CKA_LABEL = "backup-kek" }, origin = "create" }
 
@@ -309,6 +310,46 @@ attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = false }
 # written).
 tokens.softhsm = { locator = { CKA_LABEL = "web-tls" }, origin = "file" }
 ```
+
+### A secret key that may only derive
+
+A generic secret that may derive, and that neither signs nor is extractable, is identified by the
+`kdf-hkdf` commitment ([DESIGN.md §3.1](DESIGN.md#31-schemes)). Nothing in keys.toml names the
+scheme: the declared attributes choose it. It needs a module with `CKM_HKDF_DERIVE` (kryoptic has
+it; SoftHSM does not, and refuses the spec with 15):
+
+```toml
+[tokens.kryoptic]
+module = "/run/current-system/sw/lib/libkryoptic_pkcs11.so"
+tokenLabel = "keys"
+pinFile = "/run/secrets/kryoptic-pin"
+
+[objects.seed]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_GENERIC_SECRET"
+valueLen = 32
+
+[specs.seed]
+object = "seed"
+attributes = { CKA_DERIVE = true, CKA_SIGN = false, CKA_EXTRACTABLE = false }
+tokens.kryoptic = { locator = { CKA_LABEL = "seed" }, origin = "create" }
+```
+
+The lock then records the scheme, and only the SHA-256 of the token's MAC (the ID is shortened
+here):
+
+```toml
+[objects.seed.ids]
+kdf-hkdf = "sha256-…"
+
+[realisations.seed.kryoptic]
+mode = "commitment"
+schemes = ["kdf-hkdf"]
+```
+
+Nothing is left on the token besides the key: the derived key is a session object that cakeys
+destroys after the MAC, and `check` derives it again. The key must keep `CKA_DERIVE`, and a
+declared `CKA_ALLOWED_MECHANISMS` must include `CKM_HKDF_DERIVE`.
 
 ## Rules worth knowing
 

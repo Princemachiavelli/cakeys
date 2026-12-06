@@ -361,6 +361,7 @@ dependencies = [
  "des",
  "expect-test",
  "getrandom 0.4.3",
+ "hkdf",
  "hmac",
  "inventory",
  "libc",

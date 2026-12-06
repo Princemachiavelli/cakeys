@@ -314,6 +314,7 @@ dependencies = [
  "der",
  "des",
  "getrandom",
+ "hkdf",
  "hmac",
  "inventory",
  "libc",

@@ -1431,6 +1431,17 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 1024 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
   commit kcv-ecb-dec CKK_AES 4096 bytes: unknown — module profile kryoptic/1.5 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kdf-hkdf CKK_GENERIC_SECRET: yes (kryoptic/1.5)
+  commit kdf-hkdf CKK_GENERIC_SECRET 1 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
+  commit kdf-hkdf CKK_GENERIC_SECRET 8 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
+  commit kdf-hkdf CKK_GENERIC_SECRET 16 bytes: yes (kryoptic/1.5)
+  commit kdf-hkdf CKK_GENERIC_SECRET 24 bytes: yes (kryoptic/1.5)
+  commit kdf-hkdf CKK_GENERIC_SECRET 32 bytes: yes (kryoptic/1.5)
+  commit kdf-hkdf CKK_GENERIC_SECRET 48 bytes: yes (kryoptic/1.5)
+  commit kdf-hkdf CKK_GENERIC_SECRET 64 bytes: yes (kryoptic/1.5)
+  commit kdf-hkdf CKK_GENERIC_SECRET 128 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
+  commit kdf-hkdf CKK_GENERIC_SECRET 1024 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
+  commit kdf-hkdf CKK_GENERIC_SECRET 4096 bytes: unknown — module profile kryoptic/1.5 probed kdf-hkdf at 16, 32, 64 bytes only
   commit kw CKK_AES: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 1 bytes: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 8 bytes: unknown — module profile kryoptic/1.5 probed kw at 16, 24, 32 bytes only
