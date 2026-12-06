@@ -204,7 +204,10 @@ rec {
           withOrigin = o: builtins.filter (s: originOf t s == o) (specsOn t);
           objectsOf = ss: lib.unique (map (s: specs.${s}.object) ss);
           imported = withOrigin "import";
-          # keys.toml with token t on this SoftHSM, its PIN from the environment. The token's
+          # The PIN as a file: a URI's pin-source names a file (pkcs11-provider reads no other),
+          # and a test PIN is no secret.
+          pinFile = pkgs.writeText "cakeys-softhsm-${t}-pin" pin;
+          # keys.toml with token t on this SoftHSM, its PIN in pinFile. The token's
           # other settings name the real device (its module, provider and profiles, its serial,
           # its PIN and SO credential), so they go.
           testCfg = cfg // {
@@ -226,7 +229,7 @@ rec {
                 // {
                   tokenLabel = label;
                   inherit module;
-                  pinEnv = "CAKEYS_TEST_PIN";
+                  pinFile = "${pinFile}";
                 };
             };
           };
@@ -284,6 +287,7 @@ rec {
               tokenDir = "${built}/softhsm-tokens";
               config = "${built}/keys.toml";
               lock = "${built}/keys.lock";
+              inherit pinFile;
               # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF,
               # the PIN and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR is shell,
               # put inside double quotes (`$PWD`).

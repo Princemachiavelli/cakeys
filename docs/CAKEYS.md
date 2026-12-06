@@ -405,14 +405,15 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   checkArgs ? [ ] }` is its check with another identity scheme or `cakeys check`'s own flags
   (`--uri-pin source`, `--format pkcs11-provider-pem`).
 - **`softhsm { softhsm ? pkgs.softhsm, setup ? "", pin ? "1234" }`**: the token built on SoftHSM
-  for tests, PIN `pin`. Its keys are throwaway, since they live in the store. The build runs
-  `cakeys create`, `camigrate import`, `setup` (shell that makes the `adopt` objects, given
+  for tests. Its keys are throwaway, since they live in the store, and so is `pin`: the config
+  reads it from a store file, `pinFile`, because a URI's `pin-source` names a file. The build
+  runs `cakeys create`, `camigrate import`, `setup` (shell that makes the `adopt` objects, given
   `CAKEYS_TEST_MODULE`, `CAKEYS_TEST_TOKEN` and `CAKEYS_TEST_PIN`), `cakeys lock` of those, and
   `cakeys check`. `import` pairs are refused. It returns the keyring on the built config, with no
-  `requiredSystemFeatures`, plus `tokenDir`, `config`, `lock`, `tokenSetup dir` (shell: a
-  writable copy in `dir`, env for the checks) and `checkedBy cakeys` (the same keyring, checked
-  by another cakeys, without rebuilding the token). Only `check` reads the built lock: `id` is
-  empty and `type` is keys.toml's.
+  `requiredSystemFeatures`, plus `tokenDir`, `config`, `lock`, `pinFile`, `tokenSetup dir`
+  (shell: a writable copy in `dir`, env for the checks) and `checkedBy cakeys` (the same
+  keyring, checked by another cakeys, without rebuilding the token). Only `check` reads the
+  built lock: `id` is empty and `type` is keys.toml's.
 
 ### Pseudo-FOD check
 

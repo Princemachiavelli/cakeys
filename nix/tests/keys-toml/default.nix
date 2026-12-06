@@ -480,6 +480,7 @@ let
         other = token.checkedBy (standIn // { outPath = "/other-cakeys"; });
       in
       lib.hasInfix "CAKEYS_TEST_PIN=4321" (token.tokenSetup "$PWD")
+      && lib.hasSuffix "-pin" token.pinFile
       && other.tokenDir == token.tokenDir
       && lib.hasPrefix "/other-cakeys/bin/cakeys " other.specs.made.check
     ))
