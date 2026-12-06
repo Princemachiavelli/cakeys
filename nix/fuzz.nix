@@ -21,6 +21,9 @@
 {
   lib,
   rustPlatform,
+  # crane on the stdenv the workspace's builds use (pkgs.nix): `smoke` builds on dependencies
+  # built once per fuzz/Cargo.lock.
+  craneLib,
   cargo-fuzz,
   writeShellApplication,
   runCommand,
@@ -96,34 +99,30 @@ let
       named = lib.genAttrs (map (p: p.name) (rows ../Cargo.lock)) (_: true);
     in
     map key (lib.filter (p: named ? ${p.name} && !(shipped ? ${key p})) (rows ../fuzz/Cargo.lock));
-in
-assert lib.assertMsg (
-  unlisted == [ ]
-) "fuzz/fuzz_targets/ has files no [[bin]] in fuzz/Cargo.toml names: ${toString unlisted}";
-rec {
-  inherit targets;
-
-  # On the stdenv pkgs.nix hands in: mold's on Linux (`linkerStdenv`).
-  smoke = rustPlatform.buildRustPackage.override { inherit stdenv; } {
+  src = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [
+      ../Cargo.toml
+      ../crates
+      ../profiles
+      ../fuzz/Cargo.toml
+      ../fuzz/Cargo.lock
+      ../fuzz/fuzz_targets
+    ];
+  };
+  # cryptoki is a git source at a pinned rev (Cargo.toml), fetched with builtins.fetchGit.
+  cargoDeps = rustPlatform.importCargoLock {
+    lockFile = ../fuzz/Cargo.lock;
+    allowBuiltinFetchGit = true;
+  };
+  # What the dependencies' build and the smoke run share. fuzz/ is a workspace of its own, its
+  # lock beside it; cargo-fuzz runs there, and builds into the root's target/, where crane keeps
+  # and restores the artifacts.
+  fuzzArgs = {
     pname = "cakeys-fuzz-smoke";
     version = "0.1.0";
-    src = lib.fileset.toSource {
-      root = ../.;
-      fileset = lib.fileset.unions [
-        ../Cargo.toml
-        ../crates
-        ../profiles
-        ../fuzz/Cargo.toml
-        ../fuzz/Cargo.lock
-        ../fuzz/fuzz_targets
-      ];
-    };
-    cargoRoot = "fuzz";
-    # cryptoki is a git source at a pinned rev (Cargo.toml), fetched with builtins.fetchGit.
-    cargoLock = {
-      lockFile = ../fuzz/Cargo.lock;
-      allowBuiltinFetchGit = true;
-    };
+    inherit src;
+    cargoVendorDir = craneLib.vendorCargoDeps { cargoLock = ../fuzz/Cargo.lock; };
     # The tpm2-pkcs11 crate (the tpm_store_row and tpms_attest targets) links tpm2-tss's ESAPI
     # and sqlite.
     nativeBuildInputs = [
@@ -136,23 +135,54 @@ rec {
       sqlite
     ];
     RUSTC_BOOTSTRAP = 1;
-    buildPhase = ''
-      runHook preBuild
-      (cd fuzz && cargo fuzz build -s none --release --debug-assertions)
-      runHook postBuild
-    '';
-    doCheck = true;
-    checkPhase = ''
-      runHook preCheck
-      ${seed}
-      for t in ${lib.concatStringsSep " " targets}; do
-        echo "fuzz $t"
-        (cd fuzz && cargo fuzz run -s none --release --debug-assertions "$t" -- -seed=1 -runs=100000)
-      done
-      runHook postCheck
-    '';
-    installPhase = "touch $out";
+    buildPhaseCargoCommand = "(cd fuzz && cargo fuzz build -s none --release --debug-assertions --target-dir ../target)";
   };
+  # The dependencies, built once per fuzz/Cargo.lock: the run below then builds only the
+  # workspace's crates and the targets. crane's stand-in source keeps the root's lock only, and
+  # cleans fuzz/Cargo.toml of the `cargo-fuzz = true` by which cargo-fuzz knows its own directory:
+  # both are copied back. Its stand-in for a target is a `main`, which libFuzzer's own main would
+  # clash with: each target is a fuzz_target! that does nothing instead.
+  deps = craneLib.buildDepsOnly (
+    fuzzArgs
+    // {
+      dummySrc = craneLib.mkDummySrc {
+        inherit src;
+        extraDummyScript = ''
+          cp ${../fuzz/Cargo.lock} $out/fuzz/Cargo.lock
+          chmod u+w $out/fuzz $out/fuzz/Cargo.toml
+          cp --no-preserve=mode ${../fuzz/Cargo.toml} $out/fuzz/Cargo.toml
+          for t in $out/fuzz/fuzz_targets/*.rs; do
+            chmod u+w "$t"
+            echo '#![no_main] libfuzzer_sys::fuzz_target!(|_d: &[u8]| {});' >"$t"
+          done
+        '';
+      };
+      doCheck = false;
+    }
+  );
+in
+assert lib.assertMsg (
+  unlisted == [ ]
+) "fuzz/fuzz_targets/ has files no [[bin]] in fuzz/Cargo.toml names: ${toString unlisted}";
+rec {
+  inherit targets;
+
+  smoke = craneLib.mkCargoDerivation (
+    fuzzArgs
+    // {
+      cargoArtifacts = deps;
+      doInstallCargoArtifacts = false;
+      doCheck = true;
+      checkPhaseCargoCommand = ''
+        ${seed}
+        for t in ${lib.concatStringsSep " " targets}; do
+          echo "fuzz $t"
+          (cd fuzz && cargo fuzz run -s none --release --debug-assertions --target-dir ../target "$t" -- -seed=1 -runs=100000)
+        done
+      '';
+      installPhaseCommand = "touch $out";
+    }
+  );
 
   # checks.fuzz-lock: fuzz/Cargo.lock still holds every crate the fuzz crate and the workspace
   # crates it reaches need, each it shares with Cargo.lock at Cargo.lock's version. fuzz/ is its
@@ -164,7 +194,7 @@ rec {
     runCommand "cakeys-fuzz-lock"
       {
         nativeBuildInputs = [ cargo ];
-        inherit (smoke) src cargoDeps;
+        inherit src cargoDeps;
       }
       ''
         ${lib.optionalString (drift != [ ]) ''
