@@ -52,8 +52,8 @@ so run the repository's scripts through `nix develop -c`.
   stacked pull request and each re-push reuse what was built before. A fork's pull request only
   reads the cache.
 - `.github/workflows/reports.yml` builds `packages.coverage` on each push to `main`.
-  `.github/workflows/mutants.yml` runs the mutation gate on the diff of each pull request, on each
-  week's changes, and in a monthly sweep of every mutant. `scripts/badges.sh` reduces each report
+  `.github/workflows/mutants.yml` runs the mutation gate's unit tier on the diff of each pull
+  request, both tiers on each day's changes to `main`, and a monthly sweep of every mutant. `scripts/badges.sh` reduces each report
   to one number: the share of lines that the tests cover, and the share of viable mutants that the
   tests caught (from the sweep). Each workflow pushes its number to the `badges` branch, which the
   README's badges read. The builds run with a read-only token. Only a separate publish job for each
@@ -226,7 +226,7 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 | `caprobe/tests/supports.rs` | `cargo test --workspace` | `caprobe supports` against the embedded profiles, a layer, a hardware pair, a class and `--profiles` |
 | `packages.coverage` | by hand: `nix build .#coverage`; CI on `main` (the README badge) | `cargo-llvm-cov` over the whole test run, including the token suites (the tests start instrumented binaries). `result/summary.txt` gives each file's line, region and function coverage. `result/missing.txt` gives each file's uncovered line numbers. `result/html/index.html` shows every source file with the uncovered lines and regions marked. `result/uncovered-functions.txt` lists the functions that no test entered. `result/lcov.info` holds the same data for an editor. It is a report, never a check |
 | `apps.coverage-full` | by hand, on the host: `nix run .#coverage-full` (scripts/coverage-full.sh) | The same measurement outside the sandbox, with the suites run as `scripts/local-tests.sh` runs them. When their variables are set, the opt-in hardware suites are then added to the same report: the YubiKey suites (`CAKEYS_TEST_YUBIKEY_PIN`, `_MGM`) and the real-TPM suites (`CAKEYS_FTPM_PROFILE`, `CAKEYS_FTPM_ATTEST=1`). `CAKEYS_YUBIKEY_WIPE=1` empties the test slots 90-95 with scripts/yubikey-empty-slots.py, which uses the management key alone, so that camigrate's import runs and cakeys' suite generates every key. The hardware suites run one test at a time and stop at the first failure. The TPM's persistent handles and its lockout counter are compared before and after. The report is in `target/coverage-full/`, and `suites.txt` names what ran |
-| `packages.mutants` | by hand: `nix build .#mutants`; CI: `.github/workflows/mutants.yml` on each pull request, weekly and monthly | The unit tier of the mutation gate. cargo-mutants mutates the unit tier's files of `nix/mutants-scopes.toml`, and each package's mutants run against that package's own tests. `result/<scope>/missed.txt` lists the mutants that no test caught. "Mutation testing" below describes the gate, its token tier and its baseline |
+| `packages.mutants` | by hand: `nix build .#mutants`; CI: `.github/workflows/mutants.yml` on each pull request, daily and monthly | The unit tier of the mutation gate. cargo-mutants mutates the unit tier's files of `nix/mutants-scopes.toml`, and each package's mutants run against that package's own tests. `result/<scope>/missed.txt` lists the mutants that no test caught. "Mutation testing" below describes the gate, its token tier and its baseline |
 | `tests/yubikey.rs` | opt-in, never in the Nix build (`CAKEYS_TEST_YUBIKEY_MODULE`, `_PIN`, `_MGM`, which are file paths; the secrets are read only from those files) | A real YubiKey, read and written. The first test generates a key into the test's PIV slot `0x95` in an SO step. Then, logged in as the user again, it attests the key, proves possession by signing, records the key and verifies it. `delete` is refused (15), and the realisation is kept. Running `lock` again changes nothing. Each CLI run has a time limit, so a touch or PIN prompt fails the test instead of waiting (`rw_lifecycle_generates_attests_proves_and_refuses_delete_without_touch`). A second test does the same for the other key types, in slots 90–93 (`rw_key_types_generate_attest_and_prove_each_way_without_touch`) |
 | `checks.vm` / `test-nspawn` | QEMU / systemd-nspawn | The CLI flow. In the VM, the test also builds, in the guest's Nix sandbox, a consumer derivation that runs the key check (the "pseudo-FOD" test): that check never creates a key, it fails on first use and prints the value that it got, and the consumer builds once the lock is recorded |
 | `checks.module`, `checks.tpm`, `checks.lib` | QEMU / eval | The NixOS module, the hook, pcscd, the TPM ACL, and the Nix library. `checks.module-assertions` evaluates the module's assertions without a VM |
@@ -337,7 +337,7 @@ may stay, so that a change cannot add an unchecked decision without a reason.
 - An entry's value is the reason that the mutant may stay: a string for a reviewed entry, or
   `{ why = "seeded <date>", reviewed = false }` for an entry that a sweep added and that no one
   has reviewed yet.
-- The gate fails on a survivor that the baseline does not list. The weekly run also fails on an
+- The gate fails on a survivor that the baseline does not list. The daily run also fails on an
   entry whose mutant the run caught. The monthly sweep also fails on an entry whose mutant the run
   caught or no longer has, for example because the function changed. `--write` removes such
   entries.
@@ -350,23 +350,22 @@ may stay, so that a change cannot add an unchecked decision without a reason.
 
 **CI** (`.github/workflows/mutants.yml`, x86_64 Linux):
 
-- On a pull request, the gate mutates only the lines that the change touches (`--in-diff`). The
-  unit tier is the job `unit`. Like the other checks, it is not required, so a new survivor fails
-  the job but does not block a merge.
-  The token tier is T1, in 4 shards. It fails when the first pass leaves more than 120 mutants,
-  instead of testing a sample. In that case, split the change, or run the token tier on a Linux
-  builder (below) and record the run in `Ran:`.
-- Every Monday at 02:00 UTC, both tiers run on the last week's changes to `main`, with the unit
-  tier in 4 shards, the token tier's first pass in 4 and its second pass in 16. On the first
+- On a pull request, the gate runs the unit tier only, the job `unit`, over the lines that the
+  change touches (`--in-diff`): minutes. It is T0, so a new survivor blocks the merge. The token
+  tier (minutes a mutant, an hour and more a change) does not run on a pull request; for a change
+  to its files, run it on a Linux builder (below) and record the run in `Ran:`.
+- Every day at 02:00 UTC, both tiers run on the last day's changes to `main`, with the unit tier
+  in 2 shards, the token tier's first pass in 2 and its second pass in 8. The token tier is T1:
+  when it fails, the fix is a new commit. On the first
   Monday of a month, the sweep runs instead: every mutant of both tiers, with the unit tier in 4
   shards, the token tier's first pass in 4 and its second pass in 32. The sweep publishes the
   README's badge (the caught mutants as a share of the viable ones).
 - Every gate writes `missed.md`. It lists the survivors by file and function, each function with
   the `Check` and `Rule` variants that its code names, and each survivor with its baseline status
-  (new, not reviewed, or reviewed). A pull request's and a week's `missed.md` are in the job
+  (new, not reviewed, or reviewed). A pull request's and a day's `missed.md` are in the job
   summary. The sweep uploads its `missed.md` as the artifact `mutants-missed`, and a review starts
   from it ([REVIEWING.md](REVIEWING.md), "Start from the survivors").
-- By hand: `gh workflow run mutants.yml -f run=sweep`, `-f run=weekly` or `-f run=calibrate`.
+- By hand: `gh workflow run mutants.yml -f run=sweep`, `-f run=daily` or `-f run=calibrate`.
   The calibration runs both passes of the token tier over `crates/pkcs11/src/token/policy.rs`
   (67 mutants on 2026-11-26) and writes the time per mutant into the summary of each `tokens` job.
 
