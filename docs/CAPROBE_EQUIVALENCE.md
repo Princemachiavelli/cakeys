@@ -1,6 +1,10 @@
 # caprobe: checking unverified rows on the host
 
-Status: plan. No code has changed yet.
+Status: Tier 1 steps 1 to 3 are done. `host_commit` is public, `host_kcv` calls it, and
+`import_secret` checks every non-AES import and unwrapped copy against it. The 22 `import.*` and
+`unwrap.*` rows of SoftHSM 2.7 and kryoptic 1.5 are now `host`. The 6 rows of the two
+aws-cloudhsm profiles move when those profiles are probed again (`profiles/REPROBE.toml`
+already lists both).
 
 ## The problem
 
