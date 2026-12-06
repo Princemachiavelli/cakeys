@@ -193,7 +193,7 @@ mod tests {
                 }
             }
         }
-        for name in ["softhsm/2.7", "kryoptic/1.5", "tpm2-pkcs11/1.10+swtpm"] {
+        for name in ["softhsm/2.7", "kryoptic/1.5.5", "tpm2-pkcs11/1.10+swtpm"] {
             assert!(have.iter().any(|h| h == name), "{name} records no [untested]: regenerate it; have {have:?}");
         }
     }

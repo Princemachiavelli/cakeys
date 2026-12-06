@@ -8,7 +8,7 @@
 use cakeys_profile::{Capability, Profile, Row};
 
 const SOFTHSM: &str = "profiles/modules/softhsm/2.7.toml";
-const KRYOPTIC: &str = "profiles/modules/kryoptic/1.5.toml";
+const KRYOPTIC: &str = "profiles/modules/kryoptic/1.5.5.toml";
 const TPM2: &str = "profiles/modules/tpm2-pkcs11/1.10+swtpm.toml";
 
 /// A property of one profile. The `Err` value says how the profile breaks the property.
