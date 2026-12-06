@@ -35,7 +35,9 @@ let
     tokens.softhsm = { locator = { CKA_LABEL = "kek" }, origin = "create" }
   '';
 
-  # nixpkgs' lib, which nix/lib.nix takes: its directory alone, for the guest to evaluate.
+  # The Nix library (nix/lib-source.nix) and nixpkgs' lib, which it takes: its directory alone,
+  # for the guest to evaluate.
+  cakeysLibSource = import ./lib-source.nix { inherit lib; };
   nixpkgsLib = builtins.path {
     path = pkgs.path + "/lib";
     name = "nixpkgs-lib";
@@ -47,7 +49,7 @@ let
     { config, lock ? null }:
     let
       sp = builtins.storePath;
-      cakeysLib = import (sp "${./lib.nix}") { lib = import (sp "${nixpkgsLib}"); };
+      cakeysLib = import (sp "${cakeysLibSource}" + "/lib.nix") { lib = import (sp "${nixpkgsLib}"); };
       keys = cakeysLib.mkKeys {
         inherit config lock;
         cakeys = sp "${cakeys}";
