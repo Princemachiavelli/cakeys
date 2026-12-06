@@ -218,7 +218,11 @@ impl Resolved {
             self.nearest_version(&mut p, family, &candidates, module);
         }
         if tied.len() > 1 && token.is_none() {
-            self.hardware_unknown(&mut p, &tied);
+            if releases_of_one_module(&tied) {
+                self.release_unknown(&mut p, &tied);
+            } else {
+                self.hardware_unknown(&mut p, &tied);
+            }
         }
         let fit = Fit::of(&p, module, token);
         self.weak_match(&p, &fit, unversioned, module, token);
@@ -272,6 +276,28 @@ impl Resolved {
             p.profile
         ));
         clear_hardware_rows(p);
+    }
+
+    /// Handles releases of one module on one kind of hardware ([`releases_of_one_module`]) when
+    /// there is no token to say which release it is. Whichever it is, a row that every release
+    /// answers alike holds, so those rows are kept. A row on which they differ, in answer or in
+    /// who established it (a host-checked yes is stronger than the module's word), or that one
+    /// release lacks, answers unknown. The same holds for the `[untested]` entries and the
+    /// reported sizes.
+    fn release_unknown(&mut self, p: &mut Profile, tied: &[&Profile]) {
+        let measured = p.capabilities.len();
+        p.capabilities.retain(|c, r| {
+            tied.iter().all(|q| q.capabilities.get(c).is_some_and(|s| s.answer == r.answer && s.by == r.by))
+        });
+        p.untested.capabilities.retain(|c, _| tied.iter().all(|q| q.untested.capabilities.contains_key(c)));
+        p.reported.retain(|k, v| tied.iter().all(|q| q.reported.get(k) == Some(v)));
+        self.notes.push(format!(
+            "module profiles {} fit equally and the release is not known here: using {}, without the \
+             {} measured rows on which they differ (unknown); name one in tokens.<token>.moduleProfile",
+            tied.iter().map(|p| p.profile.as_str()).collect::<Vec<_>>().join(", "),
+            p.profile,
+            measured - p.capabilities.len()
+        ));
     }
 
     /// Adds a note for a module profile that matched on less than the module's version: by the
@@ -337,6 +363,30 @@ fn hidden_module(cfg: &TokenCfg, layers: &[Profile]) -> Option<String> {
         .iter()
         .filter(|l| !named(l))
         .find_map(|l| l.requires_provider.as_ref().map(|why| format!("{}: {why}", l.profile)))
+}
+
+/// Returns whether tied profiles are releases of one module on one kind of hardware: the same
+/// hardware (`+swtpm`, or no suffix), and the same answers about the module itself (what it lists,
+/// adds and subtracts, its sessions, imports and restrictions). Profiles that differ in any of
+/// these are treated as other hardware ([`Resolved::hardware_unknown`]), whose measured rows
+/// say nothing about each other.
+fn releases_of_one_module(tied: &[&Profile]) -> bool {
+    fn hardware(p: &Profile) -> Option<&str> {
+        p.profile.split_once('+').map(|(_, h)| h)
+    }
+    let [first, ..] = tied else { return false };
+    tied.iter().all(|q| {
+        hardware(q) == hardware(first)
+            && q.advertise == first.advertise
+            && q.add == first.add
+            && q.subtract == first.subtract
+            && q.partial == first.partial
+            && q.read_write_reads == first.read_write_reads
+            && q.requires_provider == first.requires_provider
+            && q.migration == first.migration
+            && q.restrict == first.restrict
+            && q.manual == first.manual
+    })
 }
 
 /// Returns a match key in the form in which a note quotes it.
@@ -610,9 +660,20 @@ mod tests {
         assert_eq!(r.notes.len(), 1);
         assert!(!r.module.as_ref().unwrap().generation_key_types().is_empty());
         // With no token to compare with (a transport file), nothing tells 1.5.4 from 1.5.5: the
-        // first is used, without its measured rows.
+        // first is used, with the rows on which both agree.
         let r = resolve(&cfg(None, &[]), &module("Kryoptic", "0.0"), None, "kryoptic").unwrap();
         assert_eq!(r.module_name(), Some("kryoptic/1.5.5"));
+        assert!(r.notes[0].contains("fit equally and the release is not known here"), "{:?}", r.notes);
+        let m = r.module.as_ref().unwrap();
+        let says = |key: &str| m.answer(&Capability::parse(key).unwrap());
+        assert_eq!(says("generate.CKK_AES.16"), Some(true)); // Both generate it.
+        assert_eq!(says("generate.CKK_AES.48"), None); // 1.5.4 does, 1.5.5 refuses.
+        assert_eq!(says("generate.CKK_EC.secp256r1"), Some(true));
+        assert_eq!(says("generate.CKK_EC.secp256k1"), None); // 1.5.5 refuses, 1.5.4 failed.
+        assert!(!m.untested.capabilities.contains_key(&Capability::parse("generate.CKK_EC.secp256k1").unwrap()));
+        // Pairs on other hardware are not releases of one module: with no token, they keep no
+        // measured row.
+        let r = resolve(&cfg(None, &[]), &module("tpm2-software.github.io", "1.10"), None, "tpm2-pkcs11").unwrap();
         assert!(r.notes[0].contains("fit equally and the hardware is not known here"), "{:?}", r.notes);
         assert!(r.module.as_ref().unwrap().generation_key_types().is_empty());
         // A moduleProfile pins one, and its rows are kept.
