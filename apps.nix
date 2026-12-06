@@ -7,6 +7,9 @@
   demo,
   deny,
   fuzz,
+  # The newer kryoptic and swtpm (pkgs.nix).
+  kryoptic,
+  swtpm,
   pcsc-probe,
   pkcs11-check,
   softhsm-unwrap-value-len,
@@ -109,7 +112,7 @@ in
         runtimeEnv = {
           # The builds the profiles were probed on (scripts/regen-profiles.sh).
           SOFTHSM_MODULE = "${softhsm-unwrap-value-len}/lib/softhsm/libsofthsm2.so";
-          KRYOPTIC_MODULE = "${pkgs.kryoptic}/lib/libkryoptic_pkcs11.so";
+          KRYOPTIC_MODULE = "${kryoptic}/lib/libkryoptic_pkcs11.so";
           TPM2_PKCS11_MODULE = "${pkgs.tpm2-pkcs11}/lib/libtpm2_pkcs11.so";
           TPM2_TEST_ENV = ./nix/tpm2-test-env.sh;
           CAKEYS_TOKEN_ENV_SH = ./nix/token-env.sh;

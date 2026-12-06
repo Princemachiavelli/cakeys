@@ -9,6 +9,9 @@
   deny,
   demo,
   fuzz,
+  # The newer kryoptic and swtpm (pkgs.nix).
+  kryoptic,
+  swtpm,
   kani-library-lock,
   mkTest,
   softhsm-unwrap-value-len-tested,
@@ -509,12 +512,19 @@
     module = self.nixosModules.default;
   };
   tpm = import ./nix/tpm-test.nix {
-    inherit pkgs cakeys;
+    inherit pkgs cakeys swtpm;
     module = self.nixosModules.default;
   };
   # examples/: each example's run.sh on throwaway tokens (a software TPM among them), and its
   # Nix files evaluated.
-  examples = pkgs.callPackage ./nix/examples.nix { inherit self cakeys; };
+  examples = pkgs.callPackage ./nix/examples.nix {
+    inherit
+      self
+      cakeys
+      kryoptic
+      swtpm
+      ;
+  };
   # The NixOS module's assertions, evaluated only (no VM): each configuration it must refuse is
   # refused with its own message, and a sound one passes them all.
   module-assertions =
