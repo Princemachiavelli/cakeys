@@ -2,7 +2,7 @@
 source: crates/caprobe/tests/reference.rs
 expression: "format!(\"probe --diff {other}:\\n{}\\nprobe --token ref-anon:\\n{}\",\nstderr(&drift), stderr(&anon))"
 ---
-probe --diff kryoptic/1.5:
+probe --diff kryoptic/1.5.5:
 note: probe: read-only probes only: pass --write-probes against a token marked scratch in keys.toml to generate, operate, wrap and delete
 advertise: only claimed: CKM_AES_CFB128
 advertise: only claimed: CKM_AES_KEY_WRAP_KWP
@@ -53,7 +53,7 @@ match.manufacturer: observed "SoftHSM", claimed "Kryoptic"
 match.model: observed "SoftHSM v2", claimed "1.5.5"
 match.module-version: only observed: 2.7
 reported.CKK_RSA.min-bits: observed 512, claimed 1024
-error: unsupported: ref: 49 rows differ from profile kryoptic/1.5
+error: unsupported: ref: 49 rows differ from profile kryoptic/1.5.5
 
 probe --token ref-anon:
 error: invalid: token 'ref-anon' is not marked scratch in keys.toml: the write probes would create and destroy objects on it (tokens.ref-anon.probe.scratch = true)

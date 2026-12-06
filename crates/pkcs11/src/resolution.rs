@@ -588,7 +588,7 @@ mod tests {
         // In both cases, the match is flagged with a note.
         let firmware = |f: &str| TokenInfo { model: "1.5.5".into(), serial: "s".into(), firmware: f.into() };
         let r = resolve(&cfg(None, &[]), &module("Kryoptic", "0.0"), Some(&firmware("1.5")), "kryoptic").unwrap();
-        assert_eq!(r.module_name(), Some("kryoptic/1.5"));
+        assert_eq!(r.module_name(), Some("kryoptic/1.5.5"));
         assert_eq!(r.notes.len(), 1);
         assert!(r.notes[0].contains("by the token's firmware '1.5'"), "{:?}", r.notes);
         assert!(r.module.as_ref().unwrap().wrap_oaep().is_some());
@@ -602,9 +602,23 @@ mod tests {
         assert!(
             !r.module.as_ref().unwrap().untested.capabilities.keys().any(|c| matches!(c, Capability::Generate { .. }))
         );
-        // With no token to compare with (a transport file), the match is flagged and the rows
-        // are kept.
+        // 1.5.4 reports the same version and firmware; its token's model ("v1") selects its
+        // profile, with its rows.
+        let v1 = TokenInfo { model: "v1".into(), serial: "s".into(), firmware: "1.5".into() };
+        let r = resolve(&cfg(None, &[]), &module("Kryoptic", "0.0"), Some(&v1), "kryoptic").unwrap();
+        assert_eq!(r.module_name(), Some("kryoptic/1.5.4"));
+        assert_eq!(r.notes.len(), 1);
+        assert!(!r.module.as_ref().unwrap().generation_key_types().is_empty());
+        // With no token to compare with (a transport file), nothing tells 1.5.4 from 1.5.5: the
+        // first is used, without its measured rows.
         let r = resolve(&cfg(None, &[]), &module("Kryoptic", "0.0"), None, "kryoptic").unwrap();
+        assert_eq!(r.module_name(), Some("kryoptic/1.5.5"));
+        assert!(r.notes[0].contains("fit equally and the hardware is not known here"), "{:?}", r.notes);
+        assert!(r.module.as_ref().unwrap().generation_key_types().is_empty());
+        // A moduleProfile pins one, and its rows are kept.
+        let pinned = TokenCfg { module_profile: Some("kryoptic/1.5.5".into()), ..cfg(None, &[]) };
+        let r = resolve(&pinned, &module("Kryoptic", "0.0"), None, "kryoptic").unwrap();
+        assert_eq!(r.module_name(), Some("kryoptic/1.5.5"));
         assert!(r.notes[0].contains("manufacturer alone"), "{:?}", r.notes);
         assert!(!r.module.as_ref().unwrap().generation_key_types().is_empty());
     }

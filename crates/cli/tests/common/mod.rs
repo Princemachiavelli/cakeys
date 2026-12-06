@@ -544,7 +544,7 @@ pub const KRYOPTIC: Reference = Reference {
     missing_curves: &["secp256k1", "brainpoolP256r1", "brainpoolP384r1"],
     des3: false,
     hmac_key_gen: true,
-    profile: ("kryoptic/1.5", "modules/kryoptic/1.5.toml"),
+    profile: ("kryoptic/1.5.5", "modules/kryoptic/1.5.5.toml"),
     hide_mechanism: |conf, m| format!("{conf}\nmechanisms = [\"DENY\", \"{m}\"]\n"),
     through_fault_shim: false,
 };
