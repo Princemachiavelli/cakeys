@@ -412,9 +412,13 @@ let
         builtins.attrNames evaluated.tokens.t == [
           "check"
           "create"
+          "createWritingLock"
           "delete"
           "import"
+          "importWritingLock"
           "lock"
+          "lockWritingLock"
+          "opensslConf"
           "probe"
           "transport"
         ]
@@ -466,6 +470,123 @@ let
             "source"
           ];
         }
+      )
+    ))
+    (run "a keyring's objects are the one spec of each object, with the commands of a package set" (
+      let
+        mk = (toolsWith standIn).mkKeys;
+        object = mk._keyring.t.objects.k;
+        twoSpecs =
+          (keysToml.eval {
+            modules = [
+              {
+                tokens.t.tokenLabel = "t";
+                objects.k = {
+                  class = "CKO_DATA";
+                };
+                specs.a = {
+                  object = "k";
+                  tokens.t.locator.CKA_LABEL = "a";
+                };
+                specs.b = {
+                  object = "k";
+                  tokens.t.locator.CKA_LABEL = "b";
+                };
+              }
+            ];
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring.t.objects;
+      in
+      builtins.attrNames mk._keyring.t.objects == [ "k" ]
+      && object.spec == "k"
+      && object.check == mk._keyring.t.specs.k.check
+      && object.origin == "create"
+      && lib.hasSuffix "-t-k-uri" (
+        object.uri {
+          inherit pkgs;
+          cakeys = standIn;
+        }
+      )
+      && lib.hasSuffix "-t-k-pem" (
+        object.pem {
+          inherit pkgs;
+          cakeys = standIn;
+        }
+      )
+      && lib.hasSuffix "-t-k-uri" (
+        object.uri {
+          pkgs = pkgs // {
+            cakeys = standIn;
+          };
+        }
+      )
+      && fails (object.uri { inherit pkgs; })
+      &&
+        object.uriWithoutQuery {
+          inherit pkgs;
+          cakeys = standIn;
+        } != object.uri {
+          inherit pkgs;
+          cakeys = standIn;
+        }
+      && fails twoSpecs.k
+    ))
+    (run "a token's environment is the keyring's, and its tools' programs export it" (
+      (toolsWith standIn).mkKeys._keyring.t.environment == {
+        TOOLS_TEST_ENV = "two words";
+        TOOLS_TEST_OTHER = "$x'y";
+      }
+      &&
+        (import ../../tools.nix { inherit lib; }).exports {
+          A = "a b";
+          B = "$c";
+        } == "# shellcheck disable=SC2016\nexport A='a b'\n# shellcheck disable=SC2016\nexport B='$c'\n"
+    ))
+    (run "shortName strips the prefix of a formal name and lowercases the rest" (
+      pkcs11.shortName "CKK_GENERIC_SECRET" == "generic_secret"
+      && pkcs11.shortName "CKA_SIGN" == "sign"
+      && pkcs11.shortName "CKO_PRIVATE_KEY" == "private_key"
+      && pkcs11.shortName "CKM_SHA256_HMAC" == "sha256_hmac"
+      && fails (pkcs11.shortName "generic_secret")
+      && fails (pkcs11.shortName "CKK_")
+      && lib.all (n: pkcs11.fromShortName "keyTypes" (pkcs11.shortName n) == n) (
+        lib.filter (n: !(pkcs11.aliasOf ? ${n})) pkcs11.names.keyTypes
+      )
+      && pkcs11.fromShortName "keyTypes" "ec" == "CKK_EC"
+      && pkcs11.fromShortName "classes" "secret_key" == "CKO_SECRET_KEY"
+      && fails (pkcs11.fromShortName "keyTypes" "nothing")
+    ))
+    (run "a SoftHSM token's setup shell sources nothing, and names its module and label" (
+      let
+        token =
+          (keysToml.eval {
+            modules = [ softhsmKeys ];
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring.hsm.softhsm
+            { };
+      in
+      !lib.hasInfix "source " (token.tokenSetup "$PWD")
+      && lib.hasInfix "SOFTHSM2_CONF=\"$PWD/softhsm2.conf\"" (token.tokenSetup "$PWD")
+      && token.tokenLabel == "hsm #1"
+      && lib.hasSuffix "/lib/softhsm/libsofthsm2.so" token.module
+      &&
+        builtins.attrNames token.objects == [
+          "adopted"
+          "filed"
+          "made"
+          "note"
+        ]
+    ))
+    (run "a SoftHSM token refuses a source for an object keys.toml lacks" (
+      fails (
+        (keysToml.eval {
+          modules = [ softhsmKeys ];
+          inherit pkgs;
+          cakeys = standIn;
+        }).keyring.hsm.softhsm
+          { sources.absent.text = "x"; }
       )
     ))
     (run "a SoftHSM token keeps its PIN, and another cakeys checks it without a rebuild" (
@@ -1395,11 +1516,18 @@ let
           migrate.file = "${root + "/crates/camigrate/tests/fixtures/keyfiles/p256.pkcs8.pem"}";
         };
         adopted = ec;
+        note = {
+          class = "CKO_DATA";
+          migrate.file = "$NOTE_SOURCE";
+        };
       };
       specs = {
         made = pair "made" "create";
         filed = pair "filed" "file";
         adopted = pair "adopted" "adopt";
+        note = pair "note" "file" // {
+          attributes.CKA_PRIVATE = false;
+        };
       };
     };
   softhsmToken =
@@ -1409,6 +1537,7 @@ let
     }).keyring.hsm.softhsm
       {
         softhsm = softhsmPackage;
+        sources.note.hex = "68656c6c6f0a";
         setup = ''
           pkcs11-tool --module "$CAKEYS_TEST_MODULE" --token-label "$CAKEYS_TEST_TOKEN" --login \
             --pin "$CAKEYS_TEST_PIN" --keypairgen --key-type EC:prime256v1 --label adopted >/dev/null
@@ -1419,6 +1548,7 @@ let
   softhsmChecked =
     pkgs.runCommand "cakeys-softhsm-token-checked"
       {
+        nativeBuildInputs = [ pkgs.opensc ];
         requiredSystemFeatures = lib.concatMap (
           s: softhsmToken.specs.${s}.requiredSystemFeatures
         ) softhsmToken.specNames;
@@ -1428,6 +1558,22 @@ let
         ${lib.concatMapStringsSep "\n" (
           s: "${softhsmToken.specs.${s}.check} >/dev/null"
         ) softhsmToken.specNames}
+        # A hex source is the object's bytes.
+        test "$(pkcs11-tool --module ${softhsmToken.module} --token-label ${lib.escapeShellArg softhsmToken.tokenLabel} --read-object --type data --label note)" = hello
+        # The object's commands run the check of the package set they are given.
+        uri=$(${softhsmToken.objects.made.uri { inherit pkgs cakeys; }})
+        case $uri in
+          pkcs11:*object=made*module-path=*pin-source=file:*) ;;
+          *) echo "keys-toml: the object's uri command printed $uri"; exit 1 ;;
+        esac
+        pem=$(${softhsmToken.objects.made.pem { inherit pkgs cakeys; }})
+        case $pem in
+          *"BEGIN PKCS#11 PROVIDER URI"*) ;;
+          *) echo "keys-toml: the object's pem command printed $pem"; exit 1 ;;
+        esac
+        # The test token's openssl.cnf loads its module with its PIN file.
+        grep -q 'pkcs11-module-token-pin = file:${softhsmToken.pinFile}' ${softhsmToken.opensslConf}
+        grep -q 'pkcs11-module-path = ${softhsmToken.module}' ${softhsmToken.opensslConf}
         echo "keys-toml: the SoftHSM token's ${toString (builtins.length softhsmToken.specNames)} specs check" | tee $out
       '';
   failed = builtins.filter (t: !t.ok) allTests;
@@ -1561,6 +1707,21 @@ pkgs.runCommand "cakeys-keys-toml"
     exits 22 ${lib.getExe tools.mkKeys._tools.tokens.t.lock} k --new-lock
     test -s provision.lock
     ${lib.getExe tools.mkKeys._tools.tokens.t.check} >/dev/null
+    # The lock-writing forms exit 0 where the verb exits 22, and keep every other status (17 for an
+    # unknown object, 19 for a key that is already there).
+    rm provision.lock
+    exits 0 ${lib.getExe tools.mkKeys._tools.tokens.t.lockWritingLock} k
+    test -s provision.lock
+    rm provision.lock
+    exits 17 ${lib.getExe tools.mkKeys._tools.tokens.t.createWritingLock} nothing
+    exits 19 ${lib.getExe tools.mkKeys._tools.tokens.t.createWritingLock}
+    # A token's programs export its nix.environment; the program of the whole file does not.
+    grep -q "^export TOOLS_TEST_ENV='two words'$" ${lib.getExe tools.eval.tools.tokens.t.check}
+    grep -q "^export TOOLS_TEST_OTHER='\$x'.*y'$" ${lib.getExe tools.eval.tools.tokens.t.createWritingLock}
+    ! grep -q TOOLS_TEST_ENV ${lib.getExe tools.eval.tools.validate}
+    # The token's openssl.cnf names its module and PIN file as $NAME references.
+    grep -q 'pkcs11-module-path = ''${ENV::TOOLS_TEST_MODULE}' ${tools.eval.tools.tokens.t.opensslConf}
+    grep -q 'pkcs11-module-token-pin = file:''${ENV::TOOLS_TEST_PIN}' ${tools.eval.tools.tokens.t.opensslConf}
     echo "keys-toml: the provisioning programs created k, and checked it at $uri"
     cat ${softhsmChecked}
     touch $out

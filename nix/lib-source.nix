@@ -8,6 +8,7 @@ lib.fileset.toSource {
   fileset = lib.fileset.unions [
     ./lib.nix
     ./keyring.nix
+    ./openssl-conf.nix
     ./tools.nix
     ./token-env.sh
   ];

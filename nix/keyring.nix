@@ -4,7 +4,8 @@
 # `format` writes.
 { lib }:
 let
-  inherit (lib) optionalString escapeShellArg;
+  inherit (lib) optionalString optionalAttrs escapeShellArg;
+  opensslConf = import ./openssl-conf.nix { inherit lib; };
 in
 rec {
   /**
@@ -16,7 +17,7 @@ rec {
     and `lockFile` the file passed as `--lock`, which this never reads (`null`: `--new-lock`).
   */
   make =
-    {
+    args@{
       cfg,
       config,
       lock ? { },
@@ -27,6 +28,7 @@ rec {
       pkgs ? null,
     }:
     let
+      inherit (import ./tools.nix { inherit lib; }) exports;
       specs = cfg.specs or { };
       tokens = cfg.tokens or { };
 
@@ -149,7 +151,71 @@ rec {
       specsOn = t: builtins.filter (s: specs.${s}.tokens ? ${t}) (builtins.attrNames specs);
       originOf = t: s: specs.${s}.tokens.${t}.origin or "adopt";
 
+      environmentOf = t: tokens.${t}.nix.environment or { };
+
+      # The objects of token t, each as the one spec that realises it on t, plus the commands
+      # that print its URI and PEM: executables of a package set, which run the check of that
+      # set's cakeys. `specsFor cakeys` is the token's specs checked by that cakeys, and `setup`
+      # the shell a command runs first.
+      objectViewsOf =
+        t:
+        {
+          specsFor,
+          setup ? "",
+        }:
+        let
+          specSet = specsFor cakeys;
+          objectNames = lib.unique (map (s: specs.${s}.object) (specsOn t));
+          specOf =
+            set: object:
+            let
+              matching = builtins.filter (s: specs.${s}.object == object) (specsOn t);
+            in
+            if builtins.length matching == 1 then
+              set.${builtins.head matching}
+            else
+              throw "cakeys: object '${object}' needs exactly one spec on token '${t}', found ${toString (builtins.length matching)}";
+          command =
+            object: purpose: checkArgs:
+            {
+              pkgs,
+              cakeys ? pkgs.cakeys or (throw "cakeys: the command needs a cakeys; pass `cakeys`"),
+            }:
+            lib.getExe (
+              pkgs.writeShellApplication {
+                name = "cakeys-${t}-${object}-${purpose}";
+                text = ''
+                  ${setup}${exports (environmentOf t)}exec ${
+                    (specOf (specsFor cakeys) object).checkWith { inherit checkArgs; }
+                  }
+                '';
+              }
+            );
+        in
+        lib.genAttrs objectNames (
+          object:
+          specOf specSet object
+          // {
+            uri = command object "uri" [
+              "--uri-module"
+              "--uri-pin"
+              "source"
+            ];
+            uriWithoutQuery = command object "uri-without-query" [ ];
+            pem = command object "pem" [
+              "--format"
+              "pkcs11-provider-pem"
+              "--uri-pin"
+              "source"
+            ];
+          }
+        );
+
       keyringOf = t: {
+        environment = environmentOf t;
+        objects = objectViewsOf t {
+          specsFor = c: (keyringOf' c t).specs;
+        };
         specNames = specsOn t;
         specs = lib.genAttrs (specsOn t) (
           s:
@@ -185,6 +251,8 @@ rec {
         softhsm = softhsmToken t;
       };
 
+      keyringOf' = c: t: (make (args // { cakeys = c; }))._keyring.${t};
+
       # A SoftHSM token in the store holding token t's objects, made in one build, for tests:
       # its keys are born in the build, so anything that can read the store has them.
       softhsmToken =
@@ -194,9 +262,20 @@ rec {
           setup ? "",
           # The user PIN: a consumer that has its own (a test's fixed PIN) needs the token on it.
           pin ? "1234",
+          # The source of each `file` object, by object: a store path, `{ text }` or `{ hex }`
+          # (plain hexadecimal, decoded to bytes), written to the store as the object's
+          # `migrate.file`.
+          sources ? { },
         }:
         assert pkgs != null || throw "cakeys: the SoftHSM token needs pkgs";
         assert cakeys != null || throw "cakeys: the SoftHSM token needs cakeys";
+        assert
+          builtins.all (o: (cfg.objects or { }) ? ${o}) (builtins.attrNames sources)
+          || throw "cakeys: the SoftHSM token '${t}': sources name no object: ${
+            lib.concatStringsSep ", " (
+              builtins.filter (o: !((cfg.objects or { }) ? ${o})) (builtins.attrNames sources)
+            )
+          }";
         let
           tok = tokens.${t};
           label = tok.tokenLabel or t;
@@ -210,7 +289,26 @@ rec {
           # keys.toml with token t on this SoftHSM, its PIN in pinFile. The token's
           # other settings name the real device (its module, provider and profiles, its serial,
           # its PIN and SO credential), so they go.
+          sourceFileOf =
+            object: source:
+            if builtins.isAttrs source && source ? text then
+              pkgs.writeText "cakeys-softhsm-${t}-${object}" source.text
+            else if builtins.isAttrs source && source ? hex then
+              pkgs.runCommand "cakeys-softhsm-${t}-${object}" { nativeBuildInputs = [ pkgs.xxd ]; } ''
+                printf %s ${escapeShellArg source.hex} | xxd -revert -plain > "$out"
+              ''
+            else
+              source;
           testCfg = cfg // {
+            objects = builtins.mapAttrs (
+              object: o:
+              o
+              // optionalAttrs (sources ? ${object}) {
+                migrate = (o.migrate or { }) // {
+                  file = "${sourceFileOf object sources.${object}}";
+                };
+              }
+            ) (cfg.objects or { });
             tokens = tokens // {
               ${t} =
                 removeAttrs tok [
@@ -284,18 +382,32 @@ rec {
             // {
               # The token is in the store: a consumer needs no builder's system feature.
               specs = builtins.mapAttrs (_: v: v // { requiredSystemFeatures = [ ]; }) keyring.specs;
+              objects = objectViewsOf t {
+                specsFor = c: (keyringCheckedBy c).specs;
+                setup = ''
+                  export CAKEYS_ALLOW_NIX_STORE_KEYS=1
+                '';
+              };
               tokenDir = "${built}/softhsm-tokens";
               config = "${built}/keys.toml";
               lock = "${built}/keys.lock";
-              inherit pinFile;
+              inherit pinFile module;
+              tokenLabel = label;
+              opensslConf = pkgs.writeText "cakeys-softhsm-${t}-openssl.conf" (opensslConf {
+                keys = testCfg;
+                token = t;
+                provider = "${pkgs.pkcs11-provider}/lib/ossl-modules/pkcs11${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
+              });
               # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF,
               # the PIN and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR is shell,
-              # put inside double quotes (`$PWD`).
+              # put inside double quotes (`$PWD`). It sources nothing, so shellcheck reads it.
               tokenSetup = dir: ''
-                source ${./token-env.sh}
-                softhsm_conf "${dir}"
+                mkdir -p "${dir}/softhsm-tokens"
                 cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
-                chmod -R u+w "${dir}/softhsm-tokens"
+                chmod -R u+rwX "${dir}/softhsm-tokens"
+                printf 'directories.tokendir = %s\nobjectstore.backend = file\nlog.level = ERROR\n' \
+                  "${dir}/softhsm-tokens" > "${dir}/softhsm2.conf"
+                export SOFTHSM2_CONF="${dir}/softhsm2.conf"
                 export CAKEYS_TEST_PIN=${escapeShellArg pin} CAKEYS_ALLOW_NIX_STORE_KEYS=1
               '';
               checkedBy = keyringCheckedBy;
@@ -315,6 +427,7 @@ rec {
           pkgs
           cakeys
           config
+          cfg
           modules
           ;
         tokens = builtins.attrNames tokens;
