@@ -324,23 +324,16 @@ const PROPERTIES: &[Property] = &[
     },
     Property {
         profile: KRYOPTIC,
-        name: "aes-without-a-length-check",
-        source: "OPEN.md: kryoptic generates AES at 8, 48 and 64 bytes as at 16, 24 and 32 (a module quirk)",
+        name: "aes-with-a-length-check",
+        source: "OPEN.md: kryoptic generates AES at 16, 24 and 32 bytes only (1.5.5; 1.5.4 also made 8, 48 and 64)",
         check: |p| {
             says(
                 p,
-                &[
-                    "generate.CKK_AES.8",
-                    "generate.CKK_AES.16",
-                    "generate.CKK_AES.24",
-                    "generate.CKK_AES.32",
-                    "generate.CKK_AES.48",
-                    "generate.CKK_AES.64",
-                ],
-                &[],
+                &["generate.CKK_AES.16", "generate.CKK_AES.24", "generate.CKK_AES.32"],
+                &["generate.CKK_AES.8", "generate.CKK_AES.48", "generate.CKK_AES.64"],
             )
         },
-        flip: |t| set(t, "generate.CKK_AES.48", false),
+        flip: |t| set(t, "generate.CKK_AES.48", true),
     },
     Property {
         profile: KRYOPTIC,

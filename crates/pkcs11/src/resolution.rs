@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(r.notes.len(), 0); // The reported version matches.
         // kryoptic hides its version (0.0), so the token's firmware is the secondary evidence.
         // In both cases, the match is flagged with a note.
-        let firmware = |f: &str| TokenInfo { model: "v1".into(), serial: "s".into(), firmware: f.into() };
+        let firmware = |f: &str| TokenInfo { model: "1.5.5".into(), serial: "s".into(), firmware: f.into() };
         let r = resolve(&cfg(None, &[]), &module("Kryoptic", "0.0"), Some(&firmware("1.5")), "kryoptic").unwrap();
         assert_eq!(r.module_name(), Some("kryoptic/1.5"));
         assert_eq!(r.notes.len(), 1);
