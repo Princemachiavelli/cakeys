@@ -183,7 +183,7 @@ fn host_commit(c: Commit, key: &[u8], input: &[u8]) -> Option<Vec<u8>> {
         Commit::Hmac(HmacHash::Sha512) => hmac_of!(sha2::Sha512),
         Commit::KdfHkdf => {
             let mut derived = zeroize::Zeroizing::new([0u8; 32]);
-            hkdf::Hkdf::<sha2::Sha256>::new(None, key).expand(input, derived.as_mut()).ok()?;
+            hkdf::Hkdf::<sha2::Sha256>::new(Some(input), key).expand(input, derived.as_mut()).ok()?;
             let mut m = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(derived.as_ref()).ok()?;
             hmac::Mac::update(&mut m, input);
             hmac::Mac::finalize(m).into_bytes().to_vec()
@@ -270,7 +270,7 @@ mod tests {
         assert_eq!(kcv.input(id::DEFAULT_COMMITMENT_LABEL, t.object.cfg()), digest[..16].to_vec());
     }
 
-    /// The host's `kdf-hkdf` is HKDF-SHA-256 (a null salt, the label as the info, 32 bytes) and
+    /// The host's `kdf-hkdf` is HKDF-SHA-256 (the label as both the salt and the info, 32 bytes) and
     /// then HMAC-SHA-256 of the label under the result: the known answer is Python's `hmac` and
     /// `hashlib` on the same inputs. A generic secret that may only derive is checked by it.
     #[test]
@@ -282,12 +282,12 @@ mod tests {
             host_commit(Commit::KdfHkdf, &key, &Commit::KdfHkdf.input(id::DEFAULT_COMMITMENT_LABEL, t.object.cfg()));
         assert_eq!(
             cakeys_core::hex::encode(&out.unwrap()),
-            "9bc65c83bfac406e3e9f81762058a8e48f8b2badcaa145a27ca42719c09e6b3b"
+            "b841bc2cf848355a2fe289bdf38c3a68e507c8921778364d77ee6f7ba496736c"
         );
         let lock = pinning(&t, &[(Commit::KdfHkdf, &key)]);
         assert_eq!(
             lock.objects["k"].ids.get("kdf-hkdf").map(ToString::to_string).as_deref(),
-            Some("sha256-gj32fS/DagXEb8ZsWPrm2hBR+KB34PJ8SLtS1Mjf9bc=")
+            Some("sha256-PhwujqJi+NnpGUBUgM9kSnETvHYLRtALdqX5zIdB1AY=")
         );
         assert!(checked(&t, &lock, &key).is_ok());
         assert!(matches!(checked(&t, &lock, &[8u8; 32]), Err(KmError::HashMismatch { .. })));
