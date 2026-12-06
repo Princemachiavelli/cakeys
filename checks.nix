@@ -209,17 +209,21 @@
   # mutants-scopes`, from cargo-mutants' own listing; nix/package-crane.nix). So a new crate or
   # file, and a renamed file or function, fail here until the scopes decide them.
   inherit (crane) mutants-scopes;
-  # CI builds the parts flake.nix splits the checks into, each once, and the checks that need no
-  # VM once more on darwin (.github/workflows/checks.yml): a part the workflow stops naming is
-  # never built there.
+  # CI builds the parts flake.nix splits the checks into, each once (.github/workflows/checks.yml),
+  # and the checks that need no VM once more on darwin, daily (.github/workflows/darwin.yml): a
+  # part the workflows stop naming is never built there.
   ci-jobs = pkgs.runCommand "cakeys-ci-jobs" { nativeBuildInputs = [ pkgs.ripgrep ]; } ''
-    for part in '.#checks-light' '.#checks.x86_64-linux.tests-1' '.#checks.x86_64-linux.tests-2' \
-      '.#checks-vm' '.#checks.x86_64-linux.kani' '.#packages.aarch64-darwin.checks-no-vm'; do
-      if [ "$(rg -c -F "build: $part" ${./.github/workflows/checks.yml})" != 1 ]; then
-        echo "ci-jobs: .github/workflows/checks.yml should build $part once" >&2
+    once() { # workflow part
+      if [ "$(rg -c -F "$2" ${./.github/workflows}/"$1")" != 1 ]; then
+        echo "ci-jobs: .github/workflows/$1 should build $2 once" >&2
         exit 1
       fi
+    }
+    for part in '.#checks-light' '.#checks.x86_64-linux.tests-1' '.#checks.x86_64-linux.tests-2' \
+      '.#checks-vm' '.#checks.x86_64-linux.kani'; do
+      once checks.yml "build: $part"
     done
+    once darwin.yml 'nix build -L .#packages.aarch64-darwin.checks-no-vm'
     if [ -e ${./.github/workflows}/flake-check.yml ]; then
       echo "ci-jobs: flake-check.yml would build the checks a second time" >&2
       exit 1

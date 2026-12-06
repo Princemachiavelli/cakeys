@@ -4,21 +4,23 @@
 # other check that needs no VM, no fuzz run and no Kani (the tools, clippy, rustdoc, formatting,
 # cargo-deny, MSRV, the demo, the examples, the SoftHSM repros, ...) and evaluates every output;
 # `vm` the NixOS VM tests and the fuzz smoke run; `kani` the Kani proofs, up to 5.7 GB each
-# (nix/package-crane.nix); `darwin` every check that needs no VM, the test slices included, on an
-# aarch64 macOS runner. The others run on x86_64 Linux. Every job starts at once: what two of them
-# build alike (the dependencies, the tools, the test binaries) each builds, or substitutes from
-# Cachix when an earlier run pushed it, rather than waiting on a job that builds it first.
+# (nix/package-crane.nix). All run on x86_64 Linux; darwin's checks run daily on main
+# (darwin.yml). Every job starts at once: what two of them build alike (the dependencies, the
+# tools, the test binaries) each builds, or substitutes from Cachix when an earlier run pushed it,
+# rather than waiting on a job that builds it first.
 #
-# Stacked pull requests (each based on the one below it, docs/DEVELOPMENT.md): every one runs
-# `light` and the test slices; `vm`, `kani` and `darwin` run only on the one based on main, the
-# next to merge, or on one labelled `full-ci`. stack.yml starts that full run when a pull request
-# is retargeted to main or labelled.
+# Stacked pull requests (each based on the one below it, docs/DEVELOPMENT.md) run nothing here:
+# only a pull request based on main does, the next to merge. stack.yml starts the run when a pull
+# request is retargeted to main, or labelled `full-ci`. A stacked one leaves no check run behind
+# (not even a skipped one, which a required check takes for a pass), so the run on retargeting is
+# what the merge waits for.
 name: checks
 
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -42,50 +44,30 @@ jobs:
             build: .#checks.x86_64-linux.tests-2
           - job: vm
             build: .#checks-vm
-            heavy: true
           - job: kani
             build: .#checks.x86_64-linux.kani
-            heavy: true
-          # Without this job no check ran on darwin, and the darwin build stayed broken unseen.
-          - job: darwin
-            build: .#packages.aarch64-darwin.checks-no-vm
-            os: macos-latest
-            heavy: true
     name: ${{ matrix.job }}
-    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 300
-    env:
-      # A heavy job on a pull request higher in a stack: skipped (above).
-      SKIP: >-
-        ${{ github.event_name == 'pull_request' && matrix.heavy && github.base_ref != 'main'
-        && !contains(github.event.pull_request.labels.*.name, 'full-ci') }}
     steps:
-      - name: Skipped higher in a stack
-        if: env.SKIP == 'true'
-        run: |
-          echo "::notice::${{ matrix.job }} runs once this pull request is based on main (stack.yml), or with the full-ci label"
       # The runner image's toolchains the build never uses: room for the Nix store.
       - name: Free disk space
-        if: env.SKIP != 'true' && runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      - if: env.SKIP != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: env.SKIP != 'true'
-        uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
+      - uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
         with:
           diagnostic-endpoint: ""
       # What the run builds (not what cache.nixos.org serves), in the cakeys Cachix cache: every
       # job reads it; pushes to main and this repository's own pull requests write it, so a
-      # pull request stacked on another, and each re-push, reuses what was built before. A fork's
+      # re-push, and the next pull request of a stack, reuse what was built before. A fork's
       # pull request has no token and only reads. The mutant reports, VM test runs and coverage
       # are one-off outputs, not pushed; nor are the test binaries (tests-build: the target
       # directory, gigabytes, which three jobs of one run build at once and the next push changes).
-      - if: env.SKIP != 'true'
-        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: cakeys
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -95,12 +77,11 @@ jobs:
       # repositories (determinate-nix-action opens it to the build users). Without it they would
       # fall back to emulation and crawl into the timeout: fail here instead.
       - name: KVM is available
-        if: env.SKIP != 'true' && matrix.job == 'vm'
+        if: matrix.job == 'vm'
         run: test -w /dev/kvm
       # What no check builds still evaluates: packages, apps, the module, the dev shell. Without
       # --all-systems, nix evaluates only the runner's own system and skips the darwin outputs.
       - name: Every output evaluates
-        if: env.SKIP != 'true' && matrix.job == 'light'
+        if: matrix.job == 'light'
         run: nix flake check --no-build --all-systems
-      - if: env.SKIP != 'true'
-        run: nix build -L ${{ matrix.build }}
+      - run: nix build -L ${{ matrix.build }}
