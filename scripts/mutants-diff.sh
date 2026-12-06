@@ -7,9 +7,10 @@
 #
 #   scripts/mutants-diff.sh [--tokens] [BASE]
 #
-# The unit tier by default: minutes. --tokens adds the token tier, which CI refuses over 120
-# mutants: its first pass (the token tier's files under their package's own tests), then what
-# that left under the token suites, minutes a mutant. Record the run in the commit's `Ran:`.
+# The unit tier by default: minutes, as CI runs it on a pull request. --tokens adds the token tier,
+# which CI runs only daily on main: its first pass (the token tier's files under their package's
+# own tests), then what that left under the token suites, minutes a mutant. Record the run in the
+# commit's `Ran:`.
 # The reports stay as result-mutants-<tier>.
 set -euo pipefail
 
