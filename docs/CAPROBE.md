@@ -168,8 +168,10 @@ a regeneration drops it.
   compared a key, recomputed a commitment, or found that the module's answer was wrong.
 - `module` means that the row records the module's own refusal.
 - `unverified` means a yes for which only the module vouches. Examples are a commitment or a
-  cipher mode that the host does not recompute, a secret import that only the module's own
-  commitment checks, and an unwrap that is checked only against the module's own blob.
+  cipher mode that the host does not recompute, and an unwrap that is checked only against the
+  module's own blob. A secret import is checked on the host: an AES key by its check value, and
+  any other key type by its commitment, which the host computes again from the imported value
+  (`host_commit`).
 
 A sealed export wraps the key toward the imported `rsa-2048` test key. Its row is `host` only
 when the host decodes the blob back to the key: first with RFC 8017 OAEP, and then with RFC 5649
