@@ -124,6 +124,11 @@ pub struct NixCfg {
     /// `featurePrefix`, whose default is `token-`). The NixOS module advertises
     /// `<featurePrefix><n>` for each of its tokens, so this value names one of those features.
     pub system_feature: Option<String>,
+    /// Environment variables that a build needs to reach this token (`P11_KIT_SERVER_ADDRESS`, a
+    /// variable that names a PIN file). The Nix library's tools and keyring give them to the
+    /// consumer; cakeys itself reads none of them.
+    #[serde(default)]
+    pub environment: std::collections::BTreeMap<String, String>,
 }
 
 /// A token's settings that are specific to its provider (`[tokens.<t>.options]`). The provider

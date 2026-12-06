@@ -336,6 +336,10 @@ keys.errors   # the same errors as a list
   which replaces the system's openssl.cnf for it. The file selects no key: a program names one
   by its URI or by the key file `check --format pkcs11-provider-pem` prints, so the URI's
   caveat above holds. `checks.keys-toml` signs with a SoftHSM key through it.
+- **`lib.pkcs11.shortName name`** is a formal PKCS#11 name as one lowercase word: the `CK?_`
+  prefix goes (`CKK_GENERIC_SECRET` is `generic_secret`, `CKA_SIGN` is `sign`). It is
+  unambiguous within one kind of constant. `lib.pkcs11.fromShortName kind short` goes back
+  (`fromShortName "keyTypes" "generic_secret"`). keys.toml keeps the formal names.
 - **`lib.pkcs11`** underlies the schema and knows nothing of cakeys: the profile selection,
   the camigrate, caprobe and Nix tables, and origins and bindings are all keys.toml's. It reads
   the PKCS#11 3.2 constants, names and numeric values, from the OASIS header
@@ -382,6 +386,14 @@ $ nix run .#keys-create -- --dry-run --lock /srv/keys/keys.lock
   `--token <t>`) and `probe` (caprobe's, `--token <t>`). `create` and `check` take every object
   on the token when none is named; `lock` and `delete` take only the objects named
   (`keys-softhsm-lock signing`).
+- **`createWritingLock`, `lockWritingLock`, `importWritingLock`** are `create`, `lock` and
+  `import` with `--new-lock`, for a build that makes the lock. They exit 0 when the tool wrote
+  the lock (the tool exits 22), and with the tool's own status otherwise.
+- **`opensslConf`** is the openssl.cnf file of `lib.keysToml.opensslConf` for the token, with
+  `pkcs11-provider` of `pkgs`. It needs the token's `module`.
+- **`nix.environment`** of the token (`tokens.<t>.nix.environment`, strings) is exported by
+  every program of `tokens.<t>` but `opensslConf`, and is the keyring's `environment`. Use it
+  for what a build needs to reach the token, such as `P11_KIT_SERVER_ADDRESS`.
 - **The config** is the store's copy (`CAKEYS_CONFIG`): mkKeys' `config`, or the file that
   `format` writes as eval's `name` (default `keys.toml`).
 - **The lock** is `<config name>.lock`, cakeys' own name for it, in the directory the program
@@ -404,16 +416,30 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   `locator`, `attributes` and `origin` (default `adopt`). `checkWith { scheme ? null,
   checkArgs ? [ ] }` is its check with another identity scheme or `cakeys check`'s own flags
   (`--uri-pin source`, `--format pkcs11-provider-pem`).
-- **`softhsm { softhsm ? pkgs.softhsm, setup ? "", pin ? "1234" }`**: the token built on SoftHSM
+- **`objects.<object>`**: for each object with a spec on the token, that one spec's view (an
+  object with several specs on the token throws when read). It adds three commands, each a
+  function `{ pkgs, cakeys ? pkgs.cakeys }` that returns the path of an executable made with
+  `pkgs.writeShellApplication`. The executable exports the token's `environment`, then runs
+  `check` of that `cakeys`: `uri` (`--uri-module --uri-pin source`), `uriWithoutQuery` (no
+  flags) and `pem` (`--format pkcs11-provider-pem --uri-pin source`). A consumer on another
+  package set passes that set's `pkgs` and `cakeys`.
+- **`environment`**: the token's `nix.environment`, an attribute set of strings.
+- **`softhsm { softhsm ? pkgs.softhsm, setup ? "", pin ? "1234", sources ? { } }`**: the token built on SoftHSM
   for tests. Its keys are throwaway, since they live in the store, and so is `pin`: the config
   reads it from a store file, `pinFile`, because a URI's `pin-source` names a file. The build
   runs `cakeys create`, `camigrate import`, `setup` (shell that makes the `adopt` objects, given
   `CAKEYS_TEST_MODULE`, `CAKEYS_TEST_TOKEN` and `CAKEYS_TEST_PIN`), `cakeys lock` of those, and
-  `cakeys check`. `import` pairs are refused. It returns the keyring on the built config, with no
-  `requiredSystemFeatures`, plus `tokenDir`, `config`, `lock`, `pinFile`, `tokenSetup dir`
-  (shell: a writable copy in `dir`, env for the checks) and `checkedBy cakeys` (the same
-  keyring, checked by another cakeys, without rebuilding the token). Only `check` reads the
-  built lock: `id` is empty and `type` is keys.toml's.
+  `cakeys check`. `import` pairs are refused. `sources.<object>` is the source of a `file`
+  object: a store path, `{ text }`, or `{ hex }` (a string of plain hexadecimal, decoded to bytes in the
+  store); it replaces the object's `migrate.file`, which keys.toml still needs for the origin (`$NAME` will do). It returns the keyring
+  on the built config, with no `requiredSystemFeatures`, plus `tokenDir`, `config`, `lock`,
+  `pinFile`, `module`, `tokenLabel`, `opensslConf` (the openssl.cnf file for this token and its
+  PIN file), `tokenSetup dir` (shell that copies the token to a writable `dir`, writes
+  `softhsm2.conf` and exports `SOFTHSM2_CONF`, `CAKEYS_TEST_PIN` and
+  `CAKEYS_ALLOW_NIX_STORE_KEYS`; it sources nothing, so shellcheck reads it) and `checkedBy
+  cakeys` (the same keyring, checked by another cakeys, without rebuilding the token). Its
+  `objects` commands also export `CAKEYS_ALLOW_NIX_STORE_KEYS`. Only `check` reads the built
+  lock: `id` is empty and `type` is keys.toml's.
 
 ### Pseudo-FOD check
 

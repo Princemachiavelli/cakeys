@@ -176,6 +176,30 @@ rec {
       builtins.head candidates
     else
       null;
+  # A formal name as one lowercase word, for a tool's own spelling (`shortName "CKK_GENERIC_SECRET"
+  # == "generic_secret"`, `"CKA_SIGN"` is `"sign"`): the `CK?_` prefix goes, and the rest is
+  # lowercased. Different kinds can give one word (`CKA_ID`, `CKK_ID`), so a short name is
+  # unambiguous only within one kind.
+  shortName =
+    name:
+    let
+      m = builtins.match "CK[A-Z]_([A-Z0-9_]+)" name;
+    in
+    if m == null then
+      throw "pkcs11.shortName: '${name}' is no PKCS#11 formal name"
+    else
+      lib.toLower (builtins.head m);
+  # The formal name of a short one among one kind's names (`fromShortName "keyTypes" "generic_secret"
+  # == "CKK_GENERIC_SECRET"`): the first in header order, as `nameOf` does. It throws for no match.
+  fromShortName =
+    kind: short:
+    let
+      matching = builtins.filter (n: shortName n == short) names.${kind};
+    in
+    if matching == [ ] then
+      throw "pkcs11.fromShortName: no ${kind} name is '${short}'"
+    else
+      builtins.head matching;
   # The attributes whose values are templates or arrays (CKF_ARRAY_ATTRIBUTE).
   arrayAttributes = builtins.filter (
     a: builtins.bitAnd (parsedHeader.values.${a} or 0) parsedHeader.values.CKF_ARRAY_ATTRIBUTE != 0

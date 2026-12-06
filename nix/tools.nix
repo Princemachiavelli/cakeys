@@ -4,10 +4,13 @@
 # CAKEYS_LOCK, by default `<config name>.lock` in the directory the program runs in, as cakeys
 # names it beside a config of its own. A store path cannot hold the lock `create` and `lock`
 # write. `--lock`, `CAKEYS_LOCK` and every other flag are the tool's own, after the program's
-# arguments: `--lock` follows the verb, and `--module` comes before it here.
+# arguments: `--lock` follows the verb, and `--module` comes before it here. A token's programs
+# also export its `nix.environment`.
 { lib }:
 let
-  inherit (lib) escapeShellArgs;
+  inherit (lib) escapeShellArg escapeShellArgs;
+  opensslConf = import ./openssl-conf.nix { inherit lib; };
+  lockWrittenStatus = 22;
 in
 rec {
   /**
@@ -27,10 +30,26 @@ rec {
     (if stem == null then name else builtins.head stem) + ".lock";
 
   /**
-    make { pkgs, cakeys, config, tokens, modules ? { } } -> { cakeys, camigrate, caprobe, validate, gc, tokens.<t> }
+    exports environment -> shell
 
-    `config` is the keys.toml file, `tokens` its token names, `modules.<token>` a module path
-    passed as `--module`. Every attribute is a writeShellApplication, so `nix run` runs it:
+    One `export NAME=value` line for each variable, the value shell-escaped, after a directive
+    that tells shellcheck a `$` in single quotes is meant.
+  */
+  exports =
+    environment:
+    lib.concatStrings (
+      lib.mapAttrsToList (
+        name: value: "# shellcheck disable=SC2016\nexport ${name}=${escapeShellArg value}\n"
+      ) environment
+    );
+
+  /**
+    make { pkgs, cakeys, config, tokens, cfg ? { }, modules ? { } }
+      -> { cakeys, camigrate, caprobe, validate, gc, tokens.<t> }
+
+    `config` is the keys.toml file, `tokens` its token names, `cfg` its data (for each token's
+    `nix.environment` and `opensslConf`), `modules.<token>` a module path passed as `--module`.
+    Every attribute but `opensslConf` is a writeShellApplication, so `nix run` runs it:
 
       cakeys camigrate caprobe   the tool, any verb
       validate gc                cakeys' verbs over the whole file
@@ -40,7 +59,14 @@ rec {
       tokens.<t>.import transport
                                  camigrate's, onto (`--to`) or of (`--token`) <t>
       tokens.<t>.probe           caprobe's, with `--token <t>`
+      tokens.<t>.createWritingLock lockWritingLock importWritingLock
+                                 `create`, `lock` and `import` with `--new-lock`. They exit 0 when
+                                 they wrote the lock (the tool exits 22), for a build that makes
+                                 the lock. Any other status is the tool's own.
+      tokens.<t>.opensslConf     the openssl.cnf file (nix/openssl-conf.nix) that loads
+                                 pkcs11-provider for <t>; it needs the token's `module`
 
+    The programs of a token (`tokens.<t>`, but `opensslConf`) export its `nix.environment`.
     `cakeys` is the package: its `camigrate` and `caprobe` outputs are the other two tools.
   */
   make =
@@ -49,6 +75,7 @@ rec {
       cakeys,
       config,
       tokens,
+      cfg ? { },
       modules ? { },
     }:
     assert pkgs != null || throw "cakeys: the tools need pkgs";
@@ -56,55 +83,139 @@ rec {
     let
       lock = lockName config;
       base = lib.removeSuffix ".lock" lock;
-      # Before the verb, where the tools read `--module`.
       moduleArgs = lib.mapAttrsToList (t: p: "--module=${t}=${p}") modules;
+      environmentOf = t: cfg.tokens.${t}.nix.environment or { };
       program =
-        name: bin: args:
+        {
+          name,
+          bin,
+          args,
+          environment ? { },
+          writingLock ? false,
+        }:
+        let
+          command = "${escapeShellArgs ([ bin ] ++ moduleArgs ++ args)} \"$@\"";
+          run =
+            if writingLock then
+              ''
+                status=0
+                ${command} --new-lock || status=$?
+                if [ "$status" -eq ${toString lockWrittenStatus} ]; then
+                  exit 0
+                fi
+                exit "$status"
+              ''
+            else
+              "exec ${command}\n";
+        in
         pkgs.writeShellApplication {
           name = "${base}-${name}";
           text = ''
-            export CAKEYS_CONFIG=${lib.escapeShellArg "${config}"}
+            export CAKEYS_CONFIG=${escapeShellArg "${config}"}
             export CAKEYS_LOCK="''${CAKEYS_LOCK:-$PWD/${lock}}"
-            exec ${escapeShellArgs ([ bin ] ++ moduleArgs ++ args)} "$@"
-          '';
+            ${exports environment}${run}'';
         };
       cakeysBin = "${cakeys}/bin/cakeys";
       camigrateBin = "${cakeys.camigrate}/bin/camigrate";
       caprobeBin = "${cakeys.caprobe}/bin/caprobe";
+      tokenProgram =
+        {
+          token,
+          name,
+          bin,
+          args,
+          writingLock ? false,
+        }:
+        program {
+          name = "${token}-${name}${lib.optionalString writingLock "-writing-lock"}";
+          inherit bin args writingLock;
+          environment = environmentOf token;
+        };
       verb =
-        verb: t:
-        program "${t}-${verb}" cakeysBin [
-          verb
-          "--token"
-          t
-        ];
+        name: token: writingLock:
+        tokenProgram {
+          inherit token name writingLock;
+          bin = cakeysBin;
+          args = [
+            name
+            "--token"
+            token
+          ];
+        };
+      importOnto =
+        token: writingLock:
+        tokenProgram {
+          inherit token writingLock;
+          name = "import";
+          bin = camigrateBin;
+          args = [
+            "import"
+            "--to"
+            token
+          ];
+        };
+      providerModule = "${pkgs.pkcs11-provider}/lib/ossl-modules/pkcs11${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
     in
     {
-      cakeys = program "cakeys" cakeysBin [ ];
-      camigrate = program "camigrate" camigrateBin [ ];
-      caprobe = program "caprobe" caprobeBin [ ];
-      validate = program "validate" cakeysBin [ "validate" ];
-      gc = program "gc" cakeysBin [ "gc" ];
+      cakeys = program {
+        name = "cakeys";
+        bin = cakeysBin;
+        args = [ ];
+      };
+      camigrate = program {
+        name = "camigrate";
+        bin = camigrateBin;
+        args = [ ];
+      };
+      caprobe = program {
+        name = "caprobe";
+        bin = caprobeBin;
+        args = [ ];
+      };
+      validate = program {
+        name = "validate";
+        bin = cakeysBin;
+        args = [ "validate" ];
+      };
+      gc = program {
+        name = "gc";
+        bin = cakeysBin;
+        args = [ "gc" ];
+      };
       tokens = lib.genAttrs tokens (t: {
-        create = verb "create" t;
-        lock = verb "lock" t;
-        delete = verb "delete" t;
-        check = verb "check" t;
-        import = program "${t}-import" camigrateBin [
-          "import"
-          "--to"
-          t
-        ];
-        transport = program "${t}-transport" camigrateBin [
-          "transport"
-          "--token"
-          t
-        ];
-        probe = program "${t}-probe" caprobeBin [
-          "probe"
-          "--token"
-          t
-        ];
+        create = verb "create" t false;
+        lock = verb "lock" t false;
+        delete = verb "delete" t false;
+        check = verb "check" t false;
+        createWritingLock = verb "create" t true;
+        lockWritingLock = verb "lock" t true;
+        import = importOnto t false;
+        importWritingLock = importOnto t true;
+        transport = tokenProgram {
+          token = t;
+          name = "transport";
+          bin = camigrateBin;
+          args = [
+            "transport"
+            "--token"
+            t
+          ];
+        };
+        probe = tokenProgram {
+          token = t;
+          name = "probe";
+          bin = caprobeBin;
+          args = [
+            "probe"
+            "--token"
+            t
+          ];
+        };
+        opensslConf = pkgs.writeText "${base}-${t}-openssl.conf" (opensslConf {
+          keys = cfg;
+          token = t;
+          provider = providerModule;
+        });
       });
     };
 }

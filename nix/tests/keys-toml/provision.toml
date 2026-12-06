@@ -1,9 +1,10 @@
 # The provisioning programs' keys.toml (nix/tools.nix): one SoftHSM token, whose module and PIN
-# file checks.keys-toml's build sets, and one key that `create` makes there.
+# file checks.keys-toml's build sets, and two environment variables of its `nix` table, and one key that `create` makes there.
 [tokens.t]
 tokenLabel = "tools #1"
 module = "$TOOLS_TEST_MODULE"
 pinFile = "$TOOLS_TEST_PIN"
+nix.environment = { TOOLS_TEST_ENV = "two words", TOOLS_TEST_OTHER = "$x'y" }
 
 [objects.k]
 class = "CKO_PRIVATE_KEY"
