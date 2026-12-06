@@ -65,14 +65,15 @@ jobs:
       # job reads it; pushes to main and this repository's own pull requests write it, so a
       # re-push, and the next pull request of a stack, reuse what was built before. A fork's
       # pull request has no token and only reads. The mutant reports, VM test runs and coverage
-      # are one-off outputs, not pushed; nor are the test binaries (tests-build: the target
-      # directory, gigabytes, which three jobs of one run build at once and the next push changes).
+      # are one-off outputs, not pushed. The test binaries are (tests-build, about 200 MB on the
+      # 300 MB of mutantsDeps): the jobs of one run each build them, but a re-run, or a push that
+      # leaves the tree as it was (a rebase onto what merged), substitutes them.
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: cakeys
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipPush: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov|-tests-build-)'
+          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov)'
       # The VM tests need /dev/kvm, which GitHub's standard Linux runners give public
       # repositories (determinate-nix-action opens it to the build users). Without it they would
       # fall back to emulation and crawl into the timeout: fail here instead.
