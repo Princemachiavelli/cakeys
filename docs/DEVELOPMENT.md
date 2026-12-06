@@ -37,6 +37,17 @@ so run the repository's scripts through `nix develop -c`.
   makes the split, and `checks.ci-jobs` fails when the workflow does not build each part exactly
   once. The jobs run Determinate Nix (determinate-nix-action, pinned to a commit) with the Magic
   Nix Cache.
+- **Stacked pull requests.** A pull request that builds on another one is based on that one's
+  branch, not on `main`, so that its diff, its review and its mutants are its own commits. Every
+  pull request runs `light` (`.#checks-no-vm`). `vm`, `kani` and `darwin` run only on the pull
+  request based on `main`, which is the next to merge, or on one labelled `full-ci`. Higher in a
+  stack, they skip with a notice. When a pull request merges, `.github/workflows/stack.yml` bases
+  the ones on its branch on its base, and comments with the rebase that drops the merged commits
+  (`main`'s history is linear, so they are not the same commits). The rebase's push runs the full
+  checks. Retargeting to `main` by hand, or adding `full-ci`, dispatches the full run. The builds
+  of this repository's own pull requests are pushed to the Cachix cache, as `main`'s are, so a
+  stacked pull request and each re-push reuse what was built before. A fork's pull request only
+  reads the cache.
 - `.github/workflows/reports.yml` builds `packages.coverage` on each push to `main`.
   `.github/workflows/mutants.yml` runs the mutation gate on the diff of each pull request, on each
   week's changes, and in a monthly sweep of every mutant. `scripts/badges.sh` reduces each report
