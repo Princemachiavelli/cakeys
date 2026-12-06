@@ -482,6 +482,7 @@ dependencies = [
  "cmac",
  "cryptoki",
  "ctr",
+ "curve25519-dalek",
  "des",
  "expect-test",
  "getrandom 0.4.3",
@@ -496,6 +497,7 @@ dependencies = [
  "toml",
  "toml_edit",
  "x509-cert",
+ "zeroize",
 ]
 
 [[package]]
