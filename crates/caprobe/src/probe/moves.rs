@@ -429,6 +429,37 @@ impl Made<'_> {
             self.scratch.track(&[h], label);
         }
     }
+
+    /// Creates the secret key `object` with the value `value` (`C_CreateObject`) under a new probe
+    /// label, with the attributes `extra` after its class and type. The provider adjusts the
+    /// template in the same way as it does for the verbs (`Provider::template`).
+    ///
+    /// # Errors
+    ///
+    /// The provider's refusal of the template, or the module's refusal of the key (`Unsupported`,
+    /// with its `CKR_*` value).
+    pub(super) fn import_value(
+        &mut self,
+        object: Object<'_>,
+        extra: Vec<Attribute>,
+        value: &[u8],
+    ) -> Result<ObjectHandle> {
+        let label = self.scratch.label();
+        let mut template = vec![
+            Attribute::Token(true),
+            Attribute::Label(label.as_bytes().to_vec()),
+            Attribute::Class(ObjectClass::SECRET_KEY),
+            Attribute::KeyType(token::key_type_of(object)?),
+        ];
+        template.extend(extra);
+        let probe_spec = spec(&[], &[]);
+        let locator = Locator::Label(label.clone());
+        let declared = Declared { object, spec: &probe_spec, locator: &locator };
+        let template = self.tok.provider.adjusted(&Template::Import(declared, Via::CreateObject), template)?;
+        let h = self.tok.create_secret(template, value)?;
+        self.track(h, Some(&label));
+        Ok(h)
+    }
 }
 
 /// Imports `key` in the way that the provider imports keys (the `import.*` row), and then exports
@@ -1075,7 +1106,6 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
     let on = On::Bytes(n);
     let key_kind = KeyKind::from(kt.name());
     let cap = Capability::Import { key_type: key_kind.clone(), on: on.clone() };
-    let label = made.scratch.label();
     // The provider adjusts every template here in the same way as it does for the verbs
     // (`Provider::template`).
     let object = super::secrets::secret_object(kt, n);
@@ -1097,29 +1127,20 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
         Some(id::Commit::KcvEcb(_)) | None => Attribute::Encrypt(true),
         Some(_) => Attribute::Sign(true),
     };
-    let base = vec![
-        Attribute::Token(true),
-        Attribute::Label(label.as_bytes().to_vec()),
-        Attribute::Class(ObjectClass::SECRET_KEY),
-        Attribute::KeyType(key_type),
-        usage.clone(),
-        Attribute::Sensitive(true),
-        Attribute::Extractable(true),
-    ];
-    let probe_spec = spec(&[], &[]);
-    let provider = made.tok.provider.clone();
-    let adjusted = |label: &str, via, t| {
-        let locator = Locator::Label(label.to_owned());
-        provider.adjusted(&Template::Import(Declared { object, spec: &probe_spec, locator: &locator }, via), t)
-    };
-    let h = match adjusted(&label, Via::CreateObject, base).and_then(|t| made.tok.create_secret(t, value)) {
+    let extra = vec![usage.clone(), Attribute::Sensitive(true), Attribute::Extractable(true)];
+    let h = match made.import_value(object, extra, value) {
         Ok(h) => h,
         Err(e) => {
             profile.refused(&mut made.undetermined, cap, e.rv(), refused(made.tok, &e));
             return;
         }
     };
-    made.track(h, Some(&label));
+    let probe_spec = spec(&[], &[]);
+    let provider = made.tok.provider.clone();
+    let adjusted = |label: &str, via, t| {
+        let locator = Locator::Label(label.to_owned());
+        provider.adjusted(&Template::Import(Declared { object, spec: &probe_spec, locator: &locator }, via), t)
+    };
     // The imported key, and each copy of it that comes back, must give the check value or the
     // commitment that the host computed from the value.
     let same = |m: &Made, h2: ObjectHandle| -> Result<Checked> {
@@ -1188,7 +1209,7 @@ const OTHER_SECRETS: [(Kt, u32); 7] = [
 ];
 
 /// Returns a fixed value of `n` bytes that the host can compute again.
-fn secret_value(n: u32) -> Vec<u8> {
+pub(super) fn secret_value(n: u32) -> Vec<u8> {
     (0..n).map(|i| u8::try_from(i % 251).unwrap_or(0).wrapping_mul(29).wrapping_add(7)).collect()
 }
 

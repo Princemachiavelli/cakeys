@@ -167,9 +167,9 @@ a regeneration drops it.
 - `host` means that the host checked the outcome. The host verified a signature, read back or
   compared a key, recomputed a commitment, or found that the module's answer was wrong.
 - `module` means that the row records the module's own refusal.
-- `unverified` means a yes for which only the module vouches. Examples are a commitment or a
-  cipher mode that the host does not recompute, and an unwrap that is checked only against the
-  module's own blob. A secret import is checked on the host: an AES key by its check value, and
+- `unverified` means a yes for which only the module vouches. Examples are a commitment of a
+  key type that the module does not import, a cipher mode that the host does not recompute, and
+  an unwrap that is checked only against the module's own blob. A secret import is checked on the host: an AES key by its check value, and
   any other key type by its commitment, which the host computes again from the imported value
   (`host_commit`).
 
@@ -282,10 +282,13 @@ This section lists what the probe measures. The work that is still open is in
   `profiles/layers/cryptoki.toml`, and the layer of the patched binding is in `binding.rs`.
 - **Secret keys**: the probe computes `commit.<kind>.<key type>.<bytes>` with the verbs' own
   `Token::commit`. It computes each commitment twice on one key, and once on a second key, to
-  check that the value stays the same for one key and differs between keys. The gate
-  refuses only when every commitment that a spec declares is measured as *no*. The probe also
-  writes import, export and unwrap rows for generic secrets, the five HMAC types and Triple DES,
-  and checks them by their commitment (and an AES key by its check value on the host).
+  check that the value stays the same for one key and differs between keys. It then imports a
+  key whose value the host chose and compares the module's commitment of it with the one that
+  the host computes (`host_commit`): the row is a `host` yes when they agree and a `host` no
+  when they differ. When the module does not import such a key, the yes is `unverified`. The
+  gate refuses only when every commitment that a spec declares is measured as *no*. The probe
+  also writes import, export and unwrap rows for generic secrets, the five HMAC types and Triple
+  DES, and checks them on the host by their commitment (and an AES key by its check value).
 - **Reported, never compared**: `[mechanism-info]` records what `C_GetMechanismInfo` returns.
   `[claims]` records the token flags, the session limits, the PIN length, the interface version,
   and the numbers of hardware-feature, profile and validation objects. A generation outside the

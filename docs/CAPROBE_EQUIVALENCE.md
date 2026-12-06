@@ -1,10 +1,17 @@
 # caprobe: checking unverified rows on the host
 
-Status: Tier 1 steps 1 to 3 are done. `host_commit` is public, `host_kcv` calls it, and
-`import_secret` checks every non-AES import and unwrapped copy against it. The 22 `import.*` and
-`unwrap.*` rows of SoftHSM 2.7 and kryoptic 1.5 are now `host`. The 6 rows of the two
-aws-cloudhsm profiles move when those profiles are probed again (`profiles/REPROBE.toml`
-already lists both).
+Status:
+
+- Tier 1 steps 1 to 3 are done. `host_commit` is public, `host_kcv` calls it, and
+  `import_secret` checks every non-AES import and unwrapped copy against it. The 22 `import.*`
+  and `unwrap.*` rows of SoftHSM 2.7 and kryoptic 1.5 are now `host`.
+- Tier 1 step 4 is done. `commit_yes` imports a key with a known value
+  (`Made::import_value`) and compares the module's commitment with `host_commit`. 51 `commit.*`
+  rows of SoftHSM and kryoptic are now `host`, and none is a host no. 18 kryoptic rows stay
+  `unverified`: kryoptic refuses `C_CreateObject` for a hash-bound HMAC key (`CKK_SHA*_HMAC`)
+  whose length is not the hash's output length, so only the generated-key checks run there.
+- The aws-cloudhsm and kmsp11 rows move when those profiles are probed again
+  (`profiles/REPROBE.toml` already lists all four).
 
 ## The problem
 
@@ -71,10 +78,10 @@ KW, and `kdf-hkdf`. The verbs use it for keys the host holds. It is private to t
    - keep the current checks on a generated key (stable twice, distinct across two keys) as a
      second step.
 
-   Open question: should the row describe imported keys or generated ones? A module that
-   refuses `C_CreateObject` for a secret (the `import.*` row is a `no`) keeps today's
-   unverified yes. Recording which way the check went (a note, or `via`) keeps the two cases
-   apart.
+   Decided: the row still describes the generated key. The generated-key checks run first, and
+   a failure there is still a no. The imported key adds the host's check: a match makes the yes
+   `host`, and a mismatch is a host no. A module that refuses `C_CreateObject` for the key keeps
+   the unverified yes.
 5. **`[untested]` `CKM_ECDSA_SHA1` (6 entries).** `sig::ecdsa_prehash` already verifies a
    digest, and `sha1` is a caprobe dependency. Add a SHA-1 digest to the probe's signer table.
 6. **`[untested]` `CKM_SHA1_RSA_PKCS`, `CKM_SHA1_RSA_PKCS_PSS` (14 entries).** The `rsa`
