@@ -49,8 +49,9 @@ getrandom.workspace = true
 # The import probes' AES check value, computed on the host.
 aes.workspace = true
 # The sealed exports, decoded on the host: RSA-OAEP to the imported test key, then RFC 5649.
+# `hazmat`: RSAVP1, to verify a raw RSA signature (CKM_RSA_X_509); only the probe needs it.
 aes-kw.workspace = true
-rsa.workspace = true
+rsa = { workspace = true, features = ["hazmat"] }
 sha1.workspace = true
 # The scratch slot's mark, signed on the host by the P-256 test key.
 p256.workspace = true

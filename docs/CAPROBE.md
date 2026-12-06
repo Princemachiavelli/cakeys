@@ -191,7 +191,7 @@ before it asked the module, the entry has `why = "cakeys"`. Examples are a provi
 missing host verifier for Ed448, and a key that no binding names. Both kinds of entry read as
 *unknown*. The tools refuse them in the same way as a no (15), and the message names the re-probe
 that is needed (T2, see ["Provenance"](#provenance)). Such a capability is never planned as a yes. A
-mechanism that signs, but whose signatures the host cannot verify (SHA-1, raw RSA), gets an
+mechanism that signs, but whose signatures the host cannot verify (EdDSA on an Ed448 key), gets an
 `[untested]` entry with `why = "unverified"`.
 
 A row without `by` is a legacy row. Either it was probed before provenance existed (the hardware

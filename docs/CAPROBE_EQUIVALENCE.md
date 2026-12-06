@@ -10,6 +10,13 @@ Status:
   rows of SoftHSM and kryoptic are now `host`, and none is a host no. 18 kryoptic rows stay
   `unverified`: kryoptic refuses `C_CreateObject` for a hash-bound HMAC key (`CKK_SHA*_HMAC`)
   whose length is not the hash's output length, so only the generated-key checks run there.
+- Tier 1 steps 5 to 7 are done. `CKM_ECDSA_SHA1` is checked with `sig::ecdsa_prehash` on the
+  SHA-1 digest, zero-padded to the curve's digest length (the `ecdsa` crate refuses a 20-byte
+  prehash on P-384 and P-521, and the padding leaves its value). `CKM_SHA1_RSA_PKCS` and
+  `CKM_SHA1_RSA_PKCS_PSS` use `sig`'s generic verifiers with `sha1::Sha1`, instantiated only in
+  caprobe. `CKM_RSA_X_509` is checked by RSAVP1 (`rsa_raw`, with the `rsa` crate's `hazmat`
+  feature, enabled for caprobe only). The 12 `[untested]` entries of the three software
+  profiles are gone. EdDSA on an Ed448 key is now the only signer without a host verifier.
 - The aws-cloudhsm and kmsp11 rows move when those profiles are probed again
   (`profiles/REPROBE.toml` already lists all four).
 
