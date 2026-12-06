@@ -3,6 +3,10 @@
 {
   pkgs,
   self,
+  # The crane build (nix/package-crane.nix): its test slices, lints and reports.
+  crane,
+  # The same build without its check phase (packages.cakeys), whose binaries the checks below
+  # run: none of them waits for the test suites.
   cakeys,
   pcsc-probe,
   treefmt,
@@ -17,17 +21,21 @@
   softhsm-unwrap-value-len-tested,
 }:
 {
-  # The crane build (nix/package-crane.nix) with its tests; every check below runs it.
-  # packages.cakeys is the same build without its check phase (`unchecked`), what users get.
+  # The crane build's test suites (nix/package-crane.nix), on test binaries built once, in slices
+  # that CI runs a job each (.github/workflows/checks.yml). packages.cakeys-crane runs them all in
+  # its check phase instead, in one build.
+  tests-1 = builtins.elemAt crane.tests.slices 0;
+  tests-2 = builtins.elemAt crane.tests.slices 1;
+  # The tools themselves, built once for every check that runs them.
   inherit cakeys;
   # `nix fmt` would change nothing: every formatter and linter in treefmt.nix passes.
   formatting = treefmt.config.build.check self;
   # Clippy with -D warnings over every target (nix/package-crane.nix).
-  inherit (cakeys) clippy;
+  inherit (crane) clippy;
   # rustdoc, private items included, with -D warnings: no broken doc link (nix/package-crane.nix).
-  inherit (cakeys) doc;
+  inherit (crane) doc;
   # `cargo check --all-targets` with the toolchain at Cargo.toml's rust-version.
-  inherit (cakeys) msrv;
+  inherit (crane) msrv;
   # cargo-deny offline (see `deny` in pkgs.nix): reproducible with the flake.lock.
   deny = deny.check;
   # fuzz/Cargo.lock still holds what the fuzz crate needs, at Cargo.lock's versions (nix/fuzz.nix,
@@ -64,7 +72,7 @@
     in
     pkgs.runCommand "cakeys-doc-references" { } ''
       set -o pipefail
-      ${cakeys.xtask}/bin/xtask doc-references --root ${src} | tee $out
+      ${crane.xtask}/bin/xtask doc-references --root ${src} | tee $out
     '';
   # Each security promise of the documents that say what the tools guarantee (a line with never,
   # always, … about a PIN, the lock, a slot, …) names the tests that hold it in the test plan
@@ -86,8 +94,8 @@
     in
     pkgs.runCommand "cakeys-claims" { } ''
       set -o pipefail
-      ${cakeys.xtask}/bin/xtask claims --root ${src} --list ${cakeys.testlist}/nextest-list.json \
-        --checks ${names} ${pkgs.lib.optionalString (!cakeys.fullFeatures) "--partial-list"} | tee $out
+      ${crane.xtask}/bin/xtask claims --root ${src} --list ${crane.tests.build}/nextest-list.json \
+        --checks ${names} ${pkgs.lib.optionalString (!crane.fullFeatures) "--partial-list"} | tee $out
     '';
   # What a run on hardware or in a cloud produced carries the run beside it (docs/CAPROBE.md,
   # "Provenance"): each <file>.provenance.json is an in-toto Statement about <file>, whose digest
@@ -170,9 +178,9 @@
   # feature (darwin, without tpm2) lists fewer, and only reports its counts.
   test-count = pkgs.runCommand "cakeys-test-count" { } ''
     set -o pipefail
-    ${cakeys.xtask}/bin/xtask test-count --list ${cakeys.testlist}/nextest-list.json \
+    ${crane.xtask}/bin/xtask test-count --list ${crane.tests.build}/nextest-list.json \
       --manifest ${./nix/test-count.toml} ${
-        pkgs.lib.optionalString (!cakeys.fullFeatures) "--report-only"
+        pkgs.lib.optionalString (!crane.fullFeatures) "--report-only"
       } \
       | tee $out
   '';
@@ -193,19 +201,20 @@
     in
     pkgs.runCommand "cakeys-source-lint" { } ''
       set -o pipefail
-      ${cakeys.xtask}/bin/xtask tidy --root ${src} | tee $out
+      ${crane.xtask}/bin/xtask tidy --root ${src} | tee $out
     '';
   # Every source file that cargo-mutants mutates is in a scope of the mutation gate's tiers
   # (nix/mutants-scopes.toml) or excluded with its reason (.cargo/mutants.toml), every pattern
   # matches a file, and every part of a scope's `re` matches a mutant (`cargo xtask
   # mutants-scopes`, from cargo-mutants' own listing; nix/package-crane.nix). So a new crate or
   # file, and a renamed file or function, fail here until the scopes decide them.
-  inherit (cakeys) mutants-scopes;
-  # CI builds the three parts flake.nix splits the checks into, each once, and the checks that
-  # need no VM once more on darwin (.github/workflows/checks.yml): a part the workflow stops
-  # naming is never built there.
+  inherit (crane) mutants-scopes;
+  # CI builds the parts flake.nix splits the checks into, each once, and the checks that need no
+  # VM once more on darwin (.github/workflows/checks.yml): a part the workflow stops naming is
+  # never built there.
   ci-jobs = pkgs.runCommand "cakeys-ci-jobs" { nativeBuildInputs = [ pkgs.ripgrep ]; } ''
-    for part in '.#checks-no-vm' '.#checks-vm' '.#checks.x86_64-linux.kani' '.#packages.aarch64-darwin.checks-no-vm'; do
+    for part in '.#checks-light' '.#checks.x86_64-linux.tests-1' '.#checks.x86_64-linux.tests-2' \
+      '.#checks-vm' '.#checks.x86_64-linux.kani' '.#packages.aarch64-darwin.checks-no-vm'; do
       if [ "$(rg -c -F "build: $part" ${./.github/workflows/checks.yml})" != 1 ]; then
         echo "ci-jobs: .github/workflows/checks.yml should build $part once" >&2
         exit 1
@@ -220,7 +229,7 @@
   # nix/demo.sh straight through: every step's expected exit code still holds.
   demo = demo.check;
   # cakeys, caprobe and camigrate without their `tpm2` and `ykcs11` features (nix/package-crane.nix).
-  inherit (cakeys) minimal;
+  inherit (crane) minimal;
   # SoftHSM with upstream/softhsm/ (SoftHSMv2 #628): its own test suite, extended by the patch,
   # passes, and an unwrapped AES key reports CKA_VALUE_LEN 32 under every wrapping mechanism.
   softhsm-unwrap-value-len =
@@ -603,6 +612,6 @@
     pkgs.runCommand "cakeys-module-assertions" { } "touch $out";
 }
 # x86_64-linux only, as Kani is packaged (nix/kani.nix): the Kani proofs in cakeys_core::fuzzing.
-// pkgs.lib.optionalAttrs (cakeys.kani != null) {
-  inherit (cakeys) kani;
+// pkgs.lib.optionalAttrs (crane.kani != null) {
+  inherit (crane) kani;
 }
