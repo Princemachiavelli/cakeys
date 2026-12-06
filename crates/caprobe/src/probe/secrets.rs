@@ -4,10 +4,12 @@
 //! tried, so it is left to the `[untested]` table.
 
 use super::{Checked, Draft, Made, ck_said, evidence, refused, spec};
-use cakeys_core::config::ObjectCfg;
+use cakeys_core::config::{Object, ObjectCfg};
 use cakeys_core::id::{BlockCipher, Commit, HmacHash};
 use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
 use cakeys_core::{Msg, Result};
+use cakeys_pkcs11::ops::host_commit;
+use cakeys_pkcs11::templates::commit_usage;
 use cakeys_pkcs11::token;
 use cakeys_profile::{Capability, KeyKind};
 use cryptoki::error::RvError;
@@ -137,7 +139,7 @@ fn commit_row(made: &mut Made, profile: &mut Draft, kt: Kt, c: Commit, bytes: u3
             Ok(h) => h,
             Err(e) => {
                 made.undetermined.push(format!("no distinctness check of {cap}: {}", refused(made.tok, &e)));
-                profile.yes(cap, Checked::unverified(), None);
+                commit_yes(made, profile, cap, &object, c, bytes);
                 return Ok(());
             }
         };
@@ -146,10 +148,28 @@ fn commit_row(made: &mut Made, profile: &mut Draft, kt: Kt, c: Commit, bytes: u3
             return Ok(());
         }
     }
-    // The commitment is stable and distinct, but it was never compared with a value that the
-    // host computed, so the yes is unverified.
-    profile.yes(cap, Checked::unverified(), None);
+    commit_yes(made, profile, cap, &object, c, bytes);
     Ok(())
+}
+
+/// Writes the row of a commitment that is stable on a generated key, after the host's own check:
+/// the module computes the commitment of a key whose value the host chose, and the host computes
+/// it again (`host_commit`). The row is the host's yes when the two agree, and the host's no when
+/// they differ, because a lock that another token wrote would then not match this module's keys.
+/// When the module does not take a key with a value, the yes rests on the module alone.
+fn commit_yes(made: &mut Made, profile: &mut Draft, cap: Capability, object: &ObjectCfg, c: Commit, bytes: u32) {
+    let value = super::moves::secret_value(bytes);
+    let want = host_commit(c, &value, &c.input(COMMIT_LABEL, object));
+    let imported = Object::parse(object)
+        .and_then(|o| made.import_value(o, vec![commit_usage(c), Attribute::Sensitive(true)], &value))
+        .and_then(|h| made.tok.commit(h, object, c, COMMIT_LABEL));
+    match (imported, want) {
+        (Ok(got), Some(want)) => match Checked::same(&got, &want) {
+            Some(checked) => profile.yes(cap, checked, None),
+            None => profile.wrong(cap, "a key imported from the host does not give the host's commitment".into()),
+        },
+        _ => profile.yes(cap, Checked::unverified(), None),
+    }
 }
 
 /// Encrypts `plain` with `m` and decrypts the result. Succeeds when the plaintext comes back and

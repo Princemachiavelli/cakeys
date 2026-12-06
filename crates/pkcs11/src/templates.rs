@@ -388,18 +388,25 @@ pub fn rebind_copy(object: Object<'_>, commits: &[Commit]) -> Result<SessionTemp
     let mut t = session_attributes(SessionKey::RebindCopy);
     t.push(Attribute::KeyType(key_type_of(object)?));
     for c in commits {
-        let usage = match c {
-            Commit::Hmac(_) | Commit::Cmac => Attribute::Sign(true),
-            Commit::KcvEcb(_) => Attribute::Encrypt(true),
-            Commit::KcvEcbDecrypt(_) => Attribute::Decrypt(true),
-            Commit::Kw => Attribute::Wrap(true),
-        };
+        let usage = commit_usage(*c);
         // A template may not contain an attribute twice.
         if !t.contains(&usage) {
             t.push(usage);
         }
     }
     Ok(SessionTemplate { key: SessionKey::RebindCopy, attrs: t })
+}
+
+/// Returns the usage attribute that a key needs to compute the commitment `c` (`Commit::usage`
+/// names it).
+#[must_use]
+pub fn commit_usage(c: Commit) -> Attribute {
+    match c {
+        Commit::Hmac(_) | Commit::Cmac => Attribute::Sign(true),
+        Commit::KcvEcb(_) => Attribute::Encrypt(true),
+        Commit::KcvEcbDecrypt(_) => Attribute::Decrypt(true),
+        Commit::Kw => Attribute::Wrap(true),
+    }
 }
 
 #[cfg(test)]
