@@ -142,7 +142,7 @@
       '';
   # The software tokens are set up in one place, nix/token-env.sh: no other script writes a SoftHSM
   # configuration or initialises a token by hand, but those its header leaves out (VM tests, old
-  # SoftHSM releases, upstream repros, a cloud host, p11-kit's own token).
+  # SoftHSM releases, upstream repros, a cloud host, p11-kit's own token, the keyring's tokenSetup).
   token-setup =
     let
       src = pkgs.lib.fileset.toSource {
@@ -154,7 +154,7 @@
       cd ${src}
       if rg -n -e 'directories\.tokendir' -e '--init-token' -g '!nix/token-env.sh' -g '!checks.nix' \
         -g '!nix/test.nix' -g '!nix/module-test.nix' -g '!scripts/xversion.sh' -g '!upstream/**' \
-        -g '!scripts/cloud/aws.sh' -g '!nix/p11kit-test-env.sh' .; then
+        -g '!scripts/cloud/aws.sh' -g '!nix/p11kit-test-env.sh' -g '!nix/keyring.nix' .; then
         echo "token-setup: set the tokens up through nix/token-env.sh, or name the script in its header and here" >&2
         exit 1
       fi
