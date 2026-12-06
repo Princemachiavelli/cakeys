@@ -391,6 +391,45 @@ let
           header = ./headers/unreadable.h;
         }).names
     ))
+    # The provisioning programs (nix/tools.nix), on a stand-in package: built, they run below.
+    (run "a lock is named as cakeys names it, without a store path's hash" (
+      let
+        n = (import ../../tools.nix { inherit lib; }).lockName;
+      in
+      n "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-keys.toml" == "keys.lock"
+      && n ./provision.toml == "provision.lock"
+      && n "a.b.toml" == "a.b.lock"
+      && n "keys" == "keys.lock"
+      && n ".hidden" == ".hidden.lock"
+    ))
+    (run "the tools are per token, and mkKeys' beside the objects" (
+      let
+        evaluated = (toolsWith standIn).eval.tools;
+        mk = (toolsWith standIn).mkKeys;
+      in
+      builtins.attrNames evaluated.tokens == [ "t" ]
+      &&
+        builtins.attrNames evaluated.tokens.t == [
+          "check"
+          "create"
+          "delete"
+          "import"
+          "lock"
+          "probe"
+          "transport"
+        ]
+      && evaluated.tokens.t.create.name == "keys-t-create"
+      &&
+        builtins.attrNames mk == [
+          "_tools"
+          "k"
+        ]
+      && mk._tools.validate.name == "provision-validate"
+    ))
+    (run "the tools need pkgs and cakeys" (
+      fails (keysToml.eval { modules = [ (lib.importTOML ./provision.toml) ]; }).tools
+      && fails (toolsWith null).mkKeys._tools
+    ))
     (run "neither escaper keeps the id marker's character" (
       pkcs11.uri.escapePath "@" == "%40" && pkcs11.uri.escapeQuery "@" == "%40"
     ))
@@ -1192,6 +1231,27 @@ let
     spec = "k";
     token = "t";
   };
+  # The provisioning programs on provision.toml: keysToml.eval's `tools` (as keys.toml) and
+  # lib.mkKeys' `_tools` (as provision.toml). The eval-time tests, which nix-mutants runs without
+  # a cakeys package, give them a stand-in.
+  toolsWith = c: {
+    eval = keysToml.eval {
+      modules = [ (lib.importTOML ./provision.toml) ];
+      inherit pkgs;
+      cakeys = c;
+    };
+    mkKeys = (import ../../lib.nix { inherit lib; }).mkKeys {
+      config = ./provision.toml;
+      inherit pkgs;
+      cakeys = c;
+    };
+  };
+  standIn = {
+    outPath = "/cakeys";
+    camigrate = "/camigrate";
+    caprobe = "/caprobe";
+  };
+  tools = toolsWith cakeys;
   failed = builtins.filter (t: !t.ok) allTests;
   # The random configurations, for `cakeys validate`: one JSON file, made while Nix evaluates.
   randomConfigs = builtins.toFile "keys-toml-random-configs.json" (
@@ -1301,5 +1361,28 @@ pkgs.runCommand "cakeys-keys-toml"
     OPENSSL_CONF=${opensslConf} openssl pkey -in ${lib.escapeShellArg opensslUri} -pubout -out pub.pem
     openssl pkeyutl -verify -digest sha256 -pubin -inkey pub.pem -in msg -rawin -sigfile sig
     echo "keys-toml: OpenSSL signed with ${opensslUri} through opensslConf"
+
+    # The provisioning programs, on a token of their own: the lock is the config's name with
+    # `.lock`, in the directory they run in, unless `--lock` (after the verb) names another.
+    # Throwaway keys, so cakeys writes the lock inside the build.
+    export CAKEYS_ALLOW_NIX_STORE_KEYS=1
+    export TOOLS_TEST_MODULE=$OPENSSL_TEST_MODULE TOOLS_TEST_PIN=$OPENSSL_TEST_PIN
+    softhsm_init 'tools #1'
+    mkdir provision && cd provision
+    # The exit code of a run: 17 refused, 22 wrote the lock.
+    exits() { want=$1; shift; rc=0; "$@" >out 2>&1 || rc=$?; [ $rc = "$want" ] || { cat out; echo "keys-toml: $* exited $rc, not $want"; exit 1; }; }
+    exits 17 ${lib.getExe tools.eval.tools.tokens.t.create}
+    exits 22 ${lib.getExe tools.eval.tools.tokens.t.create} --new-lock
+    test -s keys.lock
+    ${lib.getExe tools.eval.tools.validate} >/dev/null
+    test "$(${lib.getExe tools.eval.tools.tokens.t.check})" = "$TOOLS_TEST_MODULE"
+    uri=$(${lib.getExe tools.eval.tools.tokens.t.check} k)
+    case $uri in pkcs11:*object=k*) ;; *) echo "keys-toml: check printed $uri"; exit 1 ;; esac
+    exits 22 ${lib.getExe tools.eval.tools.tokens.t.lock} k --lock other.lock --new-lock
+    test -s other.lock
+    exits 22 ${lib.getExe tools.mkKeys._tools.tokens.t.lock} k --new-lock
+    test -s provision.lock
+    ${lib.getExe tools.mkKeys._tools.tokens.t.check} >/dev/null
+    echo "keys-toml: the provisioning programs created k, and checked it at $uri"
     touch $out
   ''

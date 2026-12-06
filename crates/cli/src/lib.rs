@@ -27,7 +27,7 @@ struct Cli {
     #[arg(short, long, env = "CAKEYS_CONFIG")]
     config: PathBuf,
     /// Lock file (default: the config path with `.lock`).
-    #[arg(short, long, env = "CAKEYS_LOCK")]
+    #[arg(short, long, env = "CAKEYS_LOCK", global = true, help_heading = "Global options")]
     lock: Option<PathBuf>,
     /// Override a token's PKCS#11 module (repeatable).
     #[arg(long = "module", value_name = "TOKEN=PATH")]
