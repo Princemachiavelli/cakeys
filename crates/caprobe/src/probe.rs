@@ -41,6 +41,7 @@ mod bound;
 mod checked;
 mod extras;
 mod moves;
+mod pq_host;
 mod scratch;
 mod secrets;
 mod wraps;
