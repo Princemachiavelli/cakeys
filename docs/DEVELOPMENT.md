@@ -39,17 +39,20 @@ so run the repository's scripts through `nix develop -c`.
   the others run the tools from `packages.cakeys`, the build without its check phase. Two lists in
   flake.nix (`vmChecks`, `testChecks`) make the split, and `checks.ci-jobs` fails when the
   workflow does not build each part exactly once. The jobs run Determinate Nix
-  (determinate-nix-action, pinned to a commit) with the Cachix cache.
+  (determinate-nix-action, pinned to a commit) with the Cachix cache. darwin's checks
+  (`.#packages.aarch64-darwin.checks-no-vm`, the test slices included) run daily on `main` and by
+  hand (`.github/workflows/darwin.yml`), not on a pull request: they took 13 to 36 minutes.
 - **Stacked pull requests.** A pull request that builds on another one is based on that one's
-  branch, not on `main`, so that its diff, its review and its mutants are its own commits. Every
-  pull request runs `light` and the test slices. `vm`, `kani` and `darwin` run only on the pull
-  request based on `main`, which is the next to merge, or on one labelled `full-ci`. Higher in a
-  stack, they skip with a notice. When a pull request merges, `.github/workflows/stack.yml` bases
-  the ones on its branch on its base, and comments with the rebase that drops the merged commits
-  (`main`'s history is linear, so they are not the same commits). The rebase's push runs the full
-  checks. Retargeting to `main` by hand, or adding `full-ci`, dispatches the full run. The builds
-  of this repository's own pull requests are pushed to the Cachix cache, as `main`'s are, so a
-  stacked pull request and each re-push reuse what was built before. A fork's pull request only
+  branch, not on `main`, so that its diff, its review and its mutants are its own commits. Only
+  the pull request based on `main`, the next to merge, runs `checks.yml` and `mutants.yml`
+  (`branches: [main]`); higher in a stack, nothing runs and no check is left behind, not even a
+  skipped one, which a required check would take for a pass. When a pull request merges,
+  `.github/workflows/stack.yml` bases the ones on its branch on its base, and comments with the
+  rebase that drops the merged commits (`main`'s history is linear, so they are not the same
+  commits). The rebase's push runs the checks. Retargeting to `main` by hand dispatches both
+  workflows; adding `full-ci` higher in a stack dispatches `checks.yml`. The builds of this
+  repository's own pull requests are pushed to the Cachix cache, as `main`'s are, so each re-push,
+  and the next pull request of a stack, reuse what was built before. A fork's pull request only
   reads the cache.
 - `.github/workflows/reports.yml` builds `packages.coverage` on each push to `main`.
   `.github/workflows/mutants.yml` runs the mutation gate's unit tier on the diff of each pull
