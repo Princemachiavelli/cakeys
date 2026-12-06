@@ -33,5 +33,5 @@ jobs:
         with:
           name: cakeys
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov|-tests-build-)'
+          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov)'
       - run: nix build -L .#packages.aarch64-darwin.checks-no-vm
