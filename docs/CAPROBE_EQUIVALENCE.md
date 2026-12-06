@@ -1,0 +1,134 @@
+# caprobe: checking unverified rows on the host
+
+Status: plan. No code has changed yet.
+
+## The problem
+
+A probe row with `by = "unverified"` is a yes that rests on the module's word
+([CAPROBE.md](CAPROBE.md#provenance), "Provenance"). The module returned `CKR_OK`, and every
+check that the probe ran used this same module on both sides: a round trip, a commitment
+computed twice, or an unwrap compared with the module's own commitment. camigrate plans with
+such a yes and defers the rule `capability` to the run.
+
+On `main` (06abd75), the committed profiles hold 182 unverified yes rows and 27 `[untested]`
+entries with `why = "unverified"`:
+
+| Family | Rows | Where the probe writes it |
+|---|---|---|
+| `commit.hmac-*`, `commit.cmac`, `commit.kcv-ecb`, `commit.kcv-ecb-dec`, `commit.kw` | 114 | `commit_row`, crates/caprobe/src/probe/secrets.rs |
+| `crypt.CKM_AES_CBC`, `_CBC_PAD`, `_CTR`, `_GCM` | 20 | `crypt_row`, crates/caprobe/src/probe/secrets.rs |
+| `import.*` (DES3, generic secret, HMAC key types) | 14 | `import_secret`, crates/caprobe/src/probe/moves.rs |
+| `unwrap.*` (the same key types) | 14 | `import_secret` and `export_sealed`, crates/caprobe/src/probe/moves.rs |
+| `sign.CKM_ML_DSA`, `sign.CKM_SLH_DSA`, `sign.CKM_HASH_ML_DSA_*`, `sign.CKM_HASH_SLH_DSA_*` | 18 | `sign_rows`, crates/caprobe/src/probe/extras.rs |
+| `encapsulate.CKP_ML_KEM_512` | 1 | `kem_row`, crates/caprobe/src/probe/extras.rs |
+| `derive.ecdh.curve25519` | 1 | `montgomery_ecdh`, crates/caprobe/src/probe/extras.rs |
+| `[untested]` `CKM_ECDSA_SHA1`, `CKM_SHA1_RSA_PKCS`, `CKM_SHA1_RSA_PKCS_PSS`, `CKM_RSA_X_509` | 27 | `Draft::finish`, crates/caprobe/src/probe.rs |
+
+The `kdf-commitment` branch adds `commit.kdf-hkdf` rows, which are unverified in the same way.
+
+By profile: kryoptic 1.5 has 74, SoftHSM 2.7 has 40, aws-cloudhsm hsm2m has 33 (non-FIPS) and
+29 (FIPS), and kmsp11 1.9 has 3 in each mode.
+
+## The approach: an independent host implementation, not a second token
+
+The comparison value comes from a RustCrypto implementation running on the host. It does not
+come from a second PKCS#11 module such as SoftHSM or kryoptic:
+
+- To produce a comparable value, a second token needs the same key, so the value has to be
+  known and imported. Once the host knows the value, it can compute the answer itself.
+- A second module is not independent: the trust only moves from one module to another.
+- SoftHSM and kryoptic are probe targets with their own profiles. Making either one the
+  reference for the others would tie every profile to that module's defects.
+
+No row in the table above needs a second token. One group might, depending on what the
+crates expose (see Tier 3).
+
+## Tier 1: the host check exists in the tree; caprobe does not call it
+
+`host_commit` in crates/pkcs11/src/ops/identity.rs computes every commitment kind that a token
+computes: HMAC (SHA-1/224/256/384/512), AES CMAC, AES and DES3 KCV (encrypt and decrypt), AES
+KW, and `kdf-hkdf`. The verbs use it for keys the host holds. It is private to that module.
+`host_kcv` in crates/caprobe/src/probe/moves.rs is a second, AES-only copy of part of it.
+
+1. **Expose `host_commit`.** Make it reachable from caprobe, for example as
+   `cakeys_pkcs11::ops::host_commit` or by moving it to `cakeys-core` beside `Commit::input`.
+   Replace `host_kcv` with it.
+2. **`import.*` (14 rows).** `import_secret` imports a value that the probe chose, then
+   checks only the module's commitment of it. Compare that commitment with
+   `host_commit(c, value, &c.input(label, cfg))` and record `Checked::verified` when they match.
+   A mismatch is a host `no` (`Draft::wrong`).
+3. **`unwrap.*` (14 rows).** The unwrapped copy is compared with the imported key's commitment
+   from the module (`same` in `import_secret`). Once step 2 has checked that commitment against
+   the host value, the comparison is host-anchored, and the row can be `host`.
+4. **`commit.*` (114 rows, plus `kdf-hkdf`).** `commit_row` makes its key with `create_secret`,
+   which generates it on the token, so the host never learns the value. Change it to:
+   - import a known random value (`C_CreateObject`) with the usage that the commitment needs;
+   - compare the module's commitment with `host_commit`, giving a `host` yes;
+   - keep the current checks on a generated key (stable twice, distinct across two keys) as a
+     second step.
+
+   Open question: should the row describe imported keys or generated ones? A module that
+   refuses `C_CreateObject` for a secret (the `import.*` row is a `no`) keeps today's
+   unverified yes. Recording which way the check went (a note, or `via`) keeps the two cases
+   apart.
+5. **`[untested]` `CKM_ECDSA_SHA1` (6 entries).** `sig::ecdsa_prehash` already verifies a
+   digest, and `sha1` is a caprobe dependency. Add a SHA-1 digest to the probe's signer table.
+6. **`[untested]` `CKM_SHA1_RSA_PKCS`, `CKM_SHA1_RSA_PKCS_PSS` (14 entries).** The `rsa`
+   crate verifies PKCS #1 v1.5 and PSS over `sha1::Sha1`.
+7. **`[untested]` `CKM_RSA_X_509` (7 entries).** Check `s^e mod n` against the padded message
+   with the `rsa` crate's primitives.
+
+   For steps 5 to 7: if `sig` leaves SHA-1 out on purpose, keep these verifiers inside caprobe
+   so that the verbs cannot use them. Raw RSA belongs in caprobe in any case.
+
+## Tier 2: the crate exists; the probe needs a known key or a host side
+
+8. **`crypt.CKM_AES_*` (20 rows).** `cbc`, `ctr` and `aes-gcm` are already in Cargo.lock
+   (`aes-gcm` through tpm2-pkcs11). `crypt_row` round-trips on a generated key. Change it to
+   import a known AES key, encrypt on the token, and compare with the host's ciphertext. Then
+   decrypt a ciphertext made on the host, so that each direction is checked on its own. The
+   parameter choices that `crypt_row` already walks (IV, counter bits, GCM tag length) carry
+   over to the host side.
+9. **`derive.ecdh.curve25519` (1 row).** Both key pairs are on the token today. Follow
+   `pop::ecdh_challenge`: an ephemeral X25519 key on the host (`curve25519-dalek` is already
+   in Cargo.lock; `x25519-dalek` wraps it), derive on the token toward the host's public
+   point, and compare the derived values through a MAC.
+10. **`encapsulate.CKP_ML_KEM_512` (1 row).** Add `ml-kem`. The host encapsulates to the
+    token's public key, the token decapsulates, and the shared secrets are compared through a
+    MAC. Checking the other direction too is cheap.
+
+## Tier 3: post-quantum signatures
+
+11. **`sign.CKM_ML_DSA`, `sign.CKM_SLH_DSA` (2 rows).** Add `ml-dsa` and `slh-dsa`, and verify
+    the module's signature with them.
+12. **`sign.CKM_HASH_ML_DSA_*`, `sign.CKM_HASH_SLH_DSA_*` (16 rows).** These need the
+    pre-hash variants (HashML-DSA, HashSLH-DSA in FIPS 204 and 205) and SHA-3 (`sha3`). Check
+    first whether the crates expose them. If they do not, the options are:
+    - build the pre-hash message encoding (the domain separator, the hash OID and the digest)
+      on top of the pure verifier. This is a small amount of code with known-answer vectors;
+    - leave these 16 rows unverified;
+    - only as a last resort, compare with a second module. That would be the one case in this
+      plan that needs another token.
+
+These crates are pre-1.0. Pin them, and test them against the NIST ACVP known-answer vectors
+before using them as an oracle.
+
+## What does not change
+
+- The meaning of `by` and its validation (`By`, `Row::problem`) stay as they are.
+- A module that cannot be checked on the host keeps its unverified yes. This plan adds checks;
+  it does not turn any yes into a no.
+- Hardware and cloud profiles are re-recorded on their schedule (T2). Until then they keep
+  their unverified rows, and `profiles/REPROBE.toml` lists each one whose regeneration is owed.
+
+## Order of work
+
+1. Tier 1, steps 1 to 3 (`import.*`, `unwrap.*`): no new dependency or probe shape, and 28 rows.
+2. Tier 1, step 4 (`commit.*`): the largest group (114 rows). It depends on the decision about
+   imported versus generated keys.
+3. Tier 1, steps 5 to 7: 27 `[untested]` entries become measured rows.
+4. Tier 2: `crypt.*`, then ECDH, then ML-KEM.
+5. Tier 3, starting with checking what the post-quantum crates support.
+
+After each step, regenerate the software-token profiles (SoftHSM, kryoptic) in the same pull
+request, and add the hardware and cloud profiles to `profiles/REPROBE.toml`.
