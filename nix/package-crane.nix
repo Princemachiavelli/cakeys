@@ -181,10 +181,15 @@ let
   # each. The run is bound by CPU, not by its slowest test (the object matrices, minutes each):
   # two runners halve it. Every derivation of the split has the check phase's environment, the
   # tokens set up before the build too, so cargo's fingerprints match and a slice compiles nothing.
+  # They build in the mutation gate's profile (`mutantsProfile`: the debug build without debuginfo,
+  # its dependencies optimised), not in release: the test binaries compile in a fraction of the
+  # time, and the dependencies are `mutantsDeps`, built once per Cargo.lock for the gate's unit
+  # tier too. The release build users get is packages.cakeys; packages.cakeys-crane tests that.
   testsArgs =
     base
     // testEnv
     // {
+      CARGO_PROFILE = mutantsProfile;
       nativeBuildInputs = base.nativeBuildInputs ++ common.args.nativeCheckInputs ++ [ cargo-nextest ];
       ${runner} = "bash ${./test-tokens.sh}";
       preBuild = common.args.preCheck;
@@ -198,7 +203,7 @@ let
     testsArgs
     // {
       pnameSuffix = "-tests-build";
-      inherit cargoArtifacts;
+      cargoArtifacts = mutantsDeps;
       buildPhaseCargoCommand = ''
         cargoWithProfile build ${base.cargoExtraArgs}
         cargo nextest list ''${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs} \
