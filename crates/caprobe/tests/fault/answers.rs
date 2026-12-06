@@ -68,25 +68,72 @@ fn answers(w: &Workdir, env: &[(&str, &std::path::Path)], runs: &[Answer]) {
     }
 }
 
+/// Returns the numbers of two `CKM_AES_CTR` (0x1086) calls of the mode probe in the run `clean`:
+/// the round trip's `C_Decrypt` on the generated key, and the host's check on the imported key,
+/// whose `C_Encrypt` and `C_Decrypt` are the last CTR calls.
+fn ctr_calls(clean: &[serde_json::Value]) -> (u64, (u64, u64)) {
+    let inits = |f: &str| -> Vec<&serde_json::Value> {
+        clean.iter().filter(|c| c["fn"] == f && c["mechanism"] == 0x1086).collect()
+    };
+    let (decrypts, encrypts) = (inits("C_DecryptInit"), inits("C_EncryptInit"));
+    let host_encrypt = output_call(clean, encrypts[encrypts.len() - 1], "C_Encrypt");
+    let host_decrypt = output_call(clean, decrypts[decrypts.len() - 1], "C_Decrypt");
+    (output_call(clean, decrypts[decrypts.len() - 2], "C_Decrypt"), (host_encrypt, host_decrypt))
+}
+
+/// The host checks each mode on a key that it imported: a module that encrypts it otherwise than
+/// the host, or that does not decrypt the host's ciphertext, is the host's no.
+#[test]
+fn the_mode_rows_are_checked_on_the_host() {
+    let Some(w) = scratch("fault-probe-modes-host") else { return };
+    let (exit, _, said, _) = probed_env(&w, "clean", "", &[]);
+    assert_eq!(exit, 0, "{said}");
+    let (_, (host_encrypt, host_decrypt)) = ctr_calls(&calls(&w, "clean"));
+    let ctr = "\"crypt.CKM_AES_CTR.CKK_AES.32\" = { answer = \"yes\", by = \"host\" }";
+    answers(
+        &w,
+        &[],
+        &[
+            (
+                "CTR encrypts the imported key otherwise than the host",
+                rule(&format!("fn = \"C_Encrypt\"\ncall = {host_encrypt}\ncorrupt = true")),
+                &[
+                    "\"crypt.CKM_AES_CTR.CKK_AES.32\" = { answer = \"no\", by = \"host\", evidence = \"a key imported from the host does not encrypt as the host does\" }",
+                ],
+                &[ctr],
+                "",
+            ),
+            (
+                "CTR decrypts the host's ciphertext to another plaintext",
+                rule(&format!("fn = \"C_Decrypt\"\ncall = {host_decrypt}\ncorrupt = true")),
+                &[
+                    "\"crypt.CKM_AES_CTR.CKK_AES.32\" = { answer = \"no\", by = \"host\", evidence = \"a key imported from the host does not decrypt what the host encrypted\" }",
+                ],
+                &[ctr],
+                "",
+            ),
+        ],
+    );
+}
+
 /// The symmetric mode rows are the module's answers. A mode that the module refuses is the
 /// module's no with its `CKR_*` value. A refused counter form of CTR moves on to the next form,
 /// and the yes then names the form that worked. A round trip that gives another plaintext back
-/// is the host's no. A key type for which the module lists no mode gets no key for the mode
-/// probes (`SoftHSM` lists no `CKM_DES3_CBC`). An AES key wrap that the module refuses as a
-/// mechanism is subtracted, and one whose unwrapped key has another check value (`CKM_AES_ECB` of
-/// a zero block) than the wrapped key is noted.
+/// is the host's no (`the_mode_rows_are_checked_on_the_host` covers the host's own check). A key
+/// type for which the module lists no mode gets no key for the mode probes (`SoftHSM` lists no `CKM_DES3_CBC`). An AES key wrap that the
+/// module refuses as a mechanism is subtracted, and one whose unwrapped key has another check
+/// value (`CKM_AES_ECB` of a zero block) than the wrapped key is noted.
 #[test]
 fn the_mode_and_key_wrap_rows_are_the_modules_answers() {
     let Some(w) = scratch("fault-probe-modes") else { return };
     let (exit, profile, said, _) = probed_env(&w, "clean", "", &[]);
     assert_eq!(exit, 0, "{said}");
-    let ctr = "\"crypt.CKM_AES_CTR.CKK_AES.32\" = { answer = \"yes\", by = \"unverified\" }";
-    let gcm = "\"crypt.CKM_AES_GCM.CKK_AES.32\" = { answer = \"yes\", by = \"unverified\" }";
+    let ctr = "\"crypt.CKM_AES_CTR.CKK_AES.32\" = { answer = \"yes\", by = \"host\" }";
+    let gcm = "\"crypt.CKM_AES_GCM.CKK_AES.32\" = { answer = \"yes\", by = \"host\" }";
     assert!(profile.contains(ctr) && profile.contains(gcm), "the honest module's rows: {profile}");
     let clean = calls(&w, "clean");
-    // CKM_AES_CTR (0x1086) decrypting the mode probe's ciphertext, and CKM_DES3_KEY_GEN (0x131).
-    let ctr_init = clean.iter().rfind(|c| c["fn"] == "C_DecryptInit" && c["mechanism"] == 0x1086).unwrap();
-    let ctr_decrypt = output_call(&clean, ctr_init, "C_Decrypt");
+    // CKM_DES3_KEY_GEN (0x131).
+    let (ctr_decrypt, _) = ctr_calls(&clean);
     let des3: Vec<&serde_json::Value> =
         clean.iter().filter(|c| c["fn"] == "C_GenerateKey" && c["mechanism"] == 0x131).collect();
     // The check value of the key that CKM_AES_KEY_WRAP (0x2109) unwrapped: the second encryption
@@ -461,7 +508,8 @@ fn kryoptic(name: &str) -> Option<(Workdir, String)> {
 
 /// kryoptic's Montgomery and ML-KEM rows are its answers. A Montgomery generation that the module
 /// does not list is added when it generates, and one that takes only the curve's name is a
-/// `by-name` yes. Two sides that derive different secrets are the host's no. The shim offers only
+/// `by-name` yes. Two sides that derive different secrets are the host's no, and so is a secret
+/// with the host's ephemeral X25519 point that is not the host's. The shim offers only
 /// the 2.40 functions, so `C_EncapsulateKey` cannot be called through it, which is no answer of
 /// the module's and writes nothing. Directly, a refused encapsulation is the module's no, and the
 /// derivations read their base keys.
@@ -472,7 +520,7 @@ fn kryoptics_montgomery_and_kem_rows_are_its_answers() {
     let hidden =
         "[[rule]]\nfn = \"C_GetMechanismList\"\nhide_mechanisms = [\"CKM_EC_MONTGOMERY_KEY_PAIR_GEN\"]\n".to_owned();
     let kem = "\"encapsulate.CKK_ML_KEM.CKP_ML_KEM_512\" =";
-    let ecdh = "\"derive.ecdh.CKK_EC_MONTGOMERY.curve25519\" = { answer = \"yes\", by = \"unverified\" }";
+    let ecdh = "\"derive.ecdh.CKK_EC_MONTGOMERY.curve25519\" = { answer = \"yes\", by = \"host\" }";
     answers(
         &w,
         env,
@@ -504,8 +552,10 @@ fn kryoptics_montgomery_and_kem_rows_are_its_answers() {
     let gens: Vec<&serde_json::Value> =
         trace.iter().filter(|c| c["fn"] == "C_GenerateKeyPair" && c["mechanism"] == 0x1056).collect();
     let second = trace.iter().skip_while(|c| c["seq"] != gens[1]["seq"]);
-    let theirs = second.filter(|c| c["fn"] == "C_DeriveKey").nth(1).unwrap();
-    let value = output_call(&trace, theirs, "C_GetAttributeValue");
+    // After the two derivations on the token, the third derives with the host's ephemeral point.
+    let derives: Vec<&serde_json::Value> = second.filter(|c| c["fn"] == "C_DeriveKey").collect();
+    let value = output_call(&trace, derives[1], "C_GetAttributeValue");
+    let host_value = output_call(&trace, derives[2], "C_GetAttributeValue");
     let refuse = |n: &serde_json::Value| {
         rule(&format!("fn = \"C_GenerateKeyPair\"\ncall = {n}\nrv = \"CKR_CURVE_NOT_SUPPORTED\""))
     };
@@ -515,13 +565,26 @@ fn kryoptics_montgomery_and_kem_rows_are_its_answers() {
         &[
             (
                 "the two sides derive different secrets",
-                hidden
+                hidden.clone()
                     + &rule(&format!(
                         "fn = \"C_GetAttributeValue\"\ncall = {value}\nattribute = \"CKA_VALUE\"\nvalue = \"{}\"",
                         "00".repeat(32)
                     )),
                 &[
                     "\"derive.ecdh.CKK_EC_MONTGOMERY.curve25519\" = { answer = \"no\", by = \"host\", evidence = \"the two sides derive different secrets\" }",
+                ],
+                &[ecdh],
+                "",
+            ),
+            (
+                "the secret with the host's key is not the host's",
+                hidden
+                    + &rule(&format!(
+                        "fn = \"C_GetAttributeValue\"\ncall = {host_value}\nattribute = \"CKA_VALUE\"\nvalue = \"{}\"",
+                        "00".repeat(32)
+                    )),
+                &[
+                    "\"derive.ecdh.CKK_EC_MONTGOMERY.curve25519\" = { answer = \"no\", by = \"host\", evidence = \"the module's secret with a host key is not the one that the host computes\" }",
                 ],
                 &[ecdh],
                 "",
