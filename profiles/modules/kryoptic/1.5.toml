@@ -368,10 +368,10 @@ firmware = "1.5"
 "commit.kw.CKK_AES.16" = { answer = "yes", by = "host" }
 "commit.kw.CKK_AES.24" = { answer = "yes", by = "host" }
 "commit.kw.CKK_AES.32" = { answer = "yes", by = "host" }
-"crypt.CKM_AES_CBC.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"crypt.CKM_AES_CBC_PAD.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"crypt.CKM_AES_CTR.CKK_AES.32" = { answer = "yes", by = "unverified" }
-"crypt.CKM_AES_GCM.CKK_AES.32" = { answer = "yes", by = "unverified" }
+"crypt.CKM_AES_CBC.CKK_AES.32" = { answer = "yes", by = "host" }
+"crypt.CKM_AES_CBC_PAD.CKK_AES.32" = { answer = "yes", by = "host" }
+"crypt.CKM_AES_CTR.CKK_AES.32" = { answer = "yes", by = "host" }
+"crypt.CKM_AES_GCM.CKK_AES.32" = { answer = "yes", by = "host" }
 "derive.CKM_AES_CBC_ENCRYPT_DATA.CKK_AES" = { answer = "yes", by = "host" }
 "derive.CKM_CONCATENATE_BASE_AND_DATA.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }
 "derive.CKM_CONCATENATE_BASE_AND_KEY.CKK_GENERIC_SECRET" = { answer = "yes", by = "host" }

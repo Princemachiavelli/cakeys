@@ -187,23 +187,25 @@ fn round_trip(s: &Session, key: ObjectHandle, m: &Mechanism, plain: &[u8]) -> st
 /// Writes the `crypt.<mechanism>.<key type>.<bytes>` rows: AES CBC, CBC with padding, CTR and GCM
 /// on a 32-byte key, and Triple DES CBC and CBC with padding, each as a round trip on the token.
 /// A mode that the module refuses with a `CKR_*` value is a no, and a mode that the module does
-/// not list is not tried.
+/// not list is not tried. The host then checks each mode on a key whose value it chose
+/// ([`crypt_row`]).
 pub(super) fn probe_modes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     let iv16 = [7u8; 16];
     let iv8 = [7u8; 8];
     let mut gcm_iv = [9u8; 12];
+    let gcm_host = HostMode::AesGcm { iv: gcm_iv, aad: GCM_AAD };
     let mut modes: Vec<(Kt, u32, Variants, usize)> = vec![
-        (Kt::Aes, 32, fixed(Mechanism::AesCbc(iv16)), 32),
-        (Kt::Aes, 32, fixed(Mechanism::AesCbcPad(iv16)), 21),
-        (Kt::Des3, 24, fixed(Mechanism::Des3Cbc(iv8)), 16),
-        (Kt::Des3, 24, fixed(Mechanism::Des3CbcPad(iv8)), 13),
+        (Kt::Aes, 32, fixed(Mechanism::AesCbc(iv16), HostMode::AesCbc(iv16)), 32),
+        (Kt::Aes, 32, fixed(Mechanism::AesCbcPad(iv16), HostMode::AesCbcPad(iv16)), 21),
+        (Kt::Des3, 24, fixed(Mechanism::Des3Cbc(iv8), HostMode::Des3Cbc(iv8)), 16),
+        (Kt::Des3, 24, fixed(Mechanism::Des3CbcPad(iv8), HostMode::Des3CbcPad(iv8)), 13),
     ];
     let ctr = ctr_variants(iv16);
     if !ctr.is_empty() {
         modes.push((Kt::Aes, 32, ctr, 21));
     }
-    if let Ok(gcm) = GcmParams::new(&mut gcm_iv, &[1, 2, 3], 128.into()) {
-        modes.push((Kt::Aes, 32, fixed(Mechanism::AesGcm(gcm)), 21));
+    if let Ok(gcm) = GcmParams::new(&mut gcm_iv, GCM_AAD, 128.into()) {
+        modes.push((Kt::Aes, 32, fixed(Mechanism::AesGcm(gcm), gcm_host), 21));
     }
     let plain: Vec<u8> = (0u8..64).collect();
     for kt in [Kt::Aes, Kt::Des3] {
@@ -224,25 +226,83 @@ pub(super) fn probe_modes(made: &mut Made, profile: &mut Draft) -> Result<()> {
                 continue;
             }
         };
+        // The host's check needs a key whose value the host knows. A module that does not take
+        // one keeps its rows unverified.
+        let value = super::moves::secret_value(bytes);
+        let usage = vec![Attribute::Encrypt(true), Attribute::Decrypt(true), Attribute::Sensitive(true)];
+        let known = Object::parse(&object).and_then(|o| made.import_value(o, usage, &value)).ok();
         for (_, _, variants, len) in modes.iter().filter(|m| m.0 == kt) {
             if !made.tok.lists(variants[0].0.mechanism_type()) {
                 continue;
             }
-            crypt_row(made, profile, key, &KeyKind::from(kt.name()), bytes, variants, &plain[..*len]);
+            let known = known.map(|h| (h, value.as_slice()));
+            crypt_row(made, profile, (key, known), &KeyKind::from(kt.name()), bytes, variants, &plain[..*len]);
         }
     }
     Ok(())
 }
 
+/// The additional data of the GCM probe.
+const GCM_AAD: &[u8] = &[1, 2, 3];
+
+/// A mode with its parameters, as the host computes it again ([`host_encrypt`]).
+#[derive(Debug, Clone, Copy)]
+enum HostMode {
+    AesCbc([u8; 16]),
+    AesCbcPad([u8; 16]),
+    /// AES CTR with a counter of `bits` bits at the end of the block `iv`, big-endian.
+    AesCtr {
+        bits: u8,
+        iv: [u8; 16],
+    },
+    /// AES GCM with a 128-bit tag, which follows the ciphertext as PKCS #11 returns it.
+    AesGcm {
+        iv: [u8; 12],
+        aad: &'static [u8],
+    },
+    Des3Cbc([u8; 8]),
+    Des3CbcPad([u8; 8]),
+}
+
+/// Encrypts `plain` under the key `key` in the mode `mode`, as a token returns the ciphertext.
+/// Returns `None` when the key's length does not fit the mode, or when the host does not compute
+/// the mode (a CTR counter other than 32 or 128 bits).
+fn host_encrypt(mode: HostMode, key: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
+    use aes_gcm::aead::{Aead as _, KeyInit as _, Payload};
+    use cbc::cipher::block_padding::{NoPadding, Pkcs7};
+    use cbc::cipher::{BlockModeEncrypt as _, KeyIvInit as _, StreamCipher as _};
+    type AesCbc = cbc::Encryptor<aes::Aes256>;
+    type DesCbc = cbc::Encryptor<des::TdesEde3>;
+    let mut out = plain.to_vec();
+    Some(match mode {
+        HostMode::AesCbc(iv) => AesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<NoPadding>(plain),
+        HostMode::AesCbcPad(iv) => AesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<Pkcs7>(plain),
+        HostMode::Des3Cbc(iv) => DesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<NoPadding>(plain),
+        HostMode::Des3CbcPad(iv) => DesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<Pkcs7>(plain),
+        HostMode::AesCtr { bits: 32, iv } => {
+            ctr::Ctr32BE::<aes::Aes256>::new_from_slices(key, &iv).ok()?.apply_keystream(&mut out);
+            out
+        }
+        HostMode::AesCtr { bits: 128, iv } => {
+            ctr::Ctr128BE::<aes::Aes256>::new_from_slices(key, &iv).ok()?.apply_keystream(&mut out);
+            out
+        }
+        HostMode::AesCtr { .. } => return None,
+        HostMode::AesGcm { iv, aad } => {
+            aes_gcm::Aes256Gcm::new_from_slice(key).ok()?.encrypt((&iv).into(), Payload { msg: plain, aad }).ok()?
+        }
+    })
+}
+
 /// One mechanism with the parameter choices to try, in order, each with the text that names the
-/// choice (empty for a mechanism whose parameters are fixed). A module that answers
-/// `CKR_MECHANISM_PARAM_INVALID` to one choice may accept another, and that refusal is about the
-/// call, not about the mechanism.
-type Variants<'a> = Vec<(Mechanism<'a>, String)>;
+/// choice (empty for a mechanism whose parameters are fixed) and the mode as the host computes it.
+/// A module that answers `CKR_MECHANISM_PARAM_INVALID` to one choice may accept another, and that
+/// refusal is about the call, not about the mechanism.
+type Variants<'a> = Vec<(Mechanism<'a>, String, HostMode)>;
 
 /// A mechanism with one fixed parameter choice.
-fn fixed(m: Mechanism<'_>) -> Variants<'_> {
-    vec![(m, String::new())]
+fn fixed(m: Mechanism<'_>, host: HostMode) -> Variants<'_> {
+    vec![(m, String::new(), host)]
 }
 
 /// Returns AES CTR with a 32-bit counter, and then with the whole block as the counter. Cloud KMS
@@ -251,21 +311,48 @@ fn ctr_variants<'a>(iv: [u8; 16]) -> Variants<'a> {
     [32u8, 128]
         .into_iter()
         .filter_map(|bits| {
-            AesCtrParams::new(bits, iv).ok().map(|p| (Mechanism::AesCtr(p), format!("a {bits}-bit counter")))
+            AesCtrParams::new(bits, iv)
+                .ok()
+                .map(|p| (Mechanism::AesCtr(p), format!("a {bits}-bit counter"), HostMode::AesCtr { bits, iv }))
         })
         .collect()
 }
 
-/// Writes one `crypt.*` row from a round trip on `key` with the first of `variants` that the
-/// module accepts. The row is a yes when the plaintext comes back (unverified, because only this
-/// module ran). It is a no with the module's `CKR_*` value when the module refuses every choice,
-/// and a no by the host's finding when what came back is wrong. Only `CKR_MECHANISM_PARAM_INVALID`
-/// moves on to the next choice, and a yes on a choice other than the first gets a note that names
-/// the choice that worked. [`Draft::refused`] classifies any other failure.
+/// Checks the mode `m` (`host`, as the host computes it) on the key `h`, whose value `value` the
+/// host chose: the module's ciphertext must be the host's, and the module must decrypt the host's
+/// ciphertext to `plain`. Returns `Some(Ok)` when both hold, `Some(Err)` with the host's finding
+/// when either differs, and `None` when the host does not compute the mode or the module fails a
+/// call (which leaves the round trip's yes unverified).
+fn host_crypt(
+    s: &Session,
+    (h, value): (ObjectHandle, &[u8]),
+    m: &Mechanism,
+    host: HostMode,
+    plain: &[u8],
+) -> Option<std::result::Result<Checked, String>> {
+    let want = host_encrypt(host, value, plain)?;
+    let got = s.encrypt(m, h, plain).ok()?;
+    let back = s.decrypt(m, h, &want).ok()?;
+    Some(match (Checked::same(&got, &want), back == plain) {
+        (Some(checked), true) => Ok(checked),
+        (None, _) => Err("a key imported from the host does not encrypt as the host does".into()),
+        (Some(_), false) => Err("a key imported from the host does not decrypt what the host encrypted".into()),
+    })
+}
+
+/// Writes one `crypt.*` row from a round trip on the generated `key` with the first of `variants`
+/// that the module accepts. The row is a yes when the plaintext comes back. It is the host's yes
+/// when the module also encrypts and decrypts as the host does on the imported key `known`
+/// ([`host_crypt`]), and the host's no when it does not. Otherwise (no imported key, or a module
+/// that fails that check's calls) the yes rests on the module alone. It is a no with the module's
+/// `CKR_*` value when the module refuses every choice, and a no by the host's finding when what
+/// came back is wrong. Only `CKR_MECHANISM_PARAM_INVALID` moves on to the next choice, and a yes
+/// on a choice other than the first gets a note that names the choice that worked.
+/// [`Draft::refused`] classifies any other failure.
 fn crypt_row(
     made: &mut Made,
     profile: &mut Draft,
-    key: ObjectHandle,
+    (key, known): (ObjectHandle, Option<(ObjectHandle, &[u8])>),
     key_type: &KeyKind,
     bytes: u32,
     variants: &Variants<'_>,
@@ -273,7 +360,7 @@ fn crypt_row(
 ) {
     let Some(mechanism) = variants.first().map(|v| v.0.mechanism_type().to_string()) else { return };
     let cap = Capability::Crypt { mechanism, key_type: key_type.clone(), bytes };
-    for (i, (m, label)) in variants.iter().enumerate() {
+    for (i, (m, label, host)) in variants.iter().enumerate() {
         match round_trip(made.session, key, m, plain) {
             Ok(()) => {
                 if i > 0 {
@@ -282,7 +369,11 @@ fn crypt_row(
                         format!("refused the first parameters tried (CKR_MECHANISM_PARAM_INVALID); works with {label}"),
                     );
                 }
-                profile.yes(cap, Checked::unverified(), None);
+                match known.and_then(|k| host_crypt(made.session, k, m, *host, plain)) {
+                    Some(Ok(checked)) => profile.yes(cap, checked, None),
+                    Some(Err(why)) => profile.wrong(cap, why),
+                    None => profile.yes(cap, Checked::unverified(), None),
+                }
             }
             Err(e) if token::rv_is(e.rv(), RvError::MechanismParamInvalid) && i + 1 < variants.len() => continue,
             // The findings of `round_trip` itself carry no return value, and they are the host's
@@ -306,8 +397,10 @@ pub(super) fn probe_bound_aes(
     key: ObjectHandle,
 ) {
     let iv = [7u8; 16];
-    let mut modes: Vec<(Variants, usize)> =
-        vec![(fixed(Mechanism::AesCbc(iv)), 32), (fixed(Mechanism::AesCbcPad(iv)), 21)];
+    let mut modes: Vec<(Variants, usize)> = vec![
+        (fixed(Mechanism::AesCbc(iv), HostMode::AesCbc(iv)), 32),
+        (fixed(Mechanism::AesCbcPad(iv), HostMode::AesCbcPad(iv)), 21),
+    ];
     let ctr = ctr_variants(iv);
     if !ctr.is_empty() {
         modes.push((ctr, 21));
@@ -316,7 +409,7 @@ pub(super) fn probe_bound_aes(
     for (variants, len) in &modes {
         let mt = variants[0].0.mechanism_type();
         if serves.contains(&mt) && made.tok.lists(mt) {
-            crypt_row(made, profile, key, &KeyKind::Aes, bytes, variants, &plain[..*len]);
+            crypt_row(made, profile, (key, None), &KeyKind::Aes, bytes, variants, &plain[..*len]);
         }
     }
 }
@@ -553,5 +646,30 @@ mod tests {
         ] {
             assert_eq!(cakeys_core::hex::encode(&hmac_sha256(&key, msg)), want, "a {}-byte key", key.len());
         }
+    }
+
+    /// The host computes each mode as NIST SP 800-38A gives it for AES-256 (F.2.5 for CBC, F.5.5
+    /// for CTR, whose first block does not carry into the upper counter bits, so both counter
+    /// widths agree), pads CBC as PKCS #7, and puts GCM's 16-byte tag after the ciphertext.
+    #[test]
+    fn the_host_encrypts_as_sp_800_38a() {
+        let hex = |s: &str| cakeys_core::hex::decode(s).unwrap();
+        let key = hex("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4");
+        let plain = hex("6bc1bee22e409f96e93d7e117393172a");
+        let iv: [u8; 16] = hex("000102030405060708090a0b0c0d0e0f").try_into().unwrap();
+        let cbc = host_encrypt(HostMode::AesCbc(iv), &key, &plain).unwrap();
+        assert_eq!(cakeys_core::hex::encode(&cbc), "f58c4c04d6e5f1ba779eabfb5f7bfbd6");
+        let counter: [u8; 16] = hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff").try_into().unwrap();
+        for bits in [32, 128] {
+            let ctr = host_encrypt(HostMode::AesCtr { bits, iv: counter }, &key, &plain).unwrap();
+            assert_eq!(cakeys_core::hex::encode(&ctr), "601ec313775789a5b7a7f504bbf3d228", "{bits}");
+        }
+        assert_eq!(host_encrypt(HostMode::AesCtr { bits: 64, iv: counter }, &key, &plain), None);
+        let padded = host_encrypt(HostMode::AesCbcPad(iv), &key, &plain).unwrap();
+        assert_eq!((padded.len(), &padded[..16]), (32, cbc.as_slice()));
+        let gcm = host_encrypt(HostMode::AesGcm { iv: [9; 12], aad: GCM_AAD }, &key, &plain[..5]).unwrap();
+        assert_eq!(gcm.len(), 5 + 16);
+        assert_eq!(host_encrypt(HostMode::Des3Cbc([7; 8]), &key, &plain), None, "a 32-byte key is no DES3 key");
+        assert_eq!(host_encrypt(HostMode::Des3CbcPad([7; 8]), &key[..24], &plain).map(|c| c.len()), Some(24));
     }
 }
