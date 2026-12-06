@@ -58,6 +58,12 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   `commit-at-creation`, `host-at-import` and `token-specific` (for example, a TPM Name). Each
   mode must rank below `wrap-rebind` and must report that cakeys does not check the token again.
   The matrix above shows which cases need these modes.
+- **`kdf-hkdf` under a `CKA_DERIVE_TEMPLATE`** (2026-12-05, untested). The `kdf-hkdf`
+  commitment ([DESIGN.md §3.1](DESIGN.md#31-schemes)) derives a sealed, sign-only, 32-byte
+  generic secret from the key. A key whose `CKA_DERIVE_TEMPLATE` refuses that template fails at
+  the derivation, and no test covers it, because cryptoki cannot set an array attribute without
+  the patch that PLAN A5 waits for. Whether cakeys should then read the template and refuse at
+  validation (17) instead is open.
 - **X25519 / Montgomery keys**: `id.rs` has no key type for them (the work is an SPKI identity
   and X25519 on the host). ykcs11 cannot generate them anyway.
 - **More Triple DES** (2026-11-15). cakeys identifies `CKK_DES3` keys by the two check values

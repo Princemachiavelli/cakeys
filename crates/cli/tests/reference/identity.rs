@@ -126,11 +126,11 @@ tokens.ref = {{ locator = {{ CKA_LABEL = "locked" }}, origin = "create"{extra} }
 
 /// A generic secret that may only derive, and that is neither extractable nor able to sign, is
 /// identified by `kdf-hkdf` (docs/DESIGN.md §3.1). The oracle is HKDF-SHA-256 written out from
-/// HMAC-SHA-256 (extract with a zero salt, one expand block with the label as the info), and then
-/// the HMAC of the label under the 32 bytes. A module whose committed profile does not say *yes*
-/// to the commitment (`SoftHSM`: no `CKM_HKDF_DERIVE`) refuses the key (15), so the test also holds
-/// the profile row to what the module does. The lock never records the token's output itself, and
-/// `check` computes it again.
+/// HMAC-SHA-256 (extract with the label as the salt, one expand block with the label as the info),
+/// and then the HMAC of the label under the 32 bytes. A module whose committed profile does not
+/// say *yes* to the commitment (`SoftHSM`: no `CKM_HKDF_DERIVE`) refuses the key (15), so the test
+/// also holds the profile row to what the module does. The lock never records the token's output
+/// itself, and `check` computes it again.
 #[test]
 fn derive_only_secrets_commit_through_hkdf() {
     let Some(e) = env("kdf_hkdf") else { return };
@@ -189,7 +189,7 @@ tokens.ref = { locator = { CKA_LABEL = "made" }, origin = "create" }
         }
         m.finalize().into_bytes()
     };
-    let prk = hmac(&[0u8; 32], &[&value]);
+    let prk = hmac(label, &[&value]);
     let derived = hmac(&prk, &[label, &[1]]);
     let out = hmac(&derived, &[label]);
     assert_eq!(e.locked_id("seed", "kdf-hkdf"), sri(&out));

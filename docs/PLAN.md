@@ -237,11 +237,11 @@ MAC the label with that, hash the MAC. That is a new scheme with a frozen defini
 tokens can compute it. The camigrate planner reads the same rows for derive-based transport.
 
 **Built: the `kdf-hkdf` scheme** (2026-12-05), defined in [DESIGN.md §3.1](DESIGN.md#31-schemes):
-`CKM_HKDF_DERIVE` with SHA-256, a null salt and the label as the info, into a sealed sign-only
-session key that MACs the label with `CKM_SHA256_HMAC`. Only a generic secret that may derive and
-neither signs nor is extractable takes it, so no identity recorded before changes; HKDF takes
-no AES or HMAC-typed base key (kryoptic: `CKR_KEY_TYPE_INCONSISTENT` \[run\]), so those stay
-refused (17). caprobe's commitment probe writes `commit.kdf-hkdf.CKK_GENERIC_SECRET.*` rows:
+`CKM_HKDF_DERIVE` with SHA-256 and the label as both the salt and the info, into a sealed
+sign-only session key that MACs the label with `CKM_SHA256_HMAC`. Only a generic secret that may
+derive and neither signs nor is extractable takes it, so no identity recorded before changes;
+HKDF takes no AES or HMAC-typed base key (kryoptic: `CKR_KEY_TYPE_INCONSISTENT` \[run\]), so
+those stay refused (17). caprobe's commitment probe writes `commit.kdf-hkdf.CKK_GENERIC_SECRET.*` rows:
 yes on kryoptic, none on SoftHSM, which has no HKDF. caprobe's `probe_kdfs` already writes
 `derive.*` rows for HKDF, the `CONCATENATE_*` family, XOR, extract and
 `CKM_AES_CBC_ENCRYPT_DATA`. **Not built:** probes of the SP 800-108 KDFs,

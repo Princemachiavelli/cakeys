@@ -49,7 +49,7 @@ CA-IDs per object.
 | `kcv-ecb` | AES, DES3 | the ECB encryption (`CKM_AES_ECB`, `CKM_DES3_ECB`) of one block: the first 16 (AES) or 8 (DES3) bytes of SHA-256(label) | `CKA_ENCRYPT` | the same tests, and `tpm2_aes_key_is_identified_by_its_kcv`, `des3_check_values_match_host_oracles` |
 | `kcv-ecb-dec` | AES, DES3 | the ECB *decryption* of such a block | `CKA_DECRYPT` | `aes_128_192_and_decrypt_only_match_host_oracles`, `des3_check_values_match_host_oracles` |
 | `kw` | AES | the RFC 3394 key wrap of a fixed key (SHA-256(label)) | `CKA_WRAP` | `aes_commitments_match_host_oracles` |
-| `kdf-hkdf` | generic secrets that are not extractable and do not sign | `CKM_HKDF_DERIVE` (`prfHashMechanism = CKM_SHA256`, extract and expand, a null salt (`CKF_HKDF_SALT_NULL`), the label as `pInfo`) into a session key (`CKO_SECRET_KEY`, `CKK_GENERIC_SECRET`, `CKA_VALUE_LEN = 32`, `CKA_TOKEN`, `CKA_EXTRACTABLE` false, `CKA_SIGN`, `CKA_SENSITIVE` true), then the `CKM_SHA256_HMAC` of the label under that key | `CKA_DERIVE`; not `CKA_SIGN`, not `CKA_EXTRACTABLE = true` | `derive_only_secrets_commit_through_hkdf`, `scheme_definitions_are_pinned` |
+| `kdf-hkdf` | generic secrets that are not extractable and do not sign | `CKM_HKDF_DERIVE` (`prfHashMechanism = CKM_SHA256`, extract and expand, the label as both the salt (`CKF_HKDF_SALT_DATA`) and `pInfo`) into a session key (`CKO_SECRET_KEY`, `CKK_GENERIC_SECRET`, `CKA_VALUE_LEN = 32`, `CKA_TOKEN`, `CKA_EXTRACTABLE` false, `CKA_SIGN`, `CKA_SENSITIVE` true), then the `CKM_SHA256_HMAC` of the label under that key | `CKA_DERIVE`; not `CKA_SIGN`, not `CKA_EXTRACTABLE = true` | `derive_only_secrets_commit_through_hkdf`, `scheme_definitions_are_pinned` |
 | `piv-attestation` | private and public keys (YubiKey PIV) | a canonical digest of what the slot's attestation certificate asserts (§3.7), verified to the pinned Yubico root; one per realisation | the opt-in `attestation = true` (reading the certificates needs no login) | `fixture_chain_verifies_and_pins`, `the_yubico_roots_are_pinned`, `issuers_must_be_cas_within_their_path_length` |
 | `tpm-certify` | private keys on tpm2-pkcs11 tokens, and HMAC and generic secret keys through the store path | a canonical digest of the Name and the qualified Name that a native `TPM2_Certify` attests (§3.7). The host verifies it against a provisioned AK, and it is bound to the material: to a private key's SPKI, or to a secret key's HMAC commitment, which the certified object computes again. One per realisation | the opt-in `attestation = true`, the module's TCTI and store, and the PIN | `tpm2_keys_attest_their_tpm_residence`, `tpm2_each_token_pins_its_own_attestation`, `tpm2_attested_material_travels_to_a_second_hsm` |
 
@@ -75,7 +75,12 @@ CA-IDs per object.
   DES3 or `CKK_SHA*_HMAC` key that may only derive is still refused (17). `commitment` and
   `kdf-hkdf` share no ID, so a spec that signs and a spec that may only derive, of one object, are
   disjoint: the second is refused (14), even on the same material
-  (`a_derive_only_secret_never_links_to_a_signing_one`).
+  (`a_derive_only_secret_never_links_to_a_signing_one`). The label is also HKDF's salt: public
+  and fixed, so `check` derives the same key again, and a module that cannot take a salt
+  (`CKF_HKDF_SALT_DATA`) cannot compute the scheme. **Untested:** a key whose
+  `CKA_DERIVE_TEMPLATE` refuses the derived key's template fails at the derivation; a test needs
+  the cryptoki array-attribute patch ([OPEN.md](OPEN.md), "`kdf-hkdf` under a
+  `CKA_DERIVE_TEMPLATE`").
 - **Attestation schemes are computed only after an explicit opt-in** (`attestation = true` on the
   spec's token entry, §3.7), because they promise provenance signed by a TPM or a vendor from then
   on. Without the opt-in, a run that cannot attest
