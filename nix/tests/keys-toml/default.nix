@@ -742,58 +742,142 @@ let
       && lib.hasPrefix "/other-cakeys/bin/cakeys " other.specs.made.check
       && other.specs.made.requiredSystemFeatures == [ ]
     ))
-    (run "a spec's nix.pair is its pair on each token with nix.placeAll, and neither is rendered" (
+    (run "tokenDefault expands to the pairs cakeys expands it to (crates/core/tests/fixtures)" (
       let
-        pair = {
-          locator.CKA_LABEL = "placed";
-          origin = "file";
-        };
-        rendered =
-          (keysToml.eval {
-            modules = [
-              {
-                tokens.a = {
-                  tokenLabel = "a";
-                  nix.placeAll = true;
-                };
-                tokens.b = {
-                  tokenLabel = "b";
-                  nix = {
-                    placeAll = true;
-                    systemFeature = "b-feature";
-                  };
-                };
-                tokens.c.tokenLabel = "c";
-                objects.k = {
-                  class = "CKO_SECRET_KEY";
-                  keyType = "CKK_AES";
-                  valueLen = 32;
-                  migrate.file = "/k";
-                };
-                specs.k = {
-                  object = "k";
-                  nix.pair = pair;
-                  tokens.b = {
-                    locator.CKA_LABEL = "own";
-                    origin = "file";
-                  };
-                };
-              }
-            ];
-          }).value;
+        fixtures = root + "/crates/core/tests/fixtures";
+        expanded = keysToml.expand (lib.importTOML (fixtures + "/token-default.toml"));
       in
-      rendered.specs.k == {
-        object = "k";
-        tokens = {
-          a = pair;
-          b = {
-            locator.CKA_LABEL = "own";
-            origin = "file";
+      builtins.mapAttrs (_: s: s.tokens) expanded.specs
+      == lib.importTOML (fixtures + "/token-default.pairs.toml")
+    ))
+    (run "a keys.toml with tokenDefault renders back to itself, and its config is the file's" (
+      let
+        data = lib.importTOML (root + "/crates/core/tests/fixtures/token-default.toml");
+        e = keysToml.eval { modules = [ data ]; };
+      in
+      e.value == data && keysToml.render e.config == data
+    ))
+    (run "a host module adds tokens and createDefaults over token-free specs, and fills in a pair" (
+      let
+        shared = {
+          objects.k = {
+            class = "CKO_PRIVATE_KEY";
+            keyType = "CKK_EC";
+            curve = "secp256r1";
+          };
+          specs.k = {
+            object = "k";
+            attributes.CKA_SIGN = true;
+            tokenDefault = {
+              locator.CKA_LABEL = "k";
+              origin = "import";
+            };
           };
         };
-      }
-      && !(rendered.tokens.a ? nix)
-      && rendered.tokens.b.nix == { systemFeature = "b-feature"; }
+        host = {
+          tokens.a = {
+            tokenLabel = "a";
+            createDefaults = lib.mkDefault true;
+          };
+          tokens.b = {
+            tokenLabel = "b";
+            placeDefaults = true;
+          };
+          tokens.c.tokenLabel = "c";
+          specs.k.tokens.c.origin = "adopt";
+        };
+        e = keysToml.eval {
+          modules = [
+            shared
+            host
+          ];
+        };
+        pairs = (keysToml.expand e.value).specs.k.tokens;
+      in
+      e.errors == [ ]
+      && !(e.value.specs.k.tokens ? a)
+      &&
+        pairs == {
+          a = {
+            locator.CKA_LABEL = "k";
+            origin = "create";
+          };
+          b = {
+            locator.CKA_LABEL = "k";
+            origin = "import";
+          };
+          c = {
+            locator.CKA_LABEL = "k";
+            origin = "adopt";
+          };
+        }
+      && e.keyring.a.specs ? k
+    ))
+    (run "tokenDefault's rules: one createDefaults token, no file token, a locator somewhere" (
+      let
+        key = {
+          objects.k = {
+            class = "CKO_PRIVATE_KEY";
+            keyType = "CKK_EC";
+            curve = "secp256r1";
+          };
+          specs.k = {
+            object = "k";
+            tokenDefault.locator.CKA_LABEL = "k";
+          };
+        };
+      in
+      hasError "createDefaults on several tokens" [
+        key
+        {
+          tokens.a = {
+            tokenLabel = "a";
+            createDefaults = true;
+          };
+          tokens.b = {
+            tokenLabel = "b";
+            createDefaults = true;
+          };
+        }
+      ]
+      && hasError "placeDefaults and createDefaults do not apply" [
+        key
+        {
+          tokens.f = {
+            directory = "/srv/keys";
+            placeDefaults = true;
+          };
+        }
+      ]
+      && hasError "tokenDefault's locator names a file" [
+        key
+        { specs.k.tokenDefault.locator = lib.mkForce { file = "k.pem"; }; }
+      ]
+      && hasError "a pair needs a locator" [
+        {
+          inherit (key) objects;
+          tokens.t.tokenLabel = "t";
+          specs.k = {
+            object = "k";
+            tokenDefault.origin = "adopt";
+            tokens.t.binding = "pop-sign";
+          };
+        }
+      ]
+      && hasError "several pairs say origin = \"create\"" [
+        key
+        {
+          specs.k.tokenDefault.origin = "create";
+          tokens.a = {
+            tokenLabel = "a";
+            placeDefaults = true;
+          };
+          tokens.b = {
+            tokenLabel = "b";
+            placeDefaults = true;
+          };
+        }
+      ]
     ))
     (run "a pair with no origin is adopted, and a token without pairs lists none" (
       let

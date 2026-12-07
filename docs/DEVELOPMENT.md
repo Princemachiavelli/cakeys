@@ -418,7 +418,7 @@ with that reason instead, and raise `max` by one in the same commit.
    fails the job but does not block a merge.
 
 **The Nix library.** `cargo xtask nix-mutants` (`nix run .#nix-mutants [-- <file>...]`) mutates
-`nix/pkcs11` and `nix/keys-toml.nix`, which cargo-mutants does not read, and runs the eval-time
+`nix/pkcs11`, `nix/keys-toml.nix` and `nix/token-default.nix`, which cargo-mutants does not read, and runs the eval-time
 tests of `checks.keys-toml` (its `passthru.tests`) against each mutant.
 
 - It parses each file (rnix) and makes these mutants:

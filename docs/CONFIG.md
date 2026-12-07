@@ -376,6 +376,70 @@ Nothing is left on the token besides the key: the derived key is a session objec
 destroys after the MAC, and `check` derives it again. The key must keep `CKA_DERIVE`, and a
 declared `CKA_ALLOWED_MECHANISMS` must include `CKM_HKDF_DERIVE`.
 
+### Token defaults
+
+A spec can leave its tokens to the host. It gives its pair once, as `tokenDefault`, and each
+token that says `placeDefaults` realises it with that pair. The token that says `createDefaults`
+places the defaults too, and it is where the keys among them are created. So a set of objects and
+specs (a shared file, or a Nix module) names no token, and each host lists its own:
+
+```toml
+# Shared: no token is named.
+[specs.web-tls]
+object = "web-tls"
+attributes = { CKA_SIGN = true }
+tokenDefault = { locator = { CKA_LABEL = "web-tls" }, origin = "import" }
+
+[specs.web-ca]
+object = "web-ca"
+tokenDefault = { locator = { CKA_LABEL = "web-ca" } }
+
+# The host's tokens.
+[tokens.tpm]
+tokenLabel = "tpm"
+createDefaults = true      # places the defaults, and creates the keys among them
+
+[tokens.softhsm]
+tokenLabel = "softhsm"
+placeDefaults = true
+
+[tokens.yubikey]
+tokenLabel = "yubikey"     # places nothing; a spec's own pair still goes here
+
+[specs.web-tls.tokens.yubikey]
+origin = "adopt"           # the default's locator, adopted
+```
+
+cakeys expands this when the file loads, and every verb, the lock and every rule then see the
+pairs as if they had been written by hand:
+
+| spec | tpm | softhsm | yubikey |
+|---|---|---|---|
+| web-tls | `CKA_LABEL = "web-tls"`, create | `CKA_LABEL = "web-tls"`, import | `CKA_LABEL = "web-tls"`, adopt |
+| web-ca | `CKA_LABEL = "web-ca"`, adopted | `CKA_LABEL = "web-ca"`, adopted | |
+
+- **A pair that the spec writes starts from the default.** Each field that it writes (`locator`,
+  `origin`, `publicOnly`, `binding`, `attestation`) replaces the default's, and the rest are the
+  default's. A locator is one field: `{ CKA_ID = "0a" }` replaces the default's whole locator,
+  and does not keep its `CKA_LABEL`. A pair cannot remove a field that the default sets. Such a
+  pair goes on its token whether or not the token places defaults.
+- **The origin** of a pair is its own; else `create` on the `createDefaults` token, when the
+  object can be created there; else the default's. An object can be created when it is a private
+  or secret key, the pair is not `publicOnly`, the spec does not declare `CKA_TRUSTED = true`, and
+  the object has no `migrate.file`: the rule that `origin = "create"` itself must meet. So a
+  certificate keeps the default's origin on that token, and a key whose default says `"file"` is
+  read from its file everywhere. With a single `createDefaults` token, the default needs no
+  origin.
+- **One token creates** (17 for two that say `createDefaults`), and every other rule holds for the
+  expanded pairs: a default with `origin = "create"` on two tokens is refused, as two such pairs
+  written by hand are. When a rule refuses a pair that the expansion made, the message says so
+  (`was placed from tokenDefault by placeDefaults`).
+- **A file token places no defaults** (17): its pairs name files, which a default does not, so its
+  pairs are written under each spec's `tokens`. A `tokenDefault` that names a file is refused for
+  the same reason.
+- A spec with a `tokenDefault` and no placing token has only the pairs it writes, and may have
+  none. The spec digest does not change, since the locator and the origin are not part of it.
+
 ## Rules worth knowing
 
 - **Each spec names exactly one object, and one spec has at most one realisation per token.** A

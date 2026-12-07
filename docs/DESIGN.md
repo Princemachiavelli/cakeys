@@ -638,6 +638,17 @@ The rules below decide what may be created and adopted:
   `file`, and an object that originates in a file is
   never also created (17) (`objects_born_in_files_read_their_migrate_file`,
   `files_populate_tokens_with_their_material`).
+- **`tokenDefault`** (2026-12-07, [CONFIG.md](CONFIG.md#token-defaults), issue #32) gives a
+  spec's pair once, for a spec that names no token, and each token that says `placeDefaults`
+  realises the spec with it. A pair that the spec writes takes each field that it leaves out from
+  the default. The one token that says `createDefaults` places the defaults too, and a placed pair
+  there that states no origin says `create` when the object can be created (the rule that
+  `origin = "create"` meets). The load expands the pairs before any rule runs, so the rules,
+  every verb and the lock see only (spec, token) pairs, and an error in a pair that the expansion
+  made says which setting made it (`the_fixture_expands_to_its_pairs`,
+  `defaults_that_cannot_hold_are_refused_with_the_setting`). keys.toml and the Nix schema keep the
+  shorthand as written; the Nix library reads pairs through `keysToml.expand`, which the same
+  fixture holds to the same pairs.
 - **`create` checks the profiles before it makes anything:** every pair that it would create goes
   through the static gate first, and a profile's *no* refuses the run before any token is opened
   (15), unless `--skip-unsupported` is given

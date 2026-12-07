@@ -1,0 +1,56 @@
+# The (spec, token) pairs that token-default.toml expands to: `[<spec>.<token>]`, with the fields
+# that the pair has (a false flag left out).
+
+[web-tls.tpm]
+locator = { CKA_LABEL = "web-tls" }
+origin = "create"
+
+[web-tls.softhsm]
+locator = { CKA_LABEL = "web-tls" }
+origin = "import"
+
+[web-tls.yubikey]
+locator = { CKA_LABEL = "web-tls" }
+origin = "adopt"
+
+[web-tls-public.tpm]
+locator = { CKA_LABEL = "web-tls" }
+publicOnly = true
+
+[web-tls-public.softhsm]
+locator = { CKA_LABEL = "web-tls" }
+publicOnly = true
+
+[web-ca.tpm]
+locator = { CKA_LABEL = "web-ca" }
+
+[web-ca.softhsm]
+locator = { CKA_LABEL = "web-ca" }
+
+[kek.tpm]
+locator = { CKA_LABEL = "kek" }
+origin = "create"
+
+[kek.softhsm]
+locator = { CKA_ID = "0a" }
+origin = "import"
+
+[trusted-kek.tpm]
+locator = { CKA_LABEL = "trusted-kek" }
+origin = "import"
+
+[trusted-kek.softhsm]
+locator = { CKA_LABEL = "trusted-kek" }
+origin = "import"
+
+[born.tpm]
+locator = { CKA_LABEL = "born" }
+origin = "file"
+
+[born.softhsm]
+locator = { CKA_LABEL = "born" }
+origin = "file"
+
+[legacy.tpm]
+locator = { CKA_LABEL = "legacy" }
+origin = "adopt"
