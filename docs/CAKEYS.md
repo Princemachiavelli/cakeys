@@ -464,6 +464,11 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   `CAKEYS_ALLOW_NIX_STORE_KEYS`. Only `check` reads the built
   lock: `id` is empty and `type` is keys.toml's.
 
+A module that takes a keyring or one of its objects as an option value (a signer's keyring and
+key) uses `lib.keysToml.types.keyring` and `lib.keysToml.types.keyringObject`. They accept a
+`keyring.<token>`, its `softhsm { }` token, and their `objects.<object>`, and they take one
+definition only.
+
 ### Pseudo-FOD check
 
 A consumer derivation requires the token's feature and runs `check` before it uses the URI.
