@@ -442,7 +442,8 @@ in
   type = types.submodule module;
 
   /**
-    eval { modules, specialArgs ? { }, pkgs ?, cakeys ?, name ? "keys.toml", lock ? }
+    eval { modules, specialArgs ? { }, pkgs ?, cakeysOf ? pkgs: pkgs.cakeys, cakeys ? cakeysOf pkgs,
+           name ? "keys.toml", lock ? }
       -> { config, options, value, errors, tools, keyring }
 
     Evaluates keys.toml definitions: Nix modules, and keys.toml files read with lib.importTOML
@@ -450,13 +451,18 @@ in
     `errors` lists them without throwing. `tools` and `keyring` are lib.mkKeys' `_tools` and
     `_keyring` (nix/tools.nix, nix/keyring.nix), on the file `format` writes as `name` and on
     `lock` (keys.lock's path, read for the ids and passed to `check`; none: `--new-lock`).
+    `cakeysOf` picks the cakeys of a package set: `cakeys` (the tools', and the keyring's
+    checks') is the one of `pkgs`, and a keyring command given another package set and no
+    cakeys runs that set's (`cakeysOf = p: p.my.cakeys;` for a cakeys under another name).
   */
   eval =
     {
       modules,
       specialArgs ? { },
       pkgs ? null,
-      cakeys ? null,
+      cakeysOf ?
+        pkgs: pkgs.cakeys or (throw "cakeys: the package set has no cakeys; pass `cakeys` or `cakeysOf`"),
+      cakeys ? if pkgs == null then null else cakeysOf pkgs,
       name ? "keys.toml",
       lock ? null,
     }:
@@ -471,7 +477,7 @@ in
         config = (pkgs.formats.toml { }).generate name (checked data);
         lock = lib.optionalAttrs (lock != null) (lib.importTOML lock);
         lockFile = lock;
-        inherit cakeys pkgs;
+        inherit cakeys cakeysOf pkgs;
       };
     in
     {

@@ -9,12 +9,13 @@ let
 in
 rec {
   /**
-    make { cfg, config, lock ? { }, lockFile ? null, cakeys ? null, modules ? { },
-           featurePrefix ? "token-", pkgs ? null }
+    make { cfg, config, lock ? { }, lockFile ? null, cakeys ? null, cakeysOf ? pkgs: pkgs.cakeys,
+           modules ? { }, featurePrefix ? "token-", pkgs ? null }
       -> { <object> = f; _tools; _keyring }
 
     `cfg` is keys.toml's data and `config` the file `check` passes; `lock` is keys.lock's data
     and `lockFile` the file passed as `--lock`, which this never reads (`null`: `--new-lock`).
+    `cakeysOf pkgs` is the cakeys a command runs when it is given a package set and no cakeys.
   */
   make =
     args@{
@@ -23,6 +24,8 @@ rec {
       lock ? { },
       lockFile ? null,
       cakeys ? null,
+      cakeysOf ?
+        pkgs: pkgs.cakeys or (throw "cakeys: the package set has no cakeys; pass `cakeys` or `cakeysOf`"),
       modules ? { },
       featurePrefix ? "token-",
       pkgs ? null,
@@ -179,7 +182,7 @@ rec {
             object: purpose: checkArgs:
             {
               pkgs,
-              cakeys ? pkgs.cakeys or (throw "cakeys: the command needs a cakeys; pass `cakeys`"),
+              cakeys ? cakeysOf pkgs,
             }:
             lib.getExe (
               pkgs.writeShellApplication {
