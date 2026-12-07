@@ -41,6 +41,16 @@ pub(super) fn check_value_len(o: &ObjectCfg) -> std::result::Result<(), String> 
 pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
     // A file token is a directory: nothing that reaches or describes a PKCS#11 token applies.
     if t.is_files() {
+        // A default's locator is a PKCS#11 locator, and a file token's pairs name files.
+        if let Some(field) = [("placeDefaults", t.place_defaults), ("createDefaults", t.create_defaults)]
+            .iter()
+            .find_map(|(field, set)| set.then_some(field))
+        {
+            return Err(format!(
+                "a file token's pairs name its files, which no spec's tokenDefault does, so {field} does not \
+                 apply; list the token's pairs under each spec's tokens"
+            ));
+        }
         let pkcs11 = [
             ("module", t.module.is_some()),
             ("provider", t.provider.is_some()),
@@ -320,6 +330,40 @@ pub(super) fn check_named_keys(cfg: &Config) -> std::result::Result<(), String> 
     Ok(())
 }
 
+/// Why a pair cannot create its object ([`not_created`]).
+pub(super) enum NotCreated {
+    /// A `publicOnly` pair adopts the public half of a key.
+    PublicOnly,
+    /// Only private and secret keys are generated.
+    Class,
+    /// The object is born in its `migrate.file`.
+    File,
+    /// `CKA_TRUSTED = true` is set by the token's security officer, never at generation.
+    Trusted,
+}
+
+/// Returns why a pair of an object of `class` cannot create it, or `None` when it can. This is
+/// the one predicate for `origin = "create"`: [`check_origins`] refuses a pair that says it and
+/// fails this, and a `createDefaults` token creates exactly the defaulted pairs that pass it.
+pub(super) fn not_created(class: ObjectClass, public_only: bool, has_file: bool, trusted: bool) -> Option<NotCreated> {
+    if public_only {
+        Some(NotCreated::PublicOnly)
+    } else if !matches!(class, ObjectClass::PrivateKey | ObjectClass::SecretKey) {
+        Some(NotCreated::Class)
+    } else if has_file {
+        Some(NotCreated::File)
+    } else if trusted {
+        Some(NotCreated::Trusted)
+    } else {
+        None
+    }
+}
+
+/// Returns whether a pair can create its object ([`not_created`]).
+pub(super) fn can_create(class: ObjectClass, public_only: bool, has_file: bool, trusted: bool) -> bool {
+    not_created(class, public_only, has_file, trusted).is_none()
+}
+
 /// Checks that the `origin` of each pair fits its object (docs/CONFIG.md). A private or secret key
 /// must state its origin. A `publicOnly` adoption, a certificate, a public key and a data object
 /// are never created. A `CKA_TRUSTED` key cannot be generated. At most one pair creates an
@@ -391,21 +435,25 @@ pub(super) fn check_origins(cfg: &Config) -> std::result::Result<(), String> {
             if origin != KeyOrigin::Create {
                 continue;
             }
-            if !key {
-                return Err(format!("{what}: {} objects are adopted or imported, never created", object.class()));
-            }
-            if has_file {
-                return Err(format!(
-                    "{what}: object '{}' is born in its migrate.file, so it is never created on a token; \
-                     origin = \"file\", \"import\" or \"adopt\"",
-                    spec.object
-                ));
-            }
-            if spec.flag("CKA_TRUSTED") == Some(true) {
-                return Err(format!(
-                    "{what}: CKA_TRUSTED = true cannot be generated (the token's security officer sets it): \
-                     origin = \"adopt\" or \"import\""
-                ));
+            match not_created(object.class(), on.public_only, has_file, spec.flag("CKA_TRUSTED") == Some(true)) {
+                // A `publicOnly` pair that says anything but adopt is refused above.
+                None | Some(NotCreated::PublicOnly) => {}
+                Some(NotCreated::Class) => {
+                    return Err(format!("{what}: {} objects are adopted or imported, never created", object.class()));
+                }
+                Some(NotCreated::File) => {
+                    return Err(format!(
+                        "{what}: object '{}' is born in its migrate.file, so it is never created on a token; \
+                         origin = \"file\", \"import\" or \"adopt\"",
+                        spec.object
+                    ));
+                }
+                Some(NotCreated::Trusted) => {
+                    return Err(format!(
+                        "{what}: CKA_TRUSTED = true cannot be generated (the token's security officer sets it): \
+                         origin = \"adopt\" or \"import\""
+                    ));
+                }
             }
             created.entry(spec.object.as_str()).or_default().push(what);
         }

@@ -32,7 +32,7 @@ use super::baseline::{Baseline, bad, load_baseline, read, rewrite, today};
 use crate::{Findings, Unreadable};
 
 /// The files mutated when none are named.
-const DEFAULT_FILES: [&str; 7] = [
+const DEFAULT_FILES: [&str; 8] = [
     "nix/pkcs11/default.nix",
     "nix/pkcs11/header.nix",
     "nix/pkcs11/uri.nix",
@@ -40,6 +40,7 @@ const DEFAULT_FILES: [&str; 7] = [
     "nix/pkcs11/attributes.nix",
     "nix/pkcs11/curves.nix",
     "nix/keys-toml.nix",
+    "nix/token-default.nix",
 ];
 
 /// What the runner evaluates in a job's copy: the names of the tests that fail.
@@ -57,7 +58,7 @@ map (t: t.name) (builtins.filter (t: !t.ok) check.tests)
 /// The command line.
 #[derive(clap::Args)]
 pub(crate) struct Args {
-    /// The files to mutate, relative to the root: nix/pkcs11's and nix/keys-toml.nix by default.
+    /// The files to mutate, relative to the root: nix/pkcs11's, nix/keys-toml.nix and nix/token-default.nix by default.
     files: Vec<String>,
     /// Print each mutant's file, line and key, and run nothing.
     #[arg(long)]

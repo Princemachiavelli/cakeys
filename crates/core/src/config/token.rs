@@ -77,6 +77,16 @@ pub struct TokenCfg {
     /// opened, and a provider that takes no options refuses any option (17).
     #[serde(default)]
     pub options: Options,
+    /// Realises every spec that has a `tokenDefault` on this token, with that pair, unless the
+    /// spec's own pair for this token says otherwise (docs/CONFIG.md, "Token defaults"). The load
+    /// expands the pairs, so nothing after it reads this field.
+    #[serde(default)]
+    pub place_defaults: bool,
+    /// Places the defaults as `placeDefaults` does, and makes this token the one on which the
+    /// defaulted keys are created: a placed pair that states no origin of its own says `create`
+    /// when its object can be created. At most one token says it (17).
+    #[serde(default)]
+    pub create_defaults: bool,
     /// The settings that only caprobe reads (`[tokens.<t>.probe]`).
     #[serde(default)]
     pub probe: ProbeCfg,
@@ -169,6 +179,8 @@ impl TokenCfg {
             so_credential_file: None,
             so_credential_env: None,
             options: Options::new(),
+            place_defaults: false,
+            create_defaults: false,
             probe: ProbeCfg::default(),
             migrate: TokenMigrateCfg::default(),
             nix: NixCfg::default(),

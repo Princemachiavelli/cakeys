@@ -586,6 +586,8 @@ mod tests {
             so_credential_file: None,
             so_credential_env: None,
             options: toml::Table::new(),
+            place_defaults: false,
+            create_defaults: false,
             probe: cakeys_core::config::ProbeCfg::default(),
             migrate: cakeys_core::config::TokenMigrateCfg::default(),
             nix: cakeys_core::config::NixCfg::default(),

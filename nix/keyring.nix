@@ -18,8 +18,15 @@ rec {
     `cakeysOf pkgs` is the cakeys a command runs when it is given a package set and no cakeys.
     `validate` returns keys.toml's data or throws: the SoftHSM token's config is validated after
     its `sources` are in it, so `cfg` itself may lack the `migrate.file` that a source gives.
+    Pairs are read as cakeys expands them (nix/token-default.nix): keys.toml keeps a spec's
+    `tokenDefault` and the tokens that place it as written.
   */
   make =
+    args:
+    makeExpanded (args // { cfg = (import ./token-default.nix { inherit lib; }).expand args.cfg; });
+
+  # make, on data whose pairs are expanded.
+  makeExpanded =
     args@{
       cfg,
       config,
