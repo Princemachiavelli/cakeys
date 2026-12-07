@@ -163,6 +163,7 @@ in
         # The Nix library that `cargo xtask nix-mutants` mutates: its tests parse every mutant.
         ./pkcs11
         ./keys-toml.nix
+        ./token-default.nix
       ];
     };
 
