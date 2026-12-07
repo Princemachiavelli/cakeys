@@ -544,6 +544,16 @@ let
         }).keyring.t.objects.k.uri
           { pkgs = withStandInCakeys; }
       )
+      # eval's own cakeys, which its checks run, is cakeysOf's of pkgs; without pkgs, a check
+      # has none.
+      && lib.hasPrefix "/cakeys/bin/cakeys " (
+        (keysToml.eval {
+          modules = [ (lib.importTOML ./provision.toml) ];
+          pkgs = withStandInCakeys;
+          cakeysOf = p: p.standInCakeys;
+        }).keyring.t.specs.k.check
+      )
+      && fails (keysToml.eval { modules = [ (lib.importTOML ./provision.toml) ]; }).keyring.t.specs.k.check
       &&
         object.uriWithoutQuery {
           inherit pkgs;
@@ -580,6 +590,8 @@ let
       && keysToml.types.keyringObject.check keyring.objects.made
       && keysToml.types.keyringObject.check token.objects.made
       && !keysToml.types.keyring.check { objects = { }; }
+      && !keysToml.types.keyring.check { shellSetup = _: ""; }
+      && !keysToml.types.keyringObject.check { uri = _: ""; }
       && !keysToml.types.keyring.check keyring.objects.made
       && !keysToml.types.keyringObject.check keyring.specs.made.locator
     ))
