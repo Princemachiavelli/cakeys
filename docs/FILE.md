@@ -430,6 +430,23 @@ store (17), when it loads and again when it is read. A private key's realisation
 binding `host-plaintext`: the host derived the public key from the key itself, so no proof of
 possession is needed. It shares `pop-*`'s top rank, and keys.toml cannot declare it.
 
+**Use, never creation.** A file token holds both public and private objects, and cakeys only
+uses them: it never generates, imports or writes a file, for any class. The split follows the
+verb rather than the class, because what cakeys would have to add lives in creation alone. A
+private file means generating key material on the host, a new kind of origin for cakeys. Any file
+written means deciding its mode and owner and never overwriting one, which belongs to whoever
+deploys the file. Using a file needs neither: cakeys hashes it, and derives a key's public key,
+as it already does. So the person or the deployment makes the file, and cakeys pins it and
+checks it.
+
+A key that the host should generate belongs on a software token instead (a `softhsm` or
+`kryoptic` token, `origin = "generate"`). The module makes the key and keeps it non-extractable
+behind its API, and the key proves possession (`pop-sign` and the rest) rather than recording
+`host-plaintext`. On one host its exposure is no better than a file's: whoever reads the token's
+directory and its PIN file holds the key. But the ownership of that directory and PIN is set up
+for the token, as for any other token, and cakeys adds no code for it. `hostPlaintext` files are
+for a consumer that takes only a key file.
+
 **Verbs.** `check`, `lock` and `resolve` read file tokens (`crate::files` in cakeys-pkcs11).
 Nothing writes them:
 
@@ -454,9 +471,9 @@ without `.` or `..` and nothing else, adopts it (no other origin), and has no `p
 
 Not built:
 
-- **Writing a public file from a verified realisation.** A certificate, public key or public
-  data object could be written into a file token from another token's object that the lock
-  pins, which needs no new crypto. Private keys stay out: making one means generating material,
-  and choosing ownership.
+- **Writing a public file from a verified realisation**, which was decided against. A
+  certificate could be written into a file token from another token's object that the lock
+  pins, with no new crypto, but that would end "cakeys never writes a file token" for one
+  class. The deployment that provisions the platform writes the file, and cakeys pins it.
 - **Placement.** The default pairs of issue #32 would place every spec on a file token, so that
   design has to narrow what a file token takes.
