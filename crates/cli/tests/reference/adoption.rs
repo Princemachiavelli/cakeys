@@ -353,8 +353,9 @@ fn adopt_ec_and_edwards_certificates() {
 
 /// A certificate object's `privateKey` and `publicKey` name the key objects it certifies, and
 /// `lock` and `check` hold the certificate to them: its subject key's `rfc7093m4` must be each
-/// key's, which `pop-sign` proved the token holds. Naming both halves holds them to one key. A
-/// certificate of another key is a conflict (13) that is never recorded.
+/// key's, which `pop-sign` proved the token holds. Naming both halves holds them to one key, as
+/// the public key's own `privateKey` does. A certificate of another key is a conflict (13) that
+/// is never recorded.
 #[test]
 fn a_certificate_is_held_to_the_keys_it_names() {
     let Some(e) = env("cert_key") else { return };
@@ -395,7 +396,7 @@ fn a_certificate_is_held_to_the_keys_it_names() {
         "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
          [specs.k]\nobject = \"k\"\nattributes = {{ CKA_SIGN = true }}\n\
          tokens.ref = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n\n\
-         [objects.p]\nclass = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+         [objects.p]\nclass = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\nprivateKey = \"k\"\n\n\
          [specs.p]\nobject = \"p\"\ntokens.ref = {{ locator = {{ CKA_LABEL = \"k\" }} }}\n\n{}{}",
         cert("own"),
         cert("other"),
@@ -408,6 +409,6 @@ fn a_certificate_is_held_to_the_keys_it_names() {
     assert_eq!(e.code(&["check", "own", "--token", "ref"]), 0);
     let o = e.run(&["lock", "--spec", "other", "--token", "ref"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert!(stderr(&o).contains("certificate 'other' does not certify key 'k'"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("'other' and 'k' are one key in keys.toml"), "{}", stderr(&o));
     assert!(e.lock()["objects"].get("other").is_none(), "the conflict is not recorded");
 }
