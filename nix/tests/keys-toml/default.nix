@@ -620,6 +620,59 @@ let
       && lib.hasPrefix "/other-cakeys/bin/cakeys " other.specs.made.check
       && other.specs.made.requiredSystemFeatures == [ ]
     ))
+    (run "a spec's nix.pair is its pair on each token with nix.placeAll, and neither is rendered" (
+      let
+        pair = {
+          locator.CKA_LABEL = "placed";
+          origin = "file";
+        };
+        rendered =
+          (keysToml.eval {
+            modules = [
+              {
+                tokens.a = {
+                  tokenLabel = "a";
+                  nix.placeAll = true;
+                };
+                tokens.b = {
+                  tokenLabel = "b";
+                  nix = {
+                    placeAll = true;
+                    systemFeature = "b-feature";
+                  };
+                };
+                tokens.c.tokenLabel = "c";
+                objects.k = {
+                  class = "CKO_SECRET_KEY";
+                  keyType = "CKK_AES";
+                  valueLen = 32;
+                  migrate.file = "/k";
+                };
+                specs.k = {
+                  object = "k";
+                  nix.pair = pair;
+                  tokens.b = {
+                    locator.CKA_LABEL = "own";
+                    origin = "file";
+                  };
+                };
+              }
+            ];
+          }).value;
+      in
+      rendered.specs.k == {
+        object = "k";
+        tokens = {
+          a = pair;
+          b = {
+            locator.CKA_LABEL = "own";
+            origin = "file";
+          };
+        };
+      }
+      && !(rendered.tokens.a ? nix)
+      && rendered.tokens.b.nix == { systemFeature = "b-feature"; }
+    ))
     (run "a pair with no origin is adopted, and a token without pairs lists none" (
       let
         r =
