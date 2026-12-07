@@ -283,6 +283,33 @@ pub fn load_config_with(path: &Path, env: &dyn Fn(&str) -> Option<String>) -> Re
     parse_config_with(&text, path, env)
 }
 
+/// Parses the object `name` of keys.toml: its type, which the lock pins, and apart from it the
+/// settings that only camigrate reads and the keys that it names.
+fn parse_object(
+    name: &str,
+    o: ObjectEntry,
+    path: &Path,
+) -> Result<(Parsed, Option<ObjectMigrateCfg>, Option<NamedKeys>)> {
+    let ObjectEntry {
+        class,
+        key_type,
+        certificate_type,
+        curve,
+        value_len,
+        modulus_bits,
+        migrate,
+        private_key,
+        public_key,
+    } = o;
+    let mut cfg = ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits };
+    cfg.canonicalize();
+    let kind = cfg.kind().map_err(|e| e.prefixed(format_args!("{}: object '{name}'", path.display())))?;
+    check_value_len(&cfg)
+        .map_err(|e| KmError::Validation(format!("{}: object '{name}': {e}", path.display()).into()))?;
+    let keys = (private_key.is_some() || public_key.is_some()).then_some(NamedKeys { private_key, public_key });
+    Ok((Parsed { cfg, kind }, migrate, keys))
+}
+
 /// Works as [`load_config_with`] on text that was already read. `path` is used only to name the
 /// file in messages.
 ///
@@ -315,28 +342,14 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     let mut object_migrate = BTreeMap::new();
     let mut named_keys = BTreeMap::new();
     for (name, o) in raw.objects {
-        let ObjectEntry {
-            class,
-            key_type,
-            certificate_type,
-            curve,
-            value_len,
-            modulus_bits,
-            migrate,
-            private_key,
-            public_key,
-        } = o;
-        let mut cfg = ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits };
-        cfg.canonicalize();
-        let kind = cfg.kind().map_err(|e| e.prefixed(format_args!("{}: object '{name}'", path.display())))?;
-        check_value_len(&cfg).map_err(|e| invalid(&format_args!("object '{name}': {e}")))?;
+        let (parsed, migrate, keys) = parse_object(&name, o, path)?;
         if let Some(m) = migrate {
             object_migrate.insert(name.clone(), m);
         }
-        if private_key.is_some() || public_key.is_some() {
-            named_keys.insert(name.clone(), NamedKeys { private_key, public_key });
+        if let Some(k) = keys {
+            named_keys.insert(name.clone(), k);
         }
-        objects.insert(name, Parsed { cfg, kind });
+        objects.insert(name, parsed);
     }
     for (name, t) in &raw.tokens {
         // The module path resolves when the token is opened ([`TokenCfg::module_path`]), because
