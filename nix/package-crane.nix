@@ -196,7 +196,7 @@ let
     };
   testSlices = 2;
   # Every test binary, and cargo-nextest's list of their tests, which checks.test-count and
-  # checks.claims read (as the check phase's `testlist`). The build itself first, as the check
+  # checks.claims read. The build itself first, as the check
   # phase follows it: a build of the tests alone leaves no p11-fault module (the cdylib that
   # exports C_GetFunctionList) in target/, and the fault suites load it from there.
   testsBuild = craneLib.mkCargoDerivation (
@@ -532,7 +532,7 @@ craneLib.buildPackage (
     cargoTestExtraArgs = "--no-fail-fast --no-tests=fail --show-progress none";
     # Each test binary's run and skipped counts in the log, and a failure where a binary ran
     # other tests than its list has (docs/DEVELOPMENT.md, "Testing"). The list is an output of its
-    # own, `testlist`, which checks.test-count and checks.claims read.
+    # own, `testlist`; checks.test-count and checks.claims read the slices' list (`tests.build`).
     outputs = common.args.outputs ++ lib.optional common.canCheck "testlist";
     postCheck = lib.optionalString common.canCheck ''
       mkdir -p $testlist

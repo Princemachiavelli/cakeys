@@ -41,7 +41,9 @@ so run the repository's scripts through `nix develop -c`.
   workflow does not build each part exactly once. The jobs run Determinate Nix
   (determinate-nix-action, pinned to a commit) with the Cachix cache. darwin's checks
   (`.#packages.aarch64-darwin.checks-no-vm`, the test slices included) run daily on `main` and by
-  hand (`.github/workflows/darwin.yml`), not on a pull request: they took 13 to 36 minutes.
+  hand (`.github/workflows/daily.yml`), not on a pull request: they took 13 to 36 minutes. So
+  does `packages.cakeys-crane`, the release build with every suite in its check phase: the
+  slices build in the mutants profile, and a bug that shows only in release would pass them.
 - **Stacked pull requests.** A pull request that builds on another one is based on that one's
   branch, not on `main`, so that its diff, its review and its mutants are its own commits. Only
   the pull request based on `main`, the next to merge, runs `checks.yml` and `mutants.yml`
@@ -272,10 +274,11 @@ suite's require variable is set without them, the suite fails, instead of passin
 nothing. `scripts/coverage-full.sh` sets each require variable together with its suite's
 variables, and only for that suite's pass.
 
-**No test goes unnoticed.** The crane build's check phase writes cargo-nextest's list of the tests
-that its cargo arguments build (`cargo nextest list --message-format json`, its `testlist`
-output), every test that a macro makes included. `checks.test-count` (`cargo xtask test-count`)
-counts each test binary's tests in that list, under nextest's name for the binary, and fails where
+**No test goes unnoticed.** The build of the test slices' binaries (`tests.build`) writes
+cargo-nextest's list of the tests that its cargo arguments build (`cargo nextest list
+--message-format json`), every test that a macro makes included; the crane build's check phase
+writes the same list as its `testlist` output. `checks.test-count` (`cargo xtask test-count`)
+counts each test binary's tests in the slices' list, under nextest's name for the binary, and fails where
 a binary has fewer than `nix/test-count.toml` gives it. When a test goes away, bring it back, or
 lower the manifest in the same diff and say why: `cargo xtask test-count --list <list> --write`
 records the list as it is. A new test needs no edit. The manifest is the full build's: a build

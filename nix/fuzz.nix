@@ -141,9 +141,10 @@ let
   # workspace's crates and the targets. crane's stand-in source keeps the root's lock only, and
   # cleans fuzz/Cargo.toml of the `cargo-fuzz = true` by which cargo-fuzz knows its own directory:
   # both are copied back. Its stand-in for a target is a `main`, which libFuzzer's own main would
-  # clash with: each target is a fuzz_target! that does nothing instead.
+  # clash with: each target is a fuzz_target! that does nothing instead. Without `src`, which
+  # buildDepsOnly ignores beside dummySrc and warns of on every evaluation.
   deps = craneLib.buildDepsOnly (
-    fuzzArgs
+    builtins.removeAttrs fuzzArgs [ "src" ]
     // {
       dummySrc = craneLib.mkDummySrc {
         inherit src;

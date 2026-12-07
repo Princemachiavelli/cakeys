@@ -77,7 +77,7 @@
   # Each security promise of the documents that say what the tools guarantee (a line with never,
   # always, … about a PIN, the lock, a slot, …) names the tests that hold it in the test plan
   # docs/claims.toml (`cargo xtask claims`); each bullet of docs/DESIGN.md §8.1 names a test that holds it. The tests are
-  # the crane build's nextest list (its `testlist` output); a bullet may also name a check, so the
+  # the crane build's nextest list (`crane.tests.build`, the test slices' binaries); a bullet may also name a check, so the
   # names of the checks go in as JSON: x86_64-linux's, the system with every check (the Linux VM
   # tests and Kani). Only the names are read, so this check is not among its own inputs. Its own
   # fileset, the docs: a docs edit does not rebuild crane. A build without every feature (darwin)
@@ -173,8 +173,8 @@
     '';
   # No test binary has fewer tests than nix/test-count.toml says (`cargo xtask test-count`): a test
   # that goes fails here unless the diff lowers the manifest, so no test is lost unseen. The
-  # tests are cargo-nextest's list from the crane build's check phase (its `testlist` output),
-  # macro-made tests included. The manifest is the full build's: a build without every
+  # tests are cargo-nextest's list of the test slices' binaries (`crane.tests.build`), macro-made
+  # tests included. The manifest is the full build's: a build without every
   # feature (darwin, without tpm2) lists fewer, and only reports its counts.
   test-count = pkgs.runCommand "cakeys-test-count" { } ''
     set -o pipefail
@@ -210,8 +210,8 @@
   # file, and a renamed file or function, fail here until the scopes decide them.
   inherit (crane) mutants-scopes;
   # CI builds the parts flake.nix splits the checks into, each once (.github/workflows/checks.yml),
-  # and the checks that need no VM once more on darwin, daily (.github/workflows/darwin.yml): a
-  # part the workflows stop naming is never built there.
+  # and daily (.github/workflows/daily.yml) the checks that need no VM once more on darwin and the
+  # release build with its check phase: a part the workflows stop naming is never built there.
   ci-jobs = pkgs.runCommand "cakeys-ci-jobs" { nativeBuildInputs = [ pkgs.ripgrep ]; } ''
     once() { # workflow part
       if [ "$(rg -c -F "$2" ${./.github/workflows}/"$1")" != 1 ]; then
@@ -223,7 +223,8 @@
       '.#checks-vm' '.#checks.x86_64-linux.kani'; do
       once checks.yml "build: $part"
     done
-    once darwin.yml 'nix build -L .#packages.aarch64-darwin.checks-no-vm'
+    once daily.yml 'build: .#packages.aarch64-darwin.checks-no-vm'
+    once daily.yml 'build: .#packages.x86_64-linux.cakeys-crane'
     if [ -e ${./.github/workflows}/flake-check.yml ]; then
       echo "ci-jobs: flake-check.yml would build the checks a second time" >&2
       exit 1
