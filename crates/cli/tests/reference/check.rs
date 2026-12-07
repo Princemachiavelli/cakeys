@@ -77,6 +77,62 @@ fn check_pem_is_a_key_file_for_pkcs11_provider() {
     assert_eq!(e.code(&["check", "signing-pub", "--uri-pin", "value"]), 17);
 }
 
+/// `check --format certificate-pem` prints a certificate object's value as a PEM `CERTIFICATE`
+/// (docs/CAKEYS.md, "The contract with programs"): OpenSSL reads it back to the planted DER,
+/// whose SHA-256 is the certhash that the lock pins. The format is refused before the token is
+/// opened for an object that is not a certificate (15), and with a flag that shapes a URI (17);
+/// `value-hex` refuses the certificate (15).
+#[test]
+fn check_certificate_pem_is_the_locked_certificate() {
+    let Some(e) = env("check-certificate-pem") else { return };
+    e.session().create_object(&cert_object(ADOPT_CERT, b"check-cert-pem", None)).unwrap();
+    e.config(
+        r#"
+[objects.cert]
+class = "CKO_CERTIFICATE"
+certificateType = "CKC_X_509"
+
+[specs.cert]
+object = "cert"
+tokens.ref-anon = { locator = { CKA_LABEL = "check-cert-pem" }, origin = "adopt" }
+
+[objects.key]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_EC"
+curve = "secp256r1"
+
+[specs.key]
+object = "key"
+attributes = { CKA_SIGN = true }
+tokens.ref-anon = { locator = { CKA_LABEL = "check-cert-pem-key" }, origin = "adopt" }
+"#,
+    );
+    assert_eq!(e.code(&["lock", "--spec", "cert", "--token", "ref-anon"]), 22);
+    let locked = e.locked_id("cert", "certhash");
+    assert_eq!(locked, sri(ADOPT_CERT));
+
+    let out = e.run(&["check", "cert.id.certhash", "--format", "certificate-pem"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert!(stdout(&out).starts_with("-----BEGIN CERTIFICATE-----\n"), "{}", stdout(&out));
+    let (pem, der) = (e.dir.join("cert.pem"), e.dir.join("cert.der"));
+    std::fs::write(&pem, &out.stdout).unwrap();
+    let args = ["x509", "-in", pem.to_str().unwrap(), "-outform", "DER", "-out", der.to_str().unwrap()];
+    let openssl = Command::new("openssl").args(args).output().unwrap();
+    assert!(openssl.status.success(), "openssl x509: {}", stderr(&openssl));
+    assert_eq!(std::fs::read(&der).unwrap(), ADOPT_CERT);
+
+    // Each value format prints one class's value: a key has none, and a certificate is not a data
+    // object's value-hex.
+    assert_eq!(e.code(&["check", "key", "--format", "certificate-pem"]), 15);
+    assert_eq!(e.code(&["check", "cert", "--format", "value-hex"]), 15);
+    // ref-anon has no PIN, so the refusal names the format rather than the PIN.
+    for uri in [&["--uri-module"][..], &["--uri-pin", "source"]] {
+        let o = e.run(&[&["check", "cert", "--format", "certificate-pem"][..], uri].concat());
+        assert_eq!(code(&o), 17, "{uri:?}");
+        assert!(stderr(&o).contains("--format certificate-pem prints a value"), "{}", stderr(&o));
+    }
+}
+
 /// `--uri-pin source` names the variable of a `pinEnv` token as `pin-source=env:`, in the same way
 /// as it names a `pinFile` as `file:` (docs/CAKEYS.md, "The contract with programs").
 #[test]

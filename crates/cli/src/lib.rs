@@ -8,10 +8,11 @@ use cakeys_cli_common::{
 };
 use cakeys_core::KmError;
 use cakeys_core::config::{Config, Lock, gc, save_lock};
+use cakeys_core::id::Scheme;
 use cakeys_core::types::ObjectClass;
 use cakeys_pkcs11::Registry;
 use cakeys_pkcs11::ops::{self, LockWrite, Notes, Target};
-use cakeys_pkcs11::token::{Access, pin_ref, provider_pem, with_query};
+use cakeys_pkcs11::token::{Access, certificate_pem, pin_ref, provider_pem, with_query};
 use clap::{Parser, Subcommand};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -133,7 +134,8 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Verify an object against the lock, and print its URI.
+    /// Verify an object against the lock, and print its URI (or, with --format value-hex or
+    /// certificate-pem, its value).
     ///
     /// Verify the object before it is used, in a read-only session. Never write to the lock or to
     /// the token. `<object>.id.<scheme>` asks for one identity scheme, which the lock must pin.
@@ -314,6 +316,32 @@ enum Format {
     /// check read in its own session, and it is printed only if its `valuehash` is the verified
     /// identity.
     ValueHex,
+    /// The `CKA_VALUE` of a certificate (its DER) as a PEM `CERTIFICATE`, for programs that take a
+    /// certificate as a file. It is read as `value-hex` is, and printed only if its `certhash` is
+    /// the verified identity.
+    CertificatePem,
+}
+
+impl Format {
+    /// Returns the value's name on the command line, for messages.
+    fn name(self) -> &'static str {
+        match self {
+            Format::Uri => "uri",
+            Format::Pkcs11ProviderPem => "pkcs11-provider-pem",
+            Format::ValueHex => "value-hex",
+            Format::CertificatePem => "certificate-pem",
+        }
+    }
+
+    /// For a format that prints an object's `CKA_VALUE`: the class of object that has the value,
+    /// and the scheme whose verified ID the value must hash to.
+    fn value_of(self) -> Option<(ObjectClass, Scheme)> {
+        match self {
+            Format::ValueHex => Some((ObjectClass::Data, Scheme::Valuehash)),
+            Format::CertificatePem => Some((ObjectClass::Certificate, Scheme::Certhash)),
+            Format::Uri | Format::Pkcs11ProviderPem => None,
+        }
+    }
 }
 
 /// How `check` puts the user PIN in the URI. `check --help` lists each value with its doc comment.
@@ -510,17 +538,22 @@ impl Run<'_> {
             )
             .into());
         }
-        let value_hex = format == Format::ValueHex;
-        if value_hex {
-            if cfg.object(object).is_some_and(|o| o.class() != ObjectClass::Data) {
+        // A value format prints one class's `CKA_VALUE`, which is not a URI.
+        let value_of = format.value_of();
+        if let Some((class, _)) = value_of {
+            if cfg.object(object).is_some_and(|o| o.class() != class) {
                 return Err(KmError::Unsupported(
-                    format!("--format value-hex for '{object}': only a CKO_DATA object has a value to read").into(),
+                    format!("--format {} for '{object}': only a {class} object has that value", format.name()).into(),
                 )
                 .into());
             }
             if uri_module || uri_pin.is_some() {
                 return Err(KmError::Validation(
-                    "--format value-hex prints a value, not a URI: --uri-module and --uri-pin do not apply".into(),
+                    format!(
+                        "--format {} prints a value, not a URI: --uri-module and --uri-pin do not apply",
+                        format.name()
+                    )
+                    .into(),
                 )
                 .into());
             }
@@ -534,11 +567,11 @@ impl Run<'_> {
         let (spec, token) = (Some(spec_name.as_str()), Some(token_name.as_str()));
         let (r, tok) = ops::check_open(cfg, reference, spec, token, open, &self.lock, notes)?;
         let uri = with_query(&r.uri, uri_module.then_some(tok.module.path.as_str()), pin.as_ref());
-        if value_hex {
+        if let Some((_, scheme)) = value_of {
             let t = Target::new(cfg, &r.spec, &r.token)?;
-            let value = tok.data_value(t.object.cfg(), &t.on_token.locator)?;
+            let value = tok.value(t.object.cfg(), &t.on_token.locator)?;
             let read = cakeys_core::id::sri(&value);
-            let verified = r.ids.get(cakeys_core::id::Scheme::Valuehash.name());
+            let verified = r.ids.get(scheme.name());
             if verified != Some(&read) {
                 return Err(KmError::HashMismatch {
                     what: format!("'{object}' (the value read after the check)"),
@@ -548,7 +581,11 @@ impl Run<'_> {
                 }
                 .into());
             }
-            println!("{}", cakeys_core::hex::encode(&value));
+            if format == Format::CertificatePem {
+                print!("{}", certificate_pem(&value)?);
+            } else {
+                println!("{}", cakeys_core::hex::encode(&value));
+            }
             return Ok(());
         }
         if !key_file {

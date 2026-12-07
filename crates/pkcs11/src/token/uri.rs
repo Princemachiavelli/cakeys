@@ -167,6 +167,17 @@ pub fn provider_pem(uri: &str) -> Result<PinText> {
         .map_err(|e| KmError::Validation(format!("PEM of a URI: {e}").into()))
 }
 
+/// Returns a certificate's DER in PEM armor with the label `CERTIFICATE` (RFC 7468 §5), for
+/// `check --format certificate-pem`. A certificate is public, so the text is not wiped.
+///
+/// # Errors
+///
+/// `Validation` when the DER cannot be encoded.
+pub fn certificate_pem(der: &[u8]) -> Result<String> {
+    der::pem::encode_string("CERTIFICATE", der::pem::LineEnding::LF, der)
+        .map_err(|e| KmError::Validation(format!("PEM of a certificate: {e}").into()))
+}
+
 /// Computes the DER length octets of `len` and appends them to `out` when `out` is given.
 /// Returns the number of octets in both cases.
 fn der_length(out: Option<&mut Vec<u8>>, len: usize) -> usize {

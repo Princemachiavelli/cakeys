@@ -243,6 +243,10 @@ rec {
               "--format"
               "value-hex"
             ];
+            certificate = command object "certificate" [
+              "--format"
+              "certificate-pem"
+            ];
           }
         );
 

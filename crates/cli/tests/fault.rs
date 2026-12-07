@@ -1060,3 +1060,57 @@ fn each_lie_kind_fires() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// `check --format certificate-pem` reads the certificate's value again for the PEM, and prints
+/// it only if it still hashes to the certhash that the check verified. A module that serves
+/// another certificate's value on that second read (`from_label`) fails the check with a
+/// mismatch (10), and stdout stays empty. The read to fault is found in the trace of a run whose
+/// rule never fires: the last of its `CKA_VALUE` reads, each a length query and a value.
+#[test]
+fn a_certificate_pem_is_the_checked_certificate_or_nothing() {
+    let name = "fault-cert-pem";
+    let plan = |when: &str| {
+        format!(
+            "[[rule]]\nfn = \"C_GetAttributeValue\"\nof_label = \"{name}\"\nattribute = \"CKA_VALUE\"\n{when}\n\
+             from_label = \"{name}-other\"\n"
+        )
+    };
+    let Some((w, plan_path, trace)) = faulted(name, &plan("nth = 1000")) else { return };
+    let real = suite_var(REF.module_var, REF.require_var, name).unwrap();
+    let s = open_session(&real, "kmtest", "1234");
+    for (der, label) in [
+        (&include_bytes!("fixtures/adopt-cert.der")[..], name.to_owned()),
+        (include_bytes!("fixtures/adopt-cert-p384.der"), format!("{name}-other")),
+    ] {
+        s.create_object(&cert_object(der, label.as_bytes(), None)).unwrap();
+    }
+    w.write_config(&format!(
+        "{}[objects.c]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\n\n\
+         [specs.c]\nobject = \"c\"\ntokens.ref = {{ locator = {{ CKA_LABEL = \"{name}\" }}, origin = \"adopt\" }}\n",
+        reference_tokens(&fault_shim(), &w.dir)
+    ));
+    assert_eq!(w.code(&["lock", "--spec", "c", "--token", "ref"]), 22, "no plan: transparent");
+    let pem = ["check", "c", "--format", "certificate-pem"];
+    assert_eq!(code(&w.run(&pem)), 0, "no plan: the PEM");
+    let faults = [("P11_FAULT_PLAN", plan_path.as_path()), ("P11_FAULT_TRACE", trace.as_path())];
+    assert_eq!(code(&w.run_env(&pem, &faults)), 0, "a rule that never fires");
+    let reads: Vec<u64> = std::fs::read_to_string(&trace)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|l| l["fn"] == "C_GetAttributeValue" && l["attributes"] == serde_json::json!([17]))
+        .map(|l| l["n"].as_u64().unwrap())
+        .collect();
+    assert_eq!(reads.len(), 4, "the check's read and the PEM's, two calls each: {reads:?}");
+    std::fs::write(&plan_path, plan(&format!("from = {}", reads[2]))).unwrap();
+    std::fs::remove_file(&trace).unwrap();
+    let o = w.run_env(&pem, &faults);
+    assert_eq!(code(&o), 10, "{}", stderr(&o));
+    assert!(o.stdout.is_empty(), "{}", stdout(&o));
+    assert_said!(stderr(&o), @r#"
+    error: hash mismatch in identity of 'c' (the value read after the check):
+      specified: [SRI]
+         got:    [SRI]
+    "#);
+    assert_eq!(fired(&trace).len(), 2, "the rule fired on the PEM's read, and only there");
+}
