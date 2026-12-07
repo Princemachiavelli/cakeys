@@ -846,21 +846,15 @@ let
               publicKey = "p";
             })
           ];
-          lockWith = certKey: pubKey: ''
-            version = 1
-            [objects.k.ids]
-            rfc7093m4 = "sha256-AAAA"
-            [objects.p.ids]
-            rfc7093m4 = "${pubKey}"
-            [objects.c.ids]
-            certhash = "sha256-CCCC"
-            rfc7093m4 = "${certKey}"
-          '';
+          # keys.lock files in which k, p and c pin one key (`one`), or c or p another
+          # (`cert-other`, `pub-other`); a lock written at eval time is no store path in a read-only
+          # evaluation.
+          lockOf = n: ./same-key + "/${n}.lock";
           keyring =
-            certKey: pubKey:
+            lock:
             (keysToml.eval {
               modules = both;
-              lock = builtins.toFile "keys.lock" (lockWith certKey pubKey);
+              lock = lockOf lock;
               inherit pkgs;
               cakeys = standIn;
             }).keyring.softhsm.objects;
@@ -868,10 +862,10 @@ let
           # A public key that names its private half, and a lock that pins it to another key.
           halves = valid ++ [ (lib.recursiveUpdate pub { objects.p.privateKey = "k"; }) ];
           halvesKeyring =
-            pubKey:
+            lock:
             (keysToml.eval {
               modules = halves;
-              lock = builtins.toFile "keys.lock" (lockWith "sha256-AAAA" pubKey);
+              lock = lockOf lock;
               inherit pkgs;
               cakeys = standIn;
             }).keyring.softhsm.objects;
@@ -906,20 +900,20 @@ let
             };
           }
         ])
-        && (keyring "sha256-AAAA" "sha256-AAAA").c.id.rfc7093m4 == "sha256-AAAA"
+        && (keyring "one").c.id.rfc7093m4 == "sha256-AAAA"
         &&
-          (keyring "sha256-AAAA" "sha256-AAAA").c.type == {
+          (keyring "one").c.type == {
             class = "CKO_CERTIFICATE";
             certificateType = "CKC_X_509";
           }
-        && (keyring "sha256-AAAA" "sha256-AAAA").k.id.rfc7093m4 == "sha256-AAAA"
-        && fails (keyring "sha256-BBBB" "sha256-AAAA").c.id
-        && fails (keyring "sha256-BBBB" "sha256-AAAA").k.id
-        && fails (keyring "sha256-AAAA" "sha256-BBBB").c.id
-        && (keyring "sha256-AAAA" "sha256-BBBB").k.id.rfc7093m4 == "sha256-AAAA"
+        && (keyring "one").k.id.rfc7093m4 == "sha256-AAAA"
+        && fails (keyring "cert-other").c.id
+        && fails (keyring "cert-other").k.id
+        && fails (keyring "pub-other").c.id
+        && (keyring "pub-other").k.id.rfc7093m4 == "sha256-AAAA"
         && errorsOf halves == ""
-        && (halvesKeyring "sha256-AAAA").k.id.rfc7093m4 == "sha256-AAAA"
-        && fails (halvesKeyring "sha256-BBBB").k.id
+        && (halvesKeyring "one").k.id.rfc7093m4 == "sha256-AAAA"
+        && fails (halvesKeyring "pub-other").k.id
         && hasError "publicKey names the key of a certificate, and this is a CKO_PUBLIC_KEY" [
           softhsm
           (key { })
