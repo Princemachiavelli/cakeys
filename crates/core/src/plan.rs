@@ -27,6 +27,9 @@ pub struct Target<'a> {
     /// True when this spec is the transport key of its token (`transportWith`). The lock then
     /// records its public key.
     pub transport: bool,
+    /// The objects whose `rfc7093m4` ID must equal this object's ([`Config::same_key_as`]): a
+    /// certificate's `key`, or the certificates that name this key.
+    pub same_key: Vec<&'a str>,
 }
 
 impl<'a> Target<'a> {
@@ -46,7 +49,8 @@ impl<'a> Target<'a> {
         let (object_name, object) = cfg.object_of(spec);
         let transport =
             cfg.tokens().get(token_name).and_then(|t| t.migrate.transport_with.as_deref()) == Some(spec_name);
-        Ok(Target { spec_name, spec, object_name, object, token_name, on_token, transport })
+        let same_key = cfg.same_key_as(object_name).collect();
+        Ok(Target { spec_name, spec, object_name, object, token_name, on_token, transport, same_key })
     }
 
     /// Returns the identity schemes that this spec can compute, from the spec alone, in order of

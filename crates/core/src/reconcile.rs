@@ -204,7 +204,8 @@ pub fn reconcile(
 /// one that the lock pins. Returns `FirstUse` (18) when the lock pins no ID and the write is
 /// `LockWrite::Compare`. Returns `PreconditionFailed` (14) for a type change, a downgrade, a
 /// replaced object, a change of the attestation anchor, or matching material whose realisation
-/// the lock does not record, and, with `LockWrite::Compare`, for a changed spec or policy.
+/// the lock does not record, and, with `LockWrite::Compare`, for a changed spec or policy. Returns
+/// `Conflict` (13) for a certificate that does not certify the key that its `key` names.
 pub fn compare(
     t: &Target,
     r: &Resolved,
@@ -255,9 +256,38 @@ pub fn compare(
             t.object_name
         ));
     }
-    compare_ids(t, r, lock, update, notes)
+    compare_ids(t, r, lock, update, notes)?;
+    certificate_key(t, r, lock)
 }
 
+/// Fails when a certificate does not certify the key that its object's `key` names: the
+/// certificate's `rfc7093m4` (its subject public key) differs from the key's that the lock pins.
+/// The rule runs on both objects, so whichever is locked second is compared with the first. The key
+/// object's binding is what makes the link a proof: with `pop-*`, the token proved that it holds
+/// the private key of the public key that the certificate names. An object that the lock does not
+/// pin yet has nothing to compare with.
+fn certificate_key(t: &Target, r: &Resolved, lock: &Lock) -> Result<()> {
+    let rfc7093m4 =
+        |ids: &BTreeMap<SchemeKey, Sri>| ids.iter().find(|(s, _)| **s == Scheme::Rfc7093m4).map(|(_, v)| v.clone());
+    let Some(mine) = rfc7093m4(&r.ids) else { return Ok(()) };
+    for other in &t.same_key {
+        let Some(theirs) = lock.objects.get(*other).and_then(|o| rfc7093m4(&o.ids)) else { continue };
+        if theirs != mine {
+            let (cert, key) =
+                if t.object.class() == Class::Certificate { (t.object_name, *other) } else { (*other, t.object_name) };
+            return Err(KmError::Conflict(Reason::check(
+                Check::LockCertificateKey,
+                format!(
+                    "{t}: certificate '{cert}' does not certify key '{key}' (its key = \"{key}\"): the certificate's \
+                     key is {}, and the key's is {}",
+                    if t.object_name == cert { &mine } else { &theirs },
+                    if t.object_name == cert { &theirs } else { &mine },
+                ),
+            )));
+        }
+    }
+    Ok(())
+}
 /// Fails when keys.toml changed what this realisation is (another object, another locator,
 /// `publicOnly`, or the policy), because a person must then review the change and record the
 /// lock again.
@@ -881,6 +911,63 @@ mod tests {
         assert!(!reconcile(&t, &r, &mut lock, &facts("1"), LockWrite::Record, &mut notes).unwrap(), "nothing new");
         compare(&t, &r, &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap();
         assert!(notes.lines().is_empty(), "{:?}", notes.lines());
+    }
+
+    /// A certificate whose object names a `key` certifies that key: its `rfc7093m4` is the key's.
+    /// Whichever of the two is locked second is compared with the first, and a certificate of
+    /// another key is a conflict (13) that `lock` never records. An object that the lock does not
+    /// pin yet has nothing to compare with.
+    #[test]
+    fn a_certificate_certifies_the_key_it_names() {
+        let cfg = crate::testing::config(
+            "[tokens.t]\ntokenLabel = \"t\"\n\n\
+             [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [objects.c]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\nkey = \"k\"\n\n\
+             [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
+             tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n\n\
+             [specs.c]\nobject = \"c\"\ntokens.t = { locator = { CKA_LABEL = \"c\" } }\n",
+        );
+        let key = Target::new(&cfg, "s", "t").unwrap();
+        let cert = Target::new(&cfg, "c", "t").unwrap();
+        assert_eq!((key.same_key.as_slice(), cert.same_key.as_slice()), (&["c"][..], &["k"][..]));
+        let certificate = |t: &Target, key_id: &str| Resolved {
+            object: "c".into(),
+            spec: "c".into(),
+            uri: "pkcs11:token=t;object=c;type=cert".into(),
+            spec_digest: id::spec_digest(t.object.cfg(), t.spec),
+            ids: [("certhash".into(), SRI_B.parse().unwrap()), ("rfc7093m4".into(), key_id.parse().unwrap())].into(),
+            binding: None,
+            assurance: crate::plan::Assurance::Public,
+            policy: BTreeMap::new(),
+            immutables: Immutables::default(),
+            ..resolved(t)
+        };
+        let conflict = |e: KmError| {
+            assert!(
+                matches!(e, KmError::Conflict(_))
+                    && e.check() == Some(Check::LockCertificateKey)
+                    && e.to_string().contains("certificate 'c' does not certify key 'k'"),
+                "{e}"
+            );
+        };
+        let mut notes = Notes::default();
+        let record = |t: &Target, r: &Resolved, lock: &mut Lock, notes: &mut Notes| {
+            reconcile(t, r, lock, &facts("1"), LockWrite::Record, notes)
+        };
+
+        // The key first: a certificate of another key is refused, and the lock is unchanged.
+        let mut lock = empty_lock();
+        record(&key, &resolved(&key), &mut lock, &mut notes).unwrap();
+
+        conflict(record(&cert, &certificate(&cert, SRI_B), &mut lock, &mut notes).unwrap_err());
+        assert!(!lock.objects.contains_key("c") && lock.realisation("c", "t").is_none());
+        record(&cert, &certificate(&cert, SRI_A), &mut lock, &mut notes).unwrap();
+        compare(&cert, &certificate(&cert, SRI_A), &lock, &facts("1"), LockWrite::Compare, &mut notes).unwrap();
+
+        // The certificate first: then the key is compared with it.
+        let mut lock = empty_lock();
+        record(&cert, &certificate(&cert, SRI_B), &mut lock, &mut notes).unwrap();
+        conflict(record(&key, &resolved(&key), &mut lock, &mut notes).unwrap_err());
     }
 
     /// A write restores the object's entry when only that entry is gone from the lock, and says
