@@ -419,12 +419,13 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   (`--uri-pin source`, `--format pkcs11-provider-pem`).
 - **`objects.<object>`**: for each object with a spec on the token, that one spec's view (an
   object with several specs on the token throws when read). It adds four commands, each a
-  function `{ pkgs, cakeys ? pkgs.cakeys }` that returns the path of an executable made with
+  function `{ pkgs, cakeys ? cakeysOf pkgs }` that returns the path of an executable made with
   `pkgs.writeShellApplication`. The executable exports the token's `environment`, then runs
   `check` of that `cakeys`: `uri` (`--uri-module --uri-pin source`), `uriWithoutQuery` (no
   flags), `pem` (`--format pkcs11-provider-pem --uri-pin source`) and `value` (`--format
-  value-hex`, for a data object). A consumer on another
-  package set passes that set's `pkgs` and `cakeys`.
+  value-hex`, for a data object). A consumer on another package set passes that set's `pkgs`.
+  `cakeysOf` (an argument of `keysToml.eval`, by default `pkgs: pkgs.cakeys`) picks that set's
+  cakeys, and is also where eval's own `cakeys` comes from when it is not given.
 - **`environment`**: the token's `nix.environment`, an attribute set of strings.
 - **`softhsm { softhsm ? pkgs.softhsm, setup ? "", pin ? "1234", sources ? { } }`**: the token built on SoftHSM
   for tests. Its keys are throwaway, since they live in the store, and so is `pin`: the config
