@@ -817,6 +817,69 @@ let
       in
       r.a.specs.c.origin == "adopt" && r.b.specNames == [ ]
     ))
+    (run "a certificate's key: a key object of keys.toml, and the keyring throws on a lock of two keys"
+      (
+        let
+          cert = extra: {
+            objects.c = {
+              class = "CKO_CERTIFICATE";
+              certificateType = "CKC_X_509";
+            }
+            // extra;
+            specs.c = {
+              object = "c";
+              tokens.softhsm.locator.CKA_LABEL = "c";
+            };
+          };
+          lockWith = certKey: ''
+            version = 1
+            [objects.k.ids]
+            rfc7093m4 = "sha256-AAAA"
+            [objects.c.ids]
+            certhash = "sha256-CCCC"
+            rfc7093m4 = "${certKey}"
+          '';
+          keyring =
+            certKey:
+            (keysToml.eval {
+              modules = valid ++ [ (cert { key = "k"; }) ];
+              lock = builtins.toFile "keys.lock" (lockWith certKey);
+              inherit pkgs;
+              cakeys = standIn;
+            }).keyring.softhsm.objects;
+        in
+        errorsOf (valid ++ [ (cert { key = "k"; }) ]) == ""
+        && (keysToml.eval { modules = valid ++ [ (cert { key = "k"; }) ]; }).value.objects.c.key == "k"
+        && hasError "key = \"gone\" is not in [objects]" (valid ++ [ (cert { key = "gone"; }) ])
+        && hasError "key = \"d\" is a CKO_DATA" (
+          valid
+          ++ [
+            { objects.d.class = "CKO_DATA"; }
+            (cert { key = "d"; })
+          ]
+        )
+        && hasError "and this is a CKO_DATA" (
+          valid
+          ++ [
+            {
+              objects.d = {
+                class = "CKO_DATA";
+                key = "k";
+              };
+            }
+          ]
+        )
+        && (keyring "sha256-AAAA").c.id.rfc7093m4 == "sha256-AAAA"
+        &&
+          (keyring "sha256-AAAA").c.type == {
+            class = "CKO_CERTIFICATE";
+            certificateType = "CKC_X_509";
+          }
+        && (keyring "sha256-AAAA").k.id.rfc7093m4 == "sha256-AAAA"
+        && fails (keyring "sha256-BBBB").c.id
+        && fails (keyring "sha256-BBBB").k.id
+      )
+    )
     (run "eval's keyring reads a lock: the ids, and `--lock` in the check" (
       let
         k =

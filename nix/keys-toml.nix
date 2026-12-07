@@ -188,6 +188,7 @@ let
           "base64"
         ]) "How a secret key's file encodes its value.";
       }) "Settings only camigrate reads; not part of the object's type.";
+      key = opt types.str "For a certificate: the private or public key object it certifies; `lock` and `check` hold its subject key to that key's `rfc7093m4`. Not part of the object's type.";
     };
 
   # ── Specs: [specs.<name>] ────────────────────────────────────────────────────────────
@@ -344,6 +345,18 @@ let
           ++ lib.optional (
             (o.certificateType or "CKC_X_509") != "CKC_X_509"
           ) "certificateType ${o.certificateType}: cakeys manages CKC_X_509 certificates only"
+          ++ lib.optionals (o ? key) (
+            let
+              keyClass = objects.${o.key}.class or null;
+            in
+            lib.optional (
+              o.class != "CKO_CERTIFICATE"
+            ) "key names the key a certificate certifies, and this is a ${o.class}"
+            ++ lib.optional (keyClass == null) "key = ${builtins.toJSON o.key} is not in [objects]"
+            ++
+              lib.optional (keyClass != null && keyClass != "CKO_PRIVATE_KEY" && keyClass != "CKO_PUBLIC_KEY")
+                "key = ${builtins.toJSON o.key} is a ${keyClass}; a certificate certifies a CKO_PRIVATE_KEY or CKO_PUBLIC_KEY"
+          )
         );
 
       pairs = lib.concatLists (

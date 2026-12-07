@@ -177,6 +177,7 @@ order. The exit code is the refusing error's own; the tables give the usual one.
 | `lock.one-name` | 14 | The lock records the material under one object name of the class. |
 | `lock.import-ids` | 14 | The lock pins IDs for an object that is imported, so the imported material can be checked. |
 | `lock.same-object` | 14 | A second spec of the same token object does not realise it weaker than the first spec did. |
+| `lock.certificate-key` | 13 | A certificate certifies the key that its object's `key` names: their `rfc7093m4` IDs are equal (DESIGN.md §3.8). |
 | `chain.validity` | 13 | Each certificate of an attestation chain is valid at the time that it is judged at. |
 | `chain.ca` | 13 | Each issuer is a CA that may sign certificates (`basicConstraints`, its `pathLen`, and `keyCertSign` when it has a `keyUsage`). |
 | `chain.critical-extension` | 13 | No certificate of the chain has a critical extension that cakeys does not process. |
