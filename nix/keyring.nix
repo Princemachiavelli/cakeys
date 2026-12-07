@@ -159,15 +159,40 @@ rec {
 
       environmentOf = t: tokens.${t}.nix.environment or { };
 
+      providerModuleOf =
+        setupPkgs:
+        "${setupPkgs.pkcs11-provider}/lib/ossl-modules/pkcs11${setupPkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
+
+      opensslConfOf =
+        keys: t: setupPkgs:
+        setupPkgs.writeText "cakeys-${t}-openssl.conf" (opensslConf {
+          inherit keys;
+          token = t;
+          provider = providerModuleOf setupPkgs;
+        });
+
+      # Shell that exports OPENSSL_CONF (the openssl.cnf of setupPkgs' pkcs11-provider for token
+      # t, when the token names its module) and the token's environment, whose own OPENSSL_CONF
+      # wins.
+      shellSetupOf =
+        keys: t: environment: setupPkgs:
+        exports (
+          optionalAttrs ((keys.tokens.${t}.module or null) != null) {
+            OPENSSL_CONF = "${opensslConfOf keys t setupPkgs}";
+          }
+          // environment
+        );
+
       # The objects of token t, each as the one spec that realises it on t, plus the commands
       # that print its URI and PEM: executables of a package set, which run the check of that
-      # set's cakeys. `specsFor cakeys` is the token's specs checked by that cakeys, and `setup`
-      # the shell a command runs first.
+      # set's cakeys. `specsFor cakeys` is the token's specs checked by that cakeys, `setup`
+      # the shell a command runs first, and `environment` the variables it exports.
       objectViewsOf =
         t:
         {
           specsFor,
           setup ? "",
+          environment ? environmentOf t,
         }:
         let
           specSet = specsFor cakeys;
@@ -191,7 +216,7 @@ rec {
               pkgs.writeShellApplication {
                 name = "cakeys-${t}-${object}-${purpose}";
                 text = ''
-                  ${setup}${exports (environmentOf t)}exec ${
+                  ${setup}${exports environment}exec ${
                     (specOf (specsFor cakeys) object).checkWith { inherit checkArgs; }
                   }
                 '';
@@ -223,6 +248,11 @@ rec {
 
       keyringOf = t: {
         environment = environmentOf t;
+        tokenLabel = tokens.${t}.tokenLabel or null;
+        module = tokens.${t}.module or null;
+        pinFile = tokens.${t}.pinFile or null;
+        requiredSystemFeatures = featuresOf t;
+        shellSetup = shellSetupOf cfg t (environmentOf t);
         objects = objectViewsOf t {
           specsFor = c: (keyringOf' c t).specs;
         };
@@ -276,6 +306,9 @@ rec {
           # (plain hexadecimal, decoded to bytes), written to the store as the object's
           # `migrate.file`.
           sources ? { },
+          # The variables the keyring's shellSetup and commands export, as a token's
+          # `nix.environment`: the real token's environment names the device, so it goes.
+          environment ? { },
         }:
         assert pkgs != null || throw "cakeys: the SoftHSM token needs pkgs";
         assert cakeys != null || throw "cakeys: the SoftHSM token needs cakeys";
@@ -338,7 +371,8 @@ rec {
                   tokenLabel = label;
                   inherit module;
                   pinFile = "${pinFile}";
-                };
+                }
+                // optionalAttrs (environment != { }) { nix = { inherit environment; }; };
             };
           };
           file = (pkgs.formats.toml { }).generate "keys.toml" (validate testCfg);
@@ -373,6 +407,18 @@ rec {
                 ''}
                 ${cakeys}/bin/cakeys check --token ${escapeShellArg t} --new-lock >/dev/null
               '';
+          # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF,
+          # the PIN and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR is shell,
+          # put inside double quotes (`$PWD`). It sources nothing, so shellcheck reads it.
+          tokenSetup = dir: ''
+            mkdir -p "${dir}/softhsm-tokens"
+            cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
+            chmod -R u+rwX "${dir}/softhsm-tokens"
+            printf 'directories.tokendir = %s\nobjectstore.backend = file\nlog.level = ERROR\n' \
+              "${dir}/softhsm-tokens" > "${dir}/softhsm2.conf"
+            export SOFTHSM2_CONF="${dir}/softhsm2.conf"
+            export CAKEYS_TEST_PIN=${escapeShellArg pin} CAKEYS_ALLOW_NIX_STORE_KEYS=1
+          '';
           # The token's keyring on the built config and lock, its checks run by `checker`: the
           # token is built once, and a consumer on another package set checks it with its own
           # cakeys, without reading the built lock while evaluating.
@@ -394,6 +440,7 @@ rec {
               specs = builtins.mapAttrs (_: v: v // { requiredSystemFeatures = [ ]; }) keyring.specs;
               objects = objectViewsOf t {
                 specsFor = c: (keyringCheckedBy c).specs;
+                inherit environment;
                 setup = ''
                   export CAKEYS_ALLOW_NIX_STORE_KEYS=1
                 '';
@@ -403,23 +450,11 @@ rec {
               lock = "${built}/keys.lock";
               inherit pinFile module;
               tokenLabel = label;
-              opensslConf = pkgs.writeText "cakeys-softhsm-${t}-openssl.conf" (opensslConf {
-                keys = testCfg;
-                token = t;
-                provider = "${pkgs.pkcs11-provider}/lib/ossl-modules/pkcs11${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
-              });
-              # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF,
-              # the PIN and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR is shell,
-              # put inside double quotes (`$PWD`). It sources nothing, so shellcheck reads it.
-              tokenSetup = dir: ''
-                mkdir -p "${dir}/softhsm-tokens"
-                cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
-                chmod -R u+rwX "${dir}/softhsm-tokens"
-                printf 'directories.tokendir = %s\nobjectstore.backend = file\nlog.level = ERROR\n' \
-                  "${dir}/softhsm-tokens" > "${dir}/softhsm2.conf"
-                export SOFTHSM2_CONF="${dir}/softhsm2.conf"
-                export CAKEYS_TEST_PIN=${escapeShellArg pin} CAKEYS_ALLOW_NIX_STORE_KEYS=1
-              '';
+              opensslConf = opensslConfOf testCfg t pkgs;
+              inherit tokenSetup;
+              requiredSystemFeatures = [ ];
+              # tokenSetup in the working directory, then the keyring's own shellSetup.
+              shellSetup = setupPkgs: tokenSetup "$PWD" + shellSetupOf testCfg t environment setupPkgs;
               checkedBy = keyringCheckedBy;
             };
         in
