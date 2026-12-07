@@ -545,29 +545,40 @@ attestation into a content-addressed identity, one for each token type that can 
   that have not been researched. Each one is reserved for a future
   scheme, and cakeys never guesses a format.
 
-### 3.8 A certificate's key (`key`)
+### 3.8 A certificate's keys (`privateKey`, `publicKey`)
 
 PKCS#11 pairs a certificate with its key only by convention: a shared `CKA_ID` or `CKA_LABEL`,
 which no token checks. A consumer that loads both (OpenSSL's `SSL_CTX_check_private_key`) finds a
 mismatch only at its own start. keys.toml can instead state the pairing on the certificate
-object, `key = "<object>"`, naming a `CKO_PRIVATE_KEY` or `CKO_PUBLIC_KEY` object (any other
-target is invalid, 17, and so is `key` on any other class).
+object: `privateKey = "<object>"` names a `CKO_PRIVATE_KEY` object and `publicKey = "<object>"` a
+`CKO_PUBLIC_KEY` object. Each is optional, and a certificate may name both halves of a pair. A
+field that names an object of another class, or an object not in keys.toml, is invalid (17), and
+so is either field on any other class. One field for either class would leave the reader to look
+up its target's class, and could name only one half of a pair.
 
 The identities already hold the answer. A certificate's `rfc7093m4` hashes its subject public
 key, and a key's hashes its own public key (§3.1). `lock` and `check` hold the two equal
-(`lock.certificate-key`, 13): the certificate's ID is compared with the key's that the lock pins,
-and the key's with each certificate's that names it, so the order in which they were locked does
-not matter, and `lock` records neither side of a mismatch. The comparison needs no crypto beyond
-the hashes. The key's binding decides what the link proves: with a `pop-*` binding the token
-proved that it holds the private key of the public key that the certificate names, and with
-`token-asserted` only the token's report links them. A renewed certificate keeps its subject key,
-so its new `certhash` needs no change to `key`. The two objects may live on different tokens,
-because the rule compares objects, not pairs.
+(`lock.certificate-key`, 13): the certificate's ID is compared with each named key's that the
+lock pins, and a key's with each certificate's that names it, so the order in which they were
+locked does not matter, and `lock` records neither side of a mismatch. Two halves that one
+certificate names are so held to one key. The comparison needs no crypto beyond the hashes. The
+key's binding decides what the link proves: with a `pop-*` binding the token proved that it holds
+the private key of the public key that the certificate names, and with `token-asserted` only the
+token's report links them. A renewed certificate keeps its subject key, so its new `certhash`
+needs no change to the fields. The objects may live on different tokens, because the rule
+compares objects, not pairs.
 
-`key` relates two objects, so it is no part of the certificate's type, and the lock does not record
-it. The Nix library checks the same load rules, and the keyring's `id` of either object throws
-when the lock pins different `rfc7093m4` IDs for the two
-(`a_certificate_certifies_the_key_it_names`, `a_certificate_is_held_to_the_key_it_names`).
+The link is stated on the certificate only. A key may have many certificates (renewals, other
+issuers, other uses), and a certificate certifies one key, so the certificate is the side that
+can state it once; a key's certificates are found from theirs. The relation is "carries the
+same public key", which the lock's `rfc7093m4` IDs already decide. Other relations between
+objects are of other kinds and are not modelled: that a certificate was issued by another's key
+needs a signature verified, and that a key wraps or derives another is a use, not an identity.
+
+The fields relate two objects, so they are no part of the certificate's type, and the lock does
+not record them. The Nix library checks the same load rules, and the keyring's `id` of a
+certificate or of a key it names throws when the lock pins different `rfc7093m4` IDs for the two
+(`a_certificate_certifies_the_key_it_names`, `a_certificate_is_held_to_the_keys_it_names`).
 
 ## 4. Files
 

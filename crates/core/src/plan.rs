@@ -28,7 +28,7 @@ pub struct Target<'a> {
     /// records its public key.
     pub transport: bool,
     /// The objects whose `rfc7093m4` ID must equal this object's ([`Config::same_key_as`]): a
-    /// certificate's `key`, or the certificates that name this key.
+    /// certificate's `privateKey` and `publicKey`, or the certificates that name this key.
     pub same_key: Vec<&'a str>,
 }
 
