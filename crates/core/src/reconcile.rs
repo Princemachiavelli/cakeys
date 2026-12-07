@@ -205,7 +205,8 @@ pub fn reconcile(
 /// `LockWrite::Compare`. Returns `PreconditionFailed` (14) for a type change, a downgrade, a
 /// replaced object, a change of the attestation anchor, or matching material whose realisation
 /// the lock does not record, and, with `LockWrite::Compare`, for a changed spec or policy. Returns
-/// `Conflict` (13) for a certificate that does not certify the key that its `key` names.
+/// `Conflict` (13) for a certificate that does not certify a key that it names (`privateKey`,
+/// `publicKey`).
 pub fn compare(
     t: &Target,
     r: &Resolved,
@@ -260,9 +261,10 @@ pub fn compare(
     certificate_key(t, r, lock)
 }
 
-/// Fails when a certificate does not certify the key that its object's `key` names: the
-/// certificate's `rfc7093m4` (its subject public key) differs from the key's that the lock pins.
-/// The rule runs on both objects, so whichever is locked second is compared with the first. The key
+/// Fails when a certificate does not certify a key that its object names (`privateKey`,
+/// `publicKey`): the certificate's `rfc7093m4` (its subject public key) differs from the key's that
+/// the lock pins. The rule runs on both objects, so whichever is locked second is compared with the
+/// first; both halves of a key pair that the certificate names are so held to one key. The key
 /// object's binding is what makes the link a proof: with `pop-*`, the token proved that it holds
 /// the private key of the public key that the certificate names. An object that the lock does not
 /// pin yet has nothing to compare with.
@@ -278,8 +280,8 @@ fn certificate_key(t: &Target, r: &Resolved, lock: &Lock) -> Result<()> {
             return Err(KmError::Conflict(Reason::check(
                 Check::LockCertificateKey,
                 format!(
-                    "{t}: certificate '{cert}' does not certify key '{key}' (its key = \"{key}\"): the certificate's \
-                     key is {}, and the key's is {}",
+                    "{t}: certificate '{cert}' does not certify key '{key}', which it names: the certificate's \
+                     key is {}, and that key's is {}",
                     if t.object_name == cert { &mine } else { &theirs },
                     if t.object_name == cert { &theirs } else { &mine },
                 ),
@@ -913,16 +915,16 @@ mod tests {
         assert!(notes.lines().is_empty(), "{:?}", notes.lines());
     }
 
-    /// A certificate whose object names a `key` certifies that key: its `rfc7093m4` is the key's.
-    /// Whichever of the two is locked second is compared with the first, and a certificate of
-    /// another key is a conflict (13) that `lock` never records. An object that the lock does not
-    /// pin yet has nothing to compare with.
+    /// A certificate whose object names a `privateKey` certifies that key: its `rfc7093m4` is the
+    /// key's. Whichever of the two is locked second is compared with the first, and a certificate
+    /// of another key is a conflict (13) that `lock` never records. An object that the lock does
+    /// not pin yet has nothing to compare with.
     #[test]
     fn a_certificate_certifies_the_key_it_names() {
         let cfg = crate::testing::config(
             "[tokens.t]\ntokenLabel = \"t\"\n\n\
              [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
-             [objects.c]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\nkey = \"k\"\n\n\
+             [objects.c]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\nprivateKey = \"k\"\n\n\
              [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
              tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n\n\
              [specs.c]\nobject = \"c\"\ntokens.t = { locator = { CKA_LABEL = \"c\" } }\n",

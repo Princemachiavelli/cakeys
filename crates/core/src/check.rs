@@ -186,8 +186,8 @@ names! {
         /// A second spec of the same token object does not realise the object with less than the
         /// first spec established: 14.
         LockSameObject = "lock.same-object",
-        /// A certificate certifies the key that its object's `key` names: their `rfc7093m4` IDs are
-        /// equal: 13.
+        /// A certificate certifies the keys that its object names (`privateKey`, `publicKey`):
+        /// their `rfc7093m4` IDs are equal: 13.
         LockCertificateKey = "lock.certificate-key",
 
         // Attestation chains (PIV device certificates, TPM EK certificates).

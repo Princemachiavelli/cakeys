@@ -215,12 +215,13 @@ keyType = "CKK_DES3"
 class = "CKO_CERTIFICATE"
 # A certificate takes a certificate type instead of a key type.
 certificateType = "CKC_X_509"
-# Optional: the private or public key object that the certificate certifies. `lock` and `check`
-# refuse a certificate whose subject key is not that key (13, its `rfc7093m4` is not the key's),
-# whichever of the two the lock pinned first. With a `pop-*` binding on the key, this proves that
-# the token holds the private key the certificate names. It is not part of the object's type.
-# PIV's Retired Key 1 is CKA_ID 05, which the `signing-piv` pair reads.
-key = "signing"
+# Optional: the key objects that the certificate certifies, each of the class in its name.
+# `lock` and `check` refuse a certificate whose subject key is not each named key (13, its
+# `rfc7093m4` is not the key's), whichever the lock pinned first. Naming both halves of a pair
+# holds them to one key. With a `pop-*` binding on the private key, this proves that the token
+# holds the private key the certificate names. Neither is part of the object's type. PIV's
+# Retired Key 1 is CKA_ID 05, which the `signing-piv` pair reads.
+privateKey = "signing"
 
 [objects.release-note]
 # A public data object. It is identified by the SHA-256 of its value, which is the same hash as

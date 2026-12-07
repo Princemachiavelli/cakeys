@@ -351,14 +351,15 @@ fn adopt_ec_and_edwards_certificates() {
     }
 }
 
-/// A certificate object's `key` names the key it certifies, and `lock` and `check` hold the
-/// certificate to it: its subject key's `rfc7093m4` must be the key's, which `pop-sign` proved the
-/// token holds. A certificate of another key is a conflict (13) that is never recorded.
+/// A certificate object's `privateKey` and `publicKey` name the key objects it certifies, and
+/// `lock` and `check` hold the certificate to them: its subject key's `rfc7093m4` must be each
+/// key's, which `pop-sign` proved the token holds. Naming both halves holds them to one key. A
+/// certificate of another key is a conflict (13) that is never recorded.
 #[test]
-fn a_certificate_is_held_to_the_key_it_names() {
+fn a_certificate_is_held_to_the_keys_it_names() {
     let Some(e) = env("cert_key") else { return };
     let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
-    let (params, scalar, _) = ec_fixture(&pem_der(&format!("{fixtures}/tpm-import-p256.pem")));
+    let (params, scalar, point) = ec_fixture(&pem_der(&format!("{fixtures}/tpm-import-p256.pem")));
     let own: &[u8] = include_bytes!("../fixtures/tpm-import-p256-cert.der");
     let s = e.session();
     s.create_object(&[
@@ -368,29 +369,42 @@ fn a_certificate_is_held_to_the_key_it_names() {
         Attribute::Private(true),
         Attribute::Label(b"k".to_vec()),
         Attribute::Sign(true),
-        Attribute::EcParams(params),
+        Attribute::EcParams(params.clone()),
         Attribute::Value(scalar),
     ])
     .unwrap();
-    // The certificate beside the key, under its label, stands in for its public half.
-    s.create_object(&cert_object(own, b"k", None)).unwrap();
+    s.create_object(&[
+        Attribute::Class(ObjectClass::PUBLIC_KEY),
+        Attribute::KeyType(cryptoki::object::KeyType::EC),
+        Attribute::Token(true),
+        Attribute::Label(b"k".to_vec()),
+        Attribute::EcParams(params),
+        Attribute::EcPoint(tlv(0x04, &point)),
+    ])
+    .unwrap();
+    s.create_object(&cert_object(own, b"own-cert", None)).unwrap();
     s.create_object(&cert_object(ADOPT_CERT, b"other-cert", None)).unwrap();
-    let cert = |name: &str, label: &str| {
+    let cert = |name: &str| {
         format!(
-            "[objects.{name}]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\nkey = \"k\"\n\n\
-             [specs.{name}]\nobject = \"{name}\"\ntokens.ref = {{ locator = {{ CKA_LABEL = \"{label}\" }} }}\n\n"
+            "[objects.{name}]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\n\
+             privateKey = \"k\"\npublicKey = \"p\"\n\n\
+             [specs.{name}]\nobject = \"{name}\"\ntokens.ref = {{ locator = {{ CKA_LABEL = \"{name}-cert\" }} }}\n\n"
         )
     };
     e.config(&format!(
         "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
          [specs.k]\nobject = \"k\"\nattributes = {{ CKA_SIGN = true }}\n\
-         tokens.ref = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n\n{}{}",
-        cert("own", "k"),
-        cert("other", "other-cert"),
+         tokens.ref = {{ locator = {{ CKA_LABEL = \"k\" }}, origin = \"adopt\" }}\n\n\
+         [objects.p]\nclass = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+         [specs.p]\nobject = \"p\"\ntokens.ref = {{ locator = {{ CKA_LABEL = \"k\" }} }}\n\n{}{}",
+        cert("own"),
+        cert("other"),
     ));
-    assert_eq!(e.code(&["lock", "--spec", "k", "--token", "ref"]), 22);
-    assert_eq!(e.code(&["lock", "--spec", "own", "--token", "ref"]), 22);
+    for spec in ["k", "p", "own"] {
+        assert_eq!(e.code(&["lock", "--spec", spec, "--token", "ref"]), 22, "{spec}");
+    }
     assert_eq!(e.locked_id("own", "rfc7093m4"), e.locked_id("k", "rfc7093m4"));
+    assert_eq!(e.locked_id("p", "rfc7093m4"), e.locked_id("k", "rfc7093m4"));
     assert_eq!(e.code(&["check", "own", "--token", "ref"]), 0);
     let o = e.run(&["lock", "--spec", "other", "--token", "ref"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
