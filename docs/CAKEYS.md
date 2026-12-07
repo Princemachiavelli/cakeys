@@ -318,6 +318,11 @@ keys.errors   # the same errors as a list
   the store, where cakeys refuses every PIN, so both a path and a string under the store are
   refused. `migrate.passphraseFile` is a string too, but it may be in the store, as a key file
   may be under `CAKEYS_ALLOW_NIX_STORE_KEYS=1` ([FILE.md](FILE.md)).
+- **`specs.<s>.nix.pair`** and **`tokens.<t>.nix.placeAll`** keep a set of specs free of
+  tokens: the spec is realised with that pair (its locator, origin, ...) on every token whose
+  `placeAll` is true, unless its own `tokens` has a pair for that token. The rendered data, and so
+  the file, has the pairs and neither setting (`placeSpecs`), so a module that defines only
+  objects and specs can go on any token.
 - **`uri { keys, lock ?, spec, token, modulePath ?, pinSource ? }`** is a pair's RFC 7512 URI
   as a string built at evaluation, byte for byte the one that `cakeys check` prints: the
   token's label, its serial (keys.toml's `tokenSerial`, or the one the lock observed), the
