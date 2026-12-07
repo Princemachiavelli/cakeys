@@ -63,7 +63,7 @@ use rv::{ck, if_readable};
 use types::managed_class;
 pub use types::{class_of, hmac_key_gen, key_type_of, secret_key_gen};
 use uri::pct_all;
-pub use uri::{PinRef, locator_attrs, pin_ref, provider_pem, with_query};
+pub use uri::{PinRef, certificate_pem, locator_attrs, pin_ref, provider_pem, with_query};
 
 /// The kind of session that a verb opens. The verbs that only read open a read-only session,
 /// because a write-protected token (`CKF_WRITE_PROTECTED`) refuses read-write sessions, and
