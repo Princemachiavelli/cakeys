@@ -817,9 +817,17 @@ let
       in
       r.a.specs.c.origin == "adopt" && r.b.specNames == [ ]
     ))
-    (run "a certificate's key: a key object of keys.toml, and the keyring throws on a lock of two keys"
+    (run
+      "a certificate's privateKey and publicKey: key objects of their class, and the keyring throws on a lock of two keys"
       (
         let
+          pub = {
+            objects.p = {
+              class = "CKO_PUBLIC_KEY";
+              keyType = "CKK_EC";
+              curve = "secp256r1";
+            };
+          };
           cert = extra: {
             objects.c = {
               class = "CKO_CERTIFICATE";
@@ -831,53 +839,74 @@ let
               tokens.softhsm.locator.CKA_LABEL = "c";
             };
           };
-          lockWith = certKey: ''
+          both = valid ++ [
+            pub
+            (cert {
+              privateKey = "k";
+              publicKey = "p";
+            })
+          ];
+          lockWith = certKey: pubKey: ''
             version = 1
             [objects.k.ids]
             rfc7093m4 = "sha256-AAAA"
+            [objects.p.ids]
+            rfc7093m4 = "${pubKey}"
             [objects.c.ids]
             certhash = "sha256-CCCC"
             rfc7093m4 = "${certKey}"
           '';
           keyring =
-            certKey:
+            certKey: pubKey:
             (keysToml.eval {
-              modules = valid ++ [ (cert { key = "k"; }) ];
-              lock = builtins.toFile "keys.lock" (lockWith certKey);
+              modules = both;
+              lock = builtins.toFile "keys.lock" (lockWith certKey pubKey);
               inherit pkgs;
               cakeys = standIn;
             }).keyring.softhsm.objects;
+          withPub = extra: valid ++ [ pub ] ++ extra;
         in
-        errorsOf (valid ++ [ (cert { key = "k"; }) ]) == ""
-        && (keysToml.eval { modules = valid ++ [ (cert { key = "k"; }) ]; }).value.objects.c.key == "k"
-        && hasError "key = \"gone\" is not in [objects]" (valid ++ [ (cert { key = "gone"; }) ])
-        && hasError "key = \"d\" is a CKO_DATA" (
-          valid
-          ++ [
-            { objects.d.class = "CKO_DATA"; }
-            (cert { key = "d"; })
-          ]
-        )
-        && hasError "and this is a CKO_DATA" (
-          valid
-          ++ [
-            {
-              objects.d = {
-                class = "CKO_DATA";
-                key = "k";
-              };
-            }
-          ]
-        )
-        && (keyring "sha256-AAAA").c.id.rfc7093m4 == "sha256-AAAA"
+        errorsOf both == ""
+        && errorsOf (withPub [ (cert { publicKey = "p"; }) ]) == ""
+        && (keysToml.eval { modules = both; }).value.objects.c.privateKey == "k"
+        && (keysToml.eval { modules = both; }).value.objects.c.publicKey == "p"
+        && hasError "privateKey = \"gone\" is not in [objects]" (withPub [
+          (cert { privateKey = "gone"; })
+        ])
+        && hasError "publicKey = \"gone\" is not in [objects]" (withPub [ (cert { publicKey = "gone"; }) ])
+        && hasError "privateKey = \"p\" is a CKO_PUBLIC_KEY, not a CKO_PRIVATE_KEY" (withPub [
+          (cert { privateKey = "p"; })
+        ])
+        && hasError "publicKey = \"k\" is a CKO_PRIVATE_KEY, not a CKO_PUBLIC_KEY" (withPub [
+          (cert { publicKey = "k"; })
+        ])
+        && hasError "and this is a CKO_DATA" (withPub [
+          {
+            objects.d = {
+              class = "CKO_DATA";
+              privateKey = "k";
+            };
+          }
+        ])
+        && hasError "and this is a CKO_DATA" (withPub [
+          {
+            objects.d = {
+              class = "CKO_DATA";
+              publicKey = "p";
+            };
+          }
+        ])
+        && (keyring "sha256-AAAA" "sha256-AAAA").c.id.rfc7093m4 == "sha256-AAAA"
         &&
-          (keyring "sha256-AAAA").c.type == {
+          (keyring "sha256-AAAA" "sha256-AAAA").c.type == {
             class = "CKO_CERTIFICATE";
             certificateType = "CKC_X_509";
           }
-        && (keyring "sha256-AAAA").k.id.rfc7093m4 == "sha256-AAAA"
-        && fails (keyring "sha256-BBBB").c.id
-        && fails (keyring "sha256-BBBB").k.id
+        && (keyring "sha256-AAAA" "sha256-AAAA").k.id.rfc7093m4 == "sha256-AAAA"
+        && fails (keyring "sha256-BBBB" "sha256-AAAA").c.id
+        && fails (keyring "sha256-BBBB" "sha256-AAAA").k.id
+        && fails (keyring "sha256-AAAA" "sha256-BBBB").c.id
+        && (keyring "sha256-AAAA" "sha256-BBBB").k.id.rfc7093m4 == "sha256-AAAA"
       )
     )
     (run "eval's keyring reads a lock: the ids, and `--lock` in the check" (

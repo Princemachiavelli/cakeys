@@ -188,7 +188,8 @@ let
           "base64"
         ]) "How a secret key's file encodes its value.";
       }) "Settings only camigrate reads; not part of the object's type.";
-      key = opt types.str "For a certificate: the private or public key object it certifies; `lock` and `check` hold its subject key to that key's `rfc7093m4`. Not part of the object's type.";
+      privateKey = opt types.str "For a certificate: the CKO_PRIVATE_KEY object it certifies; `lock` and `check` hold its subject key to that key's `rfc7093m4`. Not part of the object's type.";
+      publicKey = opt types.str "For a certificate: the CKO_PUBLIC_KEY object it certifies; `lock` and `check` hold its subject key to that key's `rfc7093m4`. Not part of the object's type.";
     };
 
   # ── Specs: [specs.<name>] ────────────────────────────────────────────────────────────
@@ -336,6 +337,17 @@ let
         let
           curve = o.curve or null;
           canonical = pkcs11.canonicalCurve curve;
+          # A certificate's fields that name the keys it certifies, and the class each names.
+          certifiedKeys = [
+            {
+              field = "privateKey";
+              want = "CKO_PRIVATE_KEY";
+            }
+            {
+              field = "publicKey";
+              want = "CKO_PUBLIC_KEY";
+            }
+          ];
         in
         at "objects.${name}" (
           pkcs11.checkObject o
@@ -345,18 +357,20 @@ let
           ++ lib.optional (
             (o.certificateType or "CKC_X_509") != "CKC_X_509"
           ) "certificateType ${o.certificateType}: cakeys manages CKC_X_509 certificates only"
-          ++ lib.optionals (o ? key) (
-            let
-              keyClass = objects.${o.key}.class or null;
-            in
-            lib.optional (
-              o.class != "CKO_CERTIFICATE"
-            ) "key names the key a certificate certifies, and this is a ${o.class}"
-            ++ lib.optional (keyClass == null) "key = ${builtins.toJSON o.key} is not in [objects]"
-            ++
-              lib.optional (keyClass != null && keyClass != "CKO_PRIVATE_KEY" && keyClass != "CKO_PUBLIC_KEY")
-                "key = ${builtins.toJSON o.key} is a ${keyClass}; a certificate certifies a CKO_PRIVATE_KEY or CKO_PUBLIC_KEY"
-          )
+          ++ lib.optional (
+            (o ? privateKey || o ? publicKey) && o.class != "CKO_CERTIFICATE"
+          ) "privateKey and publicKey name the keys a certificate certifies, and this is a ${o.class}"
+          ++ lib.concatMap (
+            { field, want }:
+            lib.optionals (o ? ${field}) (
+              let
+                keyClass = objects.${o.${field}}.class or null;
+                named = "${field} = ${builtins.toJSON o.${field}}";
+              in
+              lib.optional (keyClass == null) "${named} is not in [objects]"
+              ++ lib.optional (keyClass != null && keyClass != want) "${named} is a ${keyClass}, not a ${want}"
+            )
+          ) certifiedKeys
         );
 
       pairs = lib.concatLists (

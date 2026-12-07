@@ -290,24 +290,25 @@ pub(super) fn check_secret_files(cfg: &Config) -> std::result::Result<(), String
     tokens.chain(objects).find_map(|(what, path)| secret_in_store(&what, &path)).map_or(Ok(()), Err)
 }
 
-/// Checks each certificate's `key`: only a certificate names one, and it names a private or public
-/// key object of keys.toml. Whether the certificate certifies that key is a fact of the material,
-/// which `lock` and `check` compare (`lock.certificate-key`).
+/// Checks each certificate's `privateKey` and `publicKey`: only a certificate names them, and each
+/// names an object of keys.toml of the class in its name. Whether the certificate certifies those
+/// keys is a fact of the material, which `lock` and `check` compare (`lock.certificate-key`).
 pub(super) fn check_certificate_keys(cfg: &Config) -> std::result::Result<(), String> {
-    for (cert, key) in &cfg.certificate_keys {
+    for cert in cfg.certificate_keys.keys() {
         let class = cfg.objects[cert].cfg.class;
         if class != ObjectClass::Certificate {
-            return Err(format!("object '{cert}': key names the key a certificate certifies, and this is a {class}"));
+            return Err(format!(
+                "object '{cert}': privateKey and publicKey name the keys a certificate certifies, and this is a \
+                 {class}"
+            ));
         }
-        match cfg.objects.get(key).map(|p| p.cfg.class) {
-            Some(ObjectClass::PrivateKey | ObjectClass::PublicKey) => {}
-            Some(other) => {
-                return Err(format!(
-                    "object '{cert}': key = \"{key}\" is a {other}; a certificate certifies a CKO_PRIVATE_KEY or \
-                     CKO_PUBLIC_KEY"
-                ));
+        for (want, key) in cfg.certified_keys(cert) {
+            let field = if want == ObjectClass::PrivateKey { "privateKey" } else { "publicKey" };
+            match cfg.objects.get(key).map(|p| p.cfg.class) {
+                Some(c) if c == want => {}
+                Some(other) => return Err(format!("object '{cert}': {field} = \"{key}\" is a {other}, not a {want}")),
+                None => return Err(format!("object '{cert}': {field} = \"{key}\" is not in [objects]")),
             }
-            None => return Err(format!("object '{cert}': key = \"{key}\" is not in [objects]")),
         }
     }
     Ok(())
@@ -875,41 +876,57 @@ mod tests {
         }
     }
 
-    /// A certificate's `key` names the private or public key object that it certifies. Only a
-    /// certificate names one, and the key is an object of keys.toml (17). The name stays out of the
-    /// certificate's type, which the lock pins.
+    /// A certificate's `privateKey` and `publicKey` name the key objects that it certifies, each of
+    /// the class in its name. Only a certificate names them, each key is an object of keys.toml
+    /// (17), and the ambiguous `key` is no field. The names stay out of the certificate's type,
+    /// which the lock pins.
     #[test]
-    fn a_certificate_names_the_key_it_certifies() {
-        let load = |cert: &str, key: &str| {
+    fn a_certificate_names_the_keys_it_certifies() {
+        fn same<'a>(cfg: &'a Config, o: &'a str) -> Vec<&'a str> {
+            cfg.same_key_as(o).collect()
+        }
+        let load = |object: &str, keys: &str| {
             let text = format!(
                 "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
                  [objects.p]\nclass = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
                  [objects.d]\nclass = \"CKO_DATA\"\n\n\
-                 [objects.c]\n{cert}\nkey = \"{key}\"\n"
+                 [objects.c]\n{object}\n{keys}\n"
             );
             parse_config_with(&text, Path::new("keys.toml"), &|_| None)
         };
         let cert = "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"";
-        for key in ["k", "p"] {
-            let cfg = load(cert, key).unwrap();
-            assert_eq!(cfg.certificate_key("c"), Some(key));
-            assert_eq!(cfg.certificate_key(key), None);
-            assert_eq!(cfg.same_key_as("c").collect::<Vec<_>>(), [key]);
-            assert_eq!(cfg.same_key_as(key).collect::<Vec<_>>(), ["c"]);
-            assert_eq!(cfg.same_key_as("d").count(), 0);
+        for (keys, named) in [
+            ("privateKey = \"k\"", &[(ObjectClass::PrivateKey, "k")][..]),
+            ("publicKey = \"p\"", &[(ObjectClass::PublicKey, "p")]),
+            ("privateKey = \"k\"\npublicKey = \"p\"", &[(ObjectClass::PrivateKey, "k"), (ObjectClass::PublicKey, "p")]),
+        ] {
+            let cfg = load(cert, keys).unwrap();
+            assert_eq!(cfg.certified_keys("c").collect::<Vec<_>>(), named);
+            assert_eq!(same(&cfg, "c"), named.iter().map(|(_, k)| *k).collect::<Vec<_>>());
+            for (_, key) in named {
+                assert_eq!(cfg.certified_keys(key).count(), 0);
+                assert_eq!(same(&cfg, key), ["c"]);
+            }
+            assert_eq!(same(&cfg, "d"), Vec::<&str>::new());
             assert_eq!(
                 cfg.object("c").unwrap().cfg().to_string(),
                 "{ class = \"CKO_CERTIFICATE\", certificateType = \"CKC_X_509\" }"
             );
         }
-        for (object, key, what) in [
-            (cert, "d", "key = \"d\" is a CKO_DATA"),
-            (cert, "c", "key = \"c\" is a CKO_CERTIFICATE"),
-            (cert, "gone", "key = \"gone\" is not in [objects]"),
-            ("class = \"CKO_DATA\"", "k", "this is a CKO_DATA"),
+        assert_eq!(load(cert, "").unwrap().certified_keys("c").count(), 0);
+        for (object, keys, what) in [
+            (cert, "privateKey = \"p\"", "privateKey = \"p\" is a CKO_PUBLIC_KEY, not a CKO_PRIVATE_KEY"),
+            (cert, "publicKey = \"k\"", "publicKey = \"k\" is a CKO_PRIVATE_KEY, not a CKO_PUBLIC_KEY"),
+            (cert, "publicKey = \"p\"\nprivateKey = \"d\"", "privateKey = \"d\" is a CKO_DATA"),
+            (cert, "privateKey = \"k\"\npublicKey = \"c\"", "publicKey = \"c\" is a CKO_CERTIFICATE"),
+            (cert, "publicKey = \"gone\"", "publicKey = \"gone\" is not in [objects]"),
+            ("class = \"CKO_DATA\"", "privateKey = \"k\"", "and this is a CKO_DATA"),
+            ("class = \"CKO_DATA\"", "publicKey = \"p\"", "and this is a CKO_DATA"),
         ] {
-            let e = load(object, key).unwrap_err();
+            let e = load(object, keys).unwrap_err();
             assert!(matches!(e, KmError::Validation(_)) && e.to_string().contains(what), "{e}");
         }
+        let e = load(cert, "key = \"k\"").unwrap_err();
+        assert!(e.to_string().contains("unknown field `key`"), "{e}");
     }
 }

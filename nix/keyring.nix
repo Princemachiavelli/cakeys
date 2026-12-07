@@ -104,28 +104,36 @@ rec {
         builtins.seq pick {
           # The object's type: as the lock pins it, in canonical form (`curve = "secp256r1"`
           # whatever keys.toml spelled), once it does; before that, keys.toml's, without its
-          # `migrate` table (camigrate's) and `key`, which are no part of it.
+          # `migrate` table (camigrate's) and `privateKey`/`publicKey`, which are no part of it.
           type =
             lock.objects.${obj}.type or (removeAttrs type [
               "migrate"
-              "key"
+              "privateKey"
+              "publicKey"
             ]);
           inherit (pick) spec token;
           # `pubkeyhash` is an input alias of rfc7093m4 (the lock only uses the scheme name).
-          # A certificate and the key its `key` names share an rfc7093m4 once the lock pins both
-          # (`lock.certificate-key`); a lock edited to say otherwise throws here.
+          # A certificate and the keys its `privateKey` and `publicKey` name share an rfc7093m4
+          # once the lock pins them (`lock.certificate-key`); a lock edited to say otherwise throws
+          # here.
           id =
             let
               objects = cfg.objects or { };
+              keysOf =
+                o:
+                lib.attrVals (builtins.filter (f: o ? ${f}) [
+                  "privateKey"
+                  "publicKey"
+                ]) o;
               sameKey =
-                lib.optional (type ? key) type.key
-                ++ builtins.filter (o: (objects.${o}.key or null) == obj) (builtins.attrNames objects);
+                keysOf type
+                ++ builtins.filter (o: builtins.elem obj (keysOf objects.${o})) (builtins.attrNames objects);
               differ = builtins.filter (
                 o: ids ? rfc7093m4 && (lock.objects.${o}.ids.rfc7093m4 or ids.rfc7093m4) != ids.rfc7093m4
               ) sameKey;
             in
             if differ != [ ] then
-              fail "the lock pins another rfc7093m4 for ${lib.concatStringsSep ", " differ}, and a certificate's `key` makes the two one key (lock.certificate-key)"
+              fail "the lock pins another rfc7093m4 for ${lib.concatStringsSep ", " differ}, and a certificate's `privateKey` or `publicKey` makes them one key (lock.certificate-key)"
             else
               ids // (if ids ? rfc7093m4 then { pubkeyhash = ids.rfc7093m4; } else { });
           requiredSystemFeatures = featuresOf pick.token;

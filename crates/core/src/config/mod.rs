@@ -40,9 +40,25 @@ pub struct Config {
     tokens: BTreeMap<String, TokenCfg>,
     objects: BTreeMap<String, Parsed>,
     object_migrate: BTreeMap<String, ObjectMigrateCfg>,
-    certificate_keys: BTreeMap<String, String>,
+    certificate_keys: BTreeMap<String, CertifiedKeys>,
     specs: BTreeMap<String, SpecCfg>,
     profile_dirs: Vec<PathBuf>,
+}
+
+/// The key objects that a certificate object names (`privateKey`, `publicKey`).
+#[derive(Debug)]
+struct CertifiedKeys {
+    private_key: Option<String>,
+    public_key: Option<String>,
+}
+
+impl CertifiedKeys {
+    /// Each named key with the class that its field names.
+    fn iter(&self) -> impl Iterator<Item = (ObjectClass, &str)> {
+        [(ObjectClass::PrivateKey, &self.private_key), (ObjectClass::PublicKey, &self.public_key)]
+            .into_iter()
+            .filter_map(|(class, key)| Some((class, key.as_deref()?)))
+    }
 }
 
 /// An object of keys.toml: its form in the file and what it is.
@@ -79,25 +95,28 @@ impl Config {
         &self.object_migrate
     }
 
-    /// Returns the key object that the certificate `object` certifies (`key` in its
-    /// `[objects.<o>]` table), if keys.toml names one. Like the `migrate` table, it is kept apart
-    /// from [`ObjectCfg`]: it relates two objects, and is no part of either's material.
-    #[must_use]
-    pub fn certificate_key(&self, object: &str) -> Option<&str> {
-        self.certificate_keys.get(object).map(String::as_str)
+    /// The key objects that the certificate `object` certifies (`privateKey` and `publicKey` in
+    /// its `[objects.<o>]` table), with the class each field names. Like the `migrate` table, they
+    /// are kept apart from [`ObjectCfg`]: they relate two objects, and are no part of either's
+    /// material.
+    pub fn certified_keys(&self, object: &str) -> impl Iterator<Item = (ObjectClass, &str)> {
+        self.certificate_keys.get(object).into_iter().flat_map(CertifiedKeys::iter)
     }
 
-    /// The objects whose `rfc7093m4` ID must be `object`'s: for a certificate, the key it names,
-    /// and for a key, every certificate that names it.
+    /// The objects whose `rfc7093m4` ID must be `object`'s: for a certificate, the keys it names,
+    /// and for a key, every certificate that names it. A key pair that the certificate names both
+    /// halves of is held together through the certificate.
     pub fn same_key_as<'a>(&'a self, object: &'a str) -> impl Iterator<Item = &'a str> {
-        self.certificate_keys.iter().filter_map(move |(cert, key)| {
-            if cert == object {
-                Some(key.as_str())
-            } else if key == object {
-                Some(cert.as_str())
-            } else {
-                None
-            }
+        self.certificate_keys.iter().flat_map(move |(cert, keys)| {
+            keys.iter().filter_map(move |(_, key)| {
+                if cert == object {
+                    Some(key)
+                } else if key == object {
+                    Some(cert.as_str())
+                } else {
+                    None
+                }
+            })
         })
     }
 
@@ -166,7 +185,9 @@ struct ObjectEntry {
     #[serde(default)]
     migrate: Option<ObjectMigrateCfg>,
     #[serde(default)]
-    key: Option<String>,
+    private_key: Option<String>,
+    #[serde(default)]
+    public_key: Option<String>,
 }
 
 impl std::fmt::Display for Encoding {
@@ -295,7 +316,17 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     let mut object_migrate = BTreeMap::new();
     let mut certificate_keys = BTreeMap::new();
     for (name, o) in raw.objects {
-        let ObjectEntry { class, key_type, certificate_type, curve, value_len, modulus_bits, migrate, key } = o;
+        let ObjectEntry {
+            class,
+            key_type,
+            certificate_type,
+            curve,
+            value_len,
+            modulus_bits,
+            migrate,
+            private_key,
+            public_key,
+        } = o;
         let mut cfg = ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits };
         cfg.canonicalize();
         let kind = cfg.kind().map_err(|e| e.prefixed(format_args!("{}: object '{name}'", path.display())))?;
@@ -303,8 +334,8 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
         if let Some(m) = migrate {
             object_migrate.insert(name.clone(), m);
         }
-        if let Some(k) = key {
-            certificate_keys.insert(name.clone(), k);
+        if private_key.is_some() || public_key.is_some() {
+            certificate_keys.insert(name.clone(), CertifiedKeys { private_key, public_key });
         }
         objects.insert(name, Parsed { cfg, kind });
     }
