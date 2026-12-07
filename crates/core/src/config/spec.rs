@@ -230,7 +230,9 @@ impl<'de> Deserialize<'de> for CkaId {
 
 /// The values, chosen by the user, that name the object on one token: its `CKA_LABEL`, its
 /// `CKA_ID`, or both. keys.toml and the lock write it as `{ CKA_LABEL = "k", CKA_ID = "01" }`,
-/// and a locator with neither does not read. It is not part of the spec digest.
+/// and a locator with neither does not read. On a file token (`directory`, docs/FILE.md "File
+/// tokens") it names the object's file instead, `{ file = "web.pem" }`, and never a label or an
+/// ID. It is not part of the spec digest.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "LocatorFields", into = "LocatorFields")]
 pub enum Locator {
@@ -245,6 +247,8 @@ pub enum Locator {
         /// The object's `CKA_ID`.
         id: CkaId,
     },
+    /// The object's file on a file token, relative to the token's `directory`.
+    File(String),
 }
 
 impl Locator {
@@ -253,7 +257,7 @@ impl Locator {
     pub fn label(&self) -> Option<&str> {
         match self {
             Locator::Label(label) | Locator::Both { label, .. } => Some(label),
-            Locator::Id(_) => None,
+            Locator::Id(_) | Locator::File(_) => None,
         }
     }
 
@@ -262,7 +266,16 @@ impl Locator {
     pub fn id(&self) -> Option<&CkaId> {
         match self {
             Locator::Id(id) | Locator::Both { id, .. } => Some(id),
-            Locator::Label(_) => None,
+            Locator::Label(_) | Locator::File(_) => None,
+        }
+    }
+
+    /// The object's file, relative to its file token's `directory`, if the locator names one.
+    #[must_use]
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Locator::File(file) => Some(file),
+            _ => None,
         }
     }
 }
@@ -275,17 +288,21 @@ struct LocatorFields {
     label: Option<String>,
     #[serde(rename = "CKA_ID", default, skip_serializing_if = "Option::is_none")]
     id: Option<CkaId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
 }
 
 impl TryFrom<LocatorFields> for Locator {
     type Error = &'static str;
 
     fn try_from(f: LocatorFields) -> std::result::Result<Locator, &'static str> {
-        match (f.label, f.id) {
-            (Some(label), Some(id)) => Ok(Locator::Both { label, id }),
-            (Some(label), None) => Ok(Locator::Label(label)),
-            (None, Some(id)) => Ok(Locator::Id(id)),
-            (None, None) => Err("locator needs CKA_LABEL and/or CKA_ID"),
+        match (f.label, f.id, f.file) {
+            (Some(label), Some(id), None) => Ok(Locator::Both { label, id }),
+            (Some(label), None, None) => Ok(Locator::Label(label)),
+            (None, Some(id), None) => Ok(Locator::Id(id)),
+            (None, None, Some(file)) => Ok(Locator::File(file)),
+            (None, None, None) => Err("locator needs CKA_LABEL and/or CKA_ID, or a file on a file token"),
+            (_, _, Some(_)) => Err("a locator names a file or a CKA_LABEL and/or CKA_ID, never both"),
         }
     }
 }
@@ -293,9 +310,10 @@ impl TryFrom<LocatorFields> for Locator {
 impl From<Locator> for LocatorFields {
     fn from(l: Locator) -> LocatorFields {
         match l {
-            Locator::Label(label) => LocatorFields { label: Some(label), id: None },
-            Locator::Id(id) => LocatorFields { label: None, id: Some(id) },
-            Locator::Both { label, id } => LocatorFields { label: Some(label), id: Some(id) },
+            Locator::Label(label) => LocatorFields { label: Some(label), id: None, file: None },
+            Locator::Id(id) => LocatorFields { label: None, id: Some(id), file: None },
+            Locator::Both { label, id } => LocatorFields { label: Some(label), id: Some(id), file: None },
+            Locator::File(file) => LocatorFields { label: None, id: None, file: Some(file) },
         }
     }
 }

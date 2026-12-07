@@ -397,7 +397,7 @@ impl Provider for Kmsp11 {
         }
         let label = match loc {
             Locator::Label(label) if is_crypto_key_id(label) => label,
-            Locator::Id(_) | Locator::Both { .. } => {
+            Locator::Id(_) | Locator::Both { .. } | Locator::File(_) => {
                 return Err(KmError::Validation(
                     "Cloud KMS assigns CKA_ID (the CryptoKeyVersion's name): locate the key by CKA_LABEL alone".into(),
                 ));

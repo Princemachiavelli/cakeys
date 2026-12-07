@@ -4,10 +4,24 @@
 use super::{Deserialize, KmError, PathBuf, Result, env_ref, secret_path};
 
 /// One token (`[tokens.<name>]`): the module through which cakeys reaches it, its label and
-/// credentials, and the settings that its provider needs.
+/// credentials, and the settings that its provider needs. A token with a `directory` is a file
+/// token instead (docs/FILE.md "File tokens"): its objects are files in that directory, and it
+/// has no module, label or credential.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TokenCfg {
+    /// Makes this a file token: the directory that holds its objects' files, a path or `$NAME`
+    /// or `${NAME}`, which is read from the environment when a file is read
+    /// ([`TokenCfg::directory_path`]). Each pair's locator names its file in it
+    /// (`{ file = "web.pem" }`). cakeys only reads these files, and never writes one.
+    #[serde(default)]
+    pub directory: Option<String>,
+    /// For a file token: allows the files of private material, a private key or a data object
+    /// that is not declared public, which cakeys then reads as plaintext on the host. It is the
+    /// file token's counterpart of camigrate's `--allow-host-plaintext`, written into keys.toml
+    /// so that a review sees it. Without it, such a pair is invalid (17).
+    #[serde(default)]
+    pub host_plaintext: bool,
     /// The PKCS#11 module: a path, or `$NAME` or `${NAME}`, which is read from the environment
     /// when the token is opened ([`TokenCfg::module_path`]). The path differs between machines,
     /// so it may be left out and given for each run with `--module <token>=<path>` (which is what
@@ -33,7 +47,8 @@ pub struct TokenCfg {
     #[serde(default)]
     pub profiles: Vec<String>,
     /// The label that the token reports (`CK_TOKEN_INFO.label`), which selects one of the module's
-    /// tokens.
+    /// tokens. Every token but a file token has one (17).
+    #[serde(default)]
     pub token_label: String,
     /// The serial number that the token reports (`CK_TOKEN_INFO.serialNumber`), for when two of
     /// the module's tokens have the same label. With it, only the token with both values matches.
@@ -141,6 +156,8 @@ impl TokenCfg {
     #[must_use]
     pub fn labelled(token_label: String) -> TokenCfg {
         TokenCfg {
+            directory: None,
+            host_plaintext: false,
             module: None,
             provider: None,
             module_profile: None,
@@ -166,6 +183,26 @@ impl TokenCfg {
         self.provider
             .as_deref()
             .or_else(|| self.module_profile.as_deref().map(|p| p.split_once('/').map_or(p, |(family, _)| family)))
+    }
+
+    /// Returns whether this is a file token (`directory`), whose objects are files.
+    #[must_use]
+    pub fn is_files(&self) -> bool {
+        self.directory.is_some()
+    }
+
+    /// Returns a file token's directory, with its `$NAME` reference resolved by `env` at this
+    /// call, or `None` for a PKCS#11 token. As for `module`, an unset variable fails only a run
+    /// that reads this token.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Unavailable` (16) when `directory` names an unset variable.
+    pub fn directory_path(&self, token: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<Option<PathBuf>> {
+        self.directory
+            .as_deref()
+            .map(|d| env_ref(d, &format!("token '{token}': directory"), env).map(PathBuf::from))
+            .transpose()
     }
 
     /// Returns the module to load, with its `$NAME` reference resolved by `env` at this call. The

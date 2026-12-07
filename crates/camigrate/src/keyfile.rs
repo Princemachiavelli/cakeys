@@ -12,7 +12,7 @@ use base64::Engine as _;
 use cakeys_core::config::{Encoding, ObjectCfg};
 use cakeys_core::id::{self, Curve, Scheme};
 use cakeys_core::migrate::{Exposure, Method};
-use cakeys_core::types::{KeyType, ObjectClass as Class};
+use cakeys_core::types::ObjectClass as Class;
 use cakeys_core::{KmError, Result};
 use der::asn1::AnyRef;
 use der::{Decode as _, Tagged as _};
@@ -311,28 +311,9 @@ fn public_key(entries: Vec<Entry>) -> Result<Vec<u8>> {
     }
 }
 
-/// Checks that the key `spki` (canonical) is of `object`'s type: RSA, or EC or Edwards on the
-/// object's curve. An RSA key must also have as many bits as `modulusBits` says.
+/// Checks that the key `spki` (canonical) is of `object`'s type ([`id::spki_fits`]).
 fn check_type(spki: &[u8], object: &ObjectCfg) -> Result<()> {
-    let curve = id::KeyAlg::of_spki(spki).map(id::KeyAlg::curve).map_err(|e| bad(format!("its key: {e}")))?;
-    let fits = match (object.key_type, curve) {
-        (Some(KeyType::Rsa), None) => {
-            use rsa::traits::PublicKeyParts as _;
-            let key = id::rsa_of_spki(spki).map_err(|e| bad(format!("its RSA key: {e}")))?;
-            let bits = u64::from(key.n().bit_width_vartime());
-            if let Some(want) = object.modulus_bits.filter(|w| *w != bits) {
-                return Err(bad(format!("its RSA key has {bits} bits, and the object declares {want}")));
-            }
-            true
-        }
-        (Some(KeyType::Ec | KeyType::EcEdwards), Some(c)) => object.curve().is_ok_and(|want| want == c),
-        _ => false,
-    };
-    if fits {
-        return Ok(());
-    }
-    let what = curve.map_or("an RSA key".to_owned(), |c| format!("a key on {}", c.name()));
-    Err(bad(format!("it holds {what}, and the object is {object}")))
+    id::spki_fits(spki, object).map_err(bad)
 }
 
 /// Returns everything that a PEM or DER file holds, with private keys normalised to PKCS#8.
@@ -573,6 +554,7 @@ fn tlv(tag: u8, content: &[u8], out: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cakeys_core::types::KeyType;
 
     /// A fixture key file, as OpenSSL wrote it (tests/fixtures/keyfiles/make.sh).
     fn fixture(name: &str) -> Vec<u8> {

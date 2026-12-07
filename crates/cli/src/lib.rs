@@ -7,10 +7,11 @@ use cakeys_cli_common::{
     token_cfg,
 };
 use cakeys_core::KmError;
-use cakeys_core::config::{Config, Lock, gc, save_lock};
+use cakeys_core::config::{Config, Lock, TokenCfg, gc, save_lock};
 use cakeys_core::id::Scheme;
 use cakeys_core::types::ObjectClass;
 use cakeys_pkcs11::Registry;
+use cakeys_pkcs11::files::{self, FileToken};
 use cakeys_pkcs11::ops::{self, LockWrite, Notes, Target};
 use cakeys_pkcs11::token::{Access, certificate_pem, pin_ref, provider_pem, with_query};
 use clap::{Parser, Subcommand};
@@ -292,6 +293,21 @@ impl Addresses {
     }
 }
 
+/// Returns whether keys.toml's token `name` is a file token (`directory`).
+fn is_files(cfg: &Config, name: &str) -> bool {
+    cfg.tokens().get(name).is_some_and(TokenCfg::is_files)
+}
+
+/// Prints a value that `check` verified, in the value format `format`.
+fn print_value(format: Format, value: &[u8]) -> anyhow::Result<()> {
+    if format == Format::CertificatePem {
+        print!("{}", certificate_pem(value)?);
+    } else {
+        println!("{}", cakeys_core::hex::encode(value));
+    }
+    Ok(())
+}
+
 /// Checks `object` in the form that every verb except `check` takes: a plain name, never
 /// `<object>.id.<scheme>`.
 fn plain(object: Option<&str>) -> Result<Option<&str>, KmError> {
@@ -427,10 +443,15 @@ impl Run<'_> {
             Cmd::Validate => self.validate(notes),
             Cmd::Resolve { at } => {
                 let (spec, token) = at.pair(&self.opener.cfg)?;
-                let t = Target::new(&self.opener.cfg, &spec, &token)?;
-                let tok = self.opener.open(&token, Access::Read, notes)?;
-                let r = ops::resolve(&t, &tok, &self.lock, notes)?
-                    .ok_or_else(|| KmError::NotFound(format!("{} on {token}", t.object_name).into()))?;
+                let cfg = &self.opener.cfg;
+                let t = Target::new(cfg, &spec, &token)?;
+                let r = if is_files(cfg, &token) {
+                    files::resolve(cfg, &t, &FileToken::open(cfg, &token)?)?.map(|f| f.resolved)
+                } else {
+                    let tok = self.opener.open(&token, Access::Read, notes)?;
+                    ops::resolve(&t, &tok, &self.lock, notes)?
+                };
+                let r = r.ok_or_else(|| KmError::NotFound(format!("{} on {token}", t.object_name).into()))?;
                 print(&r)
             }
             Cmd::Lock { at, dry_run } => {
@@ -439,9 +460,15 @@ impl Run<'_> {
                 let result = self.each(at, &mut locked, notes, |opener, lock, t, notes| {
                     // `lock` never creates an object. It opens the token read-write where the
                     // token allows it, because a wrap-rebind copy or a proof creates session
-                    // objects, and read-only on a write-protected token.
-                    let tok = opener.open(t.token_name, Access::Scratch, notes)?;
-                    let (r, changed) = ops::lock(t, &tok, lock, write, notes)?;
+                    // objects, and read-only on a write-protected token. A file token's file is
+                    // only read.
+                    let (r, changed) = if is_files(&opener.cfg, t.token_name) {
+                        let ft = FileToken::open(&opener.cfg, t.token_name)?;
+                        files::lock(&opener.cfg, t, &ft, lock, write, notes)?
+                    } else {
+                        let tok = opener.open(t.token_name, Access::Scratch, notes)?;
+                        ops::lock(t, &tok, lock, write, notes)?
+                    };
                     let word = if *dry_run { "compared" } else { "locked" };
                     let row = Outcome::passed(t.object_name, t.spec_name, t.token_name, word);
                     Ok((row.with(Some(Realisation::from(r))), changed))
@@ -558,6 +585,10 @@ impl Run<'_> {
                 .into());
             }
         }
+        if is_files(cfg, &token_name) {
+            let (spec, token) = (Some(spec_name.as_str()), Some(token_name.as_str()));
+            return self.check_file(reference, spec, token, format, uri_module || uri_pin.is_some(), notes);
+        }
         let pin = match uri_pin {
             None => None,
             Some(how) => Some(pin_ref(&token_name, token_cfg(cfg, &token_name)?, how == UriPin::Value)?),
@@ -581,12 +612,7 @@ impl Run<'_> {
                 }
                 .into());
             }
-            if format == Format::CertificatePem {
-                print!("{}", certificate_pem(&value)?);
-            } else {
-                println!("{}", cakeys_core::hex::encode(&value));
-            }
-            return Ok(());
+            return print_value(format, &value);
         }
         if !key_file {
             println!("{uri}");
@@ -607,18 +633,66 @@ impl Run<'_> {
         Ok(())
     }
 
+    /// `check` of a pair on a file token: prints the verified file's path, or its value in a value
+    /// format. A key file for pkcs11-provider and the URI's query (`uri_query`: `--uri-module`,
+    /// `--uri-pin`) name a PKCS#11 token, so they are refused.
+    fn check_file(
+        &self,
+        reference: Option<&str>,
+        spec: Option<&str>,
+        token: Option<&str>,
+        format: Format,
+        uri_query: bool,
+        notes: &mut Notes,
+    ) -> anyhow::Result<()> {
+        let name = token.unwrap_or_default();
+        if format == Format::Pkcs11ProviderPem {
+            return Err(KmError::Unsupported(
+                format!(
+                    "--format pkcs11-provider-pem names a PKCS#11 key, and '{name}' is a file token: check prints \
+                     the key's file"
+                )
+                .into(),
+            )
+            .into());
+        }
+        if uri_query {
+            return Err(KmError::Validation(
+                format!(
+                    "'{name}' is a file token, and check prints its file, not a URI: --uri-module and --uri-pin \
+                     do not apply"
+                )
+                .into(),
+            )
+            .into());
+        }
+        let found = files::check(&self.opener.cfg, reference, spec, token, &self.lock, notes)?;
+        if let (Some(_), Some(value)) = (format.value_of(), &found.value) {
+            return print_value(format, value);
+        }
+        println!("{}", found.path.display());
+        Ok(())
+    }
+
     /// `check --token`: checks every object that keys.toml places on the token, in one session.
     /// If all objects pass, it prints the module file that the check loaded on stdout. If any
     /// object fails, it prints nothing on stdout, prints each failure on stderr after its own
     /// exit code, and exits 20.
     fn check_token(&self, token: &str, when: cakeys_pkcs11::ChainTime, notes: &mut Notes) -> anyhow::Result<()> {
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
-        let open = |name: &str, access| opener.open_quiet(name, access, when);
-        let (checked, tok) = ops::check_token(cfg, token, open, &self.lock, notes)?;
+        // A file token prints its directory where a PKCS#11 token prints its module file.
+        let (checked, printed) = if is_files(cfg, token) {
+            let (checked, ft) = files::check_token(cfg, token, &self.lock, notes)?;
+            (checked, ft.directory.display().to_string())
+        } else {
+            let open = |name: &str, access| opener.open_quiet(name, access, when);
+            let (checked, tok) = ops::check_token(cfg, token, open, &self.lock, notes)?;
+            (checked, tok.module.path.clone())
+        };
         let failed: Vec<(&ops::PairCheck, &KmError)> =
             checked.iter().filter_map(|c| c.result.as_ref().err().map(|e| (c, e))).collect();
         if failed.is_empty() {
-            println!("{}", tok.module.path);
+            println!("{printed}");
             return Ok(());
         }
         for (c, e) in &failed {
@@ -674,7 +748,8 @@ impl Run<'_> {
     /// capability profiles, which are resolved from keys.toml and the lock. No token is opened.
     /// Each pair's mode is printed on stdout only when the run passes.
     fn validate(&self, notes: &mut Notes) -> anyhow::Result<()> {
-        for (name, t) in self.opener.cfg.tokens() {
+        let cfg = &self.opener.cfg;
+        for (name, t) in cfg.tokens() {
             let Some(p) = t.named_provider() else { continue };
             // A named provider also checks the token's options here. An auto-detected provider is
             // known only after the token is opened, so it can check the options only then.
@@ -691,8 +766,10 @@ impl Run<'_> {
         }
         // A token whose stack does not resolve also goes through the gate. Each pair on it defers
         // its rules by name and says why.
+        // A file token has no capability profile: its pairs are only read, and the load's rules
+        // are all that applies to them.
         let mut stacks = BTreeMap::new();
-        for (name, t) in self.opener.cfg.tokens() {
+        for (name, t) in cfg.tokens().iter().filter(|(_, t)| !t.is_files()) {
             stacks.insert(name.as_str(), cakeys_pkcs11::gate::stack(name, t, &self.lock)?);
         }
         let (mut refusals, mut modes) = (Vec::new(), Vec::new());
@@ -701,8 +778,9 @@ impl Run<'_> {
                 let t = Target::new(&self.opener.cfg, spec_name, token)?;
                 let mode = ops::plan_mode(&t)?;
                 modes.push((spec_name, token, mode.to_string()));
+                let Some(stack) = stacks.get(token.as_str()) else { continue };
                 let verb = ops::Verb::of(&t, &self.lock);
-                let v = cakeys_pkcs11::gate::check(&t, mode, &stacks[token.as_str()], self.opener.registry, verb)?;
+                let v = cakeys_pkcs11::gate::check(&t, mode, stack, self.opener.registry, verb)?;
                 for d in ops::deferred_lines(&v.deferred) {
                     notes.note(format_args!("validate: {d}"));
                 }

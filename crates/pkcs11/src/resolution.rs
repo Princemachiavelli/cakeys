@@ -573,6 +573,8 @@ mod tests {
 
     fn cfg(provider: Option<&str>, profiles: &[&str]) -> TokenCfg {
         TokenCfg {
+            directory: None,
+            host_plaintext: false,
             module: Some("/x.so".into()),
             provider: provider.map(Into::into),
             profiles: profiles.iter().map(|s| (*s).to_owned()).collect(),

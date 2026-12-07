@@ -595,6 +595,10 @@ pub enum Binding {
     /// No proof of possession: only the token's report ties the private key to the identity
     /// (with the opt-in `binding = "token-asserted"`, or with `publicOnly`).
     TokenAsserted,
+    /// The host read the private key itself, from its file on a file token (docs/FILE.md "File
+    /// tokens"), and derived the public key from it, so possession needs no proof. The run records
+    /// it; keys.toml never declares it.
+    HostPlaintext,
 }
 
 impl Binding {
@@ -606,14 +610,20 @@ impl Binding {
     #[must_use]
     pub fn rank(self) -> u8 {
         match self {
-            Binding::PopSign | Binding::PopSignPin | Binding::PopEcdh | Binding::PopDecrypt | Binding::PopUnwrap => 0,
+            Binding::PopSign
+            | Binding::PopSignPin
+            | Binding::PopEcdh
+            | Binding::PopDecrypt
+            | Binding::PopUnwrap
+            | Binding::HostPlaintext => 0,
             Binding::TokenAsserted => 1,
         }
     }
 
     /// Returns the proof of possession of this binding, from the table of names that the
-    /// capability profiles share (`cakeys_names::Proof`). Returns `None` for `token-asserted`,
-    /// which proves nothing.
+    /// capability profiles share (`cakeys_names::Proof`). Returns `None` for `token-asserted`, and
+    /// for `host-plaintext`, which needs none: the first proves nothing, and the host read the
+    /// second key itself.
     #[must_use]
     pub fn proof(self) -> Option<cakeys_names::Proof> {
         use cakeys_names::Proof;
@@ -623,7 +633,7 @@ impl Binding {
             Binding::PopEcdh => Some(Proof::PopEcdh),
             Binding::PopDecrypt => Some(Proof::PopDecrypt),
             Binding::PopUnwrap => Some(Proof::PopUnwrap),
-            Binding::TokenAsserted => None,
+            Binding::TokenAsserted | Binding::HostPlaintext => None,
         }
     }
 
@@ -631,7 +641,11 @@ impl Binding {
     /// ([`Binding::proof`]).
     #[must_use]
     pub fn name(self) -> &'static str {
-        self.proof().map_or("token-asserted", cakeys_names::Proof::name)
+        match self {
+            Binding::TokenAsserted => "token-asserted",
+            Binding::HostPlaintext => "host-plaintext",
+            proven => proven.proof().map_or("", cakeys_names::Proof::name),
+        }
     }
 
     /// Returns the proof name that a capability row uses (`prove.<proof>.…`, docs/CAPROBE.md).
@@ -848,6 +862,9 @@ pub(super) mod tests {
         assert_eq!(Binding::PopDecrypt.rank(), Binding::PopSign.rank());
         assert_eq!(Binding::PopUnwrap.rank(), Binding::PopSign.rank());
         assert_eq!(Binding::TokenAsserted.to_string(), "token-asserted");
+        // A key that the host read from its file needs no proof, and holds the top rank.
+        assert_eq!(Binding::HostPlaintext.to_string(), "host-plaintext");
+        assert_eq!(Binding::HostPlaintext.rank(), Binding::PopSign.rank());
     }
 
     /// Every proof in the names table is a binding that keys.toml and the lock read under the
@@ -863,14 +880,17 @@ pub(super) mod tests {
         }
         assert_eq!(Binding::TokenAsserted.proof(), None);
         assert_eq!(serde_json::to_value(Binding::TokenAsserted).unwrap(), "token-asserted");
+        assert_eq!(Binding::HostPlaintext.proof(), None);
+        assert_eq!(serde_json::to_value(Binding::HostPlaintext).unwrap(), "host-plaintext");
+        assert_eq!(serde_json::from_value::<Binding>("host-plaintext".into()).unwrap(), Binding::HostPlaintext);
     }
 
     /// The proof that a capability row asks about (`prove.<proof>.…`) is the binding's own, except
-    /// that `pop-sign-pin` is asked as `pop-sign`. `token-asserted` proves nothing, so no row
-    /// names it.
+    /// that `pop-sign-pin` is asked as `pop-sign`. `token-asserted` proves nothing and
+    /// `host-plaintext` needs no proof, so no row names either.
     #[test]
     fn a_capability_row_names_the_bindings_proof() {
-        use Binding::{PopDecrypt, PopEcdh, PopSign, PopSignPin, PopUnwrap, TokenAsserted};
+        use Binding::{HostPlaintext, PopDecrypt, PopEcdh, PopSign, PopSignPin, PopUnwrap, TokenAsserted};
         for (b, row) in [
             (PopSign, Some("pop-sign")),
             (PopSignPin, Some("pop-sign")),
@@ -878,6 +898,7 @@ pub(super) mod tests {
             (PopDecrypt, Some("pop-decrypt")),
             (PopUnwrap, Some("pop-unwrap")),
             (TokenAsserted, None),
+            (HostPlaintext, None),
         ] {
             assert_eq!(b.proof_name(), row, "{b}");
         }
