@@ -1,0 +1,9 @@
+# keys.lock for the privateKey/publicKey test: k pins sha256-AAAA, p sha256-AAAA, and c sha256-AAAA.
+version = 1
+[objects.k.ids]
+rfc7093m4 = "sha256-AAAA"
+[objects.p.ids]
+rfc7093m4 = "sha256-AAAA"
+[objects.c.ids]
+certhash = "sha256-CCCC"
+rfc7093m4 = "sha256-AAAA"
