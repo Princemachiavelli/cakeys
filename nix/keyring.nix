@@ -113,9 +113,9 @@ rec {
             ]);
           inherit (pick) spec token;
           # `pubkeyhash` is an input alias of rfc7093m4 (the lock only uses the scheme name).
-          # A certificate and the keys its `privateKey` and `publicKey` name share an rfc7093m4
-          # once the lock pins them (`lock.certificate-key`); a lock edited to say otherwise throws
-          # here.
+          # An object and the keys its `privateKey` and `publicKey` name (a certificate's keys, a
+          # public key's private half) share an rfc7093m4 once the lock pins them
+          # (`lock.same-key`); a lock edited to say otherwise throws here.
           id =
             let
               objects = cfg.objects or { };
@@ -133,7 +133,7 @@ rec {
               ) sameKey;
             in
             if differ != [ ] then
-              fail "the lock pins another rfc7093m4 for ${lib.concatStringsSep ", " differ}, and a certificate's `privateKey` or `publicKey` makes them one key (lock.certificate-key)"
+              fail "the lock pins another rfc7093m4 for ${lib.concatStringsSep ", " differ}, and keys.toml's `privateKey` or `publicKey` makes them one key (lock.same-key)"
             else
               ids // (if ids ? rfc7093m4 then { pubkeyhash = ids.rfc7093m4; } else { });
           requiredSystemFeatures = featuresOf pick.token;

@@ -818,7 +818,7 @@ let
       r.a.specs.c.origin == "adopt" && r.b.specNames == [ ]
     ))
     (run
-      "a certificate's privateKey and publicKey: key objects of their class, and the keyring throws on a lock of two keys"
+      "privateKey and publicKey: key objects of their class, on a certificate or a public key, and the keyring throws on a lock of two keys"
       (
         let
           pub = {
@@ -865,6 +865,16 @@ let
               cakeys = standIn;
             }).keyring.softhsm.objects;
           withPub = extra: valid ++ [ pub ] ++ extra;
+          # A public key that names its private half, and a lock that pins it to another key.
+          halves = valid ++ [ (lib.recursiveUpdate pub { objects.p.privateKey = "k"; }) ];
+          halvesKeyring =
+            pubKey:
+            (keysToml.eval {
+              modules = halves;
+              lock = builtins.toFile "keys.lock" (lockWith "sha256-AAAA" pubKey);
+              inherit pkgs;
+              cakeys = standIn;
+            }).keyring.softhsm.objects;
         in
         errorsOf both == ""
         && errorsOf (withPub [ (cert { publicKey = "p"; }) ]) == ""
@@ -907,6 +917,18 @@ let
         && fails (keyring "sha256-BBBB" "sha256-AAAA").k.id
         && fails (keyring "sha256-AAAA" "sha256-BBBB").c.id
         && (keyring "sha256-AAAA" "sha256-BBBB").k.id.rfc7093m4 == "sha256-AAAA"
+        && errorsOf halves == ""
+        && (halvesKeyring "sha256-AAAA").k.id.rfc7093m4 == "sha256-AAAA"
+        && fails (halvesKeyring "sha256-BBBB").k.id
+        && hasError "publicKey names the key of a certificate, and this is a CKO_PUBLIC_KEY" [
+          softhsm
+          (key { })
+          (lib.recursiveUpdate pub { objects.p.publicKey = "p"; })
+        ]
+        &&
+          hasError
+            "privateKey names the key of a certificate or of a public key, and this is a CKO_PRIVATE_KEY"
+            (valid ++ [ pub ] ++ [ { objects.k.privateKey = "k"; } ])
       )
     )
     (run "eval's keyring reads a lock: the ids, and `--lock` in the check" (

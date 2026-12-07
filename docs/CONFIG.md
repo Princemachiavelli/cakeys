@@ -215,12 +215,13 @@ keyType = "CKK_DES3"
 class = "CKO_CERTIFICATE"
 # A certificate takes a certificate type instead of a key type.
 certificateType = "CKC_X_509"
-# Optional: the key objects that the certificate certifies, each of the class in its name.
-# `lock` and `check` refuse a certificate whose subject key is not each named key (13, its
-# `rfc7093m4` is not the key's), whichever the lock pinned first. Naming both halves of a pair
-# holds them to one key. With a `pop-*` binding on the private key, this proves that the token
-# holds the private key the certificate names. Neither is part of the object's type. PIV's
-# Retired Key 1 is CKA_ID 05, which the `signing-piv` pair reads.
+# Optional: the key objects that the certificate certifies, each of the class in its name. A
+# CKO_PUBLIC_KEY object may name its private half the same way (`privateKey` only). `lock` and
+# `check` refuse a certificate whose subject key is not each named key (13, `lock.same-key`:
+# its `rfc7093m4` is not the key's), whichever the lock pinned first. Naming both halves of a
+# pair holds them to one key. With a `pop-*` binding on the private key, this proves that the
+# token holds the private key the certificate names. Neither is part of the object's type.
+# PIV's Retired Key 1 is CKA_ID 05, which the `signing-piv` pair reads.
 privateKey = "signing"
 
 [objects.release-note]
