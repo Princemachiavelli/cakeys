@@ -155,6 +155,7 @@ let
       nix = opt (sub {
         systemFeature = opt types.str "The Nix system feature a build requires for this token (default `<featurePrefix><name>`).";
         environment = opt (types.attrsOf types.str) "Environment variables a build needs to reach this token (`P11_KIT_SERVER_ADDRESS`, a variable that names a PIN file); the tools and the keyring's commands export them.";
+        placeAll = opt types.bool "Realise every spec that has a `nix.pair` on this token, with that pair. The rendered keys.toml has the pairs, and not this setting.";
       }) "Settings only the Nix library reads.";
     };
 
@@ -220,8 +221,12 @@ let
     migrate = opt (sub {
       noExport = opt types.bool "The object never leaves the tokens this spec realises it on.";
     }) "Settings only camigrate reads; not part of the spec digest.";
+    nix = opt (sub {
+      pair = opt (sub specTokenOptions) "The pair of this spec on every token with `nix.placeAll`, unless `tokens` has one for that token.";
+    }) "Settings only the Nix library reads; the rendered keys.toml has none of them.";
     tokens = mkOption {
       type = types.attrsOf (sub specTokenOptions);
+      default = { };
       description = "Where the object is realised, by token name.";
     };
   };
@@ -250,10 +255,41 @@ let
   };
 
   /**
+    placeSpecs data -> data
+
+    Each spec's `nix.pair` on every token with `nix.placeAll` (a pair in the spec's `tokens` wins),
+    and both settings removed, as cakeys reads no such field.
+  */
+  placeSpecs =
+    data:
+    let
+      tokens = data.tokens or { };
+      placingTokens = builtins.attrNames (lib.filterAttrs (_: tok: tok.nix.placeAll or false) tokens);
+      withoutNixField =
+        field: entry:
+        let
+          nix = removeAttrs (entry.nix or { }) [ field ];
+        in
+        removeAttrs entry [ "nix" ] // lib.optionalAttrs (nix != { }) { inherit nix; };
+      placed =
+        spec:
+        withoutNixField "pair" spec
+        // lib.optionalAttrs (spec ? nix.pair) {
+          tokens = lib.genAttrs placingTokens (_: spec.nix.pair) // spec.tokens or { };
+        };
+    in
+    data
+    // lib.optionalAttrs (data ? tokens) {
+      tokens = builtins.mapAttrs (_: withoutNixField "placeAll") tokens;
+    }
+    // lib.optionalAttrs (data ? specs) { specs = builtins.mapAttrs (_: placed) data.specs; };
+
+  /**
     render config -> keys.toml data
 
-    The evaluated options as keys.toml data: nulls and `_module` removed (pkcs11.render), and the
-    three tables left out when empty, as a file without them reads.
+    The evaluated options as keys.toml data: nulls and `_module` removed (pkcs11.render), the
+    specs placed (placeSpecs), and the three tables left out when empty, as a file without them
+    reads.
   */
   render =
     cfg:
@@ -267,7 +303,7 @@ let
         ]
         && v == { }
       )
-    ) (pkcs11.render cfg);
+    ) (placeSpecs (pkcs11.render cfg));
 
   # ── Checks over the rendered data ────────────────────────────────────────────────────
 
@@ -428,6 +464,7 @@ in
 {
   inherit
     module
+    placeSpecs
     render
     check
     checked
