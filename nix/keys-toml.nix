@@ -510,7 +510,8 @@ in
       };
       data = render evaluated.config;
       view = (import ./keyring.nix { inherit lib; }).make {
-        cfg = checked data;
+        cfg = data;
+        validate = checked;
         config = (pkgs.formats.toml { }).generate name (checked data);
         lock = lib.optionalAttrs (lock != null) (lib.importTOML lock);
         lockFile = lock;

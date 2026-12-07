@@ -10,12 +10,14 @@ in
 rec {
   /**
     make { cfg, config, lock ? { }, lockFile ? null, cakeys ? null, cakeysOf ? pkgs: pkgs.cakeys,
-           modules ? { }, featurePrefix ? "token-", pkgs ? null }
+           modules ? { }, featurePrefix ? "token-", pkgs ? null, validate ? cfg: cfg }
       -> { <object> = f; _tools; _keyring }
 
     `cfg` is keys.toml's data and `config` the file `check` passes; `lock` is keys.lock's data
     and `lockFile` the file passed as `--lock`, which this never reads (`null`: `--new-lock`).
     `cakeysOf pkgs` is the cakeys a command runs when it is given a package set and no cakeys.
+    `validate` returns keys.toml's data or throws: the SoftHSM token's config is validated after
+    its `sources` are in it, so `cfg` itself may lack the `migrate.file` that a source gives.
   */
   make =
     args@{
@@ -29,6 +31,7 @@ rec {
       modules ? { },
       featurePrefix ? "token-",
       pkgs ? null,
+      validate ? cfg: cfg,
     }:
     let
       inherit (import ./tools.nix { inherit lib; }) exports;
@@ -338,7 +341,7 @@ rec {
                 };
             };
           };
-          file = (pkgs.formats.toml { }).generate "keys.toml" testCfg;
+          file = (pkgs.formats.toml { }).generate "keys.toml" (validate testCfg);
           built =
             pkgs.runCommand "cakeys-softhsm-${t}"
               {
