@@ -479,6 +479,42 @@ in
   type = types.submodule module;
 
   /**
+    types.keyring, types.keyringObject
+
+    Option types for what eval gives, for a module that takes a keyring and its objects as
+    values (a signer's keyring and key): `keyring.<token>` or its `softhsm { }` (objects,
+    requiredSystemFeatures and shellSetup), and one of its `objects.<object>` (a spec on the
+    token, with its `uri` command). Neither copies the value; a definition must be one value.
+  */
+  types = {
+    keyring = types.mkOptionType {
+      name = "cakeysKeyring";
+      description = "a cakeys keyring (keysToml.eval's keyring.<token>, or its softhsm)";
+      descriptionClass = "noun";
+      check =
+        keyring:
+        builtins.isAttrs keyring
+        && !lib.isDerivation keyring
+        && keyring ? objects
+        && keyring ? requiredSystemFeatures
+        && builtins.isFunction (keyring.shellSetup or null);
+      merge = lib.mergeOneOption;
+    };
+    keyringObject = types.mkOptionType {
+      name = "cakeysKeyringObject";
+      description = "an object of a cakeys keyring (keyring.<token>.objects.<object>)";
+      descriptionClass = "noun";
+      check =
+        object:
+        builtins.isAttrs object
+        && !lib.isDerivation object
+        && object ? spec
+        && builtins.isFunction (object.uri or null);
+      merge = lib.mergeOneOption;
+    };
+  };
+
+  /**
     eval { modules, specialArgs ? { }, pkgs ?, cakeysOf ? pkgs: pkgs.cakeys, cakeys ? cakeysOf pkgs,
            name ? "keys.toml", lock ? }
       -> { config, options, value, errors, tools, keyring }
