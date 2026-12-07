@@ -535,7 +535,8 @@ in
       pkgs ? null,
       cakeysOf ?
         pkgs: pkgs.cakeys or (throw "cakeys: the package set has no cakeys; pass `cakeys` or `cakeysOf`"),
-      cakeys ? if pkgs == null then null else cakeysOf pkgs,
+      # Without pkgs, cakeysOf's throw: only what runs cakeys reads it.
+      cakeys ? cakeysOf pkgs,
       name ? "keys.toml",
       lock ? null,
     }:
