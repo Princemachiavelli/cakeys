@@ -184,12 +184,16 @@ struct Compared {
 /// model leaves it out. A replayed step that one of these checks refuses fails, because the model
 /// never refuses with that check. `every_lock_rule_is_modelled_or_left_out` requires every lock
 /// check to be either a rule of the model or listed here.
-const LEFT_OUT: [(Check, &str); 2] = [
+const LEFT_OUT: [(Check, &str); 3] = [
     (Check::LockImportIds, "the model leaves out imports: its runs have no `facts.origin`"),
     (
         Check::LockSameObject,
         "the model's keys.toml has no two specs of one object on one token under one locator, so no second spec \
          of the same token object is ever realised",
+    ),
+    (
+        Check::LockCertificateKey,
+        "the model's keys.toml has one key object and no certificate, so no certificate names a key",
     ),
 ];
 

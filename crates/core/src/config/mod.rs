@@ -20,8 +20,8 @@ mod spec;
 mod token;
 pub(crate) use check::is_name;
 use check::{
-    check_file_pairs, check_names, check_origins, check_scratch_slots, check_secret_files, check_token,
-    check_transport_keys, check_value_len, env_ref,
+    check_certificate_keys, check_file_pairs, check_names, check_origins, check_scratch_slots, check_secret_files,
+    check_token, check_transport_keys, check_value_len, env_ref,
 };
 pub use io::*;
 pub use lock::*;
@@ -40,6 +40,7 @@ pub struct Config {
     tokens: BTreeMap<String, TokenCfg>,
     objects: BTreeMap<String, Parsed>,
     object_migrate: BTreeMap<String, ObjectMigrateCfg>,
+    certificate_keys: BTreeMap<String, String>,
     specs: BTreeMap<String, SpecCfg>,
     profile_dirs: Vec<PathBuf>,
 }
@@ -76,6 +77,28 @@ impl Config {
     #[must_use]
     pub fn object_migrate(&self) -> &BTreeMap<String, ObjectMigrateCfg> {
         &self.object_migrate
+    }
+
+    /// Returns the key object that the certificate `object` certifies (`key` in its
+    /// `[objects.<o>]` table), if keys.toml names one. Like the `migrate` table, it is kept apart
+    /// from [`ObjectCfg`]: it relates two objects, and is no part of either's material.
+    #[must_use]
+    pub fn certificate_key(&self, object: &str) -> Option<&str> {
+        self.certificate_keys.get(object).map(String::as_str)
+    }
+
+    /// The objects whose `rfc7093m4` ID must be `object`'s: for a certificate, the key it names,
+    /// and for a key, every certificate that names it.
+    pub fn same_key_as<'a>(&'a self, object: &'a str) -> impl Iterator<Item = &'a str> {
+        self.certificate_keys.iter().filter_map(move |(cert, key)| {
+            if cert == object {
+                Some(key.as_str())
+            } else if key == object {
+                Some(cert.as_str())
+            } else {
+                None
+            }
+        })
     }
 
     /// The specs, by name (`[specs.<name>]`): an object's policy and the tokens on which it is
@@ -142,6 +165,8 @@ struct ObjectEntry {
     modulus_bits: Option<u64>,
     #[serde(default)]
     migrate: Option<ObjectMigrateCfg>,
+    #[serde(default)]
+    key: Option<String>,
 }
 
 impl std::fmt::Display for Encoding {
@@ -268,14 +293,18 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     // The type of every object is parsed, whether a spec uses the object or not.
     let mut objects = BTreeMap::new();
     let mut object_migrate = BTreeMap::new();
+    let mut certificate_keys = BTreeMap::new();
     for (name, o) in raw.objects {
-        let ObjectEntry { class, key_type, certificate_type, curve, value_len, modulus_bits, migrate } = o;
+        let ObjectEntry { class, key_type, certificate_type, curve, value_len, modulus_bits, migrate, key } = o;
         let mut cfg = ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits };
         cfg.canonicalize();
         let kind = cfg.kind().map_err(|e| e.prefixed(format_args!("{}: object '{name}'", path.display())))?;
         check_value_len(&cfg).map_err(|e| invalid(&format_args!("object '{name}': {e}")))?;
         if let Some(m) = migrate {
             object_migrate.insert(name.clone(), m);
+        }
+        if let Some(k) = key {
+            certificate_keys.insert(name.clone(), k);
         }
         objects.insert(name, Parsed { cfg, kind });
     }
@@ -325,7 +354,15 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
             }
         }
     }
-    let cfg = Config { tokens: raw.tokens, objects, object_migrate, specs: raw.specs, profile_dirs: raw.profile_dirs };
+    let cfg = Config {
+        tokens: raw.tokens,
+        objects,
+        object_migrate,
+        certificate_keys,
+        specs: raw.specs,
+        profile_dirs: raw.profile_dirs,
+    };
+    check_certificate_keys(&cfg).map_err(|e| invalid(&e))?;
     check_secret_files(&cfg).map_err(|e| invalid(&e))?;
     check_origins(&cfg).map_err(|e| invalid(&e))?;
     check_file_pairs(&cfg).map_err(|e| invalid(&e))?;
