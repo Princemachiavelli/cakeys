@@ -432,7 +432,15 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   `cakeysOf` (an argument of `keysToml.eval`, by default `pkgs: pkgs.cakeys`) picks that set's
   cakeys, and is also where eval's own `cakeys` comes from when it is not given.
 - **`environment`**: the token's `nix.environment`, an attribute set of strings.
-- **`softhsm { softhsm ? pkgs.softhsm, setup ? "", pin ? "1234", sources ? { } }`**: the token built on SoftHSM
+- **`tokenLabel`, `module`, `pinFile`**: the token's own settings (null when unset), as keys.toml
+  gives them, so a `$NAME` stays a reference. **`requiredSystemFeatures`**: the token's feature
+  (`nix.systemFeature`, by default `<featurePrefix><token>`), for a consumer derivation.
+- **`shellSetup pkgs`**: shell that exports `OPENSSL_CONF` (the openssl.cnf of
+  `lib.keysToml.opensslConf` for the token, with `pkcs11-provider` of `pkgs`, when the token has
+  a `module`) and the token's `environment`. An `OPENSSL_CONF` in `environment` wins, for a
+  token that needs another provider. A consumer derivation runs it before its programs use the
+  token.
+- **`softhsm { softhsm ? pkgs.softhsm, setup ? "", pin ? "1234", sources ? { }, environment ? { } }`**: the token built on SoftHSM
   for tests. Its keys are throwaway, since they live in the store, and so is `pin`: the config
   reads it from a store file, `pinFile`, because a URI's `pin-source` names a file. The build
   runs `cakeys create`, `camigrate import`, `setup` (shell that makes the `adopt` objects, given
@@ -447,7 +455,10 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   `softhsm2.conf` and exports `SOFTHSM2_CONF`, `CAKEYS_TEST_PIN` and
   `CAKEYS_ALLOW_NIX_STORE_KEYS`; it sources nothing, so shellcheck reads it) and `checkedBy
   cakeys` (the same keyring, checked by another cakeys, without rebuilding the token). Its
-  `objects` commands also export `CAKEYS_ALLOW_NIX_STORE_KEYS`. Only `check` reads the built
+  `shellSetup pkgs` is `tokenSetup "$PWD"` and then the keyring's own. Its `environment` is the
+  argument, which takes the place of the real token's `nix.environment` (that names the device):
+  its `shellSetup` and its `objects` commands export it, and the commands also export
+  `CAKEYS_ALLOW_NIX_STORE_KEYS`. Only `check` reads the built
   lock: `id` is empty and `type` is keys.toml's.
 
 ### Pseudo-FOD check

@@ -557,6 +557,59 @@ let
           B = "$c";
         } == "# shellcheck disable=SC2016\nexport A='a b'\n# shellcheck disable=SC2016\nexport B='$c'\n"
     ))
+    (run "a keyring names its token, and its shellSetup exports OPENSSL_CONF and then the environment" (
+      let
+        keyring = (toolsWith standIn).eval.keyring.t;
+        setup = keyring.shellSetup pkgs;
+        ownConf =
+          (keysToml.eval {
+            modules = [
+              (lib.importTOML ./provision.toml)
+              { tokens.t.nix.environment.OPENSSL_CONF = "/own.cnf"; }
+            ];
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring.t.shellSetup
+            pkgs;
+        withoutModule =
+          (keysToml.eval {
+            modules = [ { tokens.m.tokenLabel = "m"; } ];
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring.m;
+      in
+      keyring.tokenLabel == "tools #1"
+      && keyring.module == "$TOOLS_TEST_MODULE"
+      && keyring.pinFile == "$TOOLS_TEST_PIN"
+      && keyring.requiredSystemFeatures == [ "token-t" ]
+      && lib.hasPrefix "# shellcheck disable=SC2016\nexport OPENSSL_CONF=/nix/store/" setup
+      && lib.hasSuffix ((import ../../tools.nix { inherit lib; }).exports keyring.environment) setup
+      && lib.hasInfix "export OPENSSL_CONF=/own.cnf\n" ownConf
+      && !lib.hasInfix "-openssl.conf" ownConf
+      && withoutModule.module == null
+      && !lib.hasInfix "OPENSSL_CONF" (withoutModule.shellSetup pkgs)
+    ))
+    (run "a SoftHSM keyring's shellSetup sets the token up, and exports its own environment only" (
+      let
+        token =
+          (keysToml.eval {
+            modules = [
+              softhsmKeys
+              { tokens.hsm.nix.environment.REAL_DEVICE = "/dev/hsm"; }
+            ];
+            inherit pkgs;
+            cakeys = standIn;
+          }).keyring.hsm.softhsm
+            { environment.TEST_TOKEN_LABEL = "hsm #1"; };
+        setup = token.shellSetup pkgs;
+      in
+      lib.hasPrefix (token.tokenSetup "$PWD") setup
+      && lib.hasInfix "export OPENSSL_CONF=" setup
+      && lib.hasInfix "export TEST_TOKEN_LABEL='hsm #1'" setup
+      && !lib.hasInfix "REAL_DEVICE" setup
+      && token.environment == { TEST_TOKEN_LABEL = "hsm #1"; }
+      && token.requiredSystemFeatures == [ ]
+    ))
     (run "shortName strips the prefix of a formal name and lowercases the rest" (
       pkcs11.shortName "CKK_GENERIC_SECRET" == "generic_secret"
       && pkcs11.shortName "CKA_SIGN" == "sign"
