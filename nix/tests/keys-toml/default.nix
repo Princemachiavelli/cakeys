@@ -522,6 +522,12 @@ let
           cakeys = standIn;
         }
       )
+      && lib.hasSuffix "-t-k-certificate" (
+        object.certificate {
+          inherit pkgs;
+          cakeys = standIn;
+        }
+      )
       && lib.hasSuffix "-t-k-uri" (
         object.uri {
           pkgs = pkgs // {
