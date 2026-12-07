@@ -20,7 +20,7 @@ mod spec;
 mod token;
 pub(crate) use check::is_name;
 use check::{
-    check_certificate_keys, check_file_pairs, check_names, check_origins, check_scratch_slots, check_secret_files,
+    check_file_pairs, check_named_keys, check_names, check_origins, check_scratch_slots, check_secret_files,
     check_token, check_transport_keys, check_value_len, env_ref,
 };
 pub use io::*;
@@ -40,19 +40,19 @@ pub struct Config {
     tokens: BTreeMap<String, TokenCfg>,
     objects: BTreeMap<String, Parsed>,
     object_migrate: BTreeMap<String, ObjectMigrateCfg>,
-    certificate_keys: BTreeMap<String, CertifiedKeys>,
+    named_keys: BTreeMap<String, NamedKeys>,
     specs: BTreeMap<String, SpecCfg>,
     profile_dirs: Vec<PathBuf>,
 }
 
-/// The key objects that a certificate object names (`privateKey`, `publicKey`).
+/// The key objects that an object names as carrying its public key (`privateKey`, `publicKey`).
 #[derive(Debug)]
-struct CertifiedKeys {
+struct NamedKeys {
     private_key: Option<String>,
     public_key: Option<String>,
 }
 
-impl CertifiedKeys {
+impl NamedKeys {
     /// Each named key with the class that its field names.
     fn iter(&self) -> impl Iterator<Item = (ObjectClass, &str)> {
         [(ObjectClass::PrivateKey, &self.private_key), (ObjectClass::PublicKey, &self.public_key)]
@@ -95,24 +95,23 @@ impl Config {
         &self.object_migrate
     }
 
-    /// The key objects that the certificate `object` certifies (`privateKey` and `publicKey` in
-    /// its `[objects.<o>]` table), with the class each field names. Like the `migrate` table, they
-    /// are kept apart from [`ObjectCfg`]: they relate two objects, and are no part of either's
-    /// material.
-    pub fn certified_keys(&self, object: &str) -> impl Iterator<Item = (ObjectClass, &str)> {
-        self.certificate_keys.get(object).into_iter().flat_map(CertifiedKeys::iter)
+    /// The key objects that `object` names as carrying its public key (`privateKey` and
+    /// `publicKey` in its `[objects.<o>]` table: a certificate's keys, or a public key's private
+    /// half), with the class each field names. Like the `migrate` table, they are kept apart from
+    /// [`ObjectCfg`]: they relate two objects, and are no part of either's material.
+    pub fn named_keys(&self, object: &str) -> impl Iterator<Item = (ObjectClass, &str)> {
+        self.named_keys.get(object).into_iter().flat_map(NamedKeys::iter)
     }
 
-    /// The objects whose `rfc7093m4` ID must be `object`'s: for a certificate, the keys it names,
-    /// and for a key, every certificate that names it. A key pair that the certificate names both
-    /// halves of is held together through the certificate.
+    /// The objects whose `rfc7093m4` ID must be `object`'s: the keys that it names, and every
+    /// object that names it. Two keys that one certificate names are held together through it.
     pub fn same_key_as<'a>(&'a self, object: &'a str) -> impl Iterator<Item = &'a str> {
-        self.certificate_keys.iter().flat_map(move |(cert, keys)| {
+        self.named_keys.iter().flat_map(move |(namer, keys)| {
             keys.iter().filter_map(move |(_, key)| {
-                if cert == object {
+                if namer == object {
                     Some(key)
                 } else if key == object {
-                    Some(cert.as_str())
+                    Some(namer.as_str())
                 } else {
                     None
                 }
@@ -314,7 +313,7 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     // The type of every object is parsed, whether a spec uses the object or not.
     let mut objects = BTreeMap::new();
     let mut object_migrate = BTreeMap::new();
-    let mut certificate_keys = BTreeMap::new();
+    let mut named_keys = BTreeMap::new();
     for (name, o) in raw.objects {
         let ObjectEntry {
             class,
@@ -335,7 +334,7 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
             object_migrate.insert(name.clone(), m);
         }
         if private_key.is_some() || public_key.is_some() {
-            certificate_keys.insert(name.clone(), CertifiedKeys { private_key, public_key });
+            named_keys.insert(name.clone(), NamedKeys { private_key, public_key });
         }
         objects.insert(name, Parsed { cfg, kind });
     }
@@ -389,11 +388,11 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
         tokens: raw.tokens,
         objects,
         object_migrate,
-        certificate_keys,
+        named_keys,
         specs: raw.specs,
         profile_dirs: raw.profile_dirs,
     };
-    check_certificate_keys(&cfg).map_err(|e| invalid(&e))?;
+    check_named_keys(&cfg).map_err(|e| invalid(&e))?;
     check_secret_files(&cfg).map_err(|e| invalid(&e))?;
     check_origins(&cfg).map_err(|e| invalid(&e))?;
     check_file_pairs(&cfg).map_err(|e| invalid(&e))?;

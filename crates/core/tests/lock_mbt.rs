@@ -191,10 +191,7 @@ const LEFT_OUT: [(Check, &str); 3] = [
         "the model's keys.toml has no two specs of one object on one token under one locator, so no second spec \
          of the same token object is ever realised",
     ),
-    (
-        Check::LockCertificateKey,
-        "the model's keys.toml has one key object and no certificate, so no certificate names a key",
-    ),
+    (Check::LockSameKey, "the model's keys.toml has one key object, so no object names a key"),
 ];
 
 /// Returns the model's rule for the refusal `e` of `reconcile`, derived from the check that the
