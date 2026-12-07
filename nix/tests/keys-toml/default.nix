@@ -559,6 +559,24 @@ let
           B = "$c";
         } == "# shellcheck disable=SC2016\nexport A='a b'\n# shellcheck disable=SC2016\nexport B='$c'\n"
     ))
+    (run "the keyring option types take eval's keyring, its SoftHSM token and their objects" (
+      let
+        evaluated = keysToml.eval {
+          modules = [ softhsmKeys ];
+          inherit pkgs;
+          cakeys = standIn;
+        };
+        keyring = evaluated.keyring.hsm;
+        token = keyring.softhsm { };
+      in
+      keysToml.types.keyring.check keyring
+      && keysToml.types.keyring.check token
+      && keysToml.types.keyringObject.check keyring.objects.made
+      && keysToml.types.keyringObject.check token.objects.made
+      && !keysToml.types.keyring.check { objects = { }; }
+      && !keysToml.types.keyring.check keyring.objects.made
+      && !keysToml.types.keyringObject.check keyring.specs.made.locator
+    ))
     (run "a keyring names its token, and its shellSetup exports OPENSSL_CONF and then the environment" (
       let
         keyring = (toolsWith standIn).eval.keyring.t;
