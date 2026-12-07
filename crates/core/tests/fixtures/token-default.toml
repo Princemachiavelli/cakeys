@@ -1,0 +1,88 @@
+# Specs that name no token but give a tokenDefault, on a host whose tokens place the defaults
+# (docs/CONFIG.md, "Token defaults"). token-default.pairs.toml is the pairs this expands to, and
+# both cakeys (crates/core/tests/token_default.rs) and the Nix library
+# (nix/tests/keys-toml/default.nix) must expand it to exactly those.
+
+[tokens.tpm]
+tokenLabel = "tpm"
+createDefaults = true
+
+[tokens.softhsm]
+tokenLabel = "softhsm"
+placeDefaults = true
+
+# Places no defaults: only the pairs that a spec writes for it.
+[tokens.yubikey]
+tokenLabel = "yubikey"
+
+[objects.web-tls]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_EC"
+curve = "secp256r1"
+
+[objects.web-ca]
+class = "CKO_CERTIFICATE"
+certificateType = "CKC_X_509"
+
+[objects.kek]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_AES"
+valueLen = 32
+
+[objects.trusted-kek]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_AES"
+valueLen = 32
+
+[objects.born]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_EC"
+curve = "secp256r1"
+migrate = { file = "born.pem" }
+
+[objects.legacy]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_EC"
+curve = "secp256r1"
+
+# Created on tpm, imported on softhsm, and adopted on yubikey, whose pair writes only its origin.
+[specs.web-tls]
+object = "web-tls"
+attributes = { CKA_SIGN = true }
+tokenDefault = { locator = { CKA_LABEL = "web-tls" }, origin = "import" }
+tokens.yubikey = { origin = "adopt" }
+
+# The same key's public half, adopted without a login: never created, even on tpm.
+[specs.web-tls-public]
+object = "web-tls"
+tokenDefault = { locator = { CKA_LABEL = "web-tls" }, publicOnly = true }
+
+# A certificate is never created, so tpm keeps the default's origin (none: adopted).
+[specs.web-ca]
+object = "web-ca"
+tokenDefault = { locator = { CKA_LABEL = "web-ca" } }
+
+# softhsm's pair replaces the whole locator and keeps the default's origin.
+[specs.kek]
+object = "kek"
+attributes = { CKA_ENCRYPT = true, CKA_DECRYPT = true }
+tokenDefault = { locator = { CKA_LABEL = "kek" }, origin = "import" }
+tokens.softhsm = { locator = { CKA_ID = "0a" } }
+
+# CKA_TRUSTED is set by the security officer, never at generation: imported on tpm too.
+[specs.trusted-kek]
+object = "trusted-kek"
+attributes = { CKA_WRAP = true, CKA_TRUSTED = true }
+tokenDefault = { locator = { CKA_LABEL = "trusted-kek" }, origin = "import" }
+
+# Born in its file, so never created on a token: every token reads the file.
+[specs.born]
+object = "born"
+attributes = { CKA_SIGN = true }
+tokenDefault = { locator = { CKA_LABEL = "born" }, origin = "file" }
+
+# Without a tokenDefault, a spec is as written, on every token.
+[specs.legacy]
+object = "legacy"
+attributes = { CKA_SIGN = true }
+tokens.tpm = { locator = { CKA_LABEL = "legacy" }, origin = "adopt" }

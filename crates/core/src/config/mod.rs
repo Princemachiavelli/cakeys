@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 mod address;
 mod check;
+mod default;
 mod io;
 mod lock;
 mod object;
@@ -159,7 +160,7 @@ struct RawConfig {
     #[serde(default)]
     objects: BTreeMap<String, ObjectEntry>,
     #[serde(default)]
-    specs: BTreeMap<String, SpecCfg>,
+    specs: BTreeMap<String, default::RawSpec>,
     #[serde(default, rename = "profileDirs")]
     profile_dirs: Vec<PathBuf>,
 }
@@ -397,14 +398,14 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
             }
         }
     }
-    let cfg = Config {
-        tokens: raw.tokens,
-        objects,
-        object_migrate,
-        named_keys,
-        specs: raw.specs,
-        profile_dirs: raw.profile_dirs,
-    };
+    // Each spec's `tokenDefault` is expanded into its pairs before any rule runs, so the rules
+    // check the pairs as if they had been written by hand. An error that names a pair the
+    // expansion made says what made it.
+    let has_file = |object: &str| object_migrate.get(object).is_some_and(|m| m.file.is_some());
+    let default::Expanded { specs, notes } =
+        default::expand(raw.specs, &raw.tokens, &objects, &has_file).map_err(|e| invalid(&e))?;
+    let invalid = |e: &dyn std::fmt::Display| invalid(&default::annotate(&notes, &e.to_string()));
+    let cfg = Config { tokens: raw.tokens, objects, object_migrate, named_keys, specs, profile_dirs: raw.profile_dirs };
     check_named_keys(&cfg).map_err(|e| invalid(&e))?;
     check_secret_files(&cfg).map_err(|e| invalid(&e))?;
     check_origins(&cfg).map_err(|e| invalid(&e))?;

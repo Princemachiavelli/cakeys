@@ -102,6 +102,8 @@ let
     CKO_DATA = common;
   };
 
+  inherit (import ./token-default.nix { inherit lib; }) expand;
+
   # `[A-Za-z0-9][A-Za-z0-9_-]*` (crates/core/src/config/check.rs `is_name`).
   isName = n: builtins.match "[A-Za-z0-9][A-Za-z0-9_-]*" n != null;
 
@@ -143,6 +145,8 @@ let
       tokenLabel = opt types.str "`CK_TOKEN_INFO.label`: selects the module's token. Every token but a file token has one.";
       directory = opt types.str "Makes this a file token (docs/FILE.md, \"File tokens\"): the directory, or `$NAME`, that holds its objects' files. It has no module, label or PIN.";
       hostPlaintext = opt types.bool "A file token's private files (a private key, a private data object) may be read as plaintext on the host.";
+      placeDefaults = opt types.bool "Realise every spec that has a `tokenDefault` on this token, with that pair (docs/CONFIG.md, \"Token defaults\").";
+      createDefaults = opt types.bool "Place the defaults, and create the keys among them here: a placed pair without an origin of its own says `create` when its object can be created. At most one token.";
       pinFile = secretFile "A file holding the user PIN, or `$NAME`. Without it and `pinEnv`, the token is used without a login.";
       provider = opt types.str "The provider or module profile family (`tpm2-pkcs11`, `softhsm`, ...); detected from `C_GetInfo` when unset.";
       moduleProfile = opt types.str "One module profile by full name (`aws-cloudhsm/5.18+hsm2m-non-fips`), for profiles that tie on `C_GetInfo`.";
@@ -160,7 +164,6 @@ let
       nix = opt (sub {
         systemFeature = opt types.str "The Nix system feature a build requires for this token (default `<featurePrefix><name>`).";
         environment = opt (types.attrsOf types.str) "Environment variables a build needs to reach this token (`P11_KIT_SERVER_ADDRESS`, a variable that names a PIN file); the tools and the keyring's commands export them.";
-        placeAll = opt types.bool "Realise every spec that has a `nix.pair` on this token, with that pair. The rendered keys.toml has the pairs, and not this setting.";
       }) "Settings only the Nix library reads.";
     };
 
@@ -194,16 +197,18 @@ let
 
   # ── Specs: [specs.<name>] ────────────────────────────────────────────────────────────
 
+  # Every field is optional: a pair takes what it leaves out from its spec's `tokenDefault`, and
+  # the checks require a locator once it is filled in.
   specTokenOptions = {
-    locator = mkOption {
-      # lib.pkcs11's locator, and on a file token the object's file instead.
-      type = types.submoduleWith {
-        modules = pkcs11.types.locator.getSubModules ++ [
-          { options.file = opt types.str "On a file token: the object's file, relative to its directory."; }
-        ];
-      };
-      description = "Where the object is on this token: `CKA_LABEL`, `CKA_ID` (hex) or both; on a file token, its `file`.";
-    };
+    # lib.pkcs11's locator, and on a file token the object's file instead.
+    locator =
+      opt
+        (types.submoduleWith {
+          modules = pkcs11.types.locator.getSubModules ++ [
+            { options.file = opt types.str "On a file token: the object's file, relative to its directory."; }
+          ];
+        })
+        "Where the object is on this token: `CKA_LABEL`, `CKA_ID` (hex) or both; on a file token, its `file`.";
     origin = opt (types.enum
       [
         "create"
@@ -233,9 +238,7 @@ let
     migrate = opt (sub {
       noExport = opt types.bool "The object never leaves the tokens this spec realises it on.";
     }) "Settings only camigrate reads; not part of the spec digest.";
-    nix = opt (sub {
-      pair = opt (sub specTokenOptions) "The pair of this spec on every token with `nix.placeAll`, unless `tokens` has one for that token.";
-    }) "Settings only the Nix library reads; the rendered keys.toml has none of them.";
+    tokenDefault = opt (sub specTokenOptions) "The pair on every token with `placeDefaults` or `createDefaults`, and the base of each pair in `tokens`, which replaces the fields it writes (docs/CONFIG.md, \"Token defaults\").";
     tokens = mkOption {
       type = types.attrsOf (sub specTokenOptions);
       default = { };
@@ -267,55 +270,37 @@ let
   };
 
   /**
-    placeSpecs data -> data
-
-    Each spec's `nix.pair` on every token with `nix.placeAll` (a pair in the spec's `tokens` wins),
-    and both settings removed, as cakeys reads no such field.
-  */
-  placeSpecs =
-    data:
-    let
-      tokens = data.tokens or { };
-      placingTokens = builtins.attrNames (lib.filterAttrs (_: tok: tok.nix.placeAll or false) tokens);
-      withoutNixField =
-        field: entry:
-        let
-          nix = removeAttrs (entry.nix or { }) [ field ];
-        in
-        removeAttrs entry [ "nix" ] // lib.optionalAttrs (nix != { }) { inherit nix; };
-      placed =
-        spec:
-        withoutNixField "pair" spec
-        // lib.optionalAttrs (spec ? nix.pair) {
-          tokens = lib.genAttrs placingTokens (_: spec.nix.pair) // spec.tokens or { };
-        };
-    in
-    data
-    // lib.optionalAttrs (data ? tokens) {
-      tokens = builtins.mapAttrs (_: withoutNixField "placeAll") tokens;
-    }
-    // lib.optionalAttrs (data ? specs) { specs = builtins.mapAttrs (_: placed) data.specs; };
-
-  /**
     render config -> keys.toml data
 
-    The evaluated options as keys.toml data: nulls and `_module` removed (pkcs11.render), the
-    specs placed (placeSpecs), and the three tables left out when empty, as a file without them
-    reads.
+    The evaluated options as keys.toml data: nulls and `_module` removed (pkcs11.render), and the
+    three tables and a spec's `tokens` left out when empty, as a file without them reads. A `tokenDefault` and the
+    tokens that place it stay as written: cakeys expands them when it loads the file, and what
+    reads pairs here reads them through `expand`.
   */
   render =
     cfg:
-    lib.filterAttrs (
-      n: v:
-      !(
-        builtins.elem n [
-          "tokens"
-          "objects"
-          "specs"
-        ]
-        && v == { }
+    let
+      data = pkcs11.render cfg;
+      # A spec that only gives a tokenDefault writes no tokens, and cakeys reads it so.
+      withoutEmptyPairs =
+        spec: if spec.tokens or null == { } then removeAttrs spec [ "tokens" ] else spec;
+    in
+    lib.filterAttrs
+      (
+        n: v:
+        !(
+          builtins.elem n [
+            "tokens"
+            "objects"
+            "specs"
+          ]
+          && v == { }
+        )
       )
-    ) (placeSpecs (pkcs11.render cfg));
+      (
+        data
+        // lib.optionalAttrs (data ? specs) { specs = builtins.mapAttrs (_: withoutEmptyPairs) data.specs; }
+      );
 
   # ── Checks over the rendered data ────────────────────────────────────────────────────
 
@@ -324,7 +309,9 @@ let
     let
       tokens = value.tokens or { };
       objects = value.objects or { };
-      specs = value.specs or { };
+      # The pairs as cakeys expands them; the shorthand's own rules are checked on `value`.
+      specs = (expand value).specs or { };
+      creators = builtins.attrNames (lib.filterAttrs (_: t: t.createDefaults or false) tokens);
       at = where: map (e: "${where}: ${e}");
       nameErrors =
         table: names:
@@ -426,6 +413,9 @@ let
             )
           )
           ++ lib.concatLists (lib.mapAttrsToList (pairErrors o) (spec.tokens or { }))
+          ++
+            lib.optional ((spec.tokenDefault.locator.file or null) != null)
+              "tokenDefault's locator names a file, which only a file token has, and a file token never places defaults"
         );
 
       pairErrors =
@@ -445,7 +435,9 @@ let
         at "tokens.${t}" (
           lib.optional (!(tokens ? ${t})) "token ${builtins.toJSON t} is not in [tokens]"
           ++ (
-            if file == null then
+            if !(p ? locator) then
+              [ "a pair needs a locator, and neither the pair nor the spec's tokenDefault gives one" ]
+            else if file == null then
               pkcs11.checkLocator p.locator
               ++ lib.optional onFiles "a file token's locator names a file: locator.file"
             else
@@ -528,6 +520,9 @@ let
             if tok ? directory then
               lib.optional (pkcs11Fields != [ ])
                 "a file token (directory) holds files, so ${lib.concatStringsSep ", " pkcs11Fields} does not apply"
+              ++
+                lib.optional ((tok.placeDefaults or false) || (tok.createDefaults or false))
+                  "a file token's pairs name its files, so placeDefaults and createDefaults do not apply; list its pairs under each spec's tokens"
             else
               lib.optional (!(tok ? tokenLabel)) "tokenLabel is required (a file token has a directory instead)"
               ++ lib.optional (tok.hostPlaintext or false) "hostPlaintext is a file token's setting (directory)"
@@ -548,7 +543,10 @@ let
     ++ lib.concatLists (lib.mapAttrsToList tokenErrors tokens)
     ++ lib.concatLists (lib.mapAttrsToList objectErrors objects)
     ++ lib.concatLists (lib.mapAttrsToList specErrors specs)
-    ++ birthErrors;
+    ++ birthErrors
+    ++
+      lib.optional (builtins.length creators > 1)
+        "tokens.{${lib.concatStringsSep "," creators}}: createDefaults on several tokens would create each defaulted key on each; keep it on one";
 
   # The data, or a throw listing every error.
   checked =
@@ -564,7 +562,7 @@ in
 {
   inherit
     module
-    placeSpecs
+    expand
     render
     check
     checked
@@ -708,7 +706,7 @@ in
     }:
     let
       read = x: if builtins.isAttrs x then x else lib.importTOML x;
-      cfg = read keys;
+      cfg = expand (read keys);
       lk = if lock == null then { } else read lock;
       fail = msg: throw "keysToml.uri: '${spec}' on '${token}': ${msg}";
       s = cfg.specs.${spec} or (fail "no spec '${spec}' in keys.toml");
