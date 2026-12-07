@@ -546,14 +546,16 @@ let
       )
       # eval's own cakeys, which its checks run, is cakeysOf's of pkgs; without pkgs, a check
       # has none.
-      && lib.hasPrefix "/cakeys/bin/cakeys " (
-        (keysToml.eval {
-          modules = [ (lib.importTOML ./provision.toml) ];
-          pkgs = withStandInCakeys;
-          cakeysOf = p: p.standInCakeys;
-        }).keyring.t.specs.k.check
-      )
-      && fails (keysToml.eval { modules = [ (lib.importTOML ./provision.toml) ]; }).keyring.t.specs.k.check
+      &&
+        lib.hasPrefix "/cakeys/bin/cakeys "
+          (keysToml.eval {
+            modules = [ (lib.importTOML ./provision.toml) ];
+            pkgs = withStandInCakeys;
+            cakeysOf = p: p.standInCakeys;
+          }).keyring.t.specs.k.check
+      &&
+        fails
+          (keysToml.eval { modules = [ (lib.importTOML ./provision.toml) ]; }).keyring.t.specs.k.check
       &&
         object.uriWithoutQuery {
           inherit pkgs;
