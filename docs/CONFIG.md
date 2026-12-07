@@ -175,7 +175,8 @@ soCredentialFile = "/run/secrets/piv-mgm"
 # and adopt it: cakeys only reads it, with `check`, `lock` and `resolve`, and computes the IDs a
 # PKCS#11 object of the same material gives. A private key, or a data object that is not declared
 # public, is read as plaintext on the host, so it needs `hostPlaintext = true` here (17
-# otherwise), and its file may not be in /nix/store. A secret key is never on a file token.
+# otherwise), and its file may not be in /nix/store. A secret key is never on a file token. A
+# key that the host should generate belongs on a softhsm or kryoptic token instead.
 [tokens.etc]
 directory = "/etc/cakeys"
 # hostPlaintext = true
