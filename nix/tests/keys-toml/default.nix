@@ -528,6 +528,14 @@ let
         }
       )
       && fails (object.uri { inherit pkgs; })
+      && lib.hasSuffix "-t-k-uri" (
+        (keysToml.eval {
+          modules = [ (lib.importTOML ./provision.toml) ];
+          pkgs = withStandInCakeys;
+          cakeysOf = p: p.standInCakeys;
+        }).keyring.t.objects.k.uri
+          { pkgs = withStandInCakeys; }
+      )
       &&
         object.uriWithoutQuery {
           inherit pkgs;
@@ -1490,6 +1498,9 @@ let
     caprobe = "/caprobe";
   };
   tools = toolsWith cakeys;
+  withStandInCakeys = pkgs // {
+    standInCakeys = standIn;
+  };
   # A token's SoftHSM test token (nix/keyring.nix), with one object of each origin it makes: a
   # key `create` makes, one camigrate imports from its file, and one `setup` puts there. The
   # token's settings name a real device, which the test token replaces.
