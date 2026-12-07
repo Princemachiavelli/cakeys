@@ -515,9 +515,16 @@ tests = ["a_login_the_session_does_not_show_is_unavailable"]
 [claim.pop-sign-pin-is-recorded]
 doc = "docs/DESIGN.md"
 heading = "3.6 Proof of possession (`binding`)"
-says = "is recorded, never configured"
+says = "`pop-sign-pin` is recorded, never configured"
 desc = "`binding = \"pop-sign-pin\"` in keys.toml is invalid (17)."
 tests = ["attributes_are_validated_per_class"]
+
+[claim.host-plaintext-is-recorded]
+doc = "docs/DESIGN.md"
+heading = "3.6 Proof of possession (`binding`)"
+says = "`host-plaintext` is recorded, never configured"
+desc = "A file token's private key records `host-plaintext`, and `binding = \"host-plaintext\"` in keys.toml is invalid (17)."
+tests = ["a_binding_fits_its_key_and_usage_or_is_refused", "a_file_token_pins_what_a_pkcs11_token_pins"]
 
 [claim.binding-never-weakens]
 doc = "docs/DESIGN.md"

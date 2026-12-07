@@ -1128,6 +1128,162 @@ let
         { tokens.softhsm.tokenSerial = lib.fixedWidthString 17 "s" ""; }
       ]
     ))
+    (run "a file token's pairs are files it adopts, and its uri is the file" (
+      let
+        files.tokens.files = {
+          directory = "/etc/cakeys/";
+          hostPlaintext = true;
+        };
+        cert.objects.c = {
+          class = "CKO_CERTIFICATE";
+          certificateType = "CKC_X_509";
+        };
+        certOn = locator: extra: {
+          specs.c = {
+            object = "c";
+            tokens.files = {
+              inherit locator;
+            }
+            // extra;
+          };
+        };
+        ok = [
+          files
+          cert
+          (certOn { file = "web.pem"; } { })
+        ];
+        v = (keysToml.eval { modules = ok; }).value;
+        uri =
+          extra:
+          keysToml.uri (
+            {
+              keys = v;
+              spec = "c";
+              token = "files";
+            }
+            // extra
+          );
+        keyOn = token: {
+          specs.s = {
+            object = "k";
+            attributes.CKA_SIGN = true;
+            tokens.${token} = {
+              locator.file = "k.pem";
+              origin = "adopt";
+            };
+          };
+        };
+      in
+      errorsOf ok == ""
+      && v.specs.c.tokens.files.locator == { file = "web.pem"; }
+      && v.tokens.files == files.tokens.files
+      &&
+        (keysToml.eval {
+          pkgs = withStandInCakeys;
+          modules = ok;
+        }).keyring.files.specs.c.locator == {
+          file = "web.pem";
+        }
+      && uri { } == "/etc/cakeys/web.pem"
+      && fails (uri {
+        modulePath = true;
+      })
+      &&
+        errorsOf [
+          files
+          (key { })
+          (keyOn "files")
+        ] == ""
+      && hasError "set hostPlaintext = true" [
+        { tokens.files.directory = "/d"; }
+        (key { })
+        (keyOn "files")
+      ]
+      && hasError "a file token's locator names a file" [
+        files
+        cert
+        (certOn { CKA_LABEL = "c"; } { })
+      ]
+      && hasError "never both" [
+        files
+        cert
+        (certOn {
+          file = "a";
+          CKA_LABEL = "c";
+        } { })
+      ]
+      && hasError "cakeys never writes a file token's files" [
+        files
+        cert
+        (certOn { file = "a"; } { origin = "import"; })
+      ]
+      && hasError "this token is a PKCS#11 token" [
+        softhsm
+        (key { })
+        (keyOn "softhsm")
+      ]
+      && hasError "so tokenLabel does not apply" [
+        {
+          tokens.files = {
+            directory = "/d";
+            tokenLabel = "x";
+          };
+        }
+      ]
+      && hasError "tokenLabel is required" [ { tokens.t.module = "/m.so"; } ]
+      && hasError "hostPlaintext is a file token's setting" [
+        {
+          tokens.t = {
+            tokenLabel = "t";
+            hostPlaintext = true;
+          };
+        }
+      ]
+      # Each of publicOnly, binding and attestation is refused alone.
+      &&
+        lib.all
+          (
+            extra:
+            hasError "a file has none" [
+              files
+              (key { })
+              {
+                specs.s = {
+                  object = "k";
+                  attributes.CKA_SIGN = true;
+                  tokens.files = {
+                    locator.file = "k.pem";
+                    origin = "adopt";
+                  }
+                  // extra;
+                };
+              }
+            ]
+          )
+          [
+            { publicOnly = true; }
+            { binding = "token-asserted"; }
+            { attestation = true; }
+          ]
+      && hasError "a secret key stays on a PKCS#11 token" [
+        files
+        {
+          objects.k = {
+            class = "CKO_SECRET_KEY";
+            keyType = "CKK_AES";
+            valueLen = 32;
+          };
+        }
+        (keyOn "files")
+      ]
+      && fails (
+        keysToml.uri {
+          keys = lib.recursiveUpdate v { tokens.files.directory = "$KEYS"; };
+          spec = "c";
+          token = "files";
+        }
+      )
+    ))
     (run "a keys.toml with an error throws when its value is read" (
       fails
         (keysToml.eval {

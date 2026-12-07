@@ -38,6 +38,25 @@ pub fn read(what: &str, var: Option<&str>, path: Option<&Path>) -> Result<Option
     Ok(Some(Zeroizing::new(line.to_owned())))
 }
 
+/// Reads the file `path` that holds the private material `what` as it is (a file token's private
+/// key or private data object), or returns `None` when there is no file. Like [`read`], it refuses
+/// a file that resolves into the Nix store.
+///
+/// # Errors
+///
+/// Returns `Validation` (17) for a file in the Nix store, and `Unavailable` (16) when the file is
+/// there but cannot be read.
+pub fn read_file(what: &str, path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>> {
+    if let Some(why) = crate::config::secret_in_store(&format_args!("{what} file"), path) {
+        return Err(KmError::Validation(why.into()));
+    }
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(KmError::Unavailable(format!("{what} file {}: {e}", path.display()).into())),
+    }
+}
+
 /// Returns the secret `what` as the environment variable `var` holds it (`value` is what
 /// `std::env::var` read). An unset variable is unavailable. A variable that is set but is not
 /// UTF-8 is invalid, and the error never says "not set".
@@ -89,6 +108,21 @@ mod tests {
         let pin = dir.path().join("pin");
         std::fs::write(&pin, "1234\n").unwrap();
         assert_eq!(read("PIN", None, Some(&pin)).unwrap().as_deref().map(String::as_str), Some("1234"));
+    }
+
+    /// A file token's private file is read as it is: its bytes, `None` when it is not there,
+    /// unavailable (16) when it is there but does not read, and never from the Nix store (17).
+    #[test]
+    fn a_private_file_is_read_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("k.pem");
+        std::fs::write(&key, b"\x00key\n\n").unwrap();
+        assert_eq!(read_file("key", &key).unwrap().as_deref().map(Vec::as_slice), Some(&b"\x00key\n\n"[..]));
+        assert!(read_file("key", &dir.path().join("gone")).unwrap().is_none());
+        let e = read_file("key", dir.path()).unwrap_err();
+        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("key file")), "{e}");
+        let e = read_file("key", Path::new("/nix/store/x-key")).unwrap_err();
+        assert!(matches!(&e, KmError::Validation(m) if m.contains("Nix store")), "{e}");
     }
 
     #[test]

@@ -27,6 +27,7 @@ mod check;
 mod create;
 mod delete;
 mod drift;
+mod files;
 mod identity;
 mod lockfile;
 mod proofs;

@@ -259,6 +259,7 @@ impl Token {
     ///
     /// # Errors
     ///
+    /// - `Unsupported` for a file token (`directory`), which has no module.
     /// - `Validation` for a token with no module, an unknown provider, options that the provider
     ///   refuses, or an admin credential on a provider that creates objects as the user.
     /// - `Ambiguous` when several slots carry the label.
@@ -273,6 +274,17 @@ impl Token {
         access: Access,
         chain_time: crate::ChainTime,
     ) -> Result<Token> {
+        // A file token has no module: only `resolve`, `check` and `lock` read it, through
+        // `crate::files`, and every verb that would open it as a PKCS#11 token is refused here.
+        if cfg.is_files() {
+            return Err(KmError::Unsupported(
+                format!(
+                    "token '{name}' is a file token (directory): cakeys only reads its files, with check, lock \
+                     and resolve, and opens no module for it"
+                )
+                .into(),
+            ));
+        }
         let module = match module_override {
             Some(m) => Some(m.to_owned()),
             None => cfg.module_path(name, &|var| std::env::var(var).ok())?,

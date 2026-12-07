@@ -120,11 +120,12 @@ schemes = ["rfc7093m4"]
 # How the private key was bound to the public key that its identity hashes. With pop-sign, the
 # token signed a fresh challenge that the host verified. The other values are pop-sign-pin
 # (when the key is CKA_ALWAYS_AUTHENTICATE and each signature took a context-specific login),
-# pop-ecdh, pop-decrypt and pop-unwrap. `token-asserted` means that only the token's report
-# binds the key. A change from any pop-* binding to token-asserted is refused (14). The lock does
-# not store the `assurance` that `lock` and the Nix view report; cakeys derives it from the
-# binding, the class and the attestation kind. A pop-* binding (or a tpm-certify attestation) is
-# a "proof" that no replay passes. A secret key's commitment is a "fingerprint" that anyone who
+# pop-ecdh, pop-decrypt and pop-unwrap, and host-plaintext for a key that the host read from
+# its file on a file token (docs/FILE.md), which needs no proof. `token-asserted` means that
+# only the token's report binds the key. A change from any pop-* binding to token-asserted is
+# refused (14). The lock does not store the `assurance` that `lock` and the Nix view report;
+# cakeys derives it from the binding, the class and the attestation kind. A pop-* or
+# host-plaintext binding (or a tpm-certify attestation) is a "proof" that no replay passes. A secret key's commitment is a "fingerprint" that anyone who
 # saw it can replay. Public bytes are "public".
 binding = "pop-sign"
 # The observation that this realisation was recorded with: a key of the `observations` table

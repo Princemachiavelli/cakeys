@@ -169,6 +169,17 @@ soCredentialFile = "/run/secrets/piv-mgm"
 # other verb reads this setting.
 # probe = { scratchId = "17" }
 
+# A file token (docs/FILE.md "File tokens"): its objects are files in `directory` (a path, or
+# `$NAME` read when a file is read), for a platform that holds a key but not its certificate.
+# It has no module, label or PIN (17). Its pairs name a file instead of a CKA_LABEL or CKA_ID,
+# and adopt it: cakeys only reads it, with `check`, `lock` and `resolve`, and computes the IDs a
+# PKCS#11 object of the same material gives. A private key, or a data object that is not declared
+# public, is read as plaintext on the host, so it needs `hostPlaintext = true` here (17
+# otherwise), and its file may not be in /nix/store. A secret key is never on a file token.
+[tokens.etc]
+directory = "/etc/cakeys"
+# hostPlaintext = true
+
 # ── Objects: the material ───────────────────────────────────────────────────────────────
 
 [objects.signing]
@@ -293,6 +304,8 @@ tokens.softhsm = { locator = { CKA_LABEL = "derive-only" }, origin = "adopt", bi
 object = "firmware-cert"
 # A certificate, a public key or a data object is adopted unless its pair says origin = "import".
 tokens.yubikey = { locator = { CKA_LABEL = "X.509 Certificate for Retired Key 1" } }
+# The same certificate as a file: one identity in the lock, and `check` prints the file.
+tokens.etc = { locator = { file = "firmware.pem" } }
 
 [specs.signing-piv]
 object = "signing"

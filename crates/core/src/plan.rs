@@ -189,6 +189,11 @@ fn check_binding(t: &Target, kind: ObjectKind) -> Result<()> {
              a CKA_ALWAYS_AUTHENTICATE key proves it with a PIN per use"
                 .into(),
         ),
+        (_, Some(Binding::HostPlaintext)) => invalid(
+            "binding = \"host-plaintext\" is recorded, not configured: a file token's key records it, as \
+             the host reads the key itself"
+                .into(),
+        ),
         (None, Some(b)) => invalid(format!("binding = \"{b}\" applies to private keys only")),
         // `publicOnly` reads only the public key object, so it implies "token-asserted". A proof
         // that is configured with it is refused, and never replaced without an error
@@ -290,7 +295,7 @@ pub fn proof_mechanisms(binding: Binding, kind: ObjectKind) -> &'static [&'stati
         (Binding::PopEcdh, _) => &["CKM_ECDH1_DERIVE"],
         (Binding::PopDecrypt, _) => &["CKM_RSA_PKCS_OAEP", "CKM_RSA_PKCS"],
         (Binding::PopUnwrap, _) => &["CKM_RSA_PKCS_OAEP"],
-        (Binding::TokenAsserted, _) => &[],
+        (Binding::TokenAsserted | Binding::HostPlaintext, _) => &[],
     }
 }
 

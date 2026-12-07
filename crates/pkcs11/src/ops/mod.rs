@@ -722,7 +722,6 @@ pub fn check_open(
     });
     let (spec_name, token_name) = cfg.address(object, spec, token)?;
     let t = Target::new(cfg, &spec_name, &token_name)?;
-    let object = t.object_name;
     // A scheme that the spec can never compute is refused before the token is opened.
     let scheme = requested.map(|name| requested_scheme(&t, name, None)).transpose()?;
     let tok = open(&token_name, hal::Access::Read)?;
@@ -735,26 +734,40 @@ pub fn check_open(
         requested_scheme(&t, s.name(), Some(&schemes_on(&t, &tok)?))?;
     }
     let r = verify(&t, &tok, lock, notes)?;
-    // The lock records an attestation on the realisation (docs/DESIGN.md §3.7), not on the
-    // object, so an attestation scheme is looked up in the realisation.
     if let Some(s) = scheme {
-        let (locked, got) = if s.is_attestation() {
-            let locked = lock
-                .realisation(&spec_name, &token_name)
-                .and_then(|r| r.attestation.as_ref())
-                .is_some_and(|a| Some(a.kind.as_str()) == s.attestation_kind());
-            (locked, r.attestation.as_ref().map(|a| a.id.to_string()))
-        } else {
-            (
-                lock.objects.get(t.object_name).is_some_and(|o| o.ids.contains_key(s.name())),
-                r.ids.get(s.name()).map(ToString::to_string),
-            )
-        };
-        if !locked {
-            return Err(KmError::FirstUse { what: format!("'{object}' (scheme {s})"), got: got.unwrap_or_default() });
-        }
+        scheme_locked(&t, lock, s, &r)?;
     }
     Ok((r, tok))
+}
+
+/// Checks that the lock records the scheme `s` that a reference requested of `t`, which `r`
+/// verified. It is not enough that `s` was computed while another scheme matched. The lock
+/// records an attestation on the realisation (docs/DESIGN.md §3.7), not on the object, so an
+/// attestation scheme is looked up in the realisation.
+///
+/// # Errors
+///
+/// `FirstUse` (18) when the lock does not record `s`. Its `got:` shows the computed ID.
+pub(crate) fn scheme_locked(t: &Target, lock: &Lock, s: Scheme, r: &Resolved) -> Result<()> {
+    let (locked, got) = if s.is_attestation() {
+        let locked = lock
+            .realisation(t.spec_name, t.token_name)
+            .and_then(|r| r.attestation.as_ref())
+            .is_some_and(|a| Some(a.kind.as_str()) == s.attestation_kind());
+        (locked, r.attestation.as_ref().map(|a| a.id.to_string()))
+    } else {
+        (
+            lock.objects.get(t.object_name).is_some_and(|o| o.ids.contains_key(s.name())),
+            r.ids.get(s.name()).map(ToString::to_string),
+        )
+    };
+    if !locked {
+        return Err(KmError::FirstUse {
+            what: format!("'{}' (scheme {s})", t.object_name),
+            got: got.unwrap_or_default(),
+        });
+    }
+    Ok(())
 }
 
 /// Returns the scheme `name` that a reference of the form `<object>.id.<scheme>` requests of `t`.
@@ -768,7 +781,7 @@ pub fn check_open(
 ///
 /// `Unsupported` for a scheme that the spec does not compute there, or for a name that is not a
 /// scheme.
-fn requested_scheme(t: &Target, name: &str, on_token: Option<&[Scheme]>) -> Result<Scheme> {
+pub(crate) fn requested_scheme(t: &Target, name: &str, on_token: Option<&[Scheme]>) -> Result<Scheme> {
     let scheme = Scheme::from_input(name);
     let attests = t.on_token.attestation && on_token.is_none();
     let computes = on_token.map_or_else(|| t.schemes(), <[Scheme]>::to_vec);

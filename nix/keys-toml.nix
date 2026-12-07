@@ -138,6 +138,11 @@ let
       ];
     }
     // {
+      # Optional here, unlike lib.pkcs11's: a file token has none (`check` refuses a PKCS#11 token
+      # without one).
+      tokenLabel = opt types.str "`CK_TOKEN_INFO.label`: selects the module's token. Every token but a file token has one.";
+      directory = opt types.str "Makes this a file token (docs/FILE.md, \"File tokens\"): the directory, or `$NAME`, that holds its objects' files. It has no module, label or PIN.";
+      hostPlaintext = opt types.bool "A file token's private files (a private key, a private data object) may be read as plaintext on the host.";
       pinFile = secretFile "A file holding the user PIN, or `$NAME`. Without it and `pinEnv`, the token is used without a login.";
       provider = opt types.str "The provider or module profile family (`tpm2-pkcs11`, `softhsm`, ...); detected from `C_GetInfo` when unset.";
       moduleProfile = opt types.str "One module profile by full name (`aws-cloudhsm/5.18+hsm2m-non-fips`), for profiles that tie on `C_GetInfo`.";
@@ -189,8 +194,13 @@ let
 
   specTokenOptions = {
     locator = mkOption {
-      type = pkcs11.types.locator;
-      description = "Where the object is on this token: `CKA_LABEL`, `CKA_ID` (hex) or both.";
+      # lib.pkcs11's locator, and on a file token the object's file instead.
+      type = types.submoduleWith {
+        modules = pkcs11.types.locator.getSubModules ++ [
+          { options.file = opt types.str "On a file token: the object's file, relative to its directory."; }
+        ];
+      };
+      description = "Where the object is on this token: `CKA_LABEL`, `CKA_ID` (hex) or both; on a file token, its `file`.";
     };
     origin = opt (types.enum
       [
@@ -388,10 +398,38 @@ let
             "CKO_PRIVATE_KEY"
             "CKO_SECRET_KEY"
           ];
+          # A file token's pair names its file, which cakeys only reads (docs/FILE.md, "File tokens").
+          onFiles = (tokens.${t}.directory or null) != null;
+          file = p.locator.file or null;
         in
         at "tokens.${t}" (
           lib.optional (!(tokens ? ${t})) "token ${builtins.toJSON t} is not in [tokens]"
-          ++ pkcs11.checkLocator p.locator
+          ++ (
+            if file == null then
+              pkcs11.checkLocator p.locator
+              ++ lib.optional onFiles "a file token's locator names a file: locator.file"
+            else
+              lib.optional (
+                !onFiles
+              ) "locator.file names a file, and this token is a PKCS#11 token (no directory)"
+              ++ lib.optional (
+                (p.locator.CKA_LABEL or null) != null || (p.locator.CKA_ID or null) != null
+              ) "a locator names a file or a CKA_LABEL and/or CKA_ID, never both"
+          )
+          ++ lib.optionals onFiles (
+            lib.optional (
+              origin != null && origin != "adopt"
+            ) "cakeys never writes a file token's files: origin = \"adopt\", or none for a public object"
+            ++ lib.optional (
+              publicOnly || (p.binding or null) != null || (p.attestation or false)
+            ) "publicOnly, binding and attestation are what a PKCS#11 token shows, and a file has none"
+            ++ lib.optional (
+              class == "CKO_SECRET_KEY"
+            ) "a secret key stays on a PKCS#11 token: a file token computes no commitment"
+            ++ lib.optional (
+              class == "CKO_PRIVATE_KEY" && !(tokens.${t}.hostPlaintext or false)
+            ) "a private key's file is plaintext on the host: set hostPlaintext = true on the token"
+          )
           ++ lib.optionals (o != null) (
             lib.optional (
               keyed && !publicOnly && origin == null
@@ -430,10 +468,32 @@ let
         name: tok:
         let
           tw = tok.migrate.transportWith or null;
+          pkcs11Fields = builtins.filter (f: (tok.${f} or { }) != { } && (tok.${f} or { }) != [ ]) [
+            "module"
+            "provider"
+            "moduleProfile"
+            "profiles"
+            "tokenLabel"
+            "tokenSerial"
+            "pinFile"
+            "pinEnv"
+            "soCredentialFile"
+            "soCredentialEnv"
+            "options"
+            "probe"
+          ];
         in
         at "tokens.${name}" (
+          (
+            if tok ? directory then
+              lib.optional (pkcs11Fields != [ ])
+                "a file token (directory) holds files, so ${lib.concatStringsSep ", " pkcs11Fields} does not apply"
+            else
+              lib.optional (!(tok ? tokenLabel)) "tokenLabel is required (a file token has a directory instead)"
+              ++ lib.optional (tok.hostPlaintext or false) "hostPlaintext is a file token's setting (directory)"
+          )
           # CK_TOKEN_INFO's field sizes: a longer label or serial matches no token.
-          pkcs11.checkToken tok
+          ++ pkcs11.checkToken tok
           ++ lib.optional (
             tw != null && !(specs ? ${tw})
           ) "migrate.transportWith: spec ${builtins.toJSON tw} is not in [specs]"
@@ -592,6 +652,10 @@ in
              (`file:` its pinFile, or `env:` its pinEnv), as `check --uri-module` and
              `--uri-pin source` do. Neither may be a `$NAME` reference, which only a run
              resolves; a pinFile must be absolute, as cakeys makes it.
+
+    On a file token (docs/FILE.md, "File tokens") it is the pair's file under the token's
+    directory, which is what `check` prints there. The directory may not be a `$NAME`
+    reference, and neither query applies.
   */
   uri =
     {
@@ -625,24 +689,30 @@ in
         else
           null;
       pinFile = tok.pinFile or null;
+      directory = tok.directory or null;
     in
-    assert
-      pinSource
-      && (tok.pinEnv or null) == null
-      && pinFile != null
-      && !lib.hasPrefix "$" pinFile
-      && !lib.hasPrefix "/" pinFile
-      -> fail "pinFile ${pinFile} is relative; cakeys makes it absolute against its working directory";
-    pkcs11.uriOf {
-      token = tok // {
-        tokenSerial = serial;
+    if directory != null then
+      assert lib.hasPrefix "$" directory -> fail "directory ${directory} is resolved only by a run";
+      assert modulePath || pinSource -> fail "a file token has no module and no PIN for a URI's query";
+      "${lib.removeSuffix "/" directory}/${pair.locator.file}"
+    else
+      assert
+        pinSource
+        && (tok.pinEnv or null) == null
+        && pinFile != null
+        && !lib.hasPrefix "$" pinFile
+        && !lib.hasPrefix "/" pinFile
+        -> fail "pinFile ${pinFile} is relative; cakeys makes it absolute against its working directory";
+      pkcs11.uriOf {
+        token = tok // {
+          tokenSerial = serial;
+        };
+        object = {
+          inherit (object) class;
+          inherit (pair) locator;
+        };
+        inherit modulePath pinSource;
       };
-      object = {
-        inherit (object) class;
-        inherit (pair) locator;
-      };
-      inherit modulePath pinSource;
-    };
 
   /**
     opensslConf { keys, token, provider, settings ? { } } -> string

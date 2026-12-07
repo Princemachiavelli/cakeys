@@ -65,7 +65,7 @@ impl Token {
             Binding::PopEcdh => self.prove_ecdh(h, spki, &msg),
             Binding::PopDecrypt => self.prove_decrypt(h, spki),
             Binding::PopUnwrap => self.prove_unwrap(h, spki, &msg),
-            Binding::TokenAsserted => Ok(()),
+            Binding::TokenAsserted | Binding::HostPlaintext => Ok(()),
         }
     }
 
@@ -746,7 +746,7 @@ fn ecdsa_hash(object: Object<'_>) -> Result<pop::HashAlg> {
 /// `Unsupported` for a key type or a curve for which no proof is defined.
 fn proof_mechanisms(object: Object<'_>, binding: Binding) -> Result<Vec<Vec<MechanismType>>> {
     Ok(match binding {
-        Binding::TokenAsserted => vec![],
+        Binding::TokenAsserted | Binding::HostPlaintext => vec![],
         Binding::PopSign | Binding::PopSignPin => match key_type_of(object)? {
             KeyType::EC => {
                 let hashed = match ecdsa_hash(object)? {

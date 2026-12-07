@@ -379,3 +379,84 @@ Also from this work:
   object's own `passphraseFile` or `passphraseEnv`, or one `--passphrase-file` for the run.
 - A certificate or public key read from a file that also holds a private key needs
   `--allow-host-plaintext`, because finding it decodes the key (`keyfile::holds_private_key`).
+
+## File tokens
+
+Built 2026-12-06. Everything above is about a file as an object's *birthplace*: camigrate reads
+it once and imports the material onto a token. A **file token** is a different thing. Its
+objects *live* in files and are never imported anywhere. It is for a platform that holds a key
+but cannot create or import its certificate, and for material a deployment keeps as a file.
+The (spec, token) pair stays the unit, so one object can be realised on a TPM and in a file
+under one locked identity.
+
+```toml
+[tokens.etc]
+directory = "/etc/cakeys"      # or "$NAME"; makes this a file token
+hostPlaintext = true           # only for private files (see below)
+
+[specs.web-tls-cert]
+object = "web-tls-cert"
+tokens.tpm = { locator = { CKA_LABEL = "web-tls" } }
+tokens.etc = { locator = { file = "web-tls.pem" } }   # /etc/cakeys/web-tls.pem
+```
+
+**Identity.** cakeys reads the file and computes the IDs a PKCS#11 object of the same material
+gives, so the lock's `objects` entry is the same wherever the object is
+(`a_file_token_pins_what_a_pkcs11_token_pins`):
+
+| Class | The file | IDs |
+|---|---|---|
+| certificate | one `CERTIFICATE` PEM block, or DER | `certhash` of the DER, `rfc7093m4` of its key |
+| public key | one `PUBLIC KEY` PEM block, or SPKI DER | `rfc7093m4` |
+| private key | one `PRIVATE KEY` (PKCS#8) PEM block, or DER | `rfc7093m4` of the public key derived from it |
+| data | its bytes | `valuehash` |
+
+- The key's type is checked against the object's, as camigrate checks a key file
+  (`id::spki_fits`; 13).
+- A public object's file that also holds a private key is refused (13), so reading a certificate
+  never decodes a key.
+- A key in another format is refused (15) with the command that converts it: PKCS#1 or SEC1
+  (`openssl pkcs8 -topk8 -nocrypt`), OpenSSH (`ssh-keygen -p -m PKCS8`). An encrypted key is
+  refused, because a file token reads no passphrase.
+- A PEM file is read strictly (RFC 7468, 64-character lines): a file wrapped otherwise is refused
+  (13) as PEM that does not read.
+- A secret key is refused at load (17). Its identity is commitments that a token computes, and
+  computing them on the host would add crypto to cakeys for little gain.
+
+**Private material.** A private key, or a data object that is not declared public, is read as
+plaintext on the host. The token's `hostPlaintext = true` allows it, written into keys.toml so
+that a review sees it; without it the pair is invalid (17). Such a file is refused in the Nix
+store (17), when it loads and again when it is read. A private key's realisation records the
+binding `host-plaintext`: the host derived the public key from the key itself, so no proof of
+possession is needed. It shares `pop-*`'s top rank, and keys.toml cannot declare it.
+
+**Verbs.** `check`, `lock` and `resolve` read file tokens (`crate::files` in cakeys-pkcs11).
+Nothing writes them:
+
+- `check <address>` prints the file's path where it prints a URI. `--format value-hex` and
+  `certificate-pem` print the bytes it verified. `pkcs11-provider-pem` is refused (15), and so
+  are `--uri-module` and `--uri-pin` (17).
+- `check --token` prints the directory where it prints the module file.
+- A changed file is a hash mismatch (10), and a missing one is not found (11), with a message
+  saying that nothing cakeys runs writes it (`a_changed_file_is_another_object`).
+- `create` passes over the pairs, which are adopted. `delete`, camigrate and caprobe are refused
+  (15) where they would open the token (`Token::open`). `validate` gives the pairs their modes,
+  and a file token has no capability profile for the gate to check.
+- The lock records the `file` provider and no module or token.
+
+**Load rules (17).** A file token sets none of a PKCS#11 token's fields (module, provider,
+profiles, label, serial, PINs, options, probe, transport key). A PKCS#11 token has a
+`tokenLabel`, and `hostPlaintext` is refused on it. A file token's pair names a relative file
+without `.` or `..` and nothing else, adopts it (no other origin), and has no `publicOnly`,
+`binding` or `attestation`. No PKCS#11 token's pair names a file. The Nix library's
+`keysToml` checks the same (`tokens.<t>.directory`, `hostPlaintext`, `locator.file`), and
+`keysToml.uri` gives a file pair's path.
+
+Not built:
+
+- **Writing a public file from a verified realisation.** A certificate, public key or public
+  data object could be written into a file token from another token's object that the lock
+  pins, which needs no new crypto. Private keys stay out: making one means generating material,
+  and choosing ownership.
+- **Placement.** The default pairs of issue #32 would place every spec on a file token, so that
+  design has to narrow what a file token takes.

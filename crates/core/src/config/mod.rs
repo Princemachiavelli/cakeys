@@ -20,8 +20,8 @@ mod spec;
 mod token;
 pub(crate) use check::is_name;
 use check::{
-    check_names, check_origins, check_scratch_slots, check_secret_files, check_token, check_transport_keys,
-    check_value_len, env_ref,
+    check_file_pairs, check_names, check_origins, check_scratch_slots, check_secret_files, check_token,
+    check_transport_keys, check_value_len, env_ref,
 };
 pub use io::*;
 pub use lock::*;
@@ -205,6 +205,9 @@ impl std::fmt::Display for Locator {
         if let Some(i) = self.id() {
             fields.push(format!("CKA_ID = \"{i}\""));
         }
+        if let Some(file) = self.file() {
+            fields.push(format!("file = {file:?}"));
+        }
         write!(f, "{{ {} }}", fields.join(", "))
     }
 }
@@ -279,9 +282,12 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     for (name, t) in &raw.tokens {
         // The module path resolves when the token is opened ([`TokenCfg::module_path`]), because
         // `--module` may replace it and a run never needs the module of another token. Only the
-        // form of the reference is checked here.
-        if let Some(m) = &t.module {
-            env_ref(m, &format!("token '{name}': module"), &|_| Some(String::new()))?;
+        // form of the reference is checked here. A file token's directory resolves when its files
+        // are read ([`TokenCfg::directory_path`]).
+        for (what, value) in [("module", &t.module), ("directory", &t.directory)] {
+            if let Some(v) = value {
+                env_ref(v, &format!("token '{name}': {what}"), &|_| Some(String::new()))?;
+            }
         }
         // The files of the PIN and of the admin credential also resolve when they are used
         // ([`TokenCfg::pin_path`], [`TokenCfg::so_credential_path`]), so that a check that opens
@@ -322,6 +328,7 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     let cfg = Config { tokens: raw.tokens, objects, object_migrate, specs: raw.specs, profile_dirs: raw.profile_dirs };
     check_secret_files(&cfg).map_err(|e| invalid(&e))?;
     check_origins(&cfg).map_err(|e| invalid(&e))?;
+    check_file_pairs(&cfg).map_err(|e| invalid(&e))?;
     check_transport_keys(&cfg).map_err(|e| invalid(&e))?;
     check_scratch_slots(&cfg).map_err(|e| invalid(&e))?;
     // A configuration that loads must be usable. Every pair must pass the plan (`plan_mode`), so

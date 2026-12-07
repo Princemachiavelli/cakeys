@@ -397,9 +397,13 @@ Outcomes:
 - **`pop-sign-pin` is recorded, never configured:** `binding = "pop-sign-pin"` in keys.toml is
   invalid (17), and `pop-sign` (the default) becomes `pop-sign-pin` on an
   always-authenticate key.
+- **`host-plaintext` is recorded, never configured:** a private key on a file token
+  ([FILE.md](FILE.md), "File tokens") is read by the host itself, so it needs no proof, and its
+  realisation records `host-plaintext`. keys.toml may not declare it (17).
 
 The lock records the binding per realisation (`pop-sign`, `pop-sign-pin`, `pop-ecdh`,
-`pop-decrypt`, `pop-unwrap` or `token-asserted`). The `pop-*` methods share the top rank, because
+`pop-decrypt`, `pop-unwrap`, `host-plaintext` or `token-asserted`). The `pop-*` methods and
+`host-plaintext` share the top rank, because
 each of them proves possession of the same key. A realisation therefore
 never weakens unless it drops to `token-asserted`, and that drop is refused (exit 14), also when
 the lock is written (`binding_downgrade_is_refused`). Another spec whose locator finds the same
