@@ -96,6 +96,7 @@ files = [
   "crates/pkcs11/src/binding.rs",
   "crates/pkcs11/src/providers.rs",
   "crates/pkcs11/src/token/types.rs",
+  "crates/pkcs11/src/files.rs",
 ]
 
 [[tokens]]

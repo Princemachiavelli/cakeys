@@ -39,6 +39,40 @@ pub(super) fn check_value_len(o: &ObjectCfg) -> std::result::Result<(), String> 
 /// `tokenLabel` and `tokenSerial` fit their `CK_TOKEN_INFO` fields, `provider` names a family and
 /// `moduleProfile` a profile of that family, and an SO credential comes with a user PIN.
 pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
+    // A file token is a directory: nothing that reaches or describes a PKCS#11 token applies.
+    if t.is_files() {
+        let pkcs11 = [
+            ("module", t.module.is_some()),
+            ("provider", t.provider.is_some()),
+            ("moduleProfile", t.module_profile.is_some()),
+            ("profiles", !t.profiles.is_empty()),
+            ("tokenLabel", !t.token_label.is_empty()),
+            ("tokenSerial", t.token_serial.is_some()),
+            ("pinFile", t.pin_file.is_some()),
+            ("pinEnv", t.pin_env.is_some()),
+            ("soCredentialFile", t.so_credential_file.is_some()),
+            ("soCredentialEnv", t.so_credential_env.is_some()),
+            ("options", !t.options.is_empty()),
+            ("probe", t.probe.scratch || t.probe.scratch_id.is_some()),
+            ("migrate.transportWith", t.migrate.transport_with.is_some()),
+        ];
+        let set: Vec<&str> = pkcs11.iter().filter(|(_, set)| *set).map(|(field, _)| *field).collect();
+        if !set.is_empty() {
+            return Err(format!(
+                "a file token (directory) holds files, not PKCS#11 objects, so {} does not apply",
+                set.join(", ")
+            ));
+        }
+        return Ok(());
+    }
+    if t.host_plaintext {
+        return Err("hostPlaintext allows a file token's private files, and this token has no directory".into());
+    }
+    if t.token_label.is_empty() {
+        return Err("tokenLabel is the label the token reports, and it is required (a file token has a \
+                    directory instead)"
+            .into());
+    }
     // A token reports these blank-padded in fixed fields: a longer value matches no token.
     for (field, value, size) in
         [("tokenLabel", Some(t.token_label.as_str()), 32), ("tokenSerial", t.token_serial.as_deref(), 16)]
@@ -89,6 +123,79 @@ pub(super) fn check_scratch_slots(cfg: &Config) -> std::result::Result<(), Strin
                 "token '{token}': probe.scratchId {scratch} is the CKA_ID of spec '{spec}''s locator there: the \
                  write probes would overwrite that key; name a slot keys.toml does not use"
             ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks the pairs on file tokens (docs/FILE.md "File tokens"). Such a pair names its file
+/// (`locator = { file = "…" }`) under the token's directory, and no other pair names a file. The
+/// file is adopted: cakeys never writes it, so the pair has no other origin, and nothing that
+/// only a PKCS#11 token proves (`publicOnly`, `binding`, `attestation`). A secret key has no
+/// identity that a file can show without its plaintext commitments, so it is refused. Private
+/// material (a private key, or a data object that is not declared public) needs the token's
+/// `hostPlaintext`, and must not be in the Nix store.
+pub(super) fn check_file_pairs(cfg: &Config) -> std::result::Result<(), String> {
+    for (spec_name, spec) in &cfg.specs {
+        let (_, object) = cfg.object_of(spec);
+        for (token, on) in &spec.tokens {
+            let what = format!("spec '{spec_name}' on token '{token}'");
+            let t = &cfg.tokens[token];
+            let Some(dir) = &t.directory else {
+                if let Some(file) = on.locator.file() {
+                    return Err(format!(
+                        "{what}: locator file = {file:?} names a file, and '{token}' is a PKCS#11 token (it has \
+                         no directory)"
+                    ));
+                }
+                continue;
+            };
+            let Some(file) = on.locator.file() else {
+                return Err(format!(
+                    "{what}: '{token}' is a file token, so its locator names a file under its directory: \
+                     locator = {{ file = \"<name>\" }}"
+                ));
+            };
+            let path = std::path::Path::new(file);
+            if file.is_empty() || !path.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+                return Err(format!(
+                    "{what}: locator file = {file:?} is a relative path under the token's directory, without \
+                     '.' or '..'"
+                ));
+            }
+            if on.key_origin() != KeyOrigin::Adopt {
+                return Err(format!(
+                    "{what}: cakeys never writes a file token's files, so the pair adopts its file (origin = \
+                     \"adopt\", or none for a public object), never origin = \"{}\"",
+                    on.key_origin()
+                ));
+            }
+            let token_only =
+                [("publicOnly", on.public_only), ("binding", on.binding.is_some()), ("attestation", on.attestation)];
+            if let Some((field, _)) = token_only.iter().find(|(_, set)| *set) {
+                return Err(format!("{what}: {field} is what a PKCS#11 token shows, and a file has none"));
+            }
+            if object.class() == ObjectClass::SecretKey {
+                return Err(format!(
+                    "{what}: a secret key's identity is commitments its token computes, and a file token \
+                     computes none; keep '{}' on a PKCS#11 token",
+                    spec.object
+                ));
+            }
+            if cfg.secret_material(&spec.object) {
+                if !t.host_plaintext {
+                    return Err(format!(
+                        "{what}: object '{}' is private material, which cakeys would read from its file as \
+                         plaintext on the host; set hostPlaintext = true on token '{token}' to allow it",
+                        spec.object
+                    ));
+                }
+                if !dir.starts_with('$')
+                    && let Some(why) = secret_in_store(&format!("{what}: file"), &PathBuf::from(dir).join(file))
+                {
+                    return Err(why);
+                }
+            }
         }
     }
     Ok(())
@@ -676,5 +783,72 @@ mod tests {
         let text = "[objects.o]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_DES3\"\n";
         let err = parse_config_with(text, Path::new("keys.toml"), &|_| None).unwrap_err();
         assert!(matches!(&err, KmError::Unsupported(m) if m.contains("CKO_PRIVATE_KEY/CKK_DES3")), "{err}");
+    }
+
+    /// A file token (docs/FILE.md "File tokens") is a directory, and its pairs are files under
+    /// it, adopted: the load refuses (17) a PKCS#11 setting on it, a pair that names no file or a
+    /// file outside the directory, an origin other than `adopt`, what only a PKCS#11 token shows,
+    /// a secret key, and private material without `hostPlaintext`. A PKCS#11 token keeps its
+    /// label, and none of its pairs names a file.
+    #[test]
+    fn file_tokens_hold_files_and_only_files() {
+        let load = |token: &str, object: &str, pair: &str| {
+            let attributes = if object.contains("CKO_PRIVATE_KEY") { "attributes = { CKA_SIGN = true }\n" } else { "" };
+            let text = format!(
+                "[tokens.t]\n{token}\n\n[objects.o]\n{object}\n\n\
+                 [specs.s]\nobject = \"o\"\n{attributes}tokens.t = {{ {pair} }}\n"
+            );
+            parse_config_with(&text, Path::new("keys.toml"), &|_| Some("/run/keys".into()))
+        };
+        let files = "directory = \"/etc/cakeys\"";
+        let cert = "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"";
+        let ec = "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"";
+        let at = "locator = { file = \"web.pem\" }";
+        let cfg = load(files, cert, at).unwrap();
+        assert!(cfg.tokens["t"].is_files());
+        assert_eq!(cfg.specs["s"].tokens["t"].locator.file(), Some("web.pem"));
+        let dir = cfg.tokens["t"].directory_path("t", &|_| None).unwrap();
+        assert_eq!(dir, Some(PathBuf::from("/etc/cakeys")));
+        load(files, cert, "locator = { file = \"sub/web.pem\" }").unwrap();
+        load("directory = \"$KEYS\"\nhostPlaintext = true", ec, &format!("{at}, origin = \"adopt\"")).unwrap();
+
+        let refused = |r: Result<Config>, what: &str| {
+            let e = r.unwrap_err();
+            assert!(matches!(e, KmError::Validation(_)) && e.to_string().contains(what), "{e}");
+        };
+        refused(
+            load(&format!("{files}\ntokenLabel = \"t\"\npinFile = \"/p\""), cert, at),
+            "so tokenLabel, pinFile does",
+        );
+        refused(load(files, cert, "locator = { CKA_LABEL = \"web\" }"), "its locator names a file under its directory");
+        for bad in ["../web.pem", "/etc/web.pem", "./web.pem", ""] {
+            refused(load(files, cert, &format!("locator = {{ file = {bad:?} }}")), "without '.' or '..'");
+        }
+        refused(load(files, cert, &format!("{at}, origin = \"import\"")), "never origin = \"import\"");
+        refused(load(files, cert, &format!("{at}, attestation = true")), "attestation is what a PKCS#11 token shows");
+        let aes = "class = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32";
+        refused(
+            load(&format!("{files}\nhostPlaintext = true"), aes, &format!("{at}, origin = \"adopt\"")),
+            "commitments",
+        );
+        refused(load(files, ec, &format!("{at}, origin = \"adopt\"")), "set hostPlaintext = true on token 't'");
+        let data = "class = \"CKO_DATA\"";
+        refused(load(files, data, at), "set hostPlaintext = true");
+        refused(
+            load("directory = \"/nix/store/x\"\nhostPlaintext = true", ec, &format!("{at}, origin = \"adopt\"")),
+            "Nix store",
+        );
+        // A PKCS#11 token keeps its label and its locators.
+        refused(load("module = \"/m.so\"", cert, "locator = { CKA_LABEL = \"c\" }"), "tokenLabel is the label");
+        refused(load("tokenLabel = \"t\"", cert, at), "is a PKCS#11 token (it has no directory)");
+        refused(
+            load("tokenLabel = \"t\"\nhostPlaintext = true", cert, "locator = { CKA_LABEL = \"c\" }"),
+            "has no directory",
+        );
+        refused(load(files, cert, "locator = { file = \"a\", CKA_LABEL = \"b\" }"), "never both");
+        // Either form of a probe marks a PKCS#11 token.
+        for probe in ["probe = { scratch = true }", "probe = { scratchId = \"17\" }"] {
+            refused(load(&format!("{files}\n{probe}"), cert, at), "so probe does");
+        }
     }
 }

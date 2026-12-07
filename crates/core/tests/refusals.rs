@@ -489,6 +489,7 @@ fn a_binding_fits_its_key_and_usage_or_is_refused() {
     }
     let refused: &[(&str, String, String, &str)] = &[
         (EC, flag("CKA_SIGN"), with("pop-sign-pin"), "is recorded, not configured"),
+        (EC, flag("CKA_SIGN"), with("host-plaintext"), "a file token's key records it"),
         (ED448, flag("CKA_SIGN"), String::new(), "no Ed448 verifier"),
         (EC, flag("CKA_DERIVE"), String::new(), "needs CKA_SIGN = true"),
         (EC, "attributes = { CKA_SIGN = false }".into(), with("pop-sign"), "needs CKA_SIGN = true"),

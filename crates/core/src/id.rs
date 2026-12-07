@@ -955,6 +955,36 @@ pub fn cert_spki(cert: &[u8]) -> Result<Vec<u8>> {
     spki_canonical(&spki)
 }
 
+/// Checks that the canonical SPKI `spki` is a key of `object`'s type: an RSA key of its
+/// `modulusBits` when it declares them, or a key on its curve. A key read from a file is checked
+/// so, because no token's `CKA_KEY_TYPE` describes it. Returns why it is not, in words that follow
+/// "its key …" or "it holds …".
+///
+/// # Errors
+///
+/// The reason, when the key is not of the object's type or does not read.
+pub fn spki_fits(spki: &[u8], object: &ObjectCfg) -> std::result::Result<(), String> {
+    let curve = KeyAlg::of_spki(spki).map(KeyAlg::curve).map_err(|e| format!("its key: {e}"))?;
+    let fits = match (object.key_type, curve) {
+        (Some(KeyType::Rsa), None) => {
+            use rsa::traits::PublicKeyParts as _;
+            let key = rsa_of_spki(spki).map_err(|e| format!("its RSA key: {e}"))?;
+            let bits = u64::from(key.n().bit_width_vartime());
+            if let Some(want) = object.modulus_bits.filter(|w| *w != bits) {
+                return Err(format!("its RSA key has {bits} bits, and the object declares {want}"));
+            }
+            true
+        }
+        (Some(KeyType::Ec | KeyType::EcEdwards), Some(c)) => object.curve().is_ok_and(|want| want == c),
+        _ => false,
+    };
+    if fits {
+        return Ok(());
+    }
+    let what = curve.map_or("an RSA key".to_owned(), |c| format!("a key on {}", c.name()));
+    Err(format!("it holds {what}, and the object is {object}"))
+}
+
 fn encode(key: &impl EncodePublicKey) -> Result<Vec<u8>> {
     Ok(key
         .to_public_key_der()
@@ -1439,6 +1469,37 @@ mod tests {
         assert_eq!(curve(fixture!("tpm-import-p256-cert.der")), Some(Curve::P256));
         assert_eq!(curve(fixture!("adopt-cert-p384.der")), Some(Curve::P384));
         assert_eq!(curve(fixture!("adopt-cert-ed25519.der")), Some(Curve::Ed25519));
+    }
+
+    /// A key read from a file fits its object only when it is of the object's type: an RSA key of
+    /// the declared size (or any size when none is declared), or a key on the declared curve.
+    #[test]
+    fn a_file_key_fits_only_its_object_type() {
+        macro_rules! spki {
+            ($f:literal) => {
+                cert_spki(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../cli/tests/fixtures/", $f))).unwrap()
+            };
+        }
+        let (rsa, p256, p384, ed) = (
+            spki!("tpm-import-rsa2048-cert.der"),
+            spki!("tpm-import-p256-cert.der"),
+            spki!("adopt-cert-p384.der"),
+            spki!("adopt-cert-ed25519.der"),
+        );
+        let rsa_obj = |bits| ObjectCfg { modulus_bits: bits, ..cfg("CKO_PRIVATE_KEY", "CKK_RSA") };
+        let ec_obj = |kt, c: &str| ObjectCfg { curve: Some(c.into()), ..cfg("CKO_PRIVATE_KEY", kt) };
+        assert_eq!(spki_fits(&rsa, &rsa_obj(None)), Ok(()));
+        assert_eq!(spki_fits(&rsa, &rsa_obj(Some(2048))), Ok(()));
+        let e = spki_fits(&rsa, &rsa_obj(Some(3072))).unwrap_err();
+        assert!(e.contains("has 2048 bits, and the object declares 3072"), "{e}");
+        assert_eq!(spki_fits(&p256, &ec_obj("CKK_EC", "secp256r1")), Ok(()));
+        assert_eq!(spki_fits(&ed, &ec_obj("CKK_EC_EDWARDS", "edwards25519")), Ok(()));
+        let e = spki_fits(&p384, &ec_obj("CKK_EC", "secp256r1")).unwrap_err();
+        assert!(e.contains("it holds a key on"), "{e}");
+        let e = spki_fits(&rsa, &ec_obj("CKK_EC", "secp256r1")).unwrap_err();
+        assert!(e.contains("it holds an RSA key"), "{e}");
+        assert!(spki_fits(&p256, &rsa_obj(None)).is_err());
+        assert!(spki_fits(b"not an spki", &rsa_obj(None)).unwrap_err().starts_with("its key: "));
     }
 
     /// Both `KeyAlg::of_spki` and `spki_canonical` refuse the same SPKI forms. Every SPKI that a
