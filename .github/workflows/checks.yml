@@ -4,8 +4,8 @@
 # other check that needs no VM, no fuzz run and no Kani (the tools, clippy, rustdoc, formatting,
 # cargo-deny, MSRV, the demo, the examples, the SoftHSM repros, ...) and evaluates every output;
 # `vm` the NixOS VM tests and the fuzz smoke run; `kani` the Kani proofs, up to 5.7 GB each
-# (nix/package-crane.nix). All run on x86_64 Linux; darwin's checks run daily on main
-# (darwin.yml). Every job starts at once: what two of them build alike (the dependencies, the
+# (nix/package-crane.nix). All run on x86_64 Linux; darwin's checks, and the release build's
+# own check phase, run daily on main (daily.yml). Every job starts at once: what two of them build alike (the dependencies, the
 # tools, the test binaries) each builds, or substitutes from Cachix when an earlier run pushed it,
 # rather than waiting on a job that builds it first.
 #
