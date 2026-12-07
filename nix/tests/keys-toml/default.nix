@@ -421,8 +421,10 @@ let
           "opensslConf"
           "probe"
           "transport"
+          "writeLock"
         ]
       && evaluated.tokens.t.create.name == "keys-t-create"
+      && evaluated.tokens.t.writeLock.name == "keys-t-write-lock"
       &&
         builtins.attrNames mk == [
           "_keyring"
@@ -1873,6 +1875,12 @@ pkgs.runCommand "cakeys-keys-toml"
     rm provision.lock
     exits 17 ${lib.getExe tools.mkKeys._tools.tokens.t.createWritingLock} nothing
     exits 19 ${lib.getExe tools.mkKeys._tools.tokens.t.createWritingLock}
+    # writeLock LOCK records every object of the token in LOCK, wherever it runs.
+    exits 2 ${lib.getExe tools.eval.tools.tokens.t.writeLock}
+    mkdir elsewhere
+    (cd elsewhere && exits 0 ${lib.getExe tools.eval.tools.tokens.t.writeLock} ../written.lock)
+    grep -q '^\[objects\.k[].]' written.lock
+    ${lib.getExe tools.eval.tools.tokens.t.check} k --lock written.lock >/dev/null
     # A token's programs export its nix.environment; the program of the whole file does not.
     grep -q "^export TOOLS_TEST_ENV='two words'$" ${lib.getExe tools.eval.tools.tokens.t.check}
     grep -q "^export TOOLS_TEST_OTHER='\$x'.*y'$" ${lib.getExe tools.eval.tools.tokens.t.createWritingLock}

@@ -397,6 +397,9 @@ $ nix run .#keys-create -- --dry-run --lock /srv/keys/keys.lock
   the lock (the tool exits 22), and with the tool's own status otherwise.
 - **`opensslConf`** is the openssl.cnf file of `lib.keysToml.opensslConf` for the token, with
   `pkcs11-provider` of `pkgs`. It needs the token's `module`.
+- **`writeLock LOCK`** runs `lockWritingLock` of every object on the token, with `CAKEYS_LOCK`
+  the absolute path of `LOCK`: it records the token's objects in the lock that a consumer
+  commits and passes to `eval` as `lock`, so that its checks verify them.
 - **`nix.environment`** of the token (`tokens.<t>.nix.environment`, strings) is exported by
   every program of `tokens.<t>` but `opensslConf`, and is the keyring's `environment`. Use it
   for what a build needs to reach the token, such as `P11_KIT_SERVER_ADDRESS`.

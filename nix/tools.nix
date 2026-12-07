@@ -65,6 +65,9 @@ rec {
                                  the lock. Any other status is the tool's own.
       tokens.<t>.opensslConf     the openssl.cnf file (nix/openssl-conf.nix) that loads
                                  pkcs11-provider for <t>; it needs the token's `module`
+      tokens.<t>.writeLock LOCK  lockWritingLock of every object on <t> into the lock LOCK, a
+                                 path made absolute: what a consumer of the token commits and
+                                 passes as its keyring's lock
 
     The programs of a token (`tokens.<t>`, but `opensslConf`) export its `nix.environment`.
     `cakeys` is the package: its `camigrate` and `caprobe` outputs are the other two tools.
@@ -85,6 +88,14 @@ rec {
       base = lib.removeSuffix ".lock" lock;
       moduleArgs = lib.mapAttrsToList (t: p: "--module=${t}=${p}") modules;
       environmentOf = t: cfg.tokens.${t}.nix.environment or { };
+      specs = cfg.specs or { };
+      objectsOn =
+        t:
+        lib.unique (
+          map (s: specs.${s}.object) (
+            builtins.filter (s: specs.${s}.tokens ? ${t}) (builtins.attrNames specs)
+          )
+        );
       program =
         {
           name,
@@ -210,6 +221,20 @@ rec {
             "--token"
             t
           ];
+        };
+        writeLock = pkgs.writeShellApplication {
+          name = "${base}-${t}-write-lock";
+          runtimeInputs = [ pkgs.coreutils ];
+          text = ''
+            if [ "$#" -ne 1 ]; then
+              echo "usage: ${base}-${t}-write-lock LOCK" >&2
+              echo "LOCK is the keys.lock to write. Commit it, then pass it as the lock of the keyring." >&2
+              exit 2
+            fi
+            CAKEYS_LOCK="$(realpath --canonicalize-missing "$1")"
+            export CAKEYS_LOCK
+            exec ${lib.getExe (verb "lock" t true)} ${escapeShellArgs (objectsOn t)}
+          '';
         };
         opensslConf = pkgs.writeText "${base}-${t}-openssl.conf" (opensslConf {
           keys = cfg;
