@@ -439,7 +439,8 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   `CAKEYS_TEST_MODULE`, `CAKEYS_TEST_TOKEN` and `CAKEYS_TEST_PIN`), `cakeys lock` of those, and
   `cakeys check`. `import` pairs are refused. `sources.<object>` is the source of a `file`
   object: a store path, `{ text }`, or `{ hex }` (a string of plain hexadecimal, decoded to bytes in the
-  store); it replaces the object's `migrate.file`, which keys.toml still needs for the origin (`$NAME` will do). It returns the keyring
+  store); it is the object's `migrate.file` in the token's config, which is validated with the
+  sources in it, so keys.toml needs no `migrate.file` of its own for that object. It returns the keyring
   on the built config, with no `requiredSystemFeatures`, plus `tokenDir`, `config`, `lock`,
   `pinFile`, `module`, `tokenLabel`, `opensslConf` (the openssl.cnf file for this token and its
   PIN file), `tokenSetup dir` (shell that copies the token to a writable `dir`, writes

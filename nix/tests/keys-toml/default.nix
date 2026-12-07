@@ -593,6 +593,35 @@ let
           "note"
         ]
     ))
+    (run "a SoftHSM token's source is the migrate.file a file pair needs" (
+      let
+        keys = {
+          modules = [
+            {
+              tokens.hsm.tokenLabel = "hsm";
+              objects.k = {
+                class = "CKO_SECRET_KEY";
+                keyType = "CKK_AES";
+                valueLen = 32;
+              };
+              specs.k = {
+                object = "k";
+                tokens.hsm = {
+                  locator.CKA_LABEL = "k";
+                  origin = "file";
+                };
+              };
+            }
+          ];
+          inherit pkgs;
+          cakeys = standIn;
+        };
+        softhsmWith = sources: (keysToml.eval keys).keyring.hsm.softhsm { inherit sources; };
+      in
+      fails (keysToml.eval keys).value
+      && lib.hasSuffix "/keys.toml" (softhsmWith { k.hex = "00"; }).config
+      && fails (softhsmWith { }).config
+    ))
     (run "a SoftHSM token refuses a source for an object keys.toml lacks" (
       fails (
         (keysToml.eval {
