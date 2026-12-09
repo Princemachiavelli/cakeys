@@ -96,6 +96,10 @@ in
     "cakeys/ykcs11"
     "caprobe/ykcs11"
     "camigrate/ykcs11"
+    # The tools turn it on in cli-common, but a run of cli-common alone (the mutation gate's,
+    # `mutantsFeatures`) selects only its own features: without this one it would take its
+    # defaults, tpm2 among them.
+    "cakeys-cli-common/ykcs11"
   ];
   # Whether the tests can run here: what preCheck and the check phase's report depend on.
   inherit canCheck;
