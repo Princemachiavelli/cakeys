@@ -216,27 +216,34 @@ let
     }
   );
   # Slice `k` of `testSlices`: its tests run on testsBuild's binaries, and held to its own slice of
-  # the list, as the check phase holds the whole run.
+  # the list, as the check phase holds the whole run. Not on darwin: its sandbox builds in a new
+  # directory each time (Linux's is always /build), and the binaries' CARGO_MANIFEST_DIR, which
+  # the tests read docs and fixtures by, would name testsBuild's. There a slice builds its own.
   testsSlice =
     k:
     let
       slice = "slice:${toString k}/${toString testSlices}";
+      reuse = stdenv.hostPlatform.isLinux;
     in
     craneLib.mkCargoDerivation (
       testsArgs
       // {
         pnameSuffix = "-tests-${toString k}";
-        cargoArtifacts = testsBuild;
+        cargoArtifacts = if reuse then testsBuild else mutantsDeps;
         doInstallCargoArtifacts = false;
-        buildPhaseCargoCommand = ''
-          cargo nextest run ''${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs} \
-            --partition ${slice} --no-fail-fast --no-tests=fail --show-progress none
-          cargo nextest list ''${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs} \
-            --partition ${slice} --message-format json >$TMPDIR/nextest-list.json
-          ${xtask}/bin/xtask test-count --root . --list $TMPDIR/nextest-list.json \
-            --junit ''${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml --skips "$CAKEYS_SKIP_LOG" \
-            | tee $TMPDIR/test-count.txt
-        '';
+        buildPhaseCargoCommand =
+          lib.optionalString (!reuse) ''
+            cargoWithProfile build ${base.cargoExtraArgs}
+          ''
+          + ''
+            cargo nextest run ''${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs} \
+              --partition ${slice} --no-fail-fast --no-tests=fail --show-progress none
+            cargo nextest list ''${CARGO_PROFILE:+--cargo-profile $CARGO_PROFILE} ${base.cargoExtraArgs} \
+              --partition ${slice} --message-format json >$TMPDIR/nextest-list.json
+            ${xtask}/bin/xtask test-count --root . --list $TMPDIR/nextest-list.json \
+              --junit ''${CARGO_TARGET_DIR:-target}/nextest/default/junit.xml --skips "$CAKEYS_SKIP_LOG" \
+              | tee $TMPDIR/test-count.txt
+          '';
         installPhaseCommand = ''
           mkdir -p $out
           cp $TMPDIR/test-count.txt $out/
