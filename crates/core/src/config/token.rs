@@ -13,7 +13,7 @@ pub struct TokenCfg {
     /// Makes this a file token: the directory that holds its objects' files, a path or `$NAME`
     /// or `${NAME}`, which is read from the environment when a file is read
     /// ([`TokenCfg::directory_path`]). Each pair's locator names its file in it
-    /// (`{ file = "web.pem" }`). cakeys only reads these files, and never writes one.
+    /// (`{ fromFile = "web.pem" }`). cakeys only reads these files, and never writes one.
     #[serde(default)]
     pub directory: Option<String>,
     /// For a file token: allows the files of private material, a private key or a data object

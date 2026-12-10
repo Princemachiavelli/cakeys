@@ -226,7 +226,7 @@ let
           options = {
             CKA_LABEL = opt (types.either types.str valueInFile) "The object's `CKA_LABEL`, or `{ file = ...; }`.";
             CKA_ID = opt (types.either pkcs11.types.hex valueInFile) "The object's `CKA_ID` as hex, or `{ file = ...; }`.";
-            file = opt types.str "On a file token: the object's file, relative to its directory.";
+            fromFile = opt types.str "On a file token: the object's file, relative to its directory.";
           };
         })
         "Where the object is on this token: `CKA_LABEL`, `CKA_ID` (hex) or both, each a value or `{ file = ...; }`; on a file token, its `file`.";
@@ -435,7 +435,7 @@ let
           )
           ++ lib.concatLists (lib.mapAttrsToList (pairErrors o) (spec.tokens or { }))
           ++
-            lib.optional ((spec.tokenDefault.locator.file or null) != null)
+            lib.optional ((spec.tokenDefault.locator.fromFile or null) != null)
               "tokenDefault's locator names a file, which only a file token has, and a file token never places defaults"
         );
 
@@ -451,7 +451,7 @@ let
           ];
           # A file token's pair names its file, which cakeys only reads (docs/FILE.md, "File tokens").
           onFiles = (tokens.${t}.directory or null) != null;
-          file = p.locator.file or null;
+          file = p.locator.fromFile or null;
         in
         at "tokens.${t}" (
           lib.optional (!(tokens ? ${t})) "token ${builtins.toJSON t} is not in [tokens]"
@@ -460,14 +460,14 @@ let
               [ "a pair needs a locator, and neither the pair nor the spec's tokenDefault gives one" ]
             else if file == null then
               pkcs11.checkLocator p.locator
-              ++ lib.optional onFiles "a file token's locator names a file: locator.file"
+              ++ lib.optional onFiles "a file token's locator names a file: locator.fromFile"
             else
               lib.optional (
                 !onFiles
-              ) "locator.file names a file, and this token is a PKCS#11 token (no directory)"
+              ) "locator.fromFile names a file, and this token is a PKCS#11 token (no directory)"
               ++ lib.optional (
                 (p.locator.CKA_LABEL or null) != null || (p.locator.CKA_ID or null) != null
-              ) "a locator names a file or a CKA_LABEL and/or CKA_ID, never both"
+              ) "a locator names a file (fromFile) or a CKA_LABEL and/or CKA_ID, never both"
           )
           ++ lib.optionals onFiles (
             lib.optional (
@@ -758,7 +758,7 @@ in
     if directory != null then
       assert lib.hasPrefix "$" directory -> fail "directory ${directory} is resolved only by a run";
       assert modulePath || pinSource -> fail "a file token has no module and no PIN for a URI's query";
-      "${lib.removeSuffix "/" directory}/${pair.locator.file}"
+      "${lib.removeSuffix "/" directory}/${pair.locator.fromFile}"
     else
       assert
         pinSource

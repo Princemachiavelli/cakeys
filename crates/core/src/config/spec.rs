@@ -231,7 +231,7 @@ impl<'de> Deserialize<'de> for CkaId {
 /// The values, chosen by the user, that name the object on one token: its `CKA_LABEL`, its
 /// `CKA_ID`, or both. keys.toml and the lock write it as `{ CKA_LABEL = "k", CKA_ID = "01" }`,
 /// and a locator with neither does not read. On a file token (`directory`, docs/FILE.md "File
-/// tokens") it names the object's file instead, `{ file = "web.pem" }`, and never a label or an
+/// tokens") it names the object's file instead, `{ fromFile = "web.pem" }`, and never a label or an
 /// ID. It is not part of the spec digest.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "LocatorFields", into = "LocatorFields")]
@@ -288,7 +288,7 @@ struct LocatorFields {
     label: Option<String>,
     #[serde(rename = "CKA_ID", default, skip_serializing_if = "Option::is_none")]
     id: Option<CkaId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "fromFile", default, skip_serializing_if = "Option::is_none")]
     file: Option<String>,
 }
 
@@ -301,8 +301,8 @@ impl TryFrom<LocatorFields> for Locator {
             (Some(label), None, None) => Ok(Locator::Label(label)),
             (None, Some(id), None) => Ok(Locator::Id(id)),
             (None, None, Some(file)) => Ok(Locator::File(file)),
-            (None, None, None) => Err("locator needs CKA_LABEL and/or CKA_ID, or a file on a file token"),
-            (_, _, Some(_)) => Err("a locator names a file or a CKA_LABEL and/or CKA_ID, never both"),
+            (None, None, None) => Err("locator needs CKA_LABEL and/or CKA_ID, or fromFile on a file token"),
+            (_, _, Some(_)) => Err("a locator names a file (fromFile) or a CKA_LABEL and/or CKA_ID, never both"),
         }
     }
 }
@@ -321,7 +321,7 @@ impl From<Locator> for LocatorFields {
 /// A locator as keys.toml writes it: each of `CKA_LABEL` and `CKA_ID` is its value, or
 /// `{ file = "<path>" }`, a file that holds the value (a value that a build produces, which Nix
 /// names by its store path without reading it). The load resolves it to a [`Locator`], so the
-/// lock and every run see the value only. On a file token, `file` names the object's file, as in
+/// lock and every run see the value only. On a file token, `fromFile` names the object's file, as in
 /// [`Locator`].
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -330,7 +330,7 @@ pub struct LocatorSource {
     label: Option<LocatorValue<String>>,
     #[serde(rename = "CKA_ID", default)]
     id: Option<LocatorValue<CkaId>>,
-    #[serde(default)]
+    #[serde(rename = "fromFile", default)]
     file: Option<String>,
 }
 

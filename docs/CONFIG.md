@@ -171,12 +171,13 @@ soCredentialFile = "/run/secrets/piv-mgm"
 
 # A file token (docs/FILE.md "File tokens"): its objects are files in `directory` (a path, or
 # `$NAME` read when a file is read), for a platform that holds a key but not its certificate.
-# It has no module, label or PIN (17). Its pairs name a file instead of a CKA_LABEL or CKA_ID,
-# and adopt it: cakeys only reads it, with `check`, `lock` and `resolve`, and computes the IDs a
-# PKCS#11 object of the same material gives. A private key, or a data object that is not declared
-# public, is read as plaintext on the host, so it needs `hostPlaintext = true` here (17
-# otherwise), and its file may not be in /nix/store. A secret key is never on a file token. A
-# key that the host should generate belongs on a softhsm or kryoptic token instead.
+# It has no module, label or PIN (17). Its pairs name a file (`locator.fromFile`) instead of a
+# CKA_LABEL or CKA_ID, and adopt it: cakeys only reads it, with `check`, `lock` and `resolve`,
+# and computes the IDs a PKCS#11 object of the same material gives. A private key, or a data
+# object that is not declared public, is read as plaintext on the host, so it needs
+# `hostPlaintext = true` here (17 otherwise), and its file may not be in /nix/store. A secret key
+# is never on a file token. A key that the host should generate belongs on a softhsm or kryoptic
+# token instead.
 [tokens.etc]
 directory = "/etc/cakeys"
 # hostPlaintext = true
@@ -314,7 +315,7 @@ object = "firmware-cert"
 # A certificate, a public key or a data object is adopted unless its pair says origin = "import".
 tokens.yubikey = { locator = { CKA_LABEL = "X.509 Certificate for Retired Key 1" } }
 # The same certificate as a file: one identity in the lock, and `check` prints the file.
-tokens.etc = { locator = { file = "firmware.pem" } }
+tokens.etc = { locator = { fromFile = "firmware.pem" } }
 
 [specs.signing-piv]
 object = "signing"
@@ -456,7 +457,8 @@ pairs as if they had been written by hand:
     path may be `$NAME`, which resolves at load, and a relative path is relative to the working
     directory. A file that a build writes can name the object, and Nix needs only the file's
     store path, not its content, so nothing is imported from a derivation. The lock records the
-    value that was read, never the reference, so a changed file is a changed locator.
+    value that was read, never the reference, so a changed file is a changed locator. This is
+    not a file token's `locator.fromFile`, which names the object's own file.
   - An AES `valueLen` is 16, 24 or 32, and no secret key's `valueLen` is 0.
   - Every (spec, token) pair passes the planning checks that `validate` and each verb would
     otherwise make only when they reached that pair.
