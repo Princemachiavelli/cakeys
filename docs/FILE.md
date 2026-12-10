@@ -397,7 +397,7 @@ hostPlaintext = true           # only for private files (see below)
 [specs.web-tls-cert]
 object = "web-tls-cert"
 tokens.tpm = { locator = { CKA_LABEL = "web-tls" } }
-tokens.etc = { locator = { file = "web-tls.pem" } }   # /etc/cakeys/web-tls.pem
+tokens.etc = { locator = { fromFile = "web-tls.pem" } }   # /etc/cakeys/web-tls.pem
 ```
 
 **Identity.** cakeys reads the file and computes the IDs a PKCS#11 object of the same material
@@ -466,7 +466,7 @@ profiles, label, serial, PINs, options, probe, transport key). A PKCS#11 token h
 `tokenLabel`, and `hostPlaintext` is refused on it. A file token's pair names a relative file
 without `.` or `..` and nothing else, adopts it (no other origin), and has no `publicOnly`,
 `binding` or `attestation`. No PKCS#11 token's pair names a file. The Nix library's
-`keysToml` checks the same (`tokens.<t>.directory`, `hostPlaintext`, `locator.file`), and
+`keysToml` checks the same (`tokens.<t>.directory`, `hostPlaintext`, `locator.fromFile`), and
 `keysToml.uri` gives a file pair's path.
 
 Not built:

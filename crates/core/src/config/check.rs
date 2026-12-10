@@ -139,7 +139,7 @@ pub(super) fn check_scratch_slots(cfg: &Config) -> std::result::Result<(), Strin
 }
 
 /// Checks the pairs on file tokens (docs/FILE.md "File tokens"). Such a pair names its file
-/// (`locator = { file = "…" }`) under the token's directory, and no other pair names a file. The
+/// (`locator = { fromFile = "…" }`) under the token's directory, and no other pair names a file. The
 /// file is adopted: cakeys never writes it, so the pair has no other origin, and nothing that
 /// only a PKCS#11 token proves (`publicOnly`, `binding`, `attestation`). A secret key has no
 /// identity that a file can show without its plaintext commitments, so it is refused. Private
@@ -154,7 +154,7 @@ pub(super) fn check_file_pairs(cfg: &Config) -> std::result::Result<(), String> 
             let Some(dir) = &t.directory else {
                 if let Some(file) = on.locator.file() {
                     return Err(format!(
-                        "{what}: locator file = {file:?} names a file, and '{token}' is a PKCS#11 token (it has \
+                        "{what}: locator fromFile = {file:?} names a file, and '{token}' is a PKCS#11 token (it has \
                          no directory)"
                     ));
                 }
@@ -163,13 +163,13 @@ pub(super) fn check_file_pairs(cfg: &Config) -> std::result::Result<(), String> 
             let Some(file) = on.locator.file() else {
                 return Err(format!(
                     "{what}: '{token}' is a file token, so its locator names a file under its directory: \
-                     locator = {{ file = \"<name>\" }}"
+                     locator = {{ fromFile = \"<name>\" }}"
                 ));
             };
             let path = std::path::Path::new(file);
             if file.is_empty() || !path.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
                 return Err(format!(
-                    "{what}: locator file = {file:?} is a relative path under the token's directory, without \
+                    "{what}: locator fromFile = {file:?} is a relative path under the token's directory, without \
                      '.' or '..'"
                 ));
             }
@@ -881,13 +881,13 @@ mod tests {
         let files = "directory = \"/etc/cakeys\"";
         let cert = "class = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"";
         let ec = "class = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"";
-        let at = "locator = { file = \"web.pem\" }";
+        let at = "locator = { fromFile = \"web.pem\" }";
         let cfg = load(files, cert, at).unwrap();
         assert!(cfg.tokens["t"].is_files());
         assert_eq!(cfg.specs["s"].tokens["t"].locator.file(), Some("web.pem"));
         let dir = cfg.tokens["t"].directory_path("t", &|_| None).unwrap();
         assert_eq!(dir, Some(PathBuf::from("/etc/cakeys")));
-        load(files, cert, "locator = { file = \"sub/web.pem\" }").unwrap();
+        load(files, cert, "locator = { fromFile = \"sub/web.pem\" }").unwrap();
         load("directory = \"$KEYS\"\nhostPlaintext = true", ec, &format!("{at}, origin = \"adopt\"")).unwrap();
 
         let refused = |r: Result<Config>, what: &str| {
@@ -900,7 +900,7 @@ mod tests {
         );
         refused(load(files, cert, "locator = { CKA_LABEL = \"web\" }"), "its locator names a file under its directory");
         for bad in ["../web.pem", "/etc/web.pem", "./web.pem", ""] {
-            refused(load(files, cert, &format!("locator = {{ file = {bad:?} }}")), "without '.' or '..'");
+            refused(load(files, cert, &format!("locator = {{ fromFile = {bad:?} }}")), "without '.' or '..'");
         }
         refused(load(files, cert, &format!("{at}, origin = \"import\"")), "never origin = \"import\"");
         refused(load(files, cert, &format!("{at}, attestation = true")), "attestation is what a PKCS#11 token shows");
@@ -923,7 +923,7 @@ mod tests {
             load("tokenLabel = \"t\"\nhostPlaintext = true", cert, "locator = { CKA_LABEL = \"c\" }"),
             "has no directory",
         );
-        refused(load(files, cert, "locator = { file = \"a\", CKA_LABEL = \"b\" }"), "never both");
+        refused(load(files, cert, "locator = { fromFile = \"a\", CKA_LABEL = \"b\" }"), "never both");
         // Either form of a probe marks a PKCS#11 token.
         for probe in ["probe = { scratch = true }", "probe = { scratchId = \"17\" }"] {
             refused(load(&format!("{files}\n{probe}"), cert, at), "so probe does");

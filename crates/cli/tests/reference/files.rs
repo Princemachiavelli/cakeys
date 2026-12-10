@@ -21,7 +21,7 @@ certificateType = "CKC_X_509"
 [specs.cert]
 object = "cert"
 tokens.ref = {{ locator = {{ CKA_LABEL = "own" }} }}
-tokens.files = {{ locator = {{ file = "own-cert.pem" }} }}
+tokens.files = {{ locator = {{ fromFile = "own-cert.pem" }} }}
 
 [objects.k]
 class = "CKO_PRIVATE_KEY"
@@ -32,7 +32,7 @@ curve = "secp256r1"
 object = "k"
 attributes = {{ CKA_SIGN = true }}
 tokens.ref = {{ locator = {{ CKA_LABEL = "own" }}, origin = "adopt" }}
-tokens.files = {{ locator = {{ file = "own.key" }}, origin = "adopt" }}
+tokens.files = {{ locator = {{ fromFile = "own.key" }}, origin = "adopt" }}
 {extra}"#,
         dir.display()
     ));
