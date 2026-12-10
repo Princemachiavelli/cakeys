@@ -4,7 +4,7 @@
 # optional one defaults to null and drops out when rendered, so a keys.toml read with fromTOML is
 # itself a definition of this schema and renders back to the same data.
 #
-#   keys = cakeys.lib.keysToml.eval {
+#   keys = cakeys.lib.cakeys.keysToml.eval {
 #     modules = [
 #       (lib.importTOML ./keys.toml)          # an existing file, as a module
 #       { objects.signing.curve = lib.mkForce "P-384"; }  # Nix definitions over it
@@ -12,14 +12,14 @@
 #   };
 #   keys.value     # the keys.toml data; throws listing every inconsistency the checks find
 #   keys.errors    # those inconsistencies, [ ] when there are none
-#   (cakeys.lib.keysToml.format pkgs).generate "keys.toml" keys.config   # the file
+#   (cakeys.lib.cakeys.keysToml.format pkgs).generate "keys.toml" keys.config   # the file
 #
 # The checks here are the cheap ones (names, references, classes, key types, attributes,
 # origins); `cakeys validate` on the generated file (checks.keys-toml) stays the judge.
 {
   lib,
   pkcs11,
-  # The library's settings (cakeys.lib.withConfig, which checks their names).
+  # The library's settings (cakeys.lib.cakeys.withConfig, which checks their names).
   settings ? { },
 }:
 let
@@ -640,7 +640,7 @@ in
 
     Evaluates keys.toml definitions: Nix modules, and keys.toml files read with lib.importTOML
     (an attribute set is a module). `value` is the keys.toml data and throws listing every error;
-    `errors` lists them without throwing. `tools` and `keyring` are lib.mkKeys' `_tools` and
+    `errors` lists them without throwing. `tools` and `keyring` are lib.cakeys.mkKeys' `_tools` and
     `_keyring` (nix/tools.nix, nix/keyring.nix), on the file `format` writes as `name` and on
     `lock` (keys.lock's path, read for the ids and passed to `check`; none: `--new-lock`).
     `cakeysOf` picks the cakeys of a package set: `cakeys` (the tools', and the keyring's
@@ -701,7 +701,7 @@ in
     proves nothing: it says where the object should be, and only a check against the lock
     verifies that the object there is the one recorded. A consumer gets it through such a
     check (docs/CAKEYS.md, "keys.toml in Nix"). So `uri` throws unless the library opts in
-    (cakeys.lib.withConfig { allowUncheckedUri = true; }), and throws even then for a locator
+    (cakeys.lib.cakeys.withConfig { allowUncheckedUri = true; }), and throws even then for a locator
     read from a file (`{ file = ...; }`), which only cakeys reads.
 
       keys   keys.toml: its data (`eval`'s `value`), or a path to read; never a file a build
@@ -730,7 +730,7 @@ in
     }:
     assert
       settings.allowUncheckedUri or false
-      || throw "keysToml.uri: a URI built while Nix evaluates is unchecked: use the one `check` prints (lib.mkKeys), or opt in with cakeys.lib.withConfig { allowUncheckedUri = true; }";
+      || throw "keysToml.uri: a URI built while Nix evaluates is unchecked: use the one `check` prints (lib.cakeys.mkKeys), or opt in with cakeys.lib.cakeys.withConfig { allowUncheckedUri = true; }";
     let
       fail = msg: throw "keysToml.uri: '${spec}' on '${token}': ${msg}";
       cfg = expand (readToml.read "keysToml.uri: keys" keys);

@@ -8,7 +8,7 @@
 #   signed = pkgs.callPackage ./sign.nix { inherit cakeys; uki = ...; dbCert = ./db.crt; lock = ./keys.lock; };
 #
 # The lock is the host's own: `cakeys create db --token tpm` records db there, and it is committed
-# beside keys.toml (in a git flake, `git add`ed: lib.mkKeys refuses a lock path it cannot see).
+# beside keys.toml (in a git flake, `git add`ed: lib.cakeys.mkKeys refuses a lock path it cannot see).
 # This repository has no host, so it holds none; checks.examples passes one in.
 #
 # The host (cakeys' NixOS module):
@@ -29,7 +29,7 @@
 }:
 let
   module = "${pkgs.tpm2-pkcs11}/lib/libtpm2_pkcs11.so";
-  keys = cakeys.lib.mkKeys {
+  keys = cakeys.lib.cakeys.mkKeys {
     inherit lock;
     config = ./keys.toml;
     cakeys = cakeys.packages.${pkgs.stdenv.hostPlatform.system}.cakeys;

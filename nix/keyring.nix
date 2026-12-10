@@ -1,4 +1,4 @@
-# What lib.mkKeys and keysToml.eval return, from keys.toml's data: an object view per object, the
+# What lib.cakeys.mkKeys and keysToml.eval return, from keys.toml's data: an object view per object, the
 # provisioning programs (`_tools`, nix/tools.nix) and a keyring per token (`_keyring`), with its
 # SoftHSM test token. mkKeys reads the files; keysToml.eval passes its rendered data and the file
 # `format` writes.

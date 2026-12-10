@@ -1,5 +1,5 @@
 # The programs that provision a keys.toml's tokens: cakeys, camigrate and caprobe with the config
-# fixed, as lib.mkKeys' `_tools` and keysToml.eval's `tools` give them (docs/CAKEYS.md,
+# fixed, as lib.cakeys.mkKeys' `_tools` and keysToml.eval's `tools` give them (docs/CAKEYS.md,
 # "Provisioning from Nix"). Each wraps its tool: the config is CAKEYS_CONFIG, and the lock is
 # CAKEYS_LOCK, by default `<config name>.lock` in the directory the program runs in, as cakeys
 # names it beside a config of its own. A store path cannot hold the lock `create` and `lock`

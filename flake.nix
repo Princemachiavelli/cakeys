@@ -111,10 +111,12 @@
       forAllSystems = f: lib.mapAttrs (_: f) perSystem;
     in
     {
-      # mkKeys (nix/lib.nix), the PKCS#11 types (nix/pkcs11, meant to stand alone) and keys.toml
-      # as a module-system schema on them (nix/keys-toml.nix), all on nixpkgs' lib.
-      # `withConfig settings` is the library with settings, as nixpkgs' `config`:
-      # `allowUncheckedUri` lets keysToml.uri build a URI while Nix evaluates.
+      # Two libraries on nixpkgs' lib, and nothing else at the top:
+      #   pkcs11   PKCS#11 itself (nix/pkcs11): its types and helpers, generic and unopinionated
+      #   cakeys   cakeys on it: mkKeys (nix/lib.nix) and keysToml, keys.toml as a module-system
+      #            schema (nix/keys-toml.nix), with cakeys' own rules. `withConfig settings` is
+      #            it with settings, as nixpkgs' `config`: `allowUncheckedUri` lets keysToml.uri
+      #            build a URI while Nix evaluates.
       lib =
         let
           pkcs11 = import ./nix/pkcs11 {
@@ -122,22 +124,24 @@
             header = "${pkcs11Headers}/pkcs11t.h";
           };
           known = [ "allowUncheckedUri" ];
-          withSettings =
+          cakeysWith =
             settings:
             let
               unknown = builtins.filter (n: !builtins.elem n known) (builtins.attrNames settings);
             in
             assert
               unknown == [ ]
-              || throw "cakeys.lib.withConfig: unknown settings ${builtins.toJSON unknown}; known: ${builtins.toJSON known}";
+              || throw "cakeys.lib.cakeys.withConfig: unknown settings ${builtins.toJSON unknown}; known: ${builtins.toJSON known}";
             import ./nix/lib.nix { inherit lib; }
             // {
-              inherit pkcs11;
               keysToml = import ./nix/keys-toml.nix { inherit lib pkcs11 settings; };
-              withConfig = more: withSettings (settings // more);
+              withConfig = more: cakeysWith (settings // more);
             };
         in
-        withSettings { };
+        {
+          inherit pkcs11;
+          cakeys = cakeysWith { };
+        };
 
       nixosModules.default =
         { lib, pkgs, ... }:

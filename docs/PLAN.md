@@ -307,7 +307,7 @@ layer of its own; the pkcs11-check findings are triaged.
   when boot-chain code changes and at the end of a stage, and [DEVELOPMENT.md](DEVELOPMENT.md)'s cadence section
   says so.
 - **PINs and modules**: the URI carries neither by default. Each consumer gets the module
-  through `lib.mkKeys`' `module` and the PIN through a granted file; a consumer that takes them
+  through `lib.cakeys.mkKeys`' `module` and the PIN through a granted file; a consumer that takes them
   only in the URI gets `check --uri-module --uri-pin source`, and
   `--format pkcs11-provider-pem` wraps the URI for pkcs11-provider
   ([CAKEYS.md, "The contract with programs"](CAKEYS.md#the-contract-with-programs-that-use-keys)).
@@ -510,7 +510,7 @@ fTPM's Endorsement Key is a function of the HUK the HSM produced.
 
 - TF-A's ROTPK hash on QEMU is SHA-256 of the DER SubjectPublicKeyInfo
   (`plat/qemu/qemu/platform.mk` [src]). That is what `rfc7093m4` hashes, so the firmware build
-  takes its ROTPK hash from keys.lock through `lib.mkKeys` with no token present, and only the
+  takes its ROTPK hash from keys.lock through `lib.cakeys.mkKeys` with no token present, and only the
   signing step needs the token. [todo: assert byte equality for RSA and P-256]
 - `cert_create` accepts a `pkcs11:` URI for `ROT_KEY` and the image keys, through the OpenSSL
   `pkcs11` engine with the PIN in `PKCS11_PIN` (`tools/cert_create/src/key.c` [src]).

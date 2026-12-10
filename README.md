@@ -124,7 +124,7 @@ the portable ID, never instead of it.
 
 ```nix
 let
-  keys = cakeys.lib.mkKeys {
+  keys = cakeys.lib.cakeys.mkKeys {
     config = ./keys.toml;
     lock = ./keys.lock;
     cakeys = cakeys.packages.x86_64-linux.default;
