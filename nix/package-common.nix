@@ -168,6 +168,7 @@ in
         ./pkcs11
         ./keys-toml.nix
         ./token-default.nix
+        ./read-toml.nix
       ];
     };
 

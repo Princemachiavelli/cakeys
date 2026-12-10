@@ -317,3 +317,97 @@ impl From<Locator> for LocatorFields {
         }
     }
 }
+
+/// A locator as keys.toml writes it: each of `CKA_LABEL` and `CKA_ID` is its value, or
+/// `{ file = "<path>" }`, a file that holds the value (a value that a build produces, which Nix
+/// names by its store path without reading it). The load resolves it to a [`Locator`], so the
+/// lock and every run see the value only. On a file token, `file` names the object's file, as in
+/// [`Locator`].
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocatorSource {
+    #[serde(rename = "CKA_LABEL", default)]
+    label: Option<LocatorValue<String>>,
+    #[serde(rename = "CKA_ID", default)]
+    id: Option<LocatorValue<CkaId>>,
+    #[serde(default)]
+    file: Option<String>,
+}
+
+/// One field of a [`LocatorSource`]: the value, or the path of the file that holds it.
+#[derive(Debug, Clone)]
+enum LocatorValue<T> {
+    Value(T),
+    File(String),
+}
+
+impl<'de, T> Deserialize<'de> for LocatorValue<T>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        struct Visit<T>(std::marker::PhantomData<T>);
+        impl<'de, T> serde::de::Visitor<'de> for Visit<T>
+        where
+            T: std::str::FromStr,
+            T::Err: std::fmt::Display,
+        {
+            type Value = LocatorValue<T>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a string, or a table { file = \"<path>\" }")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, s: &str) -> std::result::Result<Self::Value, E> {
+                s.parse().map(LocatorValue::Value).map_err(E::custom)
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> std::result::Result<Self::Value, A::Error> {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct FileRef {
+                    file: String,
+                }
+                let FileRef { file } = FileRef::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                Ok(LocatorValue::File(file))
+            }
+        }
+        deserializer.deserialize_any(Visit(std::marker::PhantomData))
+    }
+}
+
+impl LocatorSource {
+    /// Resolves the locator: a `{ file = ... }` field is the content of the file that
+    /// `read(field, path)` returns, without one trailing newline, read as the literal would be.
+    pub(crate) fn resolve(
+        self,
+        mut read: impl FnMut(&str, &str) -> crate::error::Result<String>,
+    ) -> crate::error::Result<Locator> {
+        fn value<T>(
+            field: &str,
+            v: Option<LocatorValue<T>>,
+            read: &mut impl FnMut(&str, &str) -> crate::error::Result<String>,
+        ) -> crate::error::Result<Option<T>>
+        where
+            T: std::str::FromStr,
+            T::Err: std::fmt::Display,
+        {
+            match v {
+                None => Ok(None),
+                Some(LocatorValue::Value(v)) => Ok(Some(v)),
+                Some(LocatorValue::File(path)) => {
+                    let text = read(field, &path)?;
+                    let text = text.strip_suffix('\n').unwrap_or(&text);
+                    text.parse()
+                        .map(Some)
+                        .map_err(|e| crate::error::KmError::Validation(format!("{field} file {path}: {e}").into()))
+                }
+            }
+        }
+        let label = value("CKA_LABEL", self.label, &mut read)?;
+        let id = value("CKA_ID", self.id, &mut read)?;
+        Locator::try_from(LocatorFields { label, id, file: self.file })
+            .map_err(|e| crate::error::KmError::Validation(e.into()))
+    }
+}
