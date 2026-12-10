@@ -288,6 +288,11 @@ shared  = keys.shared { token = "softhsm"; spec = "shared-sign"; };  # several s
   lock whose `version` is not 1, and a `lock` path that does not exist (a mistyped path, or a
   path that a git flake cannot see until it is `git add`ed). `lock = null` says that nothing is
   recorded yet.
+- **No import-from-derivation.** `config` is a file that exists before any build (a path
+  literal) or keys.toml's data, such as `lib.keysToml.eval`'s `value`. A build writes data to
+  the file that `check` and `_tools` name (this needs `pkgs`), and evaluation never reads that
+  file back. A config or lock that a build writes is refused with an error, because reading it
+  would be IFD. `keysToml.uri` and `keysToml.opensslConf` refuse one too.
 - `checks.lib` (with a synthetic fixture) and `checks.vm` (with a consumer that is built in the
   guest sandbox) test the library.
 

@@ -313,6 +313,32 @@ let
       s == "pkcs11:?module-path=${unbuildable}/lib/m.so"
       && builtins.getContext s ? ${builtins.unsafeDiscardStringContext unbuildable.drvPath}
     ))
+    (run "uri and opensslConf refuse a keys.toml or lock a build writes, and read none (no IFD)" (
+      let
+        fixture = root + "/crates/cli/tests/fixtures/keys.toml";
+        uriOf =
+          keys: lock:
+          keysToml.uri {
+            inherit keys lock;
+            spec = "signing-soft";
+            token = "softhsm";
+          };
+        confOf =
+          keys:
+          keysToml.opensslConf {
+            inherit keys;
+            token = "softhsm";
+            provider = "/p/pkcs11.so";
+          };
+      in
+      fails (uriOf unbuildable null)
+      && fails (uriOf "${unbuildable}/keys.toml" null)
+      && fails (uriOf fixture unbuildable)
+      && fails (confOf unbuildable)
+      && fails (confOf "${unbuildable}")
+      # A source in the store is no build's output: it is read.
+      && uriOf "${fixture}" null == uriOf fixture null
+    ))
     (run "build refuses an id file, and an object takes an id or an id file" (
       fails (
         pkcs11.uri.build (uriArgs {
