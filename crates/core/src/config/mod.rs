@@ -637,6 +637,9 @@ mod tests {
         for bad in ["{ CKA_ID = { file = \"$UNSET\" } }", "{ CKA_ID = { path = \"/x\" } }", "{ CKA_LABEL = 1 }", "{}"] {
             assert!(matches!(load(bad), Err(KmError::Validation(_))), "{bad}");
         }
+        // A value of another type says which two forms a field takes.
+        let err = load("{ CKA_LABEL = 1 }").unwrap_err().to_string();
+        assert!(err.contains("a string, or a table { file = \"<path>\" }"), "{err}");
 
         // A tokenDefault's locator is read before the expansion: the placed pair holds the value.
         std::fs::write(&id, "0b\n").unwrap();

@@ -31,6 +31,7 @@
 let
   inherit (pkgs) lib;
   root = ../../..;
+  readToml = import ../../read-toml.nix { inherit lib; };
 
   # A test passes when its expression is true; a throw is a failure too.
   run =
@@ -352,8 +353,15 @@ let
       && fails (uriOf fixture unbuildable)
       && fails (confOf unbuildable)
       && fails (confOf "${unbuildable}")
-      # A source in the store is no build's output: it is read.
-      && uriOf "${fixture}" null == uriOf fixture null
+      # A source in the store is no build's output, and is read. The test asks the predicate
+      # rather than reading `"${fixture}"`: an eval-only run (`nix flake check --no-build`)
+      # copies no source into the store, so a read of one fails there.
+      && !readToml.fromBuild fixture
+      && !readToml.fromBuild "${fixture}"
+      && readToml.fromBuild unbuildable
+      && readToml.fromBuild "${unbuildable}/keys.toml"
+      && readToml.isData { }
+      && !readToml.isData unbuildable
     ))
     (run "uri is an eval error unless the library opts in (allowUncheckedUri)" (
       let
