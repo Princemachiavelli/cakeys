@@ -126,7 +126,7 @@ pub(super) fn expand(
         };
         if let Some(file) = default.locator.as_ref().and_then(Locator::file) {
             return Err(format!(
-                "spec '{name}': tokenDefault's locator file = {file:?} could only go on a file token, and a file \
+                "spec '{name}': tokenDefault's locator fromFile = {file:?} could only go on a file token, and a file \
                  token never places defaults; list the pair under the spec's tokens"
             ));
         }

@@ -101,9 +101,9 @@ fn defaults_that_cannot_hold_are_refused_with_the_setting() {
         (
             format!(
                 "[tokens.t]\ntokenLabel = \"t\"\nplaceDefaults = true\n\n{ec}{}",
-                spec("{ locator = { file = \"o.pem\" }, origin = \"adopt\" }", "")
+                spec("{ locator = { fromFile = \"o.pem\" }, origin = \"adopt\" }", "")
             ),
-            "tokenDefault's locator file = \"o.pem\" could only go on a file token",
+            "tokenDefault's locator fromFile = \"o.pem\" could only go on a file token",
         ),
         (
             format!(

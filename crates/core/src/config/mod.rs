@@ -252,7 +252,7 @@ impl std::fmt::Display for Locator {
             fields.push(format!("CKA_ID = \"{i}\""));
         }
         if let Some(file) = self.file() {
-            fields.push(format!("file = {file:?}"));
+            fields.push(format!("fromFile = {file:?}"));
         }
         write!(f, "{{ {} }}", fields.join(", "))
     }

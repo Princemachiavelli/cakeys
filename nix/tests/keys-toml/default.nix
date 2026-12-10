@@ -928,7 +928,7 @@ let
       ]
       && hasError "tokenDefault's locator names a file" [
         key
-        { specs.k.tokenDefault.locator = lib.mkForce { file = "k.pem"; }; }
+        { specs.k.tokenDefault.locator = lib.mkForce { fromFile = "k.pem"; }; }
       ]
       && hasError "a pair needs a locator" [
         {
@@ -1419,7 +1419,7 @@ let
         ok = [
           files
           cert
-          (certOn { file = "web.pem"; } { })
+          (certOn { fromFile = "web.pem"; } { })
         ];
         v = (keysToml.eval { modules = ok; }).value;
         uri =
@@ -1437,21 +1437,21 @@ let
             object = "k";
             attributes.CKA_SIGN = true;
             tokens.${token} = {
-              locator.file = "k.pem";
+              locator.fromFile = "k.pem";
               origin = "adopt";
             };
           };
         };
       in
       errorsOf ok == ""
-      && v.specs.c.tokens.files.locator == { file = "web.pem"; }
+      && v.specs.c.tokens.files.locator == { fromFile = "web.pem"; }
       && v.tokens.files == files.tokens.files
       &&
         (keysToml.eval {
           pkgs = withStandInCakeys;
           modules = ok;
         }).keyring.files.specs.c.locator == {
-          file = "web.pem";
+          fromFile = "web.pem";
         }
       && uri { } == "/etc/cakeys/web.pem"
       && fails (uri {
@@ -1477,14 +1477,14 @@ let
         files
         cert
         (certOn {
-          file = "a";
+          fromFile = "a";
           CKA_LABEL = "c";
         } { })
       ]
       && hasError "cakeys never writes a file token's files" [
         files
         cert
-        (certOn { file = "a"; } { origin = "import"; })
+        (certOn { fromFile = "a"; } { origin = "import"; })
       ]
       && hasError "this token is a PKCS#11 token" [
         softhsm
@@ -1521,7 +1521,7 @@ let
                   object = "k";
                   attributes.CKA_SIGN = true;
                   tokens.files = {
-                    locator.file = "k.pem";
+                    locator.fromFile = "k.pem";
                     origin = "adopt";
                   }
                   // extra;
