@@ -124,7 +124,7 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   library's session.
 - **Asserting how keys relate**: "A and B are the same key" or "A and B must differ", across
   locks. The options are declarative assertions in keys.toml that `validate` and `check` test,
-  or a documented Nix pattern over `lib.mkKeys` results
+  or a documented Nix pattern over `lib.cakeys.mkKeys` results
   (`assert a.id.rfc7093m4 != b.id.rfc7093m4`, which works today but compares only what the locks
   pin).
 - **Changing an existing object's policy**: a verb that applies the spec's attribute changes with

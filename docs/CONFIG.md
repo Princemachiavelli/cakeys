@@ -56,7 +56,7 @@ profileDirs = []
 [tokens.softhsm]
 # The PKCS#11 module, which differs from machine to machine. It is one of three things: a path;
 # "$NAME" or "${NAME}", which is read from the environment when the token is opened; or nothing,
-# in which case each run gives it with `--module softhsm=<path>`. In a Nix build, lib.mkKeys's
+# in which case each run gives it with `--module softhsm=<path>`. In a Nix build, lib.cakeys.mkKeys's
 # `modules.softhsm` passes that option, and the option also replaces a configured module. A bare
 # file name is searched for by the dynamic loader (LD_LIBRARY_PATH; on NixOS, nothing else). The
 # lock records the file that was actually loaded and its hash, as provenance only.
@@ -121,7 +121,7 @@ provider = "tpm2-pkcs11"
 # swtpm's layer does not apply:
 # profiles = ["swtpm"]
 # nix.systemFeature is the Nix system feature that a build requires when it needs this token. The
-# default is lib.mkKeys's `featurePrefix` (default "token-") followed by the token's name, which
+# default is lib.cakeys.mkKeys's `featurePrefix` (default "token-") followed by the token's name, which
 # is what the NixOS module advertises for its token of that name. Set it when the host names the
 # token differently.
 # nix.environment holds environment variables that a build needs to reach this token

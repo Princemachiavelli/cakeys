@@ -25,7 +25,7 @@ pub struct TokenCfg {
     /// The PKCS#11 module: a path, or `$NAME` or `${NAME}`, which is read from the environment
     /// when the token is opened ([`TokenCfg::module_path`]). The path differs between machines,
     /// so it may be left out and given for each run with `--module <token>=<path>` (which is what
-    /// `lib.mkKeys`'s `modules.<token>` passes). That option replaces the value without expanding
+    /// `lib.cakeys.mkKeys`'s `modules.<token>` passes). That option replaces the value without expanding
     /// it. A file name without a directory is found by the dynamic loader's library search
     /// (`LD_LIBRARY_PATH`; on NixOS, nothing else). The lock records the file that was actually
     /// loaded and its hash, as provenance only.
@@ -145,7 +145,7 @@ pub struct TokenMigrateCfg {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct NixCfg {
-    /// The `requiredSystemFeatures` entry. The default is `<featurePrefix><name>` (`lib.mkKeys`'s
+    /// The `requiredSystemFeatures` entry. The default is `<featurePrefix><name>` (`lib.cakeys.mkKeys`'s
     /// `featurePrefix`, whose default is `token-`). The NixOS module advertises
     /// `<featurePrefix><n>` for each of its tokens, so this value names one of those features.
     pub system_feature: Option<String>,

@@ -137,7 +137,7 @@ cat >keys.toml <<EOF
 # Two tokens behind two different PKCS#11 modules. Where a module lives is per machine, so
 # keys.toml names a variable this machine sets (\$NAME, read when the token is opened), not
 # a path. Alternatives: leave module out and pass --module soft=<path> per run — what
-# lib.mkKeys's modules.<token> does with a store path in a Nix build — or a bare file name,
+# lib.cakeys.mkKeys's modules.<token> does with a store path in a Nix build — or a bare file name,
 # which is the dynamic loader's search (LD_LIBRARY_PATH; on NixOS nothing else). Whatever
 # names it, keys.lock records the file actually loaded and its hash, as provenance only.
 [tokens.soft]

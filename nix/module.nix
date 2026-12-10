@@ -34,7 +34,7 @@ let
     else
       [ config.users.groups.nixbld.gid ];
 
-  # A token's system feature: the prefix and its name, as lib.mkKeys names it by default.
+  # A token's system feature: the prefix and its name, as lib.cakeys.mkKeys names it by default.
   featureOf = n: "${cfg.featurePrefix}${n}";
 
   # Whether a check's args ask for the PIN itself in its output: `--uri-pin value` or
@@ -212,7 +212,7 @@ in
       default = "token-";
       description = ''
         Prefix of the system feature each token advertises: `<featurePrefix><name>`. The same
-        default as `lib.mkKeys`'s `featurePrefix`; a keys.toml `tokens.<t>.nix.systemFeature` names
+        default as `lib.cakeys.mkKeys`'s `featurePrefix`; a keys.toml `tokens.<t>.nix.systemFeature` names
         one of these features directly.
       '';
     };
