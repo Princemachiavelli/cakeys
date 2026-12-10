@@ -49,8 +49,9 @@ let
   pkgs = import nixpkgs { };
   inherit (pkgs) lib;
   pkcs11 = import (src + "/nix/pkcs11") { inherit lib; header = headers + "/pkcs11t.h"; };
-  keysToml = import (src + "/nix/keys-toml.nix") { inherit lib pkcs11; };
-  check = import (src + "/nix/tests/keys-toml") { inherit pkgs pkcs11 keysToml; cakeys = null; };
+  keysToml = import (src + "/nix/keys-toml.nix") { inherit lib pkcs11; settings.allowUncheckedUri = true; };
+  defaultKeysToml = import (src + "/nix/keys-toml.nix") { inherit lib pkcs11; };
+  check = import (src + "/nix/tests/keys-toml") { inherit pkgs pkcs11 keysToml defaultKeysToml; cakeys = null; };
 in
 map (t: t.name) (builtins.filter (t: !t.ok) check.tests)
 "#;

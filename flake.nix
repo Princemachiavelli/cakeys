@@ -113,18 +113,31 @@
     {
       # mkKeys (nix/lib.nix), the PKCS#11 types (nix/pkcs11, meant to stand alone) and keys.toml
       # as a module-system schema on them (nix/keys-toml.nix), all on nixpkgs' lib.
+      # `withConfig settings` is the library with settings, as nixpkgs' `config`:
+      # `allowUncheckedUri` lets keysToml.uri build a URI while Nix evaluates.
       lib =
         let
           pkcs11 = import ./nix/pkcs11 {
             inherit lib;
             header = "${pkcs11Headers}/pkcs11t.h";
           };
+          known = [ "allowUncheckedUri" ];
+          withSettings =
+            settings:
+            let
+              unknown = builtins.filter (n: !builtins.elem n known) (builtins.attrNames settings);
+            in
+            assert
+              unknown == [ ]
+              || throw "cakeys.lib.withConfig: unknown settings ${builtins.toJSON unknown}; known: ${builtins.toJSON known}";
+            import ./nix/lib.nix { inherit lib; }
+            // {
+              inherit pkcs11;
+              keysToml = import ./nix/keys-toml.nix { inherit lib pkcs11 settings; };
+              withConfig = more: withSettings (settings // more);
+            };
         in
-        import ./nix/lib.nix { inherit lib; }
-        // {
-          inherit pkcs11;
-          keysToml = import ./nix/keys-toml.nix { inherit lib pkcs11; };
-        };
+        withSettings { };
 
       nixosModules.default =
         { lib, pkgs, ... }:

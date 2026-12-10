@@ -20,7 +20,9 @@
   pkgs,
   cakeys,
   pkcs11,
+  # The library opted in to `uri` (allowUncheckedUri), and as it comes.
   keysToml,
+  defaultKeysToml,
   # The token the OpenSSL test signs on (checks.nix passes the patched SoftHSM).
   softhsmPackage ? pkgs.softhsm,
   # The random inputs' seed (properties.nix); `passthru.withSeed` runs the check with another.
@@ -173,6 +175,20 @@ let
     && (if builtins.elem name refusedConfigs then e.errors != [ ] else e.errors == [ ]);
 
   # ── Minimal valid pieces for the negative cases ──────────────────────────────────────
+
+  # A locator from files a build writes (`{ file = ...; }`): the schema writes their store paths,
+  # and cakeys reads them when it loads keys.toml.
+  labelFromBuild = pkgs.runCommand "keys-toml-label" { } "echo 'from a build' > $out";
+  fileLocated =
+    locator:
+    keysToml.eval {
+      modules = valid ++ [
+        {
+          specs.s.attributes.CKA_SIGN = true;
+          specs.s.tokens.softhsm.locator = lib.mkForce locator;
+        }
+      ];
+    };
 
   softhsm.tokens.softhsm.tokenLabel = "main";
   key = extra: {
@@ -338,6 +354,41 @@ let
       && fails (confOf "${unbuildable}")
       # A source in the store is no build's output: it is read.
       && uriOf "${fixture}" null == uriOf fixture null
+    ))
+    (run "uri is an eval error unless the library opts in (allowUncheckedUri)" (
+      let
+        args = {
+          keys = root + "/crates/cli/tests/fixtures/keys.toml";
+          spec = "signing-soft";
+          token = "softhsm";
+        };
+      in
+      fails (defaultKeysToml.uri args) && lib.hasPrefix "pkcs11:" (keysToml.uri args)
+    ))
+    (run "a locator field may be a file a build writes, named and never read" (
+      let
+        e = fileLocated {
+          CKA_LABEL.file = unbuildable;
+          CKA_ID.file = "$ID_FILE";
+        };
+      in
+      e.errors == [ ]
+      &&
+        e.value.specs.s.tokens.softhsm.locator == {
+          CKA_LABEL.file = "${unbuildable}";
+          CKA_ID.file = "$ID_FILE";
+        }
+      # Its URI is only the one `check` prints, opted in or not.
+      && fails (
+        keysToml.uri {
+          keys = e.value;
+          spec = "s";
+          token = "softhsm";
+        }
+      )
+      && fails (fileLocated { CKA_ID = "zz"; }).value
+      && fails (fileLocated { CKA_ID.path = "/x"; }).value
+      && fails (fileLocated { CKA_ID.file = 1; }).value
     ))
     (run "build refuses an id file, and an object takes an id or an id file" (
       fails (
@@ -2165,6 +2216,12 @@ let
     })
   );
 
+  fileLocatedToml =
+    (keysToml.format pkgs).generate "file-located.toml"
+      (fileLocated {
+        CKA_LABEL.file = labelFromBuild;
+        CKA_ID.file = idFromBuild;
+      }).config;
   everyType =
     (keysToml.format pkgs).generate "every-type.toml"
       (keysToml.eval {
@@ -2220,6 +2277,9 @@ pkgs.runCommand "cakeys-keys-toml"
 
     echo "keys-toml: cakeys validate ${everyType}"
     cakeys --config ${everyType} --new-lock validate
+
+    echo "keys-toml: cakeys validate ${fileLocatedToml}, whose locator two builds wrote"
+    cakeys --config ${fileLocatedToml} --new-lock validate
 
     # The random configurations: cakeys takes every one the schema takes, and refuses every
     # single-fault one the schema refuses.

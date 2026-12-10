@@ -14,8 +14,8 @@ use super::{
 /// A spec as keys.toml writes it (`[specs.<name>]`): a [`SpecCfg`] before its pairs are filled in
 /// from its `tokenDefault` and placed on the tokens that place defaults.
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct RawSpec {
+#[serde(deny_unknown_fields, rename_all = "camelCase", bound(deserialize = "L: Deserialize<'de>"))]
+pub(super) struct RawSpec<L = Locator> {
     pub object: String,
     #[serde(default)]
     pub attributes: BTreeMap<String, AttrValue>,
@@ -25,18 +25,37 @@ pub(super) struct RawSpec {
     pub migrate: SpecMigrateCfg,
     /// The pair on every token that places defaults, and the base of every explicit pair.
     #[serde(default)]
-    pub token_default: Option<RawPair>,
+    pub token_default: Option<RawPair<L>>,
     #[serde(default)]
-    pub tokens: BTreeMap<String, RawPair>,
+    pub tokens: BTreeMap<String, RawPair<L>>,
+}
+
+impl<L> RawSpec<L> {
+    /// Returns the spec with each locator, its `tokenDefault`'s and each pair's, replaced by
+    /// `f(token, locator)`; `token` is `None` for the `tokenDefault`.
+    pub(super) fn map_locators<M, E>(
+        self,
+        mut f: impl FnMut(Option<&str>, L) -> Result<M, E>,
+    ) -> Result<RawSpec<M>, E> {
+        let RawSpec { object, attributes, public_attributes, migrate, token_default, tokens } = self;
+        let mut pair = |token: Option<&str>, p: RawPair<L>| {
+            let RawPair { locator, origin, public_only, binding, attestation } = p;
+            let locator = locator.map(|l| f(token, l)).transpose()?;
+            Ok(RawPair { locator, origin, public_only, binding, attestation })
+        };
+        let token_default = token_default.map(|p| pair(None, p)).transpose()?;
+        let tokens = tokens.into_iter().map(|(t, p)| Ok((t.clone(), pair(Some(&t), p)?))).collect::<Result<_, E>>()?;
+        Ok(RawSpec { object, attributes, public_attributes, migrate, token_default, tokens })
+    }
 }
 
 /// A pair as keys.toml writes it, in `tokenDefault` or under `tokens`: the fields of
 /// [`SpecTokenCfg`], each of which may be left to the spec's `tokenDefault`.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct RawPair {
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase", bound(deserialize = "L: Deserialize<'de>"))]
+pub(super) struct RawPair<L = Locator> {
     #[serde(default)]
-    locator: Option<Locator>,
+    locator: Option<L>,
     #[serde(default)]
     origin: Option<KeyOrigin>,
     #[serde(default)]
