@@ -2078,7 +2078,7 @@ let
     token = "t";
   };
   # The provisioning programs on provision.toml: keysToml.eval's `tools` (as keys.toml) and
-  # lib.mkKeys' `_tools` (as provision.toml). The eval-time tests, which nix-mutants runs without
+  # lib.cakeys.mkKeys' `_tools` (as provision.toml). The eval-time tests, which nix-mutants runs without
   # a cakeys package, give them a stand-in.
   toolsWith = c: {
     eval = keysToml.eval {

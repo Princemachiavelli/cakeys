@@ -77,7 +77,7 @@ fn module_and_token_provenance_warn_but_do_not_fail() {
     assert_eq!(module_path(&e.run_env(&[&["--module", bare.as_str()][..], &r[..]].concat(), &search)), loaded);
     // A per-machine `module = "$NAME"`: when the variable is unset, the module is unavailable (16,
     // because this host's environment does not provide it), unless --module replaces it first, as
-    // lib.mkKeys does in a build sandbox that sets no such variable.
+    // lib.cakeys.mkKeys does in a build sandbox that sets no such variable.
     let toml = std::fs::read_to_string(e.dir.join("keys.toml")).unwrap();
     e.write_config(&toml.replace(&format!("module = \"{}\"", e.module), "module = \"$CAKEYS_TEST_UNSET_MODULE\""));
     let o = e.run(&verify);

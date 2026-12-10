@@ -1,4 +1,4 @@
-# keys.toml and keys.lock as evaluation reads them (lib.mkKeys, keysToml.uri, opensslConf): data
+# keys.toml and keys.lock as evaluation reads them (lib.cakeys.mkKeys, keysToml.uri, opensslConf): data
 # (an attribute set), or a file that exists before any build (a path literal, a source in the
 # store). A file a build writes is refused: reading it would be import-from-derivation, which
 # cakeys never does. A config written in Nix is passed as its data (keysToml.eval's `value`).

@@ -146,7 +146,7 @@ portable scheme, and the portable scheme is what links the copies on different t
 
 ```mermaid
 flowchart LR
-    KT["keys.toml"] --> MK["lib.mkKeys { cakeys }"]
+    KT["keys.toml"] --> MK["lib.cakeys.mkKeys { cakeys }"]
     KL["keys.lock"] --> MK
     MK -->|"keys.&lt;object&gt; { token, spec, scheme }<br/>→ type · id · spec · token · requiredSystemFeatures · check"| DRV["consumer derivation"]
     DRV -->|"requiredSystemFeatures =<br/>[ token-&lt;name&gt; ]"| HOOK["Nix pre-build hook<br/>(nix/sandbox-hook.sh)"]

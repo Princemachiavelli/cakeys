@@ -359,7 +359,7 @@
     cp ${./crates/cli/tests/fixtures/keys.lock} keys.lock
     expect 0 keys.toml
   '';
-  # lib.pkcs11 and lib.keysToml: the tables against crates/p11-names, every key type, every
+  # lib.pkcs11 and lib.cakeys.keysToml: the tables against crates/p11-names, every key type, every
   # keys.toml in the repo round-tripped, properties over random inputs, and keys.toml written in
   # Nix (random ones too) through `cakeys validate`.
   keys-toml = import ./nix/tests/keys-toml {
@@ -367,8 +367,8 @@
     softhsmPackage = softhsm-unwrap-value-len-tested;
     inherit (self.lib) pkcs11;
     # The URI tests opt in; `defaultKeysToml` is the library as it comes, which refuses `uri`.
-    inherit (self.lib.withConfig { allowUncheckedUri = true; }) keysToml;
-    defaultKeysToml = self.lib.keysToml;
+    inherit (self.lib.cakeys.withConfig { allowUncheckedUri = true; }) keysToml;
+    defaultKeysToml = self.lib.cakeys.keysToml;
   };
   # The configs and locks `mkKeys` reads here are fixture files, not `builtins.toFile` text:
   # CI's `nix flake check --no-build` ran on Determinate Nix and failed with "path
@@ -377,7 +377,7 @@
   # path literals do not hit it.
   lib =
     let
-      keys = self.lib.mkKeys {
+      keys = self.lib.cakeys.mkKeys {
         config = ./crates/cli/tests/fixtures/keys.toml;
         lock = ./crates/cli/tests/fixtures/keys.lock;
         inherit cakeys;
@@ -388,7 +388,7 @@
       # (IFD) would abort the check.
       unbuildable = pkgs.runCommand "cakeys-unbuildable" { } "exit 1";
       # keys.toml as data (keysToml.eval's `value`): a build writes the file `check` names.
-      fromData = self.lib.mkKeys {
+      fromData = self.lib.cakeys.mkKeys {
         config = pkgs.lib.importTOML ./crates/cli/tests/fixtures/keys.toml;
         lock = ./crates/cli/tests/fixtures/keys.lock;
         inherit cakeys pkgs;
@@ -408,14 +408,14 @@
       # The library reads keys.toml with fromTOML, not through cakeys' loader (which refuses
       # these names, 17): `check` still quotes every word it builds.
       odd =
-        (self.lib.mkKeys {
+        (self.lib.cakeys.mkKeys {
           config = ./crates/cli/tests/fixtures/odd-names.toml;
           inherit cakeys;
         })."a b; echo pwned #"
           { };
       # An object born in a file (docs/FILE.md): its `migrate` table is camigrate's, not its type.
       fromFile =
-        (self.lib.mkKeys {
+        (self.lib.cakeys.mkKeys {
           config = ./crates/cli/tests/fixtures/from-file.toml;
           inherit cakeys;
         }).k
@@ -442,7 +442,7 @@
       let
         aliased =
           lock:
-          (self.lib.mkKeys {
+          (self.lib.cakeys.mkKeys {
             inherit lock cakeys;
             config = p256Alias;
           }).signing
@@ -471,7 +471,7 @@
     # A lock of another version is not read.
     assert fails
       (
-        (self.lib.mkKeys {
+        (self.lib.cakeys.mkKeys {
           config = ./crates/cli/tests/fixtures/keys.toml;
           lock = ./crates/cli/tests/fixtures/version-99.lock;
         }).signing
@@ -482,7 +482,7 @@
     assert
       let
         missing =
-          (self.lib.mkKeys {
+          (self.lib.cakeys.mkKeys {
             inherit cakeys;
             config = ./crates/cli/tests/fixtures/keys.toml;
             lock = ./crates/cli/tests/fixtures/no-such.lock;
@@ -496,7 +496,7 @@
       let
         unlocked =
           (
-            (self.lib.mkKeys {
+            (self.lib.cakeys.mkKeys {
               inherit cakeys;
               config = ./crates/cli/tests/fixtures/keys.toml;
             }).signing
@@ -534,21 +534,21 @@
     # Writing the data needs pkgs.
     assert fails
       (
-        (self.lib.mkKeys {
+        (self.lib.cakeys.mkKeys {
           config = pkgs.lib.importTOML ./crates/cli/tests/fixtures/keys.toml;
           inherit cakeys;
         }).signing
           { }
       ).check;
     # withConfig takes the settings it knows, and refuses another name rather than ignore it.
-    assert (self.lib.withConfig { allowUncheckedUri = true; }).withConfig { } ? keysToml;
-    assert fails (self.lib.withConfig { allowUncheckedUris = true; }).keysToml;
+    assert (self.lib.cakeys.withConfig { allowUncheckedUri = true; }).withConfig { } ? keysToml;
+    assert fails (self.lib.cakeys.withConfig { allowUncheckedUris = true; }).keysToml;
     # Never IFD: a config or lock a build writes throws before anything reads it.
-    assert fails (self.lib.mkKeys { config = unbuildable; }).signing;
-    assert fails (self.lib.mkKeys { config = "${unbuildable}/keys.toml"; }).signing;
+    assert fails (self.lib.cakeys.mkKeys { config = unbuildable; }).signing;
+    assert fails (self.lib.cakeys.mkKeys { config = "${unbuildable}/keys.toml"; }).signing;
     assert fails
       (
-        (self.lib.mkKeys {
+        (self.lib.cakeys.mkKeys {
           config = ./crates/cli/tests/fixtures/keys.toml;
           lock = unbuildable;
         }).signing

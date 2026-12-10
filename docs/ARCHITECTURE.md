@@ -27,7 +27,7 @@ crates/
 profiles/       the capability profiles: the PKCS#11 3.2 baseline (from the OASIS headers, the flake input pkcs11-oasis), the module
                 profiles, the layers (cryptoki, p11-kit), the hardware (swtpm), and REPROBE.toml (the
                 hardware and cloud profiles that are owed a run; each has its run in <file>.provenance.json)
-nix/            the crane package, lib.mkKeys, the NixOS module, the sandbox hook, the VM, module and TPM tests,
+nix/            the crane package, lib.cakeys.mkKeys, the NixOS module, the sandbox hook, the VM, module and TPM tests,
                 the token test environments, the demo, fuzzing, Kani, cargo-deny, the cryptoki patches, the cloud
                 HSM libraries, and the repository's own checks (doc references, claims, provenance, test
                 and oracle counts, mutation gate)

@@ -256,7 +256,7 @@ for the output are open ([OPEN.md](OPEN.md)).
 
 ## Nix integration
 
-### Library (`lib.mkKeys`)
+### Library (`lib.cakeys.mkKeys`)
 
 There is one calling convention: **every object is a function**. The call resolves the object's
 one (spec, token) pair, and the arguments are optional when there is exactly one pair. The call
@@ -289,23 +289,23 @@ shared  = keys.shared { token = "softhsm"; spec = "shared-sign"; };  # several s
   path that a git flake cannot see until it is `git add`ed). `lock = null` says that nothing is
   recorded yet.
 - **No import-from-derivation.** `config` is a file that exists before any build (a path
-  literal) or keys.toml's data, such as `lib.keysToml.eval`'s `value`. A build writes data to
+  literal) or keys.toml's data, such as `lib.cakeys.keysToml.eval`'s `value`. A build writes data to
   the file that `check` and `_tools` name (this needs `pkgs`), and evaluation never reads that
   file back. A config or lock that a build writes is refused with an error, because reading it
   would be IFD. `keysToml.uri` and `keysToml.opensslConf` refuse one too.
 - `checks.lib` (with a synthetic fixture) and `checks.vm` (with a consumer that is built in the
   guest sandbox) test the library.
 
-### keys.toml in Nix (`lib.keysToml`, `lib.pkcs11`)
+### keys.toml in Nix (`lib.cakeys.keysToml`, `lib.pkcs11`)
 
-`lib.keysToml` is keys.toml as a module-system schema, so a configuration can be written in
+`lib.cakeys.keysToml` is keys.toml as a module-system schema, so a configuration can be written in
 Nix, merged from several modules, and rendered to the file that cakeys reads. Every option keeps
 keys.toml's own name, and every optional option defaults to null and drops out when rendered. A
 keys.toml that is read with `lib.importTOML` is therefore itself a module of the schema, and it
 renders back to the same data:
 
 ```nix
-keys = cakeys.lib.keysToml.eval {
+keys = cakeys.lib.cakeys.keysToml.eval {
   modules = [
     (lib.importTOML ./keys.toml)                       # an existing file
     { objects.signing.curve = lib.mkForce "P-384"; }   # and Nix definitions over it
@@ -313,7 +313,7 @@ keys = cakeys.lib.keysToml.eval {
 };
 keys.value    # the keys.toml data; throws listing every error the checks find
 keys.errors   # the same errors as a list
-(cakeys.lib.keysToml.format pkgs).generate "keys.toml" keys.config   # the file
+(cakeys.lib.cakeys.keysToml.format pkgs).generate "keys.toml" keys.config   # the file
 ```
 
 - **`format pkgs`** has the shape of a `pkgs.formats` entry: `type` for an option, and
@@ -341,7 +341,7 @@ keys.errors   # the same errors as a list
   `check --uri-module` and `--uri-pin source` add. The string proves nothing by itself: it says
   where the object should be. A consumer must get it only through a check against the lock, so
   `uri` is an evaluation error unless the library opts in:
-  `(cakeys.lib.withConfig { allowUncheckedUri = true; }).keysToml.uri`. `withConfig` refuses
+  `(cakeys.lib.cakeys.withConfig { allowUncheckedUri = true; }).keysToml.uri`. `withConfig` refuses
   setting names that it does not know. A locator that is read from a file
   (`{ file = ...; }`, [CONFIG.md](CONFIG.md)) has no URI at evaluation even with the opt-in:
   only `check` prints it.
@@ -381,12 +381,12 @@ keys.errors   # the same errors as a list
 
 ### Provisioning from Nix
 
-`lib.mkKeys`' `_tools` and `lib.keysToml.eval`'s `tools` are the programs that provision the
+`lib.cakeys.mkKeys`' `_tools` and `lib.cakeys.keysToml.eval`'s `tools` are the programs that provision the
 tokens, built and run rather than used by another derivation (`nix/tools.nix`). Each one needs
 `pkgs` and `cakeys` (the package, whose `camigrate` and `caprobe` outputs are the other tools):
 
 ```nix
-keys = cakeys.lib.keysToml.eval {
+keys = cakeys.lib.cakeys.keysToml.eval {
   modules = [ (lib.importTOML ./keys.toml) ];
   inherit pkgs;
   cakeys = cakeys.packages.${system}.cakeys;
@@ -412,7 +412,7 @@ $ nix run .#keys-create -- --dry-run --lock /srv/keys/keys.lock
 - **`createWritingLock`, `lockWritingLock`, `importWritingLock`** are `create`, `lock` and
   `import` with `--new-lock`, for a build that makes the lock. They exit 0 when the tool wrote
   the lock (the tool exits 22), and with the tool's own status otherwise.
-- **`opensslConf`** is the openssl.cnf file of `lib.keysToml.opensslConf` for the token, with
+- **`opensslConf`** is the openssl.cnf file of `lib.cakeys.keysToml.opensslConf` for the token, with
   `pkcs11-provider` of `pkgs`. It needs the token's `module`.
 - **`writeLock LOCK`** runs `lockWritingLock` of every object on the token, with `CAKEYS_LOCK`
   the absolute path of `LOCK`: it records the token's objects in the lock that a consumer
@@ -434,7 +434,7 @@ $ nix run .#keys-create -- --dry-run --lock /srv/keys/keys.lock
 
 ### A token's keyring
 
-`lib.mkKeys`' `_keyring.<token>` and `lib.keysToml.eval`'s `keyring.<token>` (which takes `lock`
+`lib.cakeys.mkKeys`' `_keyring.<token>` and `lib.cakeys.keysToml.eval`'s `keyring.<token>` (which takes `lock`
 as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
 
 - **`specNames`**: the specs with a pair on the token.
@@ -458,7 +458,7 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   gives them, so a `$NAME` stays a reference. **`requiredSystemFeatures`**: the token's feature
   (`nix.systemFeature`, by default `<featurePrefix><token>`), for a consumer derivation.
 - **`shellSetup pkgs`**: shell that exports `OPENSSL_CONF` (the openssl.cnf of
-  `lib.keysToml.opensslConf` for the token, with `pkcs11-provider` of `pkgs`, when the token has
+  `lib.cakeys.keysToml.opensslConf` for the token, with `pkcs11-provider` of `pkgs`, when the token has
   a `module`) and the token's `environment`. An `OPENSSL_CONF` in `environment` wins, for a
   token that needs another provider. A consumer derivation runs it before its programs use the
   token.
@@ -484,7 +484,7 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   lock: `id` is empty and `type` is keys.toml's.
 
 A module that takes a keyring or one of its objects as an option value (a signer's keyring and
-key) uses `lib.keysToml.types.keyring` and `lib.keysToml.types.keyringObject`. They accept a
+key) uses `lib.cakeys.keysToml.types.keyring` and `lib.cakeys.keysToml.types.keyringObject`. They accept a
 `keyring.<token>`, its `softhsm { }` token, and their `objects.<object>`, and they take one
 definition only.
 
@@ -506,7 +506,7 @@ A consumer derivation requires the token's feature and runs `check` before it us
 
 - **`tokens.<n>.{sandboxPaths, pcscd}`.** Each token advertises the system feature
   `<featurePrefix><n>` (`services.cakeys.featurePrefix`, by default `token-`, which is the same
-  default as the `featurePrefix` of `lib.mkKeys`). keys.toml's `tokens.<t>.nix.systemFeature`
+  default as the `featurePrefix` of `lib.cakeys.mkKeys`). keys.toml's `tokens.<t>.nix.systemFeature`
   names one of these features when a config's token name differs from the host's token name.
   The paths are **not** global `extra-sandbox-paths`. A pre-build-hook (`nix/sandbox-hook.sh`,
   bash and jq over `nix derivation show`) grants them only to builds whose
