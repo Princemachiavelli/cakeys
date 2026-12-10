@@ -10,6 +10,7 @@ lib.fileset.toSource {
     ./keyring.nix
     ./token-default.nix
     ./openssl-conf.nix
+    ./read-toml.nix
     ./tools.nix
     ./token-env.sh
   ];
