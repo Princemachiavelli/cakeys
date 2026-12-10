@@ -10,7 +10,8 @@
   writes. Write it to a file and point a service's `OPENSSL_CONF` at it; it replaces the
   system's openssl.cnf for that service.
 
-    keys      keys.toml: its data (`eval`'s `value`), or a path to read
+    keys      keys.toml: its data (`eval`'s `value`), or a path to read; never a file a
+              build writes, which would be import-from-derivation (the call throws)
     token     the token's name in keys.toml; its `module` is `pkcs11-module-path`
     provider  pkcs11-provider's module: "${pkgs.pkcs11-provider}/lib/ossl-modules/pkcs11.so"
     settings  further `pkcs11-module-*` directives of provider-pkcs11(7), such as
@@ -30,7 +31,7 @@
   settings ? { },
 }:
 let
-  cfg = if builtins.isAttrs keys then keys else lib.importTOML keys;
+  cfg = (import ./read-toml.nix { inherit lib; }).read "keysToml.opensslConf: keys" keys;
   fail = msg: throw "keysToml.opensslConf: token '${token}': ${msg}";
   tok = cfg.tokens.${token} or (fail "no token '${token}' in keys.toml");
   # OpenSSL's configuration reads `\`, quotes, `#` and `$` specially; a backslash keeps each.
