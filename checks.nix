@@ -381,6 +381,16 @@
         modules.softhsm = "${pkgs.softhsm}/lib/softhsm/libsofthsm2.so";
       };
       fails = e: !(builtins.tryEval e).success;
+      # A config or lock a build writes is refused, never read: an evaluation that read this one
+      # (IFD) would abort the check.
+      unbuildable = pkgs.runCommand "cakeys-unbuildable" { } "exit 1";
+      # keys.toml as data (keysToml.eval's `value`): a build writes the file `check` names.
+      fromData = self.lib.mkKeys {
+        config = pkgs.lib.importTOML ./crates/cli/tests/fixtures/keys.toml;
+        lock = ./crates/cli/tests/fixtures/keys.lock;
+        inherit cakeys pkgs;
+        modules.softhsm = "${pkgs.softhsm}/lib/softhsm/libsofthsm2.so";
+      };
       # One calling convention: the object is a function naming its (spec, token) pair.
       signing = keys.signing { token = "softhsm"; };
       shared-sign = keys.shared {
@@ -510,8 +520,37 @@
       }).check;
     assert pkgs.lib.hasSuffix "check 'a b; echo pwned #' --token 'my token' --spec 'it'\\''s'"
       odd.check;
+    # Data gives the same view as the file it came from; the file `check` names is a build's.
+    assert
+      let
+        s = fromData.signing { token = "softhsm"; };
+      in
+      builtins.removeAttrs s [ "check" ] == builtins.removeAttrs signing [ "check" ]
+      && builtins.match ".* --config /nix/store/[^ ]*-keys\\.toml --lock .*" s.check != null;
+    assert fromData._tools.cakeys.name == "keys-cakeys"; # its lock is keys.lock
+    # Writing the data needs pkgs.
+    assert fails
+      (
+        (self.lib.mkKeys {
+          config = pkgs.lib.importTOML ./crates/cli/tests/fixtures/keys.toml;
+          inherit cakeys;
+        }).signing
+          { }
+      ).check;
+    # Never IFD: a config or lock a build writes throws before anything reads it.
+    assert fails (self.lib.mkKeys { config = unbuildable; }).signing;
+    assert fails (self.lib.mkKeys { config = "${unbuildable}/keys.toml"; }).signing;
+    assert fails
+      (
+        (self.lib.mkKeys {
+          config = ./crates/cli/tests/fixtures/keys.toml;
+          lock = unbuildable;
+        }).signing
+          { }
+      ).id;
     pkgs.runCommand "cakeys-lib-check" { } ''
       echo ${pkgs.lib.escapeShellArg (keys.signing { }).check} > $out
+      echo ${pkgs.lib.escapeShellArg (fromData.signing { }).check} >> $out
     '';
 }
 # Linux hosts only: the NixOS VM tests, and the fuzz smoke run, whose targets include the

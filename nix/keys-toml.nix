@@ -19,6 +19,7 @@
 { lib, pkcs11 }:
 let
   inherit (lib) mkOption types;
+  readToml = import ./read-toml.nix { inherit lib; };
 
   # ── What cakeys manages (crates/core/src/types.rs, config/object.rs, attrs.rs) ───────
 
@@ -681,7 +682,8 @@ in
     verifies that the object there is the one recorded. A consumer gets it through such a
     check (docs/CAKEYS.md, "keys.toml in Nix").
 
-      keys   keys.toml: its data (`eval`'s `value`), or a path to read
+      keys   keys.toml: its data (`eval`'s `value`), or a path to read; never a file a build
+             writes, which would be import-from-derivation (the call throws)
       lock   keys.lock, data or path: the token's serial number when keys.toml gives none,
              from the URI the lock observed for the pair or for another pair on the token.
              cakeys always writes the serial its token reports, so without either the string
@@ -705,10 +707,9 @@ in
       pinSource ? false,
     }:
     let
-      read = x: if builtins.isAttrs x then x else lib.importTOML x;
-      cfg = expand (read keys);
-      lk = if lock == null then { } else read lock;
       fail = msg: throw "keysToml.uri: '${spec}' on '${token}': ${msg}";
+      cfg = expand (readToml.read "keysToml.uri: keys" keys);
+      lk = if lock == null then { } else readToml.read "keysToml.uri: lock" lock;
       s = cfg.specs.${spec} or (fail "no spec '${spec}' in keys.toml");
       pair = s.tokens.${token} or (fail "the spec is not realised on token '${token}'");
       tok = cfg.tokens.${token} or (fail "no token '${token}' in keys.toml");

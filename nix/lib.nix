@@ -3,6 +3,9 @@
 # names reach `check` unvalidated (this file reads it with fromTOML, never through cakeys' own
 # loader), so every word of the command is shell-escaped.
 { lib }:
+let
+  readToml = import ./read-toml.nix { inherit lib; };
+in
 {
   /**
     mkKeys { config, lock ?, cakeys ?, modules ? { }, featurePrefix ? "token-", pkgs ? }
@@ -38,6 +41,11 @@
                      which `cakeys` validates. A `--uri-pin value` PIN is in whatever the output
                      reaches: the build log, a store path.
 
+    `config` is keys.toml: a file that exists before any build (a path literal), or its data
+    (keysToml.eval's `value`), which a build writes for `check` and the tools (given `pkgs`).
+    `lock` is a file. Neither is ever a file a build writes: reading one would be
+    import-from-derivation, so the call throws instead (nix/read-toml.nix).
+
     A call that does not name exactly one pair throws, listing the choices; so does a lock
     whose `version` this library does not read, and a `lock` path that does not exist (`null`
     is "nothing recorded yet").
@@ -48,7 +56,7 @@
     `_tools` (given `pkgs` and `cakeys`) are the programs that provision the tokens
     (nix/tools.nix): cakeys, camigrate and caprobe on this config, and per token `create`,
     `lock`, `delete`, `check`, `import`, `transport` and `probe`. Their lock is
-    `<config name>.lock` in the directory they run in, or the tool's own `--lock`; never the
+    `<config name>.lock` (`keys.lock` for a config given as data) in the directory they run in, or the tool's own `--lock`; never the
     `lock` given here, which is read from the store.
 
     `_keyring.<token>`: the token's specs and its SoftHSM test token (nix/keyring.nix;
@@ -67,12 +75,21 @@
       pkgs ? null,
     }:
     let
-      cfg = lib.importTOML config;
+      cfg = readToml.read "cakeys: mkKeys' config" config;
+      # The file `check` and the tools name: keys.toml data is written by a build, and never
+      # read back while Nix evaluates.
+      configFile =
+        if readToml.isData config then
+          assert pkgs != null || throw "cakeys: mkKeys needs pkgs to write a config given as data";
+          (pkgs.formats.toml { }).generate "keys.toml" config
+        else
+          config;
       # `null` is "nothing recorded yet"; a lock path that does not exist (mistyped, or in a git
-      # flake not `git add`ed) is an error, not a silent first use.
+      # flake not `git add`ed) is an error, not a silent first use. A lock a build writes is
+      # refused before anything reads it.
       hasLock = lock != null;
       lk =
-        if hasLock && !builtins.pathExists lock then
+        if hasLock && !builtins.pathExists (readToml.file "cakeys: mkKeys' lock" lock) then
           throw "cakeys: lock ${toString lock} does not exist: pass `lock = null` until cakeys records one (in a git flake, `git add` it)"
         else if hasLock then
           let
@@ -88,9 +105,9 @@
           { };
     in
     (import ./keyring.nix { inherit lib; }).make {
+      config = configFile;
       inherit
         cfg
-        config
         cakeys
         modules
         featurePrefix
