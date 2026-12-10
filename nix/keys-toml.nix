@@ -16,7 +16,12 @@
 #
 # The checks here are the cheap ones (names, references, classes, key types, attributes,
 # origins); `cakeys validate` on the generated file (checks.keys-toml) stays the judge.
-{ lib, pkcs11 }:
+{
+  lib,
+  pkcs11,
+  # The library's settings (cakeys.lib.withConfig, which checks their names).
+  settings ? { },
+}:
 let
   inherit (lib) mkOption types;
   readToml = import ./read-toml.nix { inherit lib; };
@@ -198,18 +203,33 @@ let
 
   # ── Specs: [specs.<name>] ────────────────────────────────────────────────────────────
 
+  # A locator field's value in a file (crates/core/src/config/spec.rs, LocatorSource), which cakeys
+  # reads when it loads keys.toml: a value a build produces, named by its store path. A path or a
+  # derivation is written as its store path, and nothing here reads it (no IFD). A string is
+  # written as given: a path on the host, or `$NAME`.
+  valueInFile = types.submodule {
+    options.file = mkOption {
+      type = types.either types.path types.str;
+      apply = x: "${x}";
+      description = "The file that holds the value; one trailing newline is dropped.";
+    };
+  };
+
   # Every field is optional: a pair takes what it leaves out from its spec's `tokenDefault`, and
   # the checks require a locator once it is filled in.
   specTokenOptions = {
-    # lib.pkcs11's locator, and on a file token the object's file instead.
+    # CKA_LABEL and CKA_ID as lib.pkcs11's locator has them, each a value or `{ file = ...; }`,
+    # and on a file token the object's file instead.
     locator =
       opt
-        (types.submoduleWith {
-          modules = pkcs11.types.locator.getSubModules ++ [
-            { options.file = opt types.str "On a file token: the object's file, relative to its directory."; }
-          ];
+        (types.submodule {
+          options = {
+            CKA_LABEL = opt (types.either types.str valueInFile) "The object's `CKA_LABEL`, or `{ file = ...; }`.";
+            CKA_ID = opt (types.either pkcs11.types.hex valueInFile) "The object's `CKA_ID` as hex, or `{ file = ...; }`.";
+            file = opt types.str "On a file token: the object's file, relative to its directory.";
+          };
         })
-        "Where the object is on this token: `CKA_LABEL`, `CKA_ID` (hex) or both; on a file token, its `file`.";
+        "Where the object is on this token: `CKA_LABEL`, `CKA_ID` (hex) or both, each a value or `{ file = ...; }`; on a file token, its `file`.";
     origin = opt (types.enum
       [
         "create"
@@ -680,7 +700,9 @@ in
     the URI `cakeys check` prints for the pair, byte for byte (lib.pkcs11.uri). The string
     proves nothing: it says where the object should be, and only a check against the lock
     verifies that the object there is the one recorded. A consumer gets it through such a
-    check (docs/CAKEYS.md, "keys.toml in Nix").
+    check (docs/CAKEYS.md, "keys.toml in Nix"). So `uri` throws unless the library opts in
+    (cakeys.lib.withConfig { allowUncheckedUri = true; }), and throws even then for a locator
+    read from a file (`{ file = ...; }`), which only cakeys reads.
 
       keys   keys.toml: its data (`eval`'s `value`), or a path to read; never a file a build
              writes, which would be import-from-derivation (the call throws)
@@ -706,6 +728,9 @@ in
       modulePath ? false,
       pinSource ? false,
     }:
+    assert
+      settings.allowUncheckedUri or false
+      || throw "keysToml.uri: a URI built while Nix evaluates is unchecked: use the one `check` prints (lib.mkKeys), or opt in with cakeys.lib.withConfig { allowUncheckedUri = true; }";
     let
       fail = msg: throw "keysToml.uri: '${spec}' on '${token}': ${msg}";
       cfg = expand (readToml.read "keysToml.uri: keys" keys);
@@ -742,6 +767,12 @@ in
         && !lib.hasPrefix "$" pinFile
         && !lib.hasPrefix "/" pinFile
         -> fail "pinFile ${pinFile} is relative; cakeys makes it absolute against its working directory";
+      assert
+        builtins.all (f: !builtins.isAttrs (pair.locator.${f} or null)) [
+          "CKA_LABEL"
+          "CKA_ID"
+        ]
+        || fail "the locator is read from a file, which only cakeys reads: its URI is the one `check` prints";
       pkcs11.uriOf {
         token = tok // {
           tokenSerial = serial;

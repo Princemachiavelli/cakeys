@@ -365,7 +365,10 @@
   keys-toml = import ./nix/tests/keys-toml {
     inherit pkgs cakeys;
     softhsmPackage = softhsm-unwrap-value-len-tested;
-    inherit (self.lib) pkcs11 keysToml;
+    inherit (self.lib) pkcs11;
+    # The URI tests opt in; `defaultKeysToml` is the library as it comes, which refuses `uri`.
+    inherit (self.lib.withConfig { allowUncheckedUri = true; }) keysToml;
+    defaultKeysToml = self.lib.keysToml;
   };
   # The configs and locks `mkKeys` reads here are fixture files, not `builtins.toFile` text:
   # CI's `nix flake check --no-build` ran on Determinate Nix and failed with "path
@@ -537,6 +540,9 @@
         }).signing
           { }
       ).check;
+    # withConfig takes the settings it knows, and refuses another name rather than ignore it.
+    assert (self.lib.withConfig { allowUncheckedUri = true; }).withConfig { } ? keysToml;
+    assert fails (self.lib.withConfig { allowUncheckedUris = true; }).keysToml;
     # Never IFD: a config or lock a build writes throws before anything reads it.
     assert fails (self.lib.mkKeys { config = unbuildable; }).signing;
     assert fails (self.lib.mkKeys { config = "${unbuildable}/keys.toml"; }).signing;

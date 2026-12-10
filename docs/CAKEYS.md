@@ -339,7 +339,12 @@ keys.errors   # the same errors as a list
   token's label, its serial (keys.toml's `tokenSerial`, or the one the lock observed), the
   locator, and the type. `modulePath` and `pinSource` add the query attributes that
   `check --uri-module` and `--uri-pin source` add. The string proves nothing by itself: it says
-  where the object should be. A consumer must get it only through a check against the lock.
+  where the object should be. A consumer must get it only through a check against the lock, so
+  `uri` is an evaluation error unless the library opts in:
+  `(cakeys.lib.withConfig { allowUncheckedUri = true; }).keysToml.uri`. `withConfig` refuses
+  setting names that it does not know. A locator that is read from a file
+  (`{ file = ...; }`, [CONFIG.md](CONFIG.md)) has no URI at evaluation even with the opt-in:
+  only `check` prints it.
   An id that only a build knows (a derivation's output) goes through
   `lib.pkcs11.uri.buildFile`: the URI is then a file that build writes, and evaluation never
   reads the id (no IFD). On a file token, it is the pair's file under the token's `directory`

@@ -160,7 +160,7 @@ struct RawConfig {
     #[serde(default)]
     objects: BTreeMap<String, ObjectEntry>,
     #[serde(default)]
-    specs: BTreeMap<String, default::RawSpec>,
+    specs: BTreeMap<String, default::RawSpec<LocatorSource>>,
     #[serde(default, rename = "profileDirs")]
     profile_dirs: Vec<PathBuf>,
 }
@@ -311,6 +311,36 @@ fn parse_object(
     Ok((Parsed { cfg, kind }, migrate, keys))
 }
 
+/// Reads each locator's `{ file = ... }` fields, so that the `tokenDefault` expansion, the lock
+/// and every run see values only. The file's path may be `$NAME`, which resolves now, as
+/// `profileDirs` does.
+fn resolve_locators(
+    specs: BTreeMap<String, default::RawSpec<LocatorSource>>,
+    path: &Path,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<BTreeMap<String, default::RawSpec>> {
+    specs
+        .into_iter()
+        .map(|(spec, s)| {
+            let s = s.map_locators(|token, l| {
+                let at = token.map_or_else(
+                    || format!("spec '{spec}': tokenDefault"),
+                    |t| format!("spec '{spec}' on token '{t}'"),
+                );
+                l.resolve(|field, file| {
+                    let file = check::env_ref(file, &format!("{field} file"), env).map_err(|e| match e {
+                        KmError::Unavailable(m) => KmError::Validation(m),
+                        e => e,
+                    })?;
+                    std::fs::read_to_string(&file).map_err(KmError::io(format_args!("reading {field} file {file}")))
+                })
+                .map_err(|e| e.prefixed(format_args!("{}: {at}: locator", path.display())))
+            })?;
+            Ok((spec, s))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()
+}
+
 /// Works as [`load_config_with`] on text that was already read. `path` is used only to name the
 /// file in messages.
 ///
@@ -398,12 +428,13 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
             }
         }
     }
+    let specs = resolve_locators(raw.specs, path, env)?;
     // Each spec's `tokenDefault` is expanded into its pairs before any rule runs, so the rules
     // check the pairs as if they had been written by hand. An error that names a pair the
     // expansion made says what made it.
     let has_file = |object: &str| object_migrate.get(object).is_some_and(|m| m.file.is_some());
     let default::Expanded { specs, notes } =
-        default::expand(raw.specs, &raw.tokens, &objects, &has_file).map_err(|e| invalid(&e))?;
+        default::expand(specs, &raw.tokens, &objects, &has_file).map_err(|e| invalid(&e))?;
     let invalid = |e: &dyn std::fmt::Display| invalid(&default::annotate(&notes, &e.to_string()));
     let cfg = Config { tokens: raw.tokens, objects, object_migrate, named_keys, specs, profile_dirs: raw.profile_dirs };
     check_named_keys(&cfg).map_err(|e| invalid(&e))?;
@@ -571,5 +602,50 @@ mod tests {
             assert_eq!((l.label(), l.id().map(CkaId::as_bytes)), (label, cka_id), "{text}");
             assert_eq!(l.to_string(), shown);
         }
+    }
+
+    /// A locator's `CKA_LABEL` and `CKA_ID` may each be `{ file = "<path>" }`: the load reads the
+    /// file (one trailing newline dropped), with a `$NAME` path resolved, and the value is checked
+    /// as the literal is. A missing file fails the load; the lock never sees the reference.
+    #[test]
+    fn a_locator_reads_its_label_and_id_from_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (label, id) = (dir.path().join("label"), dir.path().join("id"));
+        std::fs::write(&label, "from a build\n").unwrap();
+        std::fs::write(&id, "0A01\n").unwrap();
+        let load = |locator: &str| {
+            let text = format!(
+                "[tokens.t]\ntokenLabel = \"t\"\n\n[objects.o]\nclass = \"CKO_DATA\"\n\n\
+                 [specs.s]\nobject = \"o\"\ntokens.t = {{ locator = {locator} }}\n"
+            );
+            let env = |name: &str| (name == "ID_FILE").then(|| id.display().to_string());
+            parse_config_with(&text, Path::new("keys.toml"), &env).map(|c| c.specs()["s"].tokens["t"].locator.clone())
+        };
+        let l =
+            load(&format!("{{ CKA_LABEL = {{ file = {:?} }}, CKA_ID = {{ file = \"$ID_FILE\" }} }}", label.display()))
+                .unwrap();
+        assert_eq!(l.to_string(), "{ CKA_LABEL = \"from a build\", CKA_ID = \"0a01\" }");
+        let l = load(&format!("{{ CKA_LABEL = \"k\", CKA_ID = {{ file = {:?} }} }}", id.display())).unwrap();
+        assert_eq!(l.to_string(), "{ CKA_LABEL = \"k\", CKA_ID = \"0a01\" }");
+
+        std::fs::write(&id, "zz").unwrap();
+        let err = load(&format!("{{ CKA_ID = {{ file = {:?} }} }}", id.display())).unwrap_err().to_string();
+        assert!(err.contains("spec 's' on token 't': locator: CKA_ID file") && err.contains("not hex"), "{err}");
+        let missing = dir.path().join("missing");
+        let err = load(&format!("{{ CKA_ID = {{ file = {:?} }} }}", missing.display())).unwrap_err();
+        assert!(matches!(err, KmError::Io(_)) && err.to_string().contains("reading CKA_ID file"), "{err}");
+        for bad in ["{ CKA_ID = { file = \"$UNSET\" } }", "{ CKA_ID = { path = \"/x\" } }", "{ CKA_LABEL = 1 }", "{}"] {
+            assert!(matches!(load(bad), Err(KmError::Validation(_))), "{bad}");
+        }
+
+        // A tokenDefault's locator is read before the expansion: the placed pair holds the value.
+        std::fs::write(&id, "0b\n").unwrap();
+        let text = format!(
+            "[tokens.t]\ntokenLabel = \"t\"\nplaceDefaults = true\n\n[objects.o]\nclass = \"CKO_DATA\"\n\n\
+             [specs.s]\nobject = \"o\"\ntokenDefault = {{ locator = {{ CKA_ID = {{ file = {:?} }} }} }}\n",
+            id.display()
+        );
+        let cfg = parse_config_with(&text, Path::new("keys.toml"), &|_| None).unwrap();
+        assert_eq!(cfg.specs()["s"].tokens["t"].locator.to_string(), "{ CKA_ID = \"0b\" }");
     }
 }

@@ -451,6 +451,12 @@ pairs as if they had been written by hand:
   - Every token that a spec names must be in `[tokens]`.
   - A locator names `CKA_LABEL` or `CKA_ID`, and a `CKA_ID` is hex. The ID is stored in lower
     case, so `0A` and `0a` are one locator, and an empty ID is a real object's ID.
+  - A locator's `CKA_LABEL` or `CKA_ID` may instead be `{ file = "<path>" }`. The load reads
+    the file, drops one trailing newline, and checks the value as it checks a literal value. The
+    path may be `$NAME`, which resolves at load, and a relative path is relative to the working
+    directory. A file that a build writes can name the object, and Nix needs only the file's
+    store path, not its content, so nothing is imported from a derivation. The lock records the
+    value that was read, never the reference, so a changed file is a changed locator.
   - An AES `valueLen` is 16, 24 or 32, and no secret key's `valueLen` is 0.
   - Every (spec, token) pair passes the planning checks that `validate` and each verb would
     otherwise make only when they reached that pair.
