@@ -506,8 +506,8 @@ pub struct Reference {
     pub hmac_key_gen: bool,
     /// The module's committed capability profile: its name, and its path under profiles/.
     pub profile: (&'static str, &'static str),
-    /// Returns the module's configuration (the file in `conf_var`) with one mechanism hidden.
-    pub hide_mechanism: fn(conf: &str, mechanism: &str) -> String,
+    /// Returns the module's configuration (the file in `conf_var`) with `mechanisms` hidden.
+    pub hide_mechanisms: fn(conf: &str, mechanisms: &[&str]) -> String,
     /// Whether the suite loads the module through `p11-fault` (`P11_FAULT_MODULE` names the
     /// module) with no fault plan. The shim must then forward every call without a change.
     pub through_fault_shim: bool,
@@ -524,7 +524,7 @@ pub const SOFTHSM: Reference = Reference {
     des3: true,
     hmac_key_gen: false,
     profile: ("softhsm/2.7", "modules/softhsm/2.7.toml"),
-    hide_mechanism: |conf, m| format!("{conf}\nslots.mechanisms = -{m}\n"),
+    hide_mechanisms: |conf, m| format!("{conf}\nslots.mechanisms = -{}\n", m.join(",")),
     through_fault_shim: false,
 };
 
@@ -545,7 +545,7 @@ pub const KRYOPTIC: Reference = Reference {
     des3: false,
     hmac_key_gen: true,
     profile: ("kryoptic/1.5.5", "modules/kryoptic/1.5.5.toml"),
-    hide_mechanism: |conf, m| format!("{conf}\nmechanisms = [\"DENY\", \"{m}\"]\n"),
+    hide_mechanisms: |conf, m| format!("{conf}\nmechanisms = [\"DENY\", \"{}\"]\n", m.join("\", \"")),
     through_fault_shim: false,
 };
 

@@ -295,7 +295,12 @@ This section lists what the probe measures. The work that is still open is in
   reported range is recorded as a note. The probe also measures `attr.read.*` and
   `attr.set.CKA_ALLOWED_MECHANISMS` (`via = "enforced"`) as capability rows.
 - **Operations**: `crypt.*` rows test AES CBC, CBC-PAD, CTR and GCM, and Triple DES CBC and
-  CBC-PAD, each as a round trip on the token. `derive.CKM_*` rows test HKDF, the three
+  CBC-PAD, each as a round trip on the token. The key wraps are round trips too: AES key wrap
+  (with and without padding, and KWP), and, where `C_GetMechanismInfo` flags them to wrap and
+  unwrap, AES-CBC-PAD and AES-GCM, the ciphers that wrap-rebind falls back to. A cipher that does
+  not wrap gets a `wrap.<mechanism>` note, never a subtraction, because it may still encrypt.
+  The GCM note also says where the IV came from: the module took the caller's IV, or it wrote
+  its own into `pIv`, as FIPS-mode HSMs do. `derive.CKM_*` rows test HKDF, the three
   concatenations, XOR, extract-key-from-key and AES-CBC-encrypt-data, each compared with the
   host's result. The probe also tests Montgomery ECDH, the generation of `CKK_DES2` and `CKK_HKDF`
   keys, and ML-DSA, ML-KEM and SLH-DSA per parameter set. For these, it tests every listed pure

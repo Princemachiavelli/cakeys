@@ -1,6 +1,8 @@
 //! The wrap probes (docs/CAPROBE.md): key wrapping and unwrapping under the transport key, and
 //! the check that the module also unwraps blobs that the host made.
 
+use cryptoki::mechanism::aead::GcmParams;
+
 use super::{
     Attribute, Capability, Checked, CkError, Draft, KeyType, KmError, Kt, Made, Mechanism, MechanismType, OaepHash,
     ObjectClass, ObjectHandle, PkcsMgfType, PkcsOaepParams, PkcsOaepSource, RsaPadding, RvError, Session, ckr,
@@ -160,6 +162,7 @@ pub(super) fn probe_key_wraps(
         wraps.push(("CKM_AES_KEY_WRAP_PAD", vec![KeyWrap::Aes(Mechanism::AesKeyWrapPad)], kek, kek));
         #[cfg(feature = "kwp")]
         wraps.push(("CKM_AES_KEY_WRAP_KWP", vec![KeyWrap::Aes(Mechanism::AesKeyWrapKwp)], kek, kek));
+        wraps.push(("CKM_AES_CBC_PAD", vec![KeyWrap::Aes(Mechanism::AesCbcPad([7; 16]))], kek, kek));
     }
     if cfg!(feature = "kwp") {
         let hashes = [
@@ -169,8 +172,9 @@ pub(super) fn probe_key_wraps(
         wraps.push(("CKM_RSA_AES_KEY_WRAP", hashes.into(), transport.0, transport.1));
     }
     let advertised = made.tok.advertised();
+    let infos = made.tok.mechanism_infos();
     for (name, variants, wraps_with, unwraps_with) in wraps {
-        if !advertised.iter().any(|a| a == name) {
+        if !advertised.iter().any(|a| a == name) || (CIPHERS.contains(&name) && !flags_wrap(&infos, name)) {
             continue;
         }
         let mut refusals = Vec::new();
@@ -232,13 +236,85 @@ pub(super) fn probe_key_wraps(
             .iter()
             .any(|(_, e)| matches!(e, CkError::Pkcs11(RvError::MechanismInvalid | RvError::FunctionNotSupported, _)));
         let what: Vec<String> = refusals.iter().map(|(f, e)| format!("{f}: {}", ckr(e))).collect();
-        if refused_as_such {
+        if CIPHERS.contains(&name) {
+            // A cipher that does not wrap may still encrypt: its crypt rows say whether.
+            profile.note(format!("wrap.{name}"), format!("flagged to wrap, but no round trip: {}", what.join("; ")));
+        } else if refused_as_such {
             profile.out.subtract.mechanisms.insert(name.to_owned());
             profile.note(name.to_owned(), format!("advertised but refused: {}", what.join("; ")));
         } else {
             profile.note(name.to_owned(), format!("no round trip, not a mechanism refusal: {}", what.join("; ")));
         }
     }
+    if let Some(kek) = kek
+        && advertised.iter().any(|a| a == "CKM_AES_GCM")
+        && flags_wrap(&infos, "CKM_AES_GCM")
+    {
+        probe_gcm_wrap(made, profile, kek, aes);
+    }
+}
+
+/// The ciphers that the AES wraps try as wraps (cakeys' wrap-rebind falls back to them,
+/// `cakeys_pkcs11::token::REBIND_WRAPS`). Each also encrypts, so a module that lists one and
+/// does not wrap with it gets a note, never a subtraction, and only a mechanism that the
+/// module flags with `CKF_WRAP` and `CKF_UNWRAP` is tried.
+const CIPHERS: [&str; 2] = ["CKM_AES_GCM", "CKM_AES_CBC_PAD"];
+
+/// Returns whether `C_GetMechanismInfo` flags `name` to wrap and to unwrap. A mechanism that the
+/// module does not describe counts as flagged, as cakeys counts it.
+fn flags_wrap(infos: &std::collections::BTreeMap<String, cakeys_profile::MechanismInfo>, name: &str) -> bool {
+    infos.get(name).is_none_or(|i| ["wrap", "unwrap"].iter().all(|f| i.flags.iter().any(|g| g == f)))
+}
+
+/// The IV that the GCM wrap probe hands the module, which a module that makes its own IV
+/// overwrites.
+const GCM_PROBE_IV: [u8; 12] = [0xA5; 12];
+
+/// Wraps the AES key `aes` under `kek` with `CKM_AES_GCM` and unwraps it again with the IV that
+/// the wrap left in `pIv`. The note `wrap.CKM_AES_GCM` says whether the round trip gave the same
+/// key, and where the IV came from: the module takes the caller's IV (software tokens), or it
+/// writes the IV that it generates into `pIv` (FIPS-mode HSMs). cakeys' wrap-rebind works with
+/// either, because it unwraps with whatever the wrap left there.
+fn probe_gcm_wrap(made: &mut Made, profile: &mut Draft, kek: ObjectHandle, aes: ObjectHandle) {
+    let session = made.session;
+    let key = "wrap.CKM_AES_GCM".to_owned();
+    let mut iv = GCM_PROBE_IV;
+    let wrapped = match GcmParams::new(&mut iv, &[], 128.into()) {
+        Ok(gcm) => session.wrap_key(&Mechanism::AesGcm(gcm), kek, aes),
+        Err(e) => Err(e),
+    };
+    let wrapped = match wrapped {
+        Ok(w) => w,
+        Err(e) => {
+            profile.note(key, format!("flagged to wrap, but C_WrapKey: {}", ckr(&e)));
+            return;
+        }
+    };
+    let source =
+        if iv == GCM_PROBE_IV { "the module takes the caller's IV" } else { "the module writes its own IV into pIv" };
+    let label = made.scratch.label();
+    let template = [
+        Attribute::Token(true),
+        Attribute::Label(label.as_bytes().to_vec()),
+        Attribute::Class(ObjectClass::SECRET_KEY),
+        Attribute::KeyType(KeyType::AES),
+    ];
+    let unwrapped = match GcmParams::new(&mut iv, &[], 128.into()) {
+        Ok(gcm) => session.unwrap_key(&Mechanism::AesGcm(gcm), kek, &wrapped, &template),
+        Err(e) => Err(e),
+    };
+    let said = match unwrapped {
+        Ok(h) => {
+            made.scratch.track(&[h], &label);
+            match same_key(session, aes, h) {
+                Some(true) => format!("round trip; {source}"),
+                Some(false) => format!("wraps, but unwraps its own blob to another key; {source}"),
+                None => format!("round trip, the keys not compared (no CKM_AES_ECB check value); {source}"),
+            }
+        }
+        Err(e) => format!("wraps ({source}), but C_UnwrapKey: {}", ckr(&e)),
+    };
+    profile.note(key, said);
 }
 
 /// Generates a scratch AES-256 key that wraps and unwraps, for the AES wraps of

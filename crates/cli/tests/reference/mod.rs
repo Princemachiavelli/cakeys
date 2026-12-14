@@ -111,9 +111,14 @@ impl Suite {
     /// Writes this test's copy of the module configuration with `mechanism` hidden, and returns
     /// the variable name and the file path for [`Workdir::run_env`].
     fn hiding(&self, mechanism: &str) -> (&'static str, std::path::PathBuf) {
+        self.hiding_all(&[mechanism])
+    }
+
+    /// Does what [`Self::hiding`] does, for every mechanism of `mechanisms`.
+    fn hiding_all(&self, mechanisms: &[&str]) -> (&'static str, std::path::PathBuf) {
         let conf = std::fs::read_to_string(std::env::var(REF.conf_var).unwrap()).unwrap();
-        let hidden = self.dir.join(format!("no-{mechanism}.conf"));
-        std::fs::write(&hidden, (REF.hide_mechanism)(&conf, mechanism)).unwrap();
+        let hidden = self.dir.join(format!("no-{}.conf", mechanisms.join("-")));
+        std::fs::write(&hidden, (REF.hide_mechanisms)(&conf, mechanisms)).unwrap();
         (REF.conf_var, hidden)
     }
 }

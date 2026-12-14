@@ -176,7 +176,7 @@ tokens.fwd = { locator = { CKA_LABEL = "fwd-refused-kek" }, origin = "create" }
 "#,
     );
     let mut said = String::new();
-    for (spec, label) in [("ed", "fwd-refused-ed"), ("aes-x", "fwd-refused-aes-x"), ("aes-kek", "fwd-refused-kek")] {
+    for (spec, label) in [("ed", "fwd-refused-ed"), ("aes-kek", "fwd-refused-kek")] {
         let o = e.run(&["create", "--spec", spec, "--token", "fwd", "--no-update-lock"]);
         assert_eq!(code(&o), 15, "{spec}");
         let _ = write!(said, "{spec}: {}", stderr(&o));
@@ -186,11 +186,13 @@ tokens.fwd = { locator = { CKA_LABEL = "fwd-refused-kek" }, origin = "create" }
     assert_said!(said, @"
     ed: note: create: 'ed' (spec 'ed') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
     error: unsupported: token 'fwd' lacks CKM_EC_EDWARDS_KEY_PAIR_GEN needed for mode 'direct' of 'ed' (spec 'ed') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
-    aes-x: note: create: 'aes-x' (spec 'aes-x') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
-    error: unsupported: token 'fwd' implements none of CKM_AES_KEY_WRAP_PAD, CKM_AES_KEY_WRAP needed for mode 'wrap-rebind' of 'aes-x' (spec 'aes-x') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
     aes-kek: note: create: 'aes-kek' (spec 'aes-kek') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
     error: unsupported: token 'fwd' lacks CKM_AES_KEY_WRAP needed for mode 'commitment' of 'aes-kek' (spec 'aes-kek') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
     ");
+    // AES key wrap does not cross p11-kit, but wrap-rebind falls back to AES-GCM and AES-CBC with
+    // padding (`REBIND_WRAPS`), which do: the key is made, and its first use is reported (18).
+    let o = e.run(&["create", "--spec", "aes-x", "--token", "fwd", "--no-update-lock"]);
+    assert_eq!(code(&o), 18, "{}", stderr(&o));
 }
 
 #[test]

@@ -2,3 +2,18 @@
 # `since` is the first commit that made the run owed. Remove the entry when the run's new
 # <path>.provenance.json is committed. checks.provenance checks that each path exists and has a
 # record, and that each record whose digest is not its file's is listed here.
+
+[[reprobe]]
+path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml"
+since = "uncommitted"
+reason = "the AES wrap probes now try CKM_AES_GCM, which the module flags to wrap, and note where its IV comes from"
+
+[[reprobe]]
+path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-non-fips.toml"
+since = "uncommitted"
+reason = "the AES wrap probes now try CKM_AES_GCM, which the module flags to wrap, and note where its IV comes from"
+
+[[reprobe]]
+path = "profiles/modules/kryoptic/1.5.4.toml"
+since = "uncommitted"
+reason = "the AES wrap probes now try CKM_AES_GCM and CKM_AES_CBC_PAD, which the module flags to wrap"
