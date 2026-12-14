@@ -247,6 +247,16 @@
           # (nix.conf: `system-features = ... uid-range` and `auto-allocate-uids = true`).
           test-nspawn = mkTest "container";
         }
+        // lib.optionalAttrs (system == "aarch64-linux") {
+          # The OP-TEE PKCS#11 TA's profile, probed in QEMU (nix/optee-profile.nix): hours of
+          # TCG, so no check; scripts/regen-optee-profile.sh builds it.
+          optee-profile = import ./nix/optee-profile.nix {
+            inherit pkgs;
+            inherit (local) cakeys;
+            profiles = ./profiles/modules;
+            name = "optee-pkcs11/4.7";
+          };
+        }
       );
 
       # Not cached: a fresh nonce makes a new derivation each time.

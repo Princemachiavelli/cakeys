@@ -37,7 +37,7 @@ examples/       runnable keys.toml examples (every object, TLS, Secure Boot, pro
 spec-coverage/  the status of every row of the PKCS#11 baseline (cakeys.toml, generated), the hand-kept rules
                 (manual.toml), and the object matrix (objects/)
 upstream/       the drafts of pull requests for rust-cryptoki, tpm2-pkcs11 and SoftHSM
-scripts/        regen-profiles.sh, xversion.sh, local-tests.sh, the coverage, mutation, badge and pkcs11-check
+scripts/        regen-profiles.sh, regen-optee-profile.sh, xversion.sh, local-tests.sh, the coverage, mutation, badge and pkcs11-check
                 scripts, yubikey-empty-slots.py, and the cloud test beds (cloud/)
 docs/           this documentation; docs/archive/ holds past reviews and plans, kept as history
 reports/, research_notes/   the design review of the lock format, and its research

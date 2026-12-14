@@ -107,7 +107,8 @@ so run the repository's scripts through `nix develop -c`.
   and the test environment of both.
 - A generated profile must stay byte-identical to the committed one. The probe refuses to write
   through a cryptoki without the patches, and the Nix-built binary carries them.
-  `scripts/regen-profiles.sh` regenerates the software tokens' profiles; the provenance record of
+  `scripts/regen-profiles.sh` regenerates the software tokens' profiles, and
+  `scripts/regen-optee-profile.sh` the OP-TEE PKCS#11 TA's, in QEMU; the provenance record of
   every other profile names its command. The tests that compare the software tokens' profiles and
   the baseline rewrite them under `UPDATE_EXPECT=1` ("Snapshots", below); run `nix fmt` after the
   baseline is rewritten.

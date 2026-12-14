@@ -1875,6 +1875,280 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kw CKK_AES 128 bytes: unknown — module profile kryoptic/1.5.4 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 1024 bytes: unknown — module profile kryoptic/1.5.4 probed kw at 16, 24, 32 bytes only
   commit kw CKK_AES 4096 bytes: unknown — module profile kryoptic/1.5.4 probed kw at 16, 24, 32 bytes only
+# optee-pkcs11/4.7
+  wrap.oaep Some("[]")
+  decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-512\"]")
+  unwrap.refuse None
+  derive.sealed None
+  derive.read-only None
+  migration exports None unwraps None secret-unwraps None trusted-wrap None plaintext None
+  migration accepts [] [] []
+  generate CKK_AES: can [] cannot [] bits None..None can [] cannot [] by-name [] bytes can [16, 24, 32] cannot [8, 48, 64]
+  generate CKK_EC: can ["secp256r1", "secp384r1", "secp521r1"] cannot ["brainpoolP256r1", "brainpoolP384r1", "secp256k1"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
+  generate CKK_EC_EDWARDS: can [] cannot ["edwards25519", "edwards448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
+  generate CKK_EC_MONTGOMERY: can [] cannot ["curve25519", "curve448"] bits None..None can [] cannot [] by-name [] bytes can [] cannot []
+  generate CKK_GENERIC_SECRET: can [] cannot [] bits None..None can [] cannot [] by-name [] bytes can [1, 16, 32, 64, 128, 256, 512] cannot [1024]
+  generate CKK_RSA: can [] cannot [] bits Some(256)..Some(4096) can [512, 1024, 1536, 2048, 3072, 4096] cannot [] by-name [] bytes can [] cannot []
+
+  CKK_ACTI: unknown — module profile optee-pkcs11/4.7 records no CKK_ACTI generation
+  CKK_AES: yes (optee-pkcs11/4.7)
+  CKK_AES 1 bytes: unknown — module profile optee-pkcs11/4.7 probed 8, 16, 24, 32, 48, 64 bytes only
+  CKK_AES 8 bytes: no — optee-pkcs11/4.7: valueLen = 8: CKR_KEY_SIZE_RANGE
+  CKK_AES 16 bytes: yes (optee-pkcs11/4.7)
+  CKK_AES 24 bytes: yes (optee-pkcs11/4.7)
+  CKK_AES 32 bytes: yes (optee-pkcs11/4.7)
+  CKK_AES 48 bytes: no — optee-pkcs11/4.7: valueLen = 48: CKR_KEY_SIZE_RANGE
+  CKK_AES 64 bytes: no — optee-pkcs11/4.7: valueLen = 64: CKR_KEY_SIZE_RANGE
+  CKK_AES 128 bytes: unknown — module profile optee-pkcs11/4.7 probed 8, 16, 24, 32, 48, 64 bytes only
+  CKK_AES 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed 8, 16, 24, 32, 48, 64 bytes only
+  CKK_AES 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed 8, 16, 24, 32, 48, 64 bytes only
+  CKK_AES_XTS: unknown — module profile optee-pkcs11/4.7 records no CKK_AES_XTS generation
+  CKK_ARIA: unknown — module profile optee-pkcs11/4.7 records no CKK_ARIA generation
+  CKK_BATON: unknown — module profile optee-pkcs11/4.7 records no CKK_BATON generation
+  CKK_BLAKE2B_160_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_BLAKE2B_160_HMAC generation
+  CKK_BLAKE2B_256_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_BLAKE2B_256_HMAC generation
+  CKK_BLAKE2B_384_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_BLAKE2B_384_HMAC generation
+  CKK_BLAKE2B_512_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_BLAKE2B_512_HMAC generation
+  CKK_BLOWFISH: unknown — module profile optee-pkcs11/4.7 records no CKK_BLOWFISH generation
+  CKK_CAMELLIA: unknown — module profile optee-pkcs11/4.7 records no CKK_CAMELLIA generation
+  CKK_CAST: unknown — module profile optee-pkcs11/4.7 records no CKK_CAST generation
+  CKK_CAST128: unknown — module profile optee-pkcs11/4.7 records no CKK_CAST128 generation
+  CKK_CAST3: unknown — module profile optee-pkcs11/4.7 records no CKK_CAST3 generation
+  CKK_CAST5: unknown — module profile optee-pkcs11/4.7 records no CKK_CAST5 generation
+  CKK_CDMF: unknown — module profile optee-pkcs11/4.7 records no CKK_CDMF generation
+  CKK_CHACHA20: unknown — module profile optee-pkcs11/4.7 records no CKK_CHACHA20 generation
+  CKK_DES: unknown — module profile optee-pkcs11/4.7 records no CKK_DES generation
+  CKK_DES2: unknown — module profile optee-pkcs11/4.7 records no CKK_DES2 generation
+  CKK_DES3: unknown — module profile optee-pkcs11/4.7 records no CKK_DES3 generation
+  CKK_DH: unknown — module profile optee-pkcs11/4.7 records no CKK_DH generation
+  CKK_DSA: unknown — module profile optee-pkcs11/4.7 records no CKK_DSA generation
+  CKK_EC: yes (optee-pkcs11/4.7)
+  CKK_EC brainpoolP256r1: no — optee-pkcs11/4.7: generation refused: CKR_ATTRIBUTE_TYPE_INVALID
+  CKK_EC brainpoolP384r1: no — optee-pkcs11/4.7: generation refused: CKR_ATTRIBUTE_TYPE_INVALID
+  CKK_EC curve25519: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC curve448: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC edwards25519: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC edwards448: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC secp256k1: no — optee-pkcs11/4.7: generation refused: CKR_ATTRIBUTE_TYPE_INVALID
+  CKK_EC secp256r1: yes (optee-pkcs11/4.7)
+  CKK_EC secp384r1: yes (optee-pkcs11/4.7)
+  CKK_EC secp521r1: yes (optee-pkcs11/4.7)
+  CKK_EC 512: yes (optee-pkcs11/4.7)
+  CKK_EC 1024: yes (optee-pkcs11/4.7)
+  CKK_EC 2048: yes (optee-pkcs11/4.7)
+  CKK_EC 3072: yes (optee-pkcs11/4.7)
+  CKK_EC 4096: yes (optee-pkcs11/4.7)
+  CKK_EC 8192: yes (optee-pkcs11/4.7)
+  CKK_EC 15360: yes (optee-pkcs11/4.7)
+  CKK_EC 16384: yes (optee-pkcs11/4.7)
+  CKK_ECDSA: unknown — module profile optee-pkcs11/4.7 records no CKK_ECDSA generation
+  CKK_EC_EDWARDS: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS brainpoolP256r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS brainpoolP384r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS curve25519: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS curve448: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS edwards25519: no — optee-pkcs11/4.7: generation refused: CKR_TEMPLATE_INCONSISTENT
+  CKK_EC_EDWARDS edwards448: no — optee-pkcs11/4.7: generation refused: CKR_TEMPLATE_INCONSISTENT
+  CKK_EC_EDWARDS secp256k1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS secp256r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS secp384r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS secp521r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_EDWARDS 512: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS 1024: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS 2048: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS 3072: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS 4096: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS 8192: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS 15360: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_EDWARDS 16384: no — optee-pkcs11/4.7: refused edwards25519, edwards448
+  CKK_EC_MONTGOMERY: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY brainpoolP256r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY brainpoolP384r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY curve25519: no — optee-pkcs11/4.7: generation refused: CKR_MECHANISM_INVALID
+  CKK_EC_MONTGOMERY curve448: no — optee-pkcs11/4.7: generation refused: CKR_MECHANISM_INVALID
+  CKK_EC_MONTGOMERY edwards25519: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY edwards448: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY secp256k1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY secp256r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY secp384r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY secp521r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_EC_MONTGOMERY 512: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY 1024: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY 2048: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY 3072: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY 4096: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY 8192: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY 15360: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_EC_MONTGOMERY 16384: no — optee-pkcs11/4.7: refused curve25519, curve448
+  CKK_GENERIC_SECRET: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 1 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 8 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 16 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 24 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 32 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 48 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 64 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 128 bytes: yes (optee-pkcs11/4.7)
+  CKK_GENERIC_SECRET 1024 bytes: no — optee-pkcs11/4.7: valueLen = 1024: CKR_KEY_SIZE_RANGE
+  CKK_GENERIC_SECRET 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed 1, 16, 32, 64, 128, 256, 512, 1024 bytes only
+  CKK_GOST28147: unknown — module profile optee-pkcs11/4.7 records no CKK_GOST28147 generation
+  CKK_GOSTR3410: unknown — module profile optee-pkcs11/4.7 records no CKK_GOSTR3410 generation
+  CKK_GOSTR3411: unknown — module profile optee-pkcs11/4.7 records no CKK_GOSTR3411 generation
+  CKK_HKDF: unknown — module profile optee-pkcs11/4.7 records no CKK_HKDF generation
+  CKK_HOTP: unknown — module profile optee-pkcs11/4.7 records no CKK_HOTP generation
+  CKK_HSS: unknown — module profile optee-pkcs11/4.7 records no CKK_HSS generation
+  CKK_IDEA: unknown — module profile optee-pkcs11/4.7 records no CKK_IDEA generation
+  CKK_JUNIPER: unknown — module profile optee-pkcs11/4.7 records no CKK_JUNIPER generation
+  CKK_KEA: unknown — module profile optee-pkcs11/4.7 records no CKK_KEA generation
+  CKK_MD5_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_MD5_HMAC generation
+  CKK_ML_DSA: unknown — module profile optee-pkcs11/4.7 records no CKK_ML_DSA generation
+  CKK_ML_KEM: unknown — module profile optee-pkcs11/4.7 records no CKK_ML_KEM generation
+  CKK_POLY1305: unknown — module profile optee-pkcs11/4.7 records no CKK_POLY1305 generation
+  CKK_RC2: unknown — module profile optee-pkcs11/4.7 records no CKK_RC2 generation
+  CKK_RC4: unknown — module profile optee-pkcs11/4.7 records no CKK_RC4 generation
+  CKK_RC5: unknown — module profile optee-pkcs11/4.7 records no CKK_RC5 generation
+  CKK_RIPEMD128_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_RIPEMD128_HMAC generation
+  CKK_RIPEMD160_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_RIPEMD160_HMAC generation
+  CKK_RSA: yes (optee-pkcs11/4.7)
+  CKK_RSA brainpoolP256r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA brainpoolP384r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA curve25519: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA curve448: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA edwards25519: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA edwards448: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA secp256k1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA secp256r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA secp384r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA secp521r1: unknown — module profile optee-pkcs11/4.7 records neither can nor cannot for it (partial)
+  CKK_RSA 512: yes (optee-pkcs11/4.7)
+  CKK_RSA 1024: yes (optee-pkcs11/4.7)
+  CKK_RSA 2048: yes (optee-pkcs11/4.7)
+  CKK_RSA 3072: yes (optee-pkcs11/4.7)
+  CKK_RSA 4096: yes (optee-pkcs11/4.7)
+  CKK_RSA 8192: no — optee-pkcs11/4.7
+  CKK_RSA 15360: no — optee-pkcs11/4.7
+  CKK_RSA 16384: no — optee-pkcs11/4.7
+  CKK_SALSA20: unknown — module profile optee-pkcs11/4.7 records no CKK_SALSA20 generation
+  CKK_SECURID: unknown — module profile optee-pkcs11/4.7 records no CKK_SECURID generation
+  CKK_SEED: unknown — module profile optee-pkcs11/4.7 records no CKK_SEED generation
+  CKK_SHA224_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA224_HMAC generation
+  CKK_SHA256_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA256_HMAC generation
+  CKK_SHA384_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA384_HMAC generation
+  CKK_SHA3_224_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA3_224_HMAC generation
+  CKK_SHA3_256_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA3_256_HMAC generation
+  CKK_SHA3_384_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA3_384_HMAC generation
+  CKK_SHA3_512_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA3_512_HMAC generation
+  CKK_SHA512_224_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA512_224_HMAC generation
+  CKK_SHA512_256_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA512_256_HMAC generation
+  CKK_SHA512_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA512_HMAC generation
+  CKK_SHA512_T_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA512_T_HMAC generation
+  CKK_SHA_1_HMAC: unknown — module profile optee-pkcs11/4.7 records no CKK_SHA_1_HMAC generation
+  CKK_SKIPJACK: unknown — module profile optee-pkcs11/4.7 records no CKK_SKIPJACK generation
+  CKK_SLH_DSA: unknown — module profile optee-pkcs11/4.7 records no CKK_SLH_DSA generation
+  CKK_TWOFISH: unknown — module profile optee-pkcs11/4.7 records no CKK_TWOFISH generation
+  CKK_X2RATCHET: unknown — module profile optee-pkcs11/4.7 records no CKK_X2RATCHET generation
+  CKK_X9_42_DH: unknown — module profile optee-pkcs11/4.7 records no CKK_X9_42_DH generation
+  CKK_XMSS: unknown — module profile optee-pkcs11/4.7 records no CKK_XMSS generation
+  CKK_XMSSMT: unknown — module profile optee-pkcs11/4.7 records no CKK_XMSSMT generation
+  curve brainpoolP256r1: no — optee-pkcs11/4.7: generation refused: CKR_ATTRIBUTE_TYPE_INVALID
+  curve brainpoolP384r1: no — optee-pkcs11/4.7: generation refused: CKR_ATTRIBUTE_TYPE_INVALID
+  curve curve25519: no — optee-pkcs11/4.7: generation refused: CKR_MECHANISM_INVALID
+  curve curve448: no — optee-pkcs11/4.7: generation refused: CKR_MECHANISM_INVALID
+  curve edwards25519: no — optee-pkcs11/4.7: generation refused: CKR_TEMPLATE_INCONSISTENT
+  curve edwards448: no — optee-pkcs11/4.7: generation refused: CKR_TEMPLATE_INCONSISTENT
+  curve secp256k1: no — optee-pkcs11/4.7: generation refused: CKR_ATTRIBUTE_TYPE_INVALID
+  curve secp256r1: yes (optee-pkcs11/4.7)
+  curve secp384r1: yes (optee-pkcs11/4.7)
+  curve secp521r1: yes (optee-pkcs11/4.7)
+  oaep OAEP: no — optee-pkcs11/4.7: SHA-1: wrapping fails: CKR_MECHANISM_INVALID; SHA-256: wrapping fails: CKR_MECHANISM_INVALID
+  commit cmac CKK_AES: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit cmac CKK_AES 1 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit cmac CKK_AES 8 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit cmac CKK_AES 16 bytes: yes (optee-pkcs11/4.7)
+  commit cmac CKK_AES 24 bytes: yes (optee-pkcs11/4.7)
+  commit cmac CKK_AES 32 bytes: yes (optee-pkcs11/4.7)
+  commit cmac CKK_AES 48 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit cmac CKK_AES 64 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit cmac CKK_AES 128 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit cmac CKK_AES 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit cmac CKK_AES 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
+  commit hmac-sha1 CKK_GENERIC_SECRET: yes (optee-pkcs11/4.7)
+  commit hmac-sha1 CKK_GENERIC_SECRET 1 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha1 at 16, 32, 64 bytes only
+  commit hmac-sha1 CKK_GENERIC_SECRET 8 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha1 at 16, 32, 64 bytes only
+  commit hmac-sha1 CKK_GENERIC_SECRET 16 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha1 CKK_GENERIC_SECRET 24 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha1 CKK_GENERIC_SECRET 32 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha1 CKK_GENERIC_SECRET 48 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha1 CKK_GENERIC_SECRET 64 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha1 CKK_GENERIC_SECRET 128 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha1 at 16, 32, 64 bytes only
+  commit hmac-sha1 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha1 at 16, 32, 64 bytes only
+  commit hmac-sha1 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha1 at 16, 32, 64 bytes only
+  commit hmac-sha224 CKK_GENERIC_SECRET: yes (optee-pkcs11/4.7)
+  commit hmac-sha224 CKK_GENERIC_SECRET 1 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha224 at 16, 32, 64 bytes only
+  commit hmac-sha224 CKK_GENERIC_SECRET 8 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha224 at 16, 32, 64 bytes only
+  commit hmac-sha224 CKK_GENERIC_SECRET 16 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha224 CKK_GENERIC_SECRET 24 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha224 CKK_GENERIC_SECRET 32 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha224 CKK_GENERIC_SECRET 48 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha224 CKK_GENERIC_SECRET 64 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha224 CKK_GENERIC_SECRET 128 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha224 at 16, 32, 64 bytes only
+  commit hmac-sha224 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha224 at 16, 32, 64 bytes only
+  commit hmac-sha224 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha224 at 16, 32, 64 bytes only
+  commit hmac-sha256 CKK_GENERIC_SECRET: yes (optee-pkcs11/4.7)
+  commit hmac-sha256 CKK_GENERIC_SECRET 1 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha256 at 16, 32, 64 bytes only
+  commit hmac-sha256 CKK_GENERIC_SECRET 8 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha256 at 16, 32, 64 bytes only
+  commit hmac-sha256 CKK_GENERIC_SECRET 16 bytes: no — optee-pkcs11/4.7: the commitment: unsupported: commitment commitment (CKM_SHA256_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
+  commit hmac-sha256 CKK_GENERIC_SECRET 24 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha256 at 16, 32, 64 bytes only
+  commit hmac-sha256 CKK_GENERIC_SECRET 32 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha256 CKK_GENERIC_SECRET 48 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha256 CKK_GENERIC_SECRET 64 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha256 CKK_GENERIC_SECRET 128 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha256 at 16, 32, 64 bytes only
+  commit hmac-sha256 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha256 at 16, 32, 64 bytes only
+  commit hmac-sha256 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha256 at 16, 32, 64 bytes only
+  commit hmac-sha384 CKK_GENERIC_SECRET: yes (optee-pkcs11/4.7)
+  commit hmac-sha384 CKK_GENERIC_SECRET 1 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha384 at 16, 32, 64 bytes only
+  commit hmac-sha384 CKK_GENERIC_SECRET 8 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha384 at 16, 32, 64 bytes only
+  commit hmac-sha384 CKK_GENERIC_SECRET 16 bytes: no — optee-pkcs11/4.7: the commitment: unsupported: commitment commitment (CKM_SHA384_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
+  commit hmac-sha384 CKK_GENERIC_SECRET 24 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha384 at 16, 32, 64 bytes only
+  commit hmac-sha384 CKK_GENERIC_SECRET 32 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha384 CKK_GENERIC_SECRET 48 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha384 CKK_GENERIC_SECRET 64 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha384 CKK_GENERIC_SECRET 128 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha384 at 16, 32, 64 bytes only
+  commit hmac-sha384 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha384 at 16, 32, 64 bytes only
+  commit hmac-sha384 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha384 at 16, 32, 64 bytes only
+  commit hmac-sha512 CKK_GENERIC_SECRET: yes (optee-pkcs11/4.7)
+  commit hmac-sha512 CKK_GENERIC_SECRET 1 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha512 at 16, 32, 64 bytes only
+  commit hmac-sha512 CKK_GENERIC_SECRET 8 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha512 at 16, 32, 64 bytes only
+  commit hmac-sha512 CKK_GENERIC_SECRET 16 bytes: no — optee-pkcs11/4.7: the commitment: unsupported: commitment commitment (CKM_SHA512_HMAC): CKR_KEY_SIZE_RANGE: Function::SignInit
+  commit hmac-sha512 CKK_GENERIC_SECRET 24 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha512 at 16, 32, 64 bytes only
+  commit hmac-sha512 CKK_GENERIC_SECRET 32 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha512 CKK_GENERIC_SECRET 48 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha512 CKK_GENERIC_SECRET 64 bytes: yes (optee-pkcs11/4.7)
+  commit hmac-sha512 CKK_GENERIC_SECRET 128 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha512 at 16, 32, 64 bytes only
+  commit hmac-sha512 CKK_GENERIC_SECRET 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha512 at 16, 32, 64 bytes only
+  commit hmac-sha512 CKK_GENERIC_SECRET 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed hmac-sha512 at 16, 32, 64 bytes only
+  commit kcv-ecb CKK_AES: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb CKK_AES 1 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb CKK_AES 8 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb CKK_AES 16 bytes: yes (optee-pkcs11/4.7)
+  commit kcv-ecb CKK_AES 24 bytes: yes (optee-pkcs11/4.7)
+  commit kcv-ecb CKK_AES 32 bytes: yes (optee-pkcs11/4.7)
+  commit kcv-ecb CKK_AES 48 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb CKK_AES 64 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb CKK_AES 128 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb CKK_AES 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb CKK_AES 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES 1 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES 8 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES 16 bytes: yes (optee-pkcs11/4.7)
+  commit kcv-ecb-dec CKK_AES 24 bytes: yes (optee-pkcs11/4.7)
+  commit kcv-ecb-dec CKK_AES 32 bytes: yes (optee-pkcs11/4.7)
+  commit kcv-ecb-dec CKK_AES 48 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES 64 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES 128 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES 1024 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
+  commit kcv-ecb-dec CKK_AES 4096 bytes: unknown — module profile optee-pkcs11/4.7 probed kcv-ecb-dec at 16, 24, 32 bytes only
 # softhsm/2.7
   wrap.oaep Some("[\"SHA-1\"]")
   decrypt.oaep Some("[\"SHA-1\"]")
