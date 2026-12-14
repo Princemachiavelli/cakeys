@@ -58,11 +58,12 @@ pub fn load_config(text: &str) -> crate::Result<crate::config::Config> {
 ///
 /// # Panics
 ///
-/// Panics when the load refuses `text`.
+/// Panics when the load refuses `text`. The message is the load's error, which shows the line
+/// that it refuses, never the whole text: a test's keys.toml can hold PINs and certificates.
 #[must_use]
 #[track_caller]
 pub fn config(text: &str) -> crate::config::Config {
-    load_config(text).unwrap_or_else(|e| panic!("keys.toml does not load: {e}\n{text}"))
+    load_config(text).unwrap_or_else(|e| panic!("keys.toml does not load: {e}"))
 }
 
 #[cfg(test)]
