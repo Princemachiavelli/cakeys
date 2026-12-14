@@ -42,7 +42,7 @@ code_of() {
   echo "$code"
 }
 ok=$(code_of "ok")
-written=$(code_of "the lock was written")
+written=$(code_of "the lock was written:")
 
 # A run that may write the lock: it is done when it exits with $ok (the lock unchanged) or with
 # $written (the lock written). Any other exit code is a failure, which this returns.

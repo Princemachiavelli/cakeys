@@ -5,7 +5,7 @@
 #
 # A cell's `expect`:
 #   exit      the run's exit, or a list it is one of;
-#   refused   the exit code that the refused pair's row must show when the run exits 22, which
+#   refused   the exit code that the refused pair's row must show when the run exits 24, which
 #             happens when an earlier pair of the run wrote the lock (`pairs` > 1);
 #   rule      the rule its refused row names (cakeys_core::Rule), or the check where no rule
 #             refused (cakeys_core::Check; docs/CAKEYS.md, "Rules and checks"); absent, it
@@ -1234,12 +1234,12 @@ objects = ["new", "new-aes"]
 expect = { exit = 15 }
 
 # A partial run: `new` is created and recorded, and then the generation of new-aes fails. The run
-# exits 22 because it wrote the lock, and the row of new-aes shows 16 (the run once exited 16).
+# exits 24 because it wrote the lock and a pair failed, and the row of new-aes shows 16.
 [[block]]
 lies = ["dev.generate.secret"]
 verbs = ["create --spec new --spec"]
 objects = ["new-aes"]
-expect = { exit = 22, refused = 16, device = true, changed = [
+expect = { exit = 24, refused = 16, device = true, changed = [
   "lock",
   "token",
 ], why = "the first pair's key is created and recorded before the generation of the second pair's key fails" }

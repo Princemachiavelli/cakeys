@@ -8,7 +8,7 @@ use cakeys_core::config::{
     Config, Lock, Observation, TokenCfg, TokenObservation, UpdateGuard, load_config, load_lock, lock_for_update,
     lock_unwritable, save_lock,
 };
-use cakeys_core::{DRY_RUN_PASSED, EXIT_CODES, KmError, LOCK_WRITTEN};
+use cakeys_core::{DRY_RUN_PASSED, EXIT_CODES, KmError, LOCK_PARTIAL, LOCK_WRITTEN};
 use cakeys_pkcs11::ops::Notes;
 use cakeys_pkcs11::token::Access;
 use cakeys_pkcs11::{ChainTime, Registry, Token, providers};
@@ -83,12 +83,13 @@ impl From<anyhow::Result<()>> for Ran {
 }
 
 /// Runs a command line's `dispatch`, with its notes written to stderr as they are made, and maps
-/// how it ended to the documented exit code. The code is [`LOCK_WRITTEN`] (22) if the run wrote
-/// the lock, even if a later pair failed. Otherwise, it is the error's own code, or, if there was
-/// no error, [`DRY_RUN_PASSED`] (23) for a dry run and 0 for any other run. A failure after a
-/// write exits with 22 because a script that reviews the lock only on exit 22 would otherwise miss
-/// the written lock. The failed pair's row and a note on stderr still give the failure's code. A
-/// dry run that passed exits with 23 so that a script never takes it for the run that writes.
+/// how it ended to the documented exit code. A run that wrote the lock exits with
+/// [`LOCK_WRITTEN`] (22) when every pair passed, and with [`LOCK_PARTIAL`] (24) when a pair
+/// failed. Otherwise, the code is the error's own, or, if there was no error, [`DRY_RUN_PASSED`]
+/// (23) for a dry run and 0 for any other run. A failure after a write does not exit with its own
+/// code, because a script that reviews the lock only on 22 or 24 would otherwise miss the written
+/// lock; the failed pair's row and a note on stderr give the failure's code. A dry run that passed
+/// exits with 23 so that a script never takes it for the run that writes.
 pub fn main(dispatch: impl FnOnce(&mut Notes) -> Ran) -> ExitCode {
     let mut notes = Notes::streaming();
     let Ran { wrote_lock, dry_run, result } = dispatch(&mut notes);
@@ -103,10 +104,10 @@ pub fn main(dispatch: impl FnOnce(&mut Notes) -> Ran) -> ExitCode {
                 return ExitCode::from(code);
             }
             eprintln!(
-                "note: the run exits {LOCK_WRITTEN}, not {code}, because it wrote the lock before this failure. \
+                "note: the run exits {LOCK_PARTIAL}, not {code}, because it wrote the lock before this failure. \
                  Review and commit the lock, then retry the failed pairs; each failed row shows its exit code."
             );
-            ExitCode::from(LOCK_WRITTEN)
+            ExitCode::from(LOCK_PARTIAL)
         }
     }
 }
@@ -402,11 +403,11 @@ mod tests {
         }
     }
 
-    /// This test checks that `main` returns exit 22 exactly when the run wrote the lock. A run that
-    /// wrote the lock and then failed must exit 22, not 0 and not the failure's code, and a run
-    /// that wrote nothing must exit 0 or with the failure's code.
+    /// This test checks that `main` exits 22 or 24 exactly when the run wrote the lock: 22 when
+    /// every pair passed, and 24 when a pair failed after the write, not 0 and not the failure's
+    /// code. A run that wrote nothing exits 0 or with the failure's code.
     #[test]
-    fn a_run_exits_22_exactly_when_it_wrote_the_lock() {
+    fn a_run_exits_22_or_24_exactly_when_it_wrote_the_lock() {
         let failure = |code: u8| match code {
             13 => Some(anyhow::Error::from(KmError::Conflict(Reason::rule(Rule::LocatorFree, "pair 2")))),
             21 => Some(KmError::LockUnwritable("pair 2".into()).into()),
@@ -417,11 +418,11 @@ mod tests {
             (false, 0, 0),
             (true, 0, LOCK_WRITTEN),
             (false, 13, 13),
-            (true, 13, LOCK_WRITTEN),
+            (true, 13, LOCK_PARTIAL),
             (false, 21, 21),
-            (true, 21, LOCK_WRITTEN),
+            (true, 21, LOCK_PARTIAL),
             (false, 1, 1),
-            (true, 1, LOCK_WRITTEN),
+            (true, 1, LOCK_PARTIAL),
         ] {
             let code = main(|_| Ran { wrote_lock: wrote, dry_run: false, result: failure(failed).map_or(Ok(()), Err) });
             let want = format!("{:?}", ExitCode::from(want));

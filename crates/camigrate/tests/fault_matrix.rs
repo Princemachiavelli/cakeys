@@ -4,7 +4,7 @@
 //! false answer in each cell. There is one test for each class of injected fault, and each test
 //! uses its own tokens. Every cell asserts its exit code; the rule and the device bit that its row
 //! names (or what its plan names); what it left of the lock, of each token and of the file that it
-//! writes; and that the fault was injected. Every run, including the runs without a fault, exits 22
+//! writes; and that the fault was injected. Every run, including the runs without a fault, exits 22 or 24
 //! exactly when it changed the lock, and a dry run changes nothing.
 //!
 //! The tests need what `tests/fault.rs` needs: `P11_FAULT_MODULE` naming `SoftHSM`, and
@@ -387,7 +387,7 @@ impl Tool for Moves {
         }
     }
 
-    /// Checks that a run exits 22 exactly when the lock changed, and that a dry run changes
+    /// Checks that a run exits 22 or 24 exactly when the lock changed, and that a dry run changes
     /// nothing.
     fn invariants(&self, args: &[&str], exit: Option<i32>, changed: &BTreeSet<String>) -> Vec<String> {
         let mut wrong = lock_invariant(args, exit, changed);

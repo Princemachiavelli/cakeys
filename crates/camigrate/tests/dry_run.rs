@@ -1276,14 +1276,14 @@ fn bundles_carry_every_key_of_an_export() {
     assert_eq!(code(&o), 23, "{}", stderr(&o));
     assert!(empty("xb-ek1") && empty("xb-sk1"), "the dry run imported");
     // Each key is imported on its own. With the commitment label of sk1 altered, ek1 still
-    // imports and is recorded, sk1 fails with 10 and leaves nothing, and the run exits 22
+    // imports and is recorded, sk1 fails with 10 and leaves nothing, and the run exits 24
     // because it wrote the lock for ek1. The row of sk1 shows its exit code 10.
     let mut altered = b.clone();
     altered["keys"][1]["commitmentLabel"] = toml::Value::String("another label".into());
     let path = e.dir.join("partial.bundle.toml");
     std::fs::write(&path, toml::to_string(&altered).unwrap()).unwrap();
     let o = import(&path);
-    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    assert_eq!(code(&o), 24, "{}", stderr(&o));
     let exits: Vec<_> = state::rows(&o).iter().map(|r| (r.object.clone(), r.exit)).collect();
     assert_eq!(exits, [("ek1".to_owned(), 0), ("sk1".to_owned(), 10)], "{}", stderr(&o));
     assert!(empty("xb-sk1"), "the failed key left objects");

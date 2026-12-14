@@ -43,10 +43,10 @@ fn the_dry_run_check_holds_a_run_to_its_dry_runs_exit_and_deferred_rules() {
     assert!(refused.kept_by(17, &[row(17, Some("placement"), false)]));
     assert!(!refused.kept_by(13, &[row(13, Some("locator-free"), false)]), "refused by one rule, then another");
     assert!(!refused.kept_by(0, &[]) && !refused.kept_by(22, &[]), "refused, then done");
-    // A run that writes the lock for one pair and then fails another pair exits 22. The check
-    // must judge it by the failed row's code and must not treat the 22 as a success.
+    // A run that writes the lock for one pair and then fails another pair exits 24. The check
+    // must judge it by the failed row's code and must not treat the 24 as a success.
     let wrote_then = |r: Row| [Row::passed("o", "s", "t", "created"), r];
-    let partial = |dry: &Dry, failed: Row| dry.kept_by(22, &wrote_then(failed));
+    let partial = |dry: &Dry, failed: Row| dry.kept_by(24, &wrote_then(failed));
     assert!(
         partial(&Dry::new(13, vec![]), row(13, Some("locator-free"), false)),
         "the dry run refused with the same code and rule"

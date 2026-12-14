@@ -189,13 +189,13 @@ objects = ["ec"]
 expect = { exit = 10 }
 
 # A partial run: aes moves and is recorded, and then the source wraps hmac-other instead of hmac, so
-# the identity check refuses hmac with 10. The run exits 22 because it wrote the lock for aes, and
-# the row of hmac shows 10 (the run once exited 10).
+# the identity check refuses hmac with 10. The run exits 24 because it wrote the lock for aes and a
+# pair failed, and the row of hmac shows 10.
 [[block]]
 lies = ["other.wrap"]
 verbs = ["migrate aes, then"]
 objects = ["hmac"]
-expect = { exit = 22, refused = 10, rule = "import.identity", changed = [
+expect = { exit = 24, refused = 10, rule = "import.identity", changed = [
   "lock",
   "kryoptic",
 ], why = "aes moves to kryoptic and is recorded in the lock before the move of hmac is refused" }

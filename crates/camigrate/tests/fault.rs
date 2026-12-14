@@ -446,7 +446,7 @@ fn a_failed_move_leaves_the_others_moving() {
     let lie = "[[rule]]\nfn = \"C_GetAttributeValue\"\nof_label = \"f-c1\"\nattribute = \"CKA_CERTIFICATE_TYPE\"\n\
                value = \"0100000000000000\"\n";
     let (code, said, _) = faulted(&e, "rest", lie, &["migrate", "--from", "kryoptic", "--to", "softhsm"]);
-    assert_eq!(code, 22, "{said}");
+    assert_eq!(code, 24, "{said}");
     assert_said!(said, @"
     kryoptic -> softhsm (capabilities: kryoptic from the token, softhsm from the token)
       c1                       public                     public    ready
@@ -456,7 +456,7 @@ fn a_failed_move_leaves_the_others_moving() {
     moved c2 from kryoptic to softhsm (public)
     updated [TESTS]/camigrate-fault-fault-migrate-rest/keys.lock
     error: conflict: CKA_CERTIFICATE_TYPE is Some(CertificateType(CertificateType { val: 1 })), not CKC_X_509
-    note: the run exits 22, not 13, because it wrote the lock before this failure. Review and commit the lock, then retry the failed pairs; each failed row shows its exit code.
+    note: the run exits 24, not 13, because it wrote the lock before this failure. Review and commit the lock, then retry the failed pairs; each failed row shows its exit code.
     ");
     let on_target = |label: &str| open_session(&real, "kmtest", "1234").labelled(label).len();
     assert_eq!((on_target("f-c1"), on_target("f-c2")), (0, 1), "{said}");

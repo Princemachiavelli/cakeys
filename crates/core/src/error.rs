@@ -301,11 +301,10 @@ impl KmError {
     }
 }
 
-/// The exit code of a run that wrote the lock, which means that it created the lock (`--new-lock`)
-/// or changed it. The code is not 0, so that a consumer notices every change to the lock and
-/// reviews and commits it. A run that fails after it wrote the lock also exits with this code, and
-/// the failed pair's row holds the failure's code; otherwise the failure's code would hide the
-/// written lock.
+/// The exit code of a run that wrote the lock and in which every pair passed: it created the lock
+/// (`--new-lock`) or changed it. The code is not 0, so that a consumer notices every change to the
+/// lock and reviews and commits it. A run that wrote the lock and also failed exits with
+/// [`LOCK_PARTIAL`] instead.
 pub const LOCK_WRITTEN: u8 = 22;
 
 /// The exit code of a `--dry-run` that passed: the run would go ahead, and the dry run wrote
@@ -314,10 +313,16 @@ pub const LOCK_WRITTEN: u8 = 22;
 /// its failure's code, as the run would.
 pub const DRY_RUN_PASSED: u8 = 23;
 
+/// The exit code of a run that wrote the lock and in which a pair also failed: the lock holds
+/// what the run did, and the failed pairs' rows hold their failures' codes. The code is neither
+/// [`LOCK_WRITTEN`], so that a consumer never takes a partial run for a whole one, nor the
+/// failure's code, which would hide the written lock.
+pub const LOCK_PARTIAL: u8 = 24;
+
 /// Every exit code of the three tools, in order, with its meaning. This is the one table that every
 /// `--help` prints, and the table "Exit codes" in docs/CAKEYS.md lists the same codes
 /// (`the_exit_code_table_lists_every_code`).
-pub const EXIT_CODES: [(u8, &str); 17] = [
+pub const EXIT_CODES: [(u8, &str); 18] = [
     (0, "ok"),
     (1, "I/O or other failure"),
     (2, "command-line usage"),
@@ -333,8 +338,9 @@ pub const EXIT_CODES: [(u8, &str); 17] = [
     (19, "already exists: create found a key the lock does not pin under the locator"),
     (20, "objects failed: check --token lists each failure with its own code"),
     (21, "the lock cannot be written (read-only, or inside a Nix build)"),
-    (LOCK_WRITTEN, "the lock was written: review and commit it, and retry any failed row"),
+    (LOCK_WRITTEN, "the lock was written: review and commit it"),
     (DRY_RUN_PASSED, "dry run passed: it wrote nothing, and the run would go ahead"),
+    (LOCK_PARTIAL, "the lock was written, but some rows failed: review and commit it, then retry each failed row"),
 ];
 
 /// A result whose error is a [`KmError`].

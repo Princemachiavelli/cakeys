@@ -48,7 +48,7 @@ tests = ["every_pair_has_a_row_of_one_shape", "a_failure_row_says_its_code_rule_
 doc = "docs/CAKEYS.md"
 heading = "Verbs"
 says = "exits 22, never 0 and never a failure's code"
-desc = "A run exits 22 exactly when it wrote the lock."
+desc = "A run exits 22 or 24 exactly when it wrote the lock: 22 when every pair passed."
 tests = [
   "fault_matrix_ok",
   "fault_matrix_other",
@@ -56,8 +56,8 @@ tests = [
   "fault_matrix_dev",
   "gc_says_what_it_did_through_the_notes",
   "create_makes_keys_and_nothing_else_does",
-  "a_run_that_wrote_the_lock_exits_22_whatever_failed_after",
-  "a_run_exits_22_exactly_when_it_wrote_the_lock",
+  "a_run_that_wrote_the_lock_and_failed_exits_24",
+  "a_run_exits_22_or_24_exactly_when_it_wrote_the_lock",
 ]
 
 [claim.dry-run-exits-23]
@@ -160,12 +160,12 @@ heading = "Exit codes"
 says = "never without review"
 descriptive = "the Retry column is advice to whoever reads the exit code"
 
-[claim.written-lock-exits-22-whatever-failed]
+[claim.written-lock-exits-24-when-a-pair-failed]
 doc = "docs/CAKEYS.md"
 heading = "Exit codes"
-says = "so a script never misses a written lock"
-desc = "A run that wrote the lock exits 22 even when a pair failed after the write."
-tests = ["a_run_that_wrote_the_lock_exits_22_whatever_failed_after", "create_records_what_it_made_before_a_failure"]
+says = "so that a script never misses a written lock"
+desc = "A run that wrote the lock exits 24 when a pair failed after the write, never 22 or the failure's code."
+tests = ["a_run_that_wrote_the_lock_and_failed_exits_24", "create_records_what_it_made_before_a_failure"]
 
 [claim.refusals-name-a-rule-or-check]
 doc = "docs/CAKEYS.md"
@@ -234,8 +234,8 @@ tests = [
 doc = "docs/CAMIGRATE.md"
 heading = "Command line"
 says = "a written lock is never hidden"
-desc = "A camigrate run that wrote the lock exits 22 even when an object failed."
-tests = ["a_failed_move_leaves_the_others_moving", "a_run_exits_22_exactly_when_it_wrote_the_lock"]
+desc = "A camigrate run that wrote the lock exits 24 when an object failed, never the failure's code."
+tests = ["a_failed_move_leaves_the_others_moving", "a_run_exits_22_or_24_exactly_when_it_wrote_the_lock"]
 
 [claim.non-extractable-keys-never-move]
 doc = "docs/CAMIGRATE.md"
