@@ -516,6 +516,7 @@ CKM_ECDSA_SHA224 = "not listed; works"
 CKM_SHA224_RSA_PKCS = "not listed; works"
 cryptoki = "the module reports Cryptoki 3.2"
 "mechanism-info.CKM_GENERIC_SECRET_KEY_GEN" = "generates 1 bytes, outside the 8..1048576 it reports"
+"wrap.CKM_AES_GCM" = "round trip, the keys not compared (no CKM_AES_ECB check value); the module takes the caller's IV"
 
 [manual.trusted-wrap]
 finding = "A CKA_WRAP_WITH_TRUSTED key is refused under any untrusted wrapping key (CKR_WRAPPING_KEY_HANDLE_INVALID), and the SO can create a CKA_TRUSTED AES key, but no RSA public key can carry CKA_TRUSTED (CKR_ATTRIBUTE_TYPE_INVALID when the SO creates one; CKR_ACTION_PROHIBITED when set later), and there is no CKM_RSA_AES_KEY_WRAP. A trusted key-encryption key could never leave toward a transport key, so such a key cannot move from kryoptic at all: `enforced` is impossible with it as the source."

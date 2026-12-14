@@ -17,6 +17,7 @@ use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
 use cakeys_core::{Check, KmError, Reason, Result};
 use cryptoki::context::{CInitializeArgs, CInitializeFlags, Pkcs11};
 use cryptoki::error::{Error as CkError, Rv, RvError};
+use cryptoki::mechanism::aead::GcmParams;
 use cryptoki::mechanism::eddsa::{EddsaParams, EddsaSignatureScheme};
 use cryptoki::mechanism::elliptic_curve::{EcKdf, Ecdh1DeriveParams};
 use cryptoki::mechanism::hkdf::{HkdfParams, HkdfSalt};
@@ -44,7 +45,7 @@ mod uri;
 
 pub use generate::{BY_NAME, CreateNote, PUBLIC_MADE_PRIVATE, with_public_default_dropped};
 pub use host::accepts_public_keys;
-pub use identity::commit_mechanism;
+pub use identity::{REBIND_WRAPS, commit_mechanism};
 pub use library::unpadded;
 use library::{Library, Logins, library, module_info};
 pub use login::has_admin;

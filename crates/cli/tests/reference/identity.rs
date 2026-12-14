@@ -49,6 +49,40 @@ tokens.ref = { locator = { CKA_LABEL = "oracle-wrap-rebind" }, origin = "create"
     }
 }
 
+/// wrap-rebind makes its copy with the first of its wraps that the token does (`REBIND_WRAPS`):
+/// AES key wrap with padding, then without, then AES-GCM, then AES-CBC with padding. With each
+/// wrap before the last one hidden from the module, the copy still gives the locked identity; with
+/// every one hidden, the key has no identity there that can be verified again (15).
+#[test]
+fn wrap_rebind_falls_back_through_its_wraps() {
+    let Some(e) = env("rebind_wraps") else { return };
+    e.config(
+        r#"
+[objects.k]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_GENERIC_SECRET"
+valueLen = 32
+
+[specs.k]
+object = "k"
+attributes = { CKA_SIGN = false, CKA_SENSITIVE = true, CKA_EXTRACTABLE = true }
+tokens.ref = { locator = { CKA_LABEL = "rebind-wraps" }, origin = "create" }
+"#,
+    );
+    assert_eq!(e.code(&["create", "--spec", "k", "--token", "ref"]), 22);
+    assert_eq!(e.lock()["realisations"]["k"]["ref"]["mode"].as_str(), Some("wrap-rebind"));
+    let wraps = ["CKM_AES_KEY_WRAP_PAD", "CKM_AES_KEY_WRAP", "CKM_AES_GCM", "CKM_AES_CBC_PAD"];
+    let mut said = String::new();
+    for n in 1..=wraps.len() {
+        let (var, conf) = e.hiding_all(&wraps[..n]);
+        let o = e.run_env(&["check", "k", "--spec", "k"], &[(var, conf.as_path())]);
+        writeln!(said, "without {}: exit {}", wraps[..n].join(", "), code(&o)).unwrap();
+        let want = if n < wraps.len() { 0 } else { 15 };
+        assert_eq!(code(&o), want, "without {:?}: {}", &wraps[..n], stderr(&o));
+    }
+    assert_said!(said);
+}
+
 #[test]
 fn two_specs_same_material() {
     let Some(e) = env("two_specs") else { return };

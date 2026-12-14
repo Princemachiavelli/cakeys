@@ -220,7 +220,7 @@ pub fn needs(t: &Target, mode: Mode, creating: Option<bool>) -> Result<Needs> {
     }
     if mode == Mode::WrapRebind {
         groups.push(vec![MechanismType::AES_KEY_GEN]);
-        groups.push(vec![MechanismType::AES_KEY_WRAP_PAD, MechanismType::AES_KEY_WRAP]);
+        groups.push(hal::REBIND_WRAPS.to_vec());
     }
     let generation = match creating {
         None => None,

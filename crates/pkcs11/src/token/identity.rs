@@ -413,12 +413,72 @@ impl Token {
         // Both session objects are destroyed when this function returns, whether it succeeds or
         // fails.
         let kek = SessionObject::new(s, kek);
-        let wrap =
-            if self.has(MechanismType::AES_KEY_WRAP_PAD) { Mechanism::AesKeyWrapPad } else { Mechanism::AesKeyWrap };
-        let blob = s.wrap_key(&wrap, kek.handle(), target).map_err(fail("C_WrapKey"))?;
-        let copy = s.unwrap_key(&wrap, kek.handle(), &blob, &template).map_err(fail("C_UnwrapKey"))?;
+        // Each wrap that the module lists and does not flag as unable to wrap or unwrap, in
+        // order. A module may list a mechanism for encryption only (SoftHSM's CKM_AES_GCM), or
+        // with the flags and still refuse it (AWS CloudHSM's AES key wraps): a refusal of the
+        // mechanism itself moves on to the next wrap, and the last refusal is the error.
+        let wraps = REBIND_WRAPS.into_iter().filter(|m| {
+            self.has(*m)
+                && self.library.ctx.get_mechanism_info(self.slot, *m).ok().is_none_or(|i| i.wrap() && i.unwrap())
+        });
+        let mut refused = None;
+        let mut copy = None;
+        for wrap in wraps {
+            match self.rebind_copy(wrap, kek.handle(), target, &template) {
+                Ok(h) => {
+                    copy = Some(h);
+                    break;
+                }
+                Err((what, e)) if rv_of(&e).is_some_and(mechanism_refused) => refused = Some(fail(what)(e)),
+                Err((what, e)) => return Err(fail(what)(e)),
+            }
+        }
+        let copy = match (copy, refused) {
+            (Some(copy), _) => copy,
+            (None, Some(e)) => return Err(e),
+            (None, None) => {
+                let names: Vec<String> = REBIND_WRAPS.iter().map(ToString::to_string).collect();
+                return Err(KmError::Unsupported(
+                    format!("wrap-rebind: the token wraps with none of {}", names.join(", ")).into(),
+                ));
+            }
+        };
         let copy = SessionObject::new(s, copy);
         commits.iter().map(|c| Ok((*c, self.commit(copy.handle(), object.cfg(), *c, commitment_label)?))).collect()
+    }
+
+    /// Wraps `target` under the session KEK `kek` with `wrap`, one of [`REBIND_WRAPS`], and
+    /// unwraps the blob as a new session object with `template`. Returns the copy, or the call
+    /// that failed with its error.
+    fn rebind_copy(
+        &self,
+        wrap: MechanismType,
+        kek: ObjectHandle,
+        target: ObjectHandle,
+        template: &[Attribute],
+    ) -> std::result::Result<ObjectHandle, (&'static str, CkError)> {
+        let s = &self.session;
+        let at = |what: &'static str| move |e: CkError| (what, e);
+        // The KEK wraps one key, under one mode, and is then destroyed, so a fixed IV is never
+        // used twice under it by one mode.
+        let (mut gcm_iv, cbc_iv) = ([0u8; 12], [0u8; 16]);
+        if wrap == MechanismType::AES_GCM {
+            // The module either takes this IV or writes the one that it generates into it (`pIv`,
+            // as FIPS-mode HSMs do), so the unwrap takes whatever the wrap left there.
+            let blob = {
+                let gcm = GcmParams::new(&mut gcm_iv, &[], 128.into()).map_err(at("CKM_AES_GCM parameters"))?;
+                s.wrap_key(&Mechanism::AesGcm(gcm), kek, target).map_err(at("C_WrapKey"))?
+            };
+            let gcm = GcmParams::new(&mut gcm_iv, &[], 128.into()).map_err(at("CKM_AES_GCM parameters"))?;
+            return s.unwrap_key(&Mechanism::AesGcm(gcm), kek, &blob, template).map_err(at("C_UnwrapKey"));
+        }
+        let wrap = match wrap {
+            MechanismType::AES_KEY_WRAP_PAD => Mechanism::AesKeyWrapPad,
+            MechanismType::AES_CBC_PAD => Mechanism::AesCbcPad(cbc_iv),
+            _ => Mechanism::AesKeyWrap,
+        };
+        let blob = s.wrap_key(&wrap, kek, target).map_err(at("C_WrapKey"))?;
+        s.unwrap_key(&wrap, kek, &blob, template).map_err(at("C_UnwrapKey"))
     }
 
     /// Returns the template of the wrap-rebind copy of the key of `object` for `commits`
@@ -430,6 +490,22 @@ impl Token {
     pub(crate) fn rebind_copy_template(&self, object: Object<'_>, commits: &[Commit]) -> Result<Vec<Attribute>> {
         self.provider.adjusted_session(templates::rebind_copy(object, commits)?)
     }
+}
+
+/// The wraps with which wrap-rebind makes its copy, in the order in which it tries them. AES key wrap (RFC 5649, then RFC 3394) and AES-GCM are
+/// authenticated, so a damaged blob is refused at `C_UnwrapKey`. AES-CBC with padding is not: a
+/// damaged blob that still unwraps gives a copy whose commitments differ from the lock's (10)
+/// instead of a refusal. The KEK and the copy live in the session, so neither mode exposes the key.
+pub const REBIND_WRAPS: [MechanismType; 4] =
+    [MechanismType::AES_KEY_WRAP_PAD, MechanismType::AES_KEY_WRAP, MechanismType::AES_GCM, MechanismType::AES_CBC_PAD];
+
+/// Returns whether `rv` refuses a mechanism itself, or its parameters, rather than the key or
+/// the template: wrap-rebind then tries its next wrap.
+fn mechanism_refused(rv: u64) -> bool {
+    ["CKR_MECHANISM_INVALID", "CKR_MECHANISM_PARAM_INVALID", "CKR_FUNCTION_NOT_SUPPORTED"]
+        .into_iter()
+        .filter_map(p11_names::rv)
+        .any(|v| v == rv)
 }
 
 /// Returns the mechanism with which a commitment is computed, as a cryptoki value. It is the

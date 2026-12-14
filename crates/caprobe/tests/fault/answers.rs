@@ -600,7 +600,7 @@ fn kryoptics_montgomery_and_kem_rows_are_its_answers() {
     );
     let conf = std::fs::read_to_string(std::env::var("KRYOPTIC_CONF").unwrap()).unwrap();
     let denied = w.dir.join("kryoptic-no-ml-kem.conf");
-    std::fs::write(&denied, (KRYOPTIC.hide_mechanism)(&conf, "CKM_ML_KEM")).unwrap();
+    std::fs::write(&denied, (KRYOPTIC.hide_mechanisms)(&conf, &["CKM_ML_KEM"])).unwrap();
     w.write_config(&reference_tokens(&module, &w.dir));
     let o = w.run_env(
         &["probe", "--token", "ref", "--write-probes", "--rsa-max-bits", "2048"],
