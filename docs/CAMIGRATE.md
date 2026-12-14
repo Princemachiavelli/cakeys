@@ -39,7 +39,8 @@ after the write (CAKEYS.md, "Exit codes").
   needs both tokens to be reachable from this host. It moves the objects that it names. When no
   object is named, it plans every object of which the source holds a realisation.
 - `--dry-run` prints the plan, as a table or as JSON, and changes nothing. The real run executes
-  the same plan (D9) and exits with the same code as the dry run. An `export` without names
+  the same plan (D9) and exits with the same code as the dry run, except that a dry run that
+  passed exits 23 (never 0), and its run 0 or 22 (CAKEYS.md, "Exit codes"). An `export` without names
   takes the objects that can move, so its dry run exits 15 only when no object can move,
   including when there is no object at all. An export to a key file with nothing to put in it
   exits 17. On `import`, `--dry-run` checks the bundle or the key file against the lock and the

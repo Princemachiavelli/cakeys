@@ -54,8 +54,8 @@ failed pair's row then shows the failure's code, and a note on stderr says why t
 22. Otherwise, the exit code is 0, the code of the one failure, or 20 for several refusals of a
 plan (`validate`, `create`), and stderr lists each refusal, led by its code. A run that wrote the lock
 exits 22, never 0 and never a failure's code (see "Exit codes"). `--dry-run` (`lock`, `delete`,
-`gc`, `create`) writes nothing, and `create --no-update-lock` creates keys without recording
-them.
+`gc`, `create`) writes nothing, and a dry run that passed exits 23, never 0. `create
+--no-update-lock` creates keys without recording them.
 
 | Verb | Semantics |
 |---|---|
@@ -92,6 +92,7 @@ read the codes there rather than copy them (`nix/demo.sh`).
 | 20 | objects failed: `check --token` found objects on the token that fail their check, or a plan (`validate`, `create`) was refused more than once; stderr lists each failure with its own code | 207 | per object | any of 10–18 for one of the token's objects, or for one pair of the plan |
 | 21 | the lock cannot be written (read-only, or inside a Nix build) | 507, `EROFS` | after fixing the path | a writing run whose lock or lock directory is read-only, or that runs inside a Nix build sandbox (refused before any token is opened; `--dry-run` compares instead); a save that failed part-way, after which the token may hold what the lock does not record (`lock` records it) |
 | 22 | the lock was written: review and commit it, and retry any failed row | 201 | only its failed rows | a writing run (`lock`, `create`, `delete`, `gc`, camigrate's `import` and `migrate`) that recorded or removed something; the run exits 0 when it changed nothing. A run that fails after it wrote the lock also exits 22: the failed pair's row shows the failure's code, and a note on stderr says why the run exits 22, so a script never misses a written lock (`a_run_that_wrote_the_lock_exits_22_whatever_failed_after`) |
+| 23 | dry run passed: it wrote nothing, and the run would go ahead | 202 | — | a `--dry-run` (`lock`, `create`, `delete`, `gc`, camigrate's `export`, `import` and `migrate`) that found nothing to refuse. The code is not 0, so a script cannot take a dry run for the run that writes. The run then exits 0 or 22, or with a code that only the run can find (10, 13, a device's 16, or a rule that the dry run named as deferred). A dry run that refuses exits with the refusal's code, as the run would (`a_dry_run_that_passed_exits_23_and_never_0`) |
 | 1 | I/O or other failure | 500 | sometimes | the lock is unreadable |
 | 2 | command-line usage | — | no | bad arguments |
 

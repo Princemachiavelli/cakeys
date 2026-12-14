@@ -371,18 +371,21 @@ pub fn command() -> clap::Command {
 #[must_use]
 pub fn main(registry: &Registry) -> ExitCode {
     cakeys_cli_common::main(|notes| {
-        let mut wrote_lock = false;
-        let result = dispatch(registry, &mut wrote_lock, notes);
-        Ran { wrote_lock, result }
+        let (mut wrote_lock, mut dry_run) = (false, false);
+        let result = dispatch(registry, &mut wrote_lock, &mut dry_run, notes);
+        Ran { wrote_lock, dry_run, result }
     })
 }
 
 /// Parses the arguments, loads keys.toml and the lock, and runs the verb. Before the verb runs,
 /// it refuses a run that would write a lock that it cannot write, and an admin operation inside a
 /// Nix build, where camigrate never writes (docs/CAMIGRATE.md D8).
-/// It sets `wrote_lock` when the run writes the lock, which it can do before a failure.
-fn dispatch(registry: &Registry, wrote_lock: &mut bool, notes: &mut Notes) -> anyhow::Result<()> {
+/// It sets `wrote_lock` when the run writes the lock, which it can do before a failure, and
+/// `dry_run` when the verb is a `--dry-run`.
+fn dispatch(registry: &Registry, wrote_lock: &mut bool, dry_run: &mut bool, notes: &mut Notes) -> anyhow::Result<()> {
     let mut cli: Cli = cakeys_cli_common::parse(command());
+    *dry_run = matches!(&cli.cmd, Cmd::Export(ExportArgs { dry_run: true, .. }) | Cmd::Import { dry_run: true, .. })
+        || matches!(&cli.cmd, Cmd::Migrate { how, .. } if how.dry_run);
     if let Cmd::Migrate { how, .. } = &mut cli.cmd {
         how.json = cli.json;
     }

@@ -363,7 +363,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
         &e.run_env(&["delete", "--spec", "signing-soft", "--token", "ref"], &sandbox),
         "lock-default-sandbox-delete",
     );
-    assert_eq!(code(&e.run_env(&compare, &sandbox)), 0);
+    assert_eq!(code(&e.run_env(&compare, &sandbox)), 23);
     assert_eq!(code(&e.run_env(&["check", "signing.id.rfc7093m4"], &sandbox)), 0);
     assert_eq!(code(&e.run_env(&resolve, &sandbox)), 0);
 
@@ -371,7 +371,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o444)).unwrap();
     if std::fs::OpenOptions::new().append(true).open(&lock).is_err() {
         refused(&e.run(&r), "lock-default-read-only-lock");
-        assert_eq!(e.code(&compare), 0);
+        assert_eq!(e.code(&compare), 23);
         assert_eq!(e.code(&resolve), 0);
     } else {
         skip("lockfile", REF.require_var, "the read-only lock: this user writes a mode-444 file");

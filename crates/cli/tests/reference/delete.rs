@@ -32,7 +32,7 @@ fn ec_lifecycle() {
     // Record the identity. After that, `lock` succeeds without changing anything.
     assert_eq!(e.code(&recording(&r)), 22);
     assert_eq!(e.locked_id("signing", "rfc7093m4"), got);
-    assert_eq!(e.code(&r), 0);
+    assert_eq!(e.code(&r), 23);
 
     let verify = e.run(&["check", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&verify), 0);
@@ -112,9 +112,9 @@ fn gc_prints_then_removes_stale_entries() {
     let key = || e.lock()["realisations"]["signing-soft"]["ref"]["observation"].as_str().unwrap().to_owned();
 
     // When nothing is stale, `gc` prints nothing and writes nothing.
-    for args in [&["gc", "--dry-run"][..], &["gc"][..]] {
+    for (args, want) in [(&["gc", "--dry-run"][..], 23), (&["gc"][..], 0)] {
         let o = e.run(args);
-        assert_eq!(code(&o), 0, "{args:?}");
+        assert_eq!(code(&o), want, "{args:?}");
         assert_eq!(stdout(&o), "");
     }
     assert!(e.lock()["realisations"]["signing-soft"]["ref"].is_table());
@@ -126,7 +126,7 @@ fn gc_prints_then_removes_stale_entries() {
     e.config(object);
     let stale = format!("realisations.signing-soft.ref\nobservations.\"{}\"", key());
     let o = e.run(&["gc", "--dry-run"]);
-    assert_eq!(code(&o), 0);
+    assert_eq!(code(&o), 23);
     assert_eq!(stdout(&o), stale);
     assert!(e.lock()["realisations"]["signing-soft"]["ref"].is_table(), "not removed by --dry-run");
     let o = e.run(&["gc"]);

@@ -374,11 +374,17 @@ impl Tool for Moves {
     }
 
     /// Returns the exit code of a run without a fault. A move or an import writes the lock (22),
-    /// and an export or a dry run does not (0). The verbs whose names start with "migrate" and do
+    /// an export does not (0), and a dry run that passes exits 23. The verbs whose names start with "migrate" and do
     /// not end with "--dry-run" are moves.
     fn honest_exit(&self, _table: &Table, verb: &str, _object: &str) -> i32 {
         let moves = verb.starts_with("migrate") && !verb.ends_with("--dry-run");
-        if moves || verb == "import" { 22 } else { 0 }
+        if moves || verb == "import" {
+            22
+        } else if verb.ends_with("--dry-run") {
+            i32::from(cakeys_core::DRY_RUN_PASSED)
+        } else {
+            0
+        }
     }
 
     /// Checks that a run exits 22 exactly when the lock changed, and that a dry run changes

@@ -389,12 +389,19 @@ pub fn main(registry: &Registry) -> ExitCode {
 /// missing lock file unless --new-lock is given.
 fn dispatch(registry: &Registry, notes: &mut Notes) -> Ran {
     let cli: Cli = cakeys_cli_common::parse(command());
+    let dry_run = matches!(
+        cli.cmd,
+        Cmd::Create { dry_run: true, .. }
+            | Cmd::Lock { dry_run: true, .. }
+            | Cmd::Delete { dry_run: true, .. }
+            | Cmd::Gc { dry_run: true }
+    );
     let (mut run, _update_guard) = match start(&cli, registry, notes) {
         Ok(started) => started,
-        Err(e) => return Err(e).into(),
+        Err(e) => return Ran { wrote_lock: false, dry_run, result: Err(e) },
     };
     let result = run.verb(&cli.cmd, notes);
-    Ran { wrote_lock: run.wrote_lock, result }
+    Ran { wrote_lock: run.wrote_lock, dry_run, result }
 }
 
 /// Loads keys.toml and the lock for `cli`'s verb. It also returns the guard that holds the lock

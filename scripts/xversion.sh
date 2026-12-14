@@ -42,7 +42,7 @@ code_of() {
   echo "$code"
 }
 ok=$(code_of "ok")
-written=$(code_of "done, and the lock was written")
+written=$(code_of "the lock was written")
 
 # A run that may write the lock: it is done when it exits with $ok (the lock unchanged) or with
 # $written (the lock written). Any other exit code is a failure, which this returns.
@@ -154,9 +154,17 @@ EOF
 check() {
   local rc
   cp "$dir/base.lock" "$dir/keys.lock"
+  local dry
+  dry=$(code_of "dry run passed")
   for s in "${specs[@]}"; do
     run check --spec "$s" --token soft >/dev/null
-    run lock --spec "$s" --token soft --dry-run >/dev/null
+    # A dry run that passed exits with its own code, never with $ok.
+    rc=0
+    run lock --spec "$s" --token soft --dry-run >/dev/null || rc=$?
+    if [ "$rc" != "$dry" ]; then
+      echo "comparing $s with the lock failed (exit $rc)" >&2
+      exit 1
+    fi
     run resolve --spec "$s" --token soft | diff -u "$dir/resolve.$s.json" - || {
       echo "resolve output of $s changed" >&2
       exit 1

@@ -12,9 +12,9 @@ use common::*;
 use std::process::Output;
 
 /// What the dry-run check holds: a real run keeps its dry run's promise when it has the same exit
-/// code (0 and 22 count as the same), when a device fails, or when it is refused by a rule that the
-/// dry run named as deferred. It never keeps the promise with another refusal, and the text that
-/// the run prints never decides. A run that wrote the lock and then failed exits 22, so the check
+/// code (a dry run that passed, 23, promises 0 or 22), when a device fails, or when it is refused
+/// by a rule that the dry run named as deferred. A dry run that exits 0 promises nothing. It
+/// never keeps the promise with another refusal, and the text that the run prints never decides. A run that wrote the lock and then failed exits 22, so the check
 /// judges it by the exit code of its failed row and never treats the 22 as a success.
 #[test]
 fn the_dry_run_check_holds_a_run_to_its_dry_runs_exit_and_deferred_rules() {
@@ -25,8 +25,11 @@ fn the_dry_run_check_holds_a_run_to_its_dry_runs_exit_and_deferred_rules() {
         device,
         ..Row::passed("o", "s", "t", "failed")
     };
-    let ready = Dry::new(0, vec!["import.unwraps".into()]);
+    let ready = Dry::new(23, vec!["import.unwraps".into()]);
     assert!(ready.kept_by(0, &[]) && ready.kept_by(22, &[]), "the same success");
+    assert!(!ready.kept_by(23, &[]), "a run that exits as a dry run");
+    let zero = Dry::new(0, vec![]);
+    assert!(!zero.kept_by(0, &[]) && !zero.kept_by(22, &[]), "a dry run that exits 0");
     let compared = |exit| Dry::new(exit, vec![]).comparing();
     assert!(compared(18).kept_by(22, &[]) && compared(14).kept_by(22, &[]), "what `lock` records");
     assert!(!compared(18).kept_by(0, &[]) && !compared(10).kept_by(22, &[]), "a comparison, then another run");

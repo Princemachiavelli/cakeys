@@ -8,7 +8,7 @@ use cakeys_core::config::{
     Config, Lock, Observation, TokenCfg, TokenObservation, UpdateGuard, load_config, load_lock, lock_for_update,
     lock_unwritable, save_lock,
 };
-use cakeys_core::{EXIT_CODES, KmError, LOCK_WRITTEN};
+use cakeys_core::{DRY_RUN_PASSED, EXIT_CODES, KmError, LOCK_WRITTEN};
 use cakeys_pkcs11::ops::Notes;
 use cakeys_pkcs11::token::Access;
 use cakeys_pkcs11::{ChainTime, Registry, Token, providers};
@@ -62,34 +62,39 @@ pub fn activate_profiles(cfg: &Config, replacing: Option<&Path>, notes: &mut Not
     Ok(())
 }
 
-/// How a run ended: its result, and whether it wrote (created or changed) the lock before that
-/// result. A run can write the lock and then fail on a later pair.
+/// How a run ended: its result, whether it wrote (created or changed) the lock before that
+/// result, and whether it was a `--dry-run`. A run can write the lock and then fail on a later
+/// pair.
 #[derive(Debug)]
 pub struct Ran {
     /// Whether the run wrote the lock.
     pub wrote_lock: bool,
+    /// Whether the run was a `--dry-run`, which writes nothing.
+    pub dry_run: bool,
     /// The run's result.
     pub result: anyhow::Result<()>,
 }
 
-/// A run that ended with `result` and did not write the lock.
+/// A run that ended with `result`, did not write the lock, and was no dry run.
 impl From<anyhow::Result<()>> for Ran {
     fn from(result: anyhow::Result<()>) -> Ran {
-        Ran { wrote_lock: false, result }
+        Ran { wrote_lock: false, dry_run: false, result }
     }
 }
 
 /// Runs a command line's `dispatch`, with its notes written to stderr as they are made, and maps
 /// how it ended to the documented exit code. The code is [`LOCK_WRITTEN`] (22) if the run wrote
-/// the lock, even if a later pair failed. Otherwise, it is the error's own code, or 0 if there was
-/// no error. A failure after a write exits with 22 because a script that reviews the lock only on
-/// exit 22 would otherwise miss the written lock. The failed pair's row and a note on stderr still
-/// give the failure's code.
+/// the lock, even if a later pair failed. Otherwise, it is the error's own code, or, if there was
+/// no error, [`DRY_RUN_PASSED`] (23) for a dry run and 0 for any other run. A failure after a
+/// write exits with 22 because a script that reviews the lock only on exit 22 would otherwise miss
+/// the written lock. The failed pair's row and a note on stderr still give the failure's code. A
+/// dry run that passed exits with 23 so that a script never takes it for the run that writes.
 pub fn main(dispatch: impl FnOnce(&mut Notes) -> Ran) -> ExitCode {
     let mut notes = Notes::streaming();
-    let Ran { wrote_lock, result } = dispatch(&mut notes);
+    let Ran { wrote_lock, dry_run, result } = dispatch(&mut notes);
     match result {
         Ok(()) if wrote_lock => ExitCode::from(LOCK_WRITTEN),
+        Ok(()) if dry_run => ExitCode::from(DRY_RUN_PASSED),
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e:#}");
@@ -418,9 +423,25 @@ mod tests {
             (false, 1, 1),
             (true, 1, LOCK_WRITTEN),
         ] {
-            let code = main(|_| Ran { wrote_lock: wrote, result: failure(failed).map_or(Ok(()), Err) });
+            let code = main(|_| Ran { wrote_lock: wrote, dry_run: false, result: failure(failed).map_or(Ok(()), Err) });
             let want = format!("{:?}", ExitCode::from(want));
             assert_eq!(format!("{code:?}"), want, "wrote the lock: {wrote}, failed with {failed}");
+        }
+    }
+
+    /// A dry run that passed exits 23, never 0, so that a script cannot take it for the run that
+    /// writes. A dry run that fails exits with the failure's code, as the run would.
+    #[test]
+    fn a_dry_run_that_passed_exits_23_and_never_0() {
+        for (failure, want) in [
+            (None, DRY_RUN_PASSED),
+            (Some(anyhow::Error::from(KmError::Unsupported("pair 1".into()))), 15),
+            (Some(anyhow::anyhow!("pair 1: no KmError")), 1),
+        ] {
+            let failed = failure.is_some();
+            let code = main(|_| Ran { wrote_lock: false, dry_run: true, result: failure.map_or(Ok(()), Err) });
+            let want = format!("{:?}", ExitCode::from(want));
+            assert_eq!(format!("{code:?}"), want, "a dry run, failed: {failed}");
         }
     }
 

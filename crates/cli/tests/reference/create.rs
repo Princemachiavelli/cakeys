@@ -160,7 +160,7 @@ fn create_makes_keys_and_nothing_else_does() {
     // A dry run of a plan that would make keys passes, and it makes nothing and writes nothing.
     let lock_before = std::fs::read(e.dir.join("keys.lock")).ok();
     let o = e.run(&["create", "--token", "ref", "--dry-run"]);
-    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(code(&o), 23, "{}", stderr(&o));
     assert_eq!(std::fs::read(e.dir.join("keys.lock")).ok(), lock_before, "the dry run wrote the lock");
     assert_eq!((s.labelled("create-ec"), s.labelled("create-aes")), (vec![], vec![]), "the dry run made a key");
 
@@ -197,7 +197,7 @@ fn create_makes_keys_and_nothing_else_does() {
         assert_eq!(s.labelled("create-ec").len(), 2, "no second pair");
     }
     assert_said!(said);
-    assert_eq!(e.code(&["create", "--dry-run"]), 0);
+    assert_eq!(e.code(&["create", "--dry-run"]), 23);
     let plan: serde_json::Value = serde_json::from_str(&stdout(&e.run(&["create", "--dry-run"]))).unwrap();
     let action = |spec: &str| plan.as_array().unwrap().iter().find(|p| p["spec"] == spec).unwrap()["action"].clone();
     assert_eq!((action("ec"), action("cert")), ("verify".into(), "skip".into()), "{plan}");
@@ -279,7 +279,7 @@ fn create_checks_the_profiles_before_it_makes_anything() {
     assert_eq!((action("p256"), action("k1")), ("create".into(), "refuse".into()), "{plan:?}");
     // The row names the profile that decided.
     assert_said!(row("k1").error.as_deref().unwrap_or_default());
-    assert_eq!(e.code(&["create", "--dry-run", "--skip-unsupported"]), 0);
+    assert_eq!(e.code(&["create", "--dry-run", "--skip-unsupported"]), 23);
     assert!(nothing_made(), "a dry run makes nothing");
 
     let o = e.run(&["create"]);

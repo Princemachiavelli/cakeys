@@ -347,7 +347,7 @@ echo "records its public key: any host exports to kryo from the lock alone."
 jqf='.[] | {object, token}' expect 22 cakeys create --token kryo
 show sed -n '/^\[objects.transport\]/,/^\[/{s/^\(publicKey = .\{50\}\).*/\1.../p}' keys.lock
 echo "Now the plan is ready; a non-extractable key never leaves its token, whatever the target can do."
-expect 0 camigrate export movable --from soft --to kryo --dry-run
+expect 23 camigrate export movable --from soft --to kryo --dry-run
 expect 15 camigrate export fixed --from soft --to kryo --dry-run
 echo "The move: wrapped on soft to kryo's transport key, unwrapped on kryo, checked against the lock."
 expect 22 camigrate migrate movable --from soft --to kryo

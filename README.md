@@ -103,7 +103,8 @@ run (21) before they start, unless they are told not to write (`lock --dry-run`,
 `delete --dry-run`, `create --no-update-lock`). A run that wrote the lock exits 22, never 0, so
 that a script reviews the change deliberately. The run exits 22 even when a pair failed after
 the write: the failed pair's row keeps its own code, and a note on stderr says why the run exits
-22. A lock that does not exist is refused (17) unless `--new-lock` is given, so a mistyped
+22. A dry run that passed exits 23, never 0, so that a script never takes it for the run that
+writes. A lock that does not exist is refused (17) unless `--new-lock` is given, so a mistyped
 `--lock` never starts a second lock.
 
 ## Supported objects

@@ -223,7 +223,8 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   harness, can therefore read what happened to each pair from the rows alone. The run's exit code
   follows from the rows. It is 22 when the lock was written, even if a pair failed after the
   write. The failed pair's row then shows the failure's code, and a note on stderr says why the
-  run exits 22. Otherwise, the exit code is 0, the code of the one
+  run exits 22. Otherwise, the exit code is 0 (23 for a dry run, so that a caller never takes
+  it for the run that writes), the code of the one
   failure, or 20 when the plan was refused more than once. camigrate's `import` and `migrate`
   print the same rows (with the `method`). They exit with the code of the first failure, or
   with 22 when they recorded a move.
