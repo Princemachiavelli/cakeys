@@ -451,7 +451,8 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   property that a proptest already samples, so for these three alone the proptests would be
   enough. The check stays for the proofs to come. Until then, it adds only exhaustive coverage
   up to each bound.
-- **More reference tokens**: an OP-TEE PKCS#11 TA in QEMU; a Nitrokey.
+- **More reference tokens**: the reference suite against the OP-TEE PKCS#11 TA in QEMU (its
+  profile exists, `optee-pkcs11/4.7`; docs/PLAN.md B3); a Nitrokey.
 - **Examples on hardware and in the cloud** (2026-11-17): `examples/` runs on software tokens and
   swtpm only. The YubiKey pairs (`every-object`'s imports, and `secure-boot`'s attested PK and
   KEK) are validated against the ykcs11 profile but never run. Cloud KMS and CloudHSM have no

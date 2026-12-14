@@ -431,6 +431,15 @@ platform (`CFG_PKCS11_TA ?= y` [src]). Building on that:
   if a fix-up turns out to be needed.
 - Closes [OPEN.md](OPEN.md)'s "More reference tokens: an OP-TEE PKCS#11 TA in QEMU".
 
+**Status (2026-12-14).** The profile half is done: `packages.aarch64-linux.optee-profile`
+(`nix/optee-profile.nix`) boots nixpkgs' firmware chain under TCG, initializes a token, and runs
+`caprobe regenerate optee-pkcs11/4.7 --accept` with the native aarch64 cakeys (not the cross
+build); `scripts/regen-optee-profile.sh` installs the result and its provenance record. On an
+aarch64-linux builder the probe takes about 10 minutes of the run. The TA is built with
+`CFG_PKCS11_TA_HEAP_SIZE=1048576`: with the 32 KiB default, nearly every create and import
+fails with `CKR_DEVICE_MEMORY` (the profile's `[manual.ta-heap]`). The reference suite in the
+guest is still [todo], and so is S3's x86_64-hosted run.
+
 The guest needs `secure=on`, which KVM cannot provide, so this is TCG on every host.
 
 **Building for the guest.** cakeys cross-compiles from x86_64 with

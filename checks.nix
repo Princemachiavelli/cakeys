@@ -164,7 +164,7 @@
     pkgs.runCommand "cakeys-token-setup" { nativeBuildInputs = [ pkgs.ripgrep ]; } ''
       cd ${src}
       if rg -n -e 'directories\.tokendir' -e '--init-token' -g '!nix/token-env.sh' -g '!checks.nix' \
-        -g '!nix/test.nix' -g '!nix/module-test.nix' -g '!scripts/xversion.sh' -g '!upstream/**' \
+        -g '!nix/test.nix' -g '!nix/module-test.nix' -g '!nix/optee-profile.nix' -g '!scripts/xversion.sh' -g '!upstream/**' \
         -g '!scripts/cloud/aws.sh' -g '!nix/p11kit-test-env.sh' -g '!nix/keyring.nix' .; then
         echo "token-setup: set the tokens up through nix/token-env.sh, or name the script in its header and here" >&2
         exit 1

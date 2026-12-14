@@ -32,6 +32,7 @@ pub const PROFILE_FILES: &[(&str, &str)] = &[
     // them apart. 1.5.5 comes first, so with no token to tell, it is used, with the measured rows
     // that both answer alike (resolution.rs, release_unknown).
     ("profiles/modules/kryoptic/1.5.4.toml", include_str!("../../../profiles/modules/kryoptic/1.5.4.toml")),
+    ("profiles/modules/optee-pkcs11/4.7.toml", include_str!("../../../profiles/modules/optee-pkcs11/4.7.toml")),
     ("profiles/modules/softhsm/2.7.toml", include_str!("../../../profiles/modules/softhsm/2.7.toml")),
     (
         "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml",

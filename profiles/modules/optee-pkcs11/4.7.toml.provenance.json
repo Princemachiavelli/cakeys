@@ -1,0 +1,29 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "profiles/modules/optee-pkcs11/4.7.toml",
+      "digest": {
+        "sha256": "2bc62f8ff6f9cf43aebaa911da6994279d44a30ef1fe4439aae9ed8bf88c016d"
+      }
+    }
+  ],
+  "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
+  "predicate": {
+    "command": "scripts/regen-optee-profile.sh: caprobe regenerate optee-pkcs11/4.7 --token optee --accept in nix/optee-profile.nix's guest, probe = { scratch = true }",
+    "commit": "b14cb47b0ea34217049286cb2308f8d7d233cdb1-dirty",
+    "date": "2026-12-14",
+    "tool": {
+      "caprobe": "0.1.0",
+      "cryptoki": "0.12.0 (rust-cryptoki 5d07d89)",
+      "cryptoki-patches": [
+        "cryptoki-aes-key-wrap-kwp.patch",
+        "cryptoki-rsa-aes-key-wrap.patch",
+        "cryptoki-allowed-mechanisms-unnamed.patch",
+        "0003-Add-RvError-to-CK_RV-and-its-name.patch",
+        "cryptoki-nonzero-info-flags.patch"
+      ]
+    },
+    "device": "OP-TEE 4.7.0 PKCS#11 TA (nixpkgs' opteeQemuAarch64, CFG_PKCS11_TA_HEAP_SIZE=1048576), token kmtest on slot 0, through libckteec (OP-TEE PKCS11 Cryptoki library (ver 0.1)), QEMU virt secure=on cortex-a57 (TCG)"
+  }
+}

@@ -5,15 +5,15 @@
 
 [[reprobe]]
 path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml"
-since = "uncommitted"
+since = "4119726"
 reason = "the AES wrap probes now try CKM_AES_GCM, which the module flags to wrap, and note where its IV comes from"
 
 [[reprobe]]
 path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-non-fips.toml"
-since = "uncommitted"
+since = "4119726"
 reason = "the AES wrap probes now try CKM_AES_GCM, which the module flags to wrap, and note where its IV comes from"
 
 [[reprobe]]
 path = "profiles/modules/kryoptic/1.5.4.toml"
-since = "uncommitted"
+since = "4119726"
 reason = "the AES wrap probes now try CKM_AES_GCM and CKM_AES_CBC_PAD, which the module flags to wrap"

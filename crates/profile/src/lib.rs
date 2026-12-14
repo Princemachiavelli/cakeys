@@ -391,6 +391,7 @@ mod tests {
                 "kmsp11/1.9+hsm",
                 "kryoptic/1.5.5",
                 "kryoptic/1.5.4",
+                "optee-pkcs11/4.7",
                 "softhsm/2.7",
                 "tpm2-pkcs11/1.10+amd-ftpm",
                 "tpm2-pkcs11/1.10+swtpm",
