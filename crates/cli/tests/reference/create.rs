@@ -347,9 +347,9 @@ fn a_tokens_own_answers_decide_before_its_profile() {
 
 /// `create` over several tokens of one module (`ref` and `ref-anon` share it) opens each token in
 /// turn. A pair that fails, including a failure to open its token, leaves the keys that were
-/// created before it recorded in the lock. The run then exits 22 because it wrote the lock, and
-/// the failed pair's row shows the failure's code. A name that selects nothing is refused (17),
-/// and never treated as an empty success.
+/// created before it recorded in the lock. The run then exits 24 because it wrote the lock and a
+/// pair failed, and the failed pair's row shows the failure's code. A name that selects nothing
+/// is refused (17), and never treated as an empty success.
 #[test]
 fn create_records_what_it_made_before_a_failure() {
     let Some(e) = env("create_failure") else { return };
@@ -366,14 +366,14 @@ fn create_records_what_it_made_before_a_failure() {
         )
     };
     let recorded = |spec: &str| e.lock()["realisations"][spec]["ref"].is_table();
-    // The exit code is 22, so the rows must show the failure: the first pair was created and the
+    // The exit code is 24, so the rows must show the failure: the first pair was created and the
     // second pair failed with 16.
     let exits = |o: &Output| state::rows(o).iter().map(|r| (r.spec.clone(), r.exit)).collect::<Vec<_>>();
 
     // The second token cannot be opened at all, but the first key is recorded anyway.
     e.config(&body("one", "gone"));
     let o = e.run(&["create"]);
-    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    assert_eq!(code(&o), 24, "{}", stderr(&o));
     assert_eq!(exits(&o), [("a-one".to_owned(), 0), ("b-second".to_owned(), 16)], "{}", stderr(&o));
     assert!(recorded("a-one"), "{}", e.lock());
 
@@ -383,7 +383,7 @@ fn create_records_what_it_made_before_a_failure() {
     e.config(&body("two", "ref-anon"));
     let o = e.run(&["create"]);
     let err = stderr(&o);
-    assert_eq!(code(&o), 22, "{err}");
+    assert_eq!(code(&o), 24, "{err}");
     assert_eq!(exits(&o), [("a-two".to_owned(), 0), ("b-second".to_owned(), 16)], "{err}");
     // The module is initialized once for both tokens, and the second token says why it refused.
     assert_said!(err);

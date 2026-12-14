@@ -221,13 +221,13 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   cli-common). The row holds the pair's outcome, its exit code, the rule
   that refused it, and whether the device failed. A caller, and the dry-run check of the test
   harness, can therefore read what happened to each pair from the rows alone. The run's exit code
-  follows from the rows. It is 22 when the lock was written, even if a pair failed after the
-  write. The failed pair's row then shows the failure's code, and a note on stderr says why the
-  run exits 22. Otherwise, the exit code is 0 (23 for a dry run, so that a caller never takes
-  it for the run that writes), the code of the one
-  failure, or 20 when the plan was refused more than once. camigrate's `import` and `migrate`
-  print the same rows (with the `method`). They exit with the code of the first failure, or
-  with 22 when they recorded a move.
+  follows from the rows. It is 22 when the lock was written and every pair passed, and 24 when a
+  pair also failed after the write. The failed pair's row then shows the failure's code, and a
+  note on stderr says why the run exits 24. Otherwise, the exit code is 0 (23 for a dry run, so
+  that a caller does not take it for the run that writes), the code of the one failure, or 20 when
+  the plan was refused more than once. camigrate's `import` and `migrate` print the same rows
+  (with the `method`). They exit 22 when they recorded every move, 24 when they recorded a move
+  and an object also failed, and otherwise with the code of the first failure.
 - **A test checks each dry run against its run.** The test
   harness runs camigrate's moves and cakeys' `create`, `delete`, `lock` and `gc` first as
   a dry run, which must leave the lock and the tokens unchanged, and then for real. The real run

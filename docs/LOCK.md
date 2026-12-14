@@ -293,9 +293,9 @@ id = "sha256-ZksMSOtJ2hgO/UZqtKLLVWmYXOko4O1YP0F3lhXVDA4="
 
 `lock`, `create` and `delete` write the lock by default. `lock --dry-run` and `delete --dry-run`
 only compare, and a dry run that passed exits 23, never 0. `create --no-update-lock` records
-nothing. A run that wrote the lock exits 22,
-even when a pair failed after the write. In that case, the failed pair's row keeps its own code,
-and a note on stderr says why the run exits 22. A lock that does not exist is refused (17)
+nothing. A run that wrote the lock exits 22, or 24
+when a pair failed after the write. In that case, the failed pair's row keeps its own code,
+and a note on stderr says why the run exits 24. A lock that does not exist is refused (17)
 unless `--new-lock` is given (CAKEYS.md, "Exit codes"). A write only *fills gaps*: what the lock
 lacks is recorded (including on first use), but a locked ID, type, binding, attestation or
 immutable is never overwritten. Such changes fail even when the lock is written, because

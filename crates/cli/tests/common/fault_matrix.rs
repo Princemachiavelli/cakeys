@@ -8,9 +8,9 @@
 //! absent, the row must name no rule); that the lock and the token are unchanged, unless the table
 //! says which one changed and why ([`super::state`]); and, from the shim's trace, whether the fault
 //! fired. Every run, including each run without a fault, must also keep two invariants of the
-//! runner: the run exits 22 exactly when it changed the lock (CAKEYS.md: "a run that wrote the lock
-//! exits 22, never 0"), and a `check` changes nothing, whatever the table says (CAKEYS.md: "it
-//! never writes").
+//! runner: the run exits 22 or 24 exactly when it changed the lock (CAKEYS.md: "a run that
+//! wrote the lock exits 22, never 0", and 24 when a pair also failed), and a `check` changes
+//! nothing, whatever the table says (CAKEYS.md: "it never writes").
 //!
 //! `tests/fault_matrix.rs` runs the cakeys table, with one test for each fault class ([`run_class`]). The
 //! `tests/fault_matrix.rs` files of camigrate and caprobe run their own tables through the same runner
@@ -268,7 +268,7 @@ pub struct Expect {
     /// The allowed exit codes. The run must exit with one of them.
     #[serde(deserialize_with = "many")]
     pub exit: Vec<i32>,
-    /// The exit code that the refused pair's row must show when the run itself exits 22. This
+    /// The exit code that the refused pair's row must show when the run itself exits 24. This
     /// applies when an earlier pair of the same run wrote the lock and a later pair is refused.
     /// When it is `None`, the refused row's exit code is the run's.
     #[serde(default)]
@@ -537,14 +537,14 @@ impl Table {
     }
 
     /// Returns what is wrong with the `refused` expectation of cell `id`. A cell with `refused`
-    /// must expect exit 22, its verb must print rows for two or more pairs, and its `changed`
+    /// must expect exit 24, its verb must print rows for two or more pairs, and its `changed`
     /// list must include the lock.
     fn partial_cell(id: &str, e: &Expect, verb: &Verb) -> Vec<String> {
         let mut out = Vec::new();
         if let Some(r) = e.refused {
-            if matches!(r, 0 | 22) || e.exit != [22] || verb.pairs < 2 || verb.form != Form::Rows {
+            if matches!(r, 0 | 22 | 24) || e.exit != [24] || verb.pairs < 2 || verb.form != Form::Rows {
                 out.push(format!(
-                    "{id}: `refused = {r}` requires a verb that prints rows for two or more pairs and an expected exit of 22"
+                    "{id}: `refused = {r}` requires a verb that prints rows for two or more pairs and an expected exit of 24"
                 ));
             }
             if !e.changed.iter().any(|k| k == "lock") {
@@ -605,14 +605,14 @@ impl Table {
 
     /// Requires a cell that tests a partial run if the table has a verb that prints rows and is not
     /// a dry run, because such a verb writes the lock. A partial run writes the lock for one pair
-    /// and then refuses a later pair, and the runner checks that it exits 22 (the cell's
+    /// and then refuses a later pair, and the runner checks that it exits 24 (the cell's
     /// `refused`). No such cell existed before such a run exited 22, so the runner never saw that
     /// it exited with the failure's code.
     fn partial(&self, cells: &[Cell]) -> Option<String> {
         let writes = self.verbs.values().any(|v| v.form == Form::Rows && !v.args.iter().any(|a| a == "--dry-run"));
         (writes && !cells.iter().any(|c| c.expect.refused.is_some())).then(|| {
             "no cell sets `refused`, so no cell checks that a run that writes the lock for one pair \
-             and then refuses another pair exits 22"
+             and then refuses another pair exits 24"
                 .to_owned()
         })
     }
@@ -890,7 +890,7 @@ impl Fixture {
     }
 
     /// Runs `args` through the shim under `plan` (a plan file and the trace file; `None` means
-    /// no plan), and checks the runner's invariants: the run exits 22 exactly when it changed the
+    /// no plan), and checks the runner's invariants: the run exits 22 or 24 exactly when it changed the
     /// lock, and a `check` changed nothing. Without a plan, `record` traces the run with the
     /// public values. Returns the run, and each invariant that the run broke.
     pub fn held(&self, args: &[&str], plan: Option<(&Path, &Path)>, record: Option<&Path>) -> (Output, Vec<String>) {
@@ -955,7 +955,7 @@ impl Tool for Fixture {
         })
     }
 
-    /// Checks that the run exits 22 exactly when it changed the lock, and that a `check` changes
+    /// Checks that the run exits 22 or 24 exactly when it changed the lock, and that a `check` changes
     /// nothing.
     fn invariants(&self, args: &[&str], exit: Option<i32>, changed: &BTreeSet<String>) -> Vec<String> {
         let mut wrong = lock_invariant(args, exit, changed);
@@ -1014,10 +1014,11 @@ pub trait Tool {
 }
 
 /// Checks the invariant of a run that writes a lock (CAKEYS.md: "a run that wrote the lock exits
-/// 22, never 0"): the run exits 22 exactly when it changed the lock.
+/// 22, never 0", and 24 when a pair also failed): the run exits 22 or 24 exactly when it changed
+/// the lock.
 pub fn lock_invariant(args: &[&str], exit: Option<i32>, changed: &BTreeSet<String>) -> Vec<String> {
     let lock = changed.contains("lock");
-    if (exit == Some(22)) == lock {
+    if matches!(exit, Some(22 | 24)) == lock {
         vec![]
     } else {
         vec![format!("{args:?}: exit {exit:?}, and the lock changed: {lock}")]
@@ -1109,7 +1110,7 @@ pub fn judge(tool: &impl Tool, table: &Table, cell: &Cell, n: usize) -> Vec<Stri
         }
     }
     // The exit code that the refused row must show. It is the cell's `refused` value when an
-    // earlier pair wrote the lock (the run then exits 22), and otherwise the run's own code.
+    // earlier pair wrote the lock (the run then exits 24), and otherwise the run's own code.
     let refusal = e.refused.or_else(|| exit.filter(|x| !matches!(x, 0 | 22 | 23)));
     let refused = refusal.is_some();
     match verb.form {

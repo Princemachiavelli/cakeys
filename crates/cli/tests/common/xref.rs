@@ -157,13 +157,13 @@ impl Env {
         if let Some(dry) = dry_run {
             let real = out.status.code().unwrap();
             // Read the rows when the exit codes alone do not show whether the run kept the dry
-            // run's result, and also after exit 22, because a pair may have failed after the
+            // run's result, and also after exit 24, because a pair failed after the
             // write. `gc --json` prints names instead of rows, so a parse failure gives no rows.
             let rows = if !stdout_is_rows(&out) {
                 vec![]
             } else if !dry.kept_by(real, &[]) {
                 super::state::rows(&out)
-            } else if real == 22 {
+            } else if real == 24 {
                 serde_json::from_slice(&out.stdout).unwrap_or_default()
             } else {
                 vec![]
@@ -304,11 +304,11 @@ impl Dry {
     /// something for the lock to record (18 or 14), a real `lock` that writes the lock (22) keeps
     /// the verdict. And a row may end with a failure of the device, which no dry run foresees, or
     /// with a rule that this dry run named as deferred. The decision never depends on the text that
-    /// the run prints. A run that wrote the lock and then failed exits 22, so in that case the exit code of its failed
-    /// row is compared instead of 22.
+    /// the run prints. A run that wrote the lock and then failed exits 24, so in that case the exit
+    /// code of its failed row is compared instead of 24.
     pub fn kept_by(&self, real: i32, rows: &[Row]) -> bool {
         let real = match rows.iter().find(|r| r.exit != 0) {
-            Some(failed) if real == 22 => i32::from(failed.exit),
+            Some(failed) if real == 24 => i32::from(failed.exit),
             _ => real,
         };
         let passed = self.exit == i32::from(cakeys_core::DRY_RUN_PASSED);

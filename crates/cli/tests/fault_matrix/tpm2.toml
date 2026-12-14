@@ -145,7 +145,7 @@ expect = { exit = 13, rule = "attest.tpm.nonce" }
 lies = ["forge.certify.replay"]
 verbs = ["lock --spec --spec"]
 objects = ["ec-adopt"]
-expect = { exit = 22, refused = 13, rule = "attest.tpm.nonce", changed = [
+expect = { exit = 24, refused = 13, rule = "attest.tpm.nonce", changed = [
   "lock",
 ], why = "the first pair's statement is genuine and its lock entry is recorded before the replayed statement of the second pair is refused" }
 

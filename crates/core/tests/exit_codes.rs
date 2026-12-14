@@ -32,7 +32,8 @@ fn the_exit_code_table_lists_every_code() {
     assert_eq!(codes.len(), errors.len(), "two variants share a code");
     assert!(!codes.contains(&cakeys_core::LOCK_WRITTEN), "an error exits with the lock-written code");
     assert!(!codes.contains(&cakeys_core::DRY_RUN_PASSED), "an error exits with the dry-run code");
-    codes.extend([0, 1, 2, cakeys_core::LOCK_WRITTEN, cakeys_core::DRY_RUN_PASSED]);
+    assert!(!codes.contains(&cakeys_core::LOCK_PARTIAL), "an error exits with the partial-lock code");
+    codes.extend([0, 1, 2, cakeys_core::LOCK_WRITTEN, cakeys_core::DRY_RUN_PASSED, cakeys_core::LOCK_PARTIAL]);
     let listed: BTreeSet<u8> = cakeys_core::EXIT_CODES.iter().map(|(c, _)| *c).collect();
     assert_eq!(listed, codes, "EXIT_CODES (left) is not the codes the tools exit with (right)");
     assert_eq!(table, codes, "docs/CAKEYS.md's exit codes (left) are not the ones the tools exit with (right)");

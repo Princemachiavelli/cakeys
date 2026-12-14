@@ -70,16 +70,17 @@ fn every_pair_has_a_row_of_one_shape() {
     assert_eq!((code(&o), rows(&o)), (22, vec![row("a", "deleted", 0, None)]), "{}", stderr(&o));
 }
 
-/// This test checks that a run that wrote the lock exits 22 even if a later pair fails. It runs
+/// This test checks that a run that wrote the lock exits 24 when a later pair fails. It runs
 /// `create`, `lock` and `delete` on two pairs each. The first pair writes the lock (a key is
 /// created and recorded, a key is locked, a realisation is removed), and the token refuses the
-/// second pair. Each run must exit 22 and print both rows, the refused row with its own exit code
+/// second pair. Each run must exit 24 and print both rows, the refused row with its own exit code
 /// and rule, and the lock must hold the first pair's change and nothing for the second pair. Each
-/// dry run must write nothing and exit with the refusal's code. A run that wrote the lock and exited
-/// with the refusal's code would hide the change from a script that reviews the lock on exit 22
+/// dry run must write nothing and exit with the refusal's code. A run that wrote the lock and
+/// exited with the refusal's code would hide the change from a script that reviews the lock on
+/// exit 24, and one that exited 22 would pass for a run in which every pair passed
 /// (docs/CAKEYS.md, "Exit codes").
 #[test]
-fn a_run_that_wrote_the_lock_exits_22_whatever_failed_after() {
+fn a_run_that_wrote_the_lock_and_failed_exits_24() {
     let Some(e) = env("partial") else { return };
     // Put a certificate under the locator of `taken`, so that `create` of `taken` is refused on
     // the token with 13 (rule locator-free).
@@ -147,7 +148,7 @@ fn a_run_that_wrote_the_lock_exits_22_whatever_failed_after() {
             ));
         }
         let o = e.run(&args);
-        if (code(&o), rows(&o)) != (22, run_rows.clone()) || lock() == before {
+        if (code(&o), rows(&o)) != (24, run_rows.clone()) || lock() == before {
             wrong.push(format!(
                 "{verb:?}: exit {}, rows {:?}, the lock written: {}",
                 code(&o),
