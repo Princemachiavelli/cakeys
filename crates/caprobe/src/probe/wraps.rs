@@ -266,32 +266,45 @@ fn flags_wrap(infos: &std::collections::BTreeMap<String, cakeys_profile::Mechani
     infos.get(name).is_none_or(|i| ["wrap", "unwrap"].iter().all(|f| i.flags.iter().any(|g| g == f)))
 }
 
-/// The IV that the GCM wrap probe hands the module, which a module that makes its own IV
+/// The IV that the GCM wrap probe hands the module first, which a module that makes its own IV
 /// overwrites.
 const GCM_PROBE_IV: [u8; 12] = [0xA5; 12];
 
 /// Wraps the AES key `aes` under `kek` with `CKM_AES_GCM` and unwraps it again with the IV that
 /// the wrap left in `pIv`. The note `wrap.CKM_AES_GCM` says whether the round trip gave the same
 /// key, and where the IV came from: the module takes the caller's IV (software tokens), or it
-/// writes the IV that it generates into `pIv` (FIPS-mode HSMs). cakeys' wrap-rebind works with
-/// either, because it unwraps with whatever the wrap left there.
+/// writes the IV that it generates into `pIv` (FIPS-mode HSMs). Some HSMs that make their own IV
+/// refuse a `pIv` that is not zeros, so when the patterned IV is refused, the probe tries again
+/// with zeros, as wrap-rebind passes them; a zero IV that comes back changed is the module's own.
+/// cakeys' wrap-rebind works with either, because it unwraps with whatever the wrap left there.
 fn probe_gcm_wrap(made: &mut Made, profile: &mut Draft, kek: ObjectHandle, aes: ObjectHandle) {
     let session = made.session;
     let key = "wrap.CKM_AES_GCM".to_owned();
-    let mut iv = GCM_PROBE_IV;
-    let wrapped = match GcmParams::new(&mut iv, &[], 128.into()) {
+    let wrap = |iv: &mut [u8; 12]| match GcmParams::new(iv, &[], 128.into()) {
         Ok(gcm) => session.wrap_key(&Mechanism::AesGcm(gcm), kek, aes),
         Err(e) => Err(e),
     };
-    let wrapped = match wrapped {
-        Ok(w) => w,
-        Err(e) => {
-            profile.note(key, format!("flagged to wrap, but C_WrapKey: {}", ckr(&e)));
-            return;
+    let mut iv = GCM_PROBE_IV;
+    let (wrapped, source) = match wrap(&mut iv) {
+        Ok(w) if iv == GCM_PROBE_IV => (w, "the module takes the caller's IV".to_owned()),
+        Ok(w) => (w, "the module writes its own IV into pIv".to_owned()),
+        Err(patterned) => {
+            iv = [0; 12];
+            match wrap(&mut iv) {
+                Ok(w) if iv == [0; 12] => {
+                    (w, format!("the module takes only a zero IV (another: {})", ckr(&patterned)))
+                }
+                Ok(w) => (w, format!("the module writes its own IV into a zeroed pIv (another: {})", ckr(&patterned))),
+                Err(e) => {
+                    profile.note(
+                        key,
+                        format!("flagged to wrap, but C_WrapKey: {}; with a zero IV: {}", ckr(&patterned), ckr(&e)),
+                    );
+                    return;
+                }
+            }
         }
     };
-    let source =
-        if iv == GCM_PROBE_IV { "the module takes the caller's IV" } else { "the module writes its own IV into pIv" };
     let label = made.scratch.label();
     let template = [
         Attribute::Token(true),

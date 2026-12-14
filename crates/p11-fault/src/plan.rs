@@ -122,6 +122,10 @@ pub enum Action {
     /// transcoding, so the blob round-trips through the module but is not the blob that the
     /// module made.
     Transcode,
+    /// For a `C_WrapKey` with `CKM_AES_GCM`: the module makes the IV, as some HSMs do. It refuses
+    /// an IV that is not zeros with `CKR_MECHANISM_PARAM_INVALID`, wraps under an IV of its own,
+    /// and writes that IV into the caller's `pIv`.
+    ModuleIv,
     /// For `C_GetMechanismList`: these mechanisms are not listed.
     HideMechanisms(Vec<CK_MECHANISM_TYPE>),
     /// The process ends at the call, before the call reaches the module
@@ -218,6 +222,8 @@ struct RuleText {
     replay_output: Option<usize>,
     #[serde(default)]
     transcode: bool,
+    #[serde(default)]
+    module_iv: bool,
     #[serde(default)]
     hide_mechanisms: Vec<Value>,
     #[serde(default)]
@@ -596,6 +602,10 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
         let of = of.ok_or("replace_label goes with of_label, the label of the objects it replaces")?;
         action.give(Action::ReplaceLabel { of: of.into_bytes(), by: by.into_bytes() })?;
     }
+    if r.module_iv {
+        only(&[Fn::C_WrapKey], "module_iv")?;
+        action.give(Action::ModuleIv)?;
+    }
     let narrowed = [r.call, r.nth, r.from, r.from_seq, mechanism, class, key_type].iter().any(Option::is_some);
     let output = (r.corrupt, r.replay_output, r.transcode);
     output_action(output, narrowed || r.of_label.is_some(), only, &mut action)?;
@@ -609,7 +619,7 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
     }
     let action = action.value.ok_or(
         "nothing to do: give rv, set_flags, clear_flags, attribute, add_label, hide_label, replace_label, \
-         use_label, wrap_label, corrupt, replay_output, transcode, hide_mechanisms or abort",
+         use_label, wrap_label, module_iv, corrupt, replay_output, transcode, hide_mechanisms or abort",
     )?;
     if function.is_none() && !matches!(action, Action::Rv { .. } | Action::Abort) {
         return Err("fn = \"*\" gives rv or abort".into());
@@ -683,7 +693,8 @@ mod tests {
              [[rule]]\nfn = \"C_FindObjects\"\nof_label = \"k\"\nreplace_label = \"k-other\"\n\n\
              [[rule]]\nfn = \"C_WrapKey\"\ncorrupt = true\n\n\
              [[rule]]\nfn = \"C_Sign\"\nreplay_output = 2\n\n\
-             [[rule]]\nfn = \"C_WrapKey\"\ntranscode = true\n",
+             [[rule]]\nfn = \"C_WrapKey\"\ntranscode = true\n\n\
+             [[rule]]\nfn = \"C_WrapKey\"\nmechanism = \"CKM_AES_GCM\"\nmodule_iv = true\n",
         )
         .unwrap();
         let actions: Vec<&Action> = plan.rules().iter().map(|r| &r.action).collect();
@@ -705,6 +716,7 @@ mod tests {
         assert_eq!(*actions[13], Action::Corrupt);
         assert_eq!(*actions[14], Action::ReplayOutput(2));
         assert_eq!(*actions[15], Action::Transcode);
+        assert_eq!(*actions[16], Action::ModuleIv);
         assert_eq!((plan.transcoder(), plan.replays(Fn::C_Sign), plan.replays(Fn::C_WrapKey)), (Some(16), true, false));
         // An attribute rule or a flag rule does not change the return value.
         let call = plan.count(Fn::C_GetTokenInfo);
