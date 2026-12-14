@@ -612,3 +612,23 @@ fn kryoptics_montgomery_and_kem_rows_are_its_answers() {
     assert!(stdout(&o).contains("\"derive.CKM_HKDF_DERIVE.CKK_GENERIC_SECRET\" = { answer = \"yes\", by = \"host\" }"));
     assert!(!stderr(&o).contains("no derive rows"), "{}", stderr(&o));
 }
+
+/// A module that expects a zeroed `pIv` and fills it with its own IV (p11-fault's `module_iv`
+/// in front of kryoptic) refuses the GCM wrap probe's patterned IV. The probe tries again with
+/// zeros, unwraps with the IV that the module wrote, and notes that the IV is the module's.
+#[test]
+fn a_module_that_fills_a_zeroed_gcm_iv_is_noted_so() {
+    let Some((w, module)) = kryoptic("fault-probe-module-iv") else { return };
+    let env: &[(&str, &std::path::Path)] = &[("P11_FAULT_MODULE", std::path::Path::new(&module))];
+    answers(
+        &w,
+        env,
+        &[(
+            "the module makes the GCM IV",
+            rule("fn = \"C_WrapKey\"\nmechanism = \"CKM_AES_GCM\"\nmodule_iv = true"),
+            &["the module writes its own IV into a zeroed pIv (another: CKR_MECHANISM_PARAM_INVALID"],
+            &["the module takes the caller's IV"],
+            "",
+        )],
+    );
+}

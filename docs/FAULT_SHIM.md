@@ -135,7 +135,8 @@ unsafe extern "C" fn C_FindObjects(s: CK_SESSION_HANDLE, out: *mut CK_OBJECT_HAN
 The `=> substitute_key` mark is on the functions that take a key (`C_SignInit`,
 `C_DecryptInit`, `C_DeriveKey`, ...). Before such a function forwards the call, a `use_label`
 rule replaces the key handle. `C_WrapKey`'s `=> wrap_key` mark does the same, and it also
-replaces the key to be wrapped under a `wrap_label` rule and changes the blob in the way that
+replaces the key to be wrapped under a `wrap_label` rule, makes the IV of a `CKM_AES_GCM` wrap
+the module's own under a `module_iv` rule, and changes the blob in the way that
 `corrupt_output` does. `C_UnwrapKey`'s `=> unwrap_key` mark undoes a `transcode`. The
 `=> corrupt_output` mark is on the functions whose output a rule may change (`corrupt`,
 `replay_output`). The plan's lists of which functions take which rules are generated from these
@@ -246,6 +247,15 @@ replay_output = 1
 [[rule]]
 fn = "C_WrapKey"
 transcode = true
+
+# A module that makes the IV of a GCM wrap, as an HSM that expects a zeroed pIv and fills it
+# does: a pIv that is not zeros is refused (CKR_MECHANISM_PARAM_INVALID); a zero one is replaced
+# by the module's IV for the call, which the shim then writes into the caller's pIv. Calls with
+# another mechanism pass unchanged.
+[[rule]]
+fn = "C_WrapKey"
+mechanism = "CKM_AES_GCM"
+module_iv = true
 
 [[rule]]
 fn = "C_GetMechanismList"
