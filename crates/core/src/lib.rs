@@ -26,4 +26,4 @@ mod test_skip;
 pub mod types;
 
 pub use check::{Check, Rule};
-pub use error::{EXIT_CODES, KmError, LOCK_WRITTEN, Msg, Reason, Result};
+pub use error::{DRY_RUN_PASSED, EXIT_CODES, KmError, LOCK_WRITTEN, Msg, Reason, Result};

@@ -95,7 +95,7 @@ fn gc_says_what_it_did_through_the_notes() {
     w.write_config("");
     let before = std::fs::read(&lock).unwrap();
     let looked = w.run(&["gc", "--dry-run"]);
-    assert_eq!(code(&looked), 0, "{}", stderr(&looked));
+    assert_eq!(code(&looked), 23, "{}", stderr(&looked));
     let stale = stdout_lines(&looked);
     assert!(stale.iter().any(|l| l == "objects.signing"), "{stale:?}");
     assert_eq!(std::fs::read(&lock).unwrap(), before, "gc --dry-run changed the lock");

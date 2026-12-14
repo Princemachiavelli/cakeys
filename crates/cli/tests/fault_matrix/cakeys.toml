@@ -156,7 +156,7 @@ expect = { exit = 16, rule = "delete-kept" }
 lies = ["ok.destroy"]
 verbs = ["delete --dry-run"]
 objects = ["ec-sign", "cert"]
-expect = { exit = 0, outcome = "would-delete", fired = false }
+expect = { exit = 23, outcome = "would-delete", fired = false }
 
 # A login the session does not show: the run is unavailable, never a verdict on the object.
 [[block]]
@@ -370,7 +370,7 @@ expect = { exit = 22, changed = ["lock"], why = "absent is success: the realisat
 lies = ["other.hide"]
 verbs = ["delete --dry-run"]
 objects = ["ec-sign"]
-expect = { exit = 0, outcome = "absent" }
+expect = { exit = 23, outcome = "absent" }
 
 # A pinned object gone is never made again under its locator.
 [[block]]
@@ -681,9 +681,15 @@ expect = { exit = 16 }
 # The SO PIN is not the user's: its flags stop nothing.
 [[block]]
 lies = ["flag.so-pin-locked"]
-verbs = ["check", "lock --dry-run"]
+verbs = ["check"]
 objects = ["ec-sign"]
 expect = { exit = 0 }
+
+[[block]]
+lies = ["flag.so-pin-locked"]
+verbs = ["lock --dry-run"]
+objects = ["ec-sign"]
+expect = { exit = 23 }
 
 # A key that says it cannot do what its binding needs is not the key the lock holds.
 [[block]]
@@ -800,9 +806,15 @@ expect = { exit = 13, rule = "public.same-key" }
 
 [[block]]
 lies = ["change.final-try"]
-verbs = ["check", "lock --dry-run"]
+verbs = ["check"]
 objects = ["rsa-always-auth"]
 expect = { exit = 0 }
+
+[[block]]
+lies = ["change.final-try"]
+verbs = ["lock --dry-run"]
+objects = ["rsa-always-auth"]
+expect = { exit = 23 }
 
 # ── FORGE: an output the key did not make.
 

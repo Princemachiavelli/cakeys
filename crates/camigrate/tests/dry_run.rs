@@ -92,12 +92,12 @@ fn export_plans_follow_each_sides_capabilities() {
         assert_eq!(code(&o), 22, "{}", stderr(&o));
     }
     let (c, v) = plan(soft, &["movable", "--to", "kryoptic"]);
-    assert_eq!(c, 0, "{v}");
+    assert_eq!(c, 23, "{v}");
     assert_eq!(first(&v), (some("rsa-oaep-sha1+aes-kwp"), some("sealed"), Some(true)), "{v}");
     assert_eq!(v["capabilities"]["to"], "token");
     if named("kryoptic-der").is_some() {
         let (c, v) = plan(kry, &["movable-k", "--to", "kryoptic-der"]);
-        assert_eq!((c, first(&v).0), (0, some("rsa-oaep-sha256+aes-kwp")), "{v}");
+        assert_eq!((c, first(&v).0), (23, some("rsa-oaep-sha256+aes-kwp")), "{v}");
     }
     let (c, v) = plan(soft, &["fixed", "--to", "kryoptic"]);
     assert_eq!((c, first(&v).0), (15, None), "{v}");
@@ -127,16 +127,16 @@ fn export_plans_follow_each_sides_capabilities() {
         assert_eq!((c, first(&v)), (15, (some("host-pkcs8"), some("host"), Some(false))), "{v}");
     }
     let (c, v) = plan(soft, &["movable", "--to-key-file", "pkcs8", "--allow-host-plaintext"]);
-    assert_eq!((c, first(&v)), (0, (some("pkcs8-pbes2"), some("file"), Some(true))), "{v}");
+    assert_eq!((c, first(&v)), (23, (some("pkcs8-pbes2"), some("file"), Some(true))), "{v}");
     // PKCS#12 carries the key with its certificate, and the lock pairs no certificate with this
     // key. The plan says so, because the export itself would refuse it.
     let (c, v) = plan(soft, &["movable", "--to-key-file", "pkcs12", "--allow-host-plaintext"]);
     assert_eq!((c, first(&v)), (15, (some("pkcs12"), some("file"), Some(false))), "{v}");
     assert_said!(v["plans"][0]["reasons"][0].as_str().unwrap(), @"pkcs12 carries the key with its certificate, and the lock pairs no certificate with 'movable' on 'softhsm': lock it there, or export --to-key-file pkcs8");
     // Every object on the source gets one plan. Without names, the export takes what can move, so
-    // its plan exits 0 and shows the blocked object, as the export itself does.
+    // its plan passes (23) and shows the blocked object, as the export itself does.
     let (c, v) = plan(soft, &["--to", "kryoptic"]);
-    assert_eq!((c, v["plans"].as_array().map(Vec::len)), (0, Some(2)), "{v}");
+    assert_eq!((c, v["plans"].as_array().map(Vec::len)), (23, Some(2)), "{v}");
     assert_eq!(v["plans"].as_array().unwrap().iter().filter(|p| p["ready"] == false).count(), 1, "{v}");
     let o = e.run(soft, &["export", "movable", "--from", "softhsm", "--to", "kryoptic"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
@@ -201,7 +201,7 @@ fn transport_files_carry_the_locked_identity() {
     assert_eq!(code(&o), 15, "no transport key named for kryoptic: {}", stdout(&o));
     assert_said!(stdout(&o));
     let o = e.run(soft, &[&export[..], &["--transport-spec", "kek"]].concat());
-    assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(code(&o), 23, "{}", String::from_utf8_lossy(&o.stderr));
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(v["capabilities"]["to"], "transport file");
     assert_eq!(v["plans"][0]["method"], "rsa-oaep-sha1+aes-kwp");
@@ -388,7 +388,7 @@ fn public_moves_do_what_the_plan_says() {
         let o = e.run(s, &[&args[..], &["--dry-run", "--json"]].concat());
         let plan: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
         let ready = plan["plans"][0]["ready"].as_bool().unwrap();
-        assert_eq!(code(&o) == 0, ready, "{spec}: the dry run's exit and its plan disagree");
+        assert_eq!(code(&o) == 23, ready, "{spec}: the dry run's exit and its plan disagree");
         let before = std::fs::read(&lock_path).unwrap();
         if ready {
             // `export` gets the same verdict. A public object needs no transport key (neither
@@ -400,7 +400,7 @@ fn public_moves_do_what_the_plan_says() {
             let bundle: toml::Value = toml::from_str(&std::fs::read_to_string(out).unwrap()).unwrap();
             assert!(bundle.get("transport").is_none() && bundle.get("kek").is_none(), "{spec}: {bundle}");
             let checked = e.run(d, &["import", "--to", d.name, "--in", out, "--spec", &spec, "--dry-run"]);
-            assert_eq!(code(&checked), 0, "{spec}: import --dry-run: {}", stderr(&checked));
+            assert_eq!(code(&checked), 23, "{spec}: import --dry-run: {}", stderr(&checked));
             assert_eq!(std::fs::read(&lock_path).unwrap(), before, "{spec}: an export or a dry run changed the lock");
         }
         let o = e.run(s, &args);
@@ -893,7 +893,7 @@ fn sealed_moves_do_what_the_plan_says() {
         let out = e.run(s, &[&args[..], &["--dry-run", "--json"]].concat());
         let plan: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
         let ready = plan["plans"][0]["ready"].as_bool().unwrap();
-        assert_eq!(code(&out) == 0, ready, "{spec}: the dry run's exit and its plan disagree");
+        assert_eq!(code(&out) == 23, ready, "{spec}: the dry run's exit and its plan disagree");
         let method = plan["plans"][0]["method"].as_str().unwrap_or("-").to_owned();
         let before = std::fs::read(&lock_path).unwrap();
         let out = e.run(s, &args);
@@ -1171,18 +1171,18 @@ fn bundle_keys(e: &Env, soft: &Ref, kry: &Ref) {
 fn named_transport_key_and_lock(e: &Env, soft: &Ref) {
     let plan = ["export", "ek1", "--from", "softhsm", "--to", "kryoptic", "--dry-run"];
     let with = |extra: &[&str]| code(&e.run(soft, &[&plan[..], extra].concat()));
-    assert_eq!(with(&["--transport-spec", "tk-kryoptic"]), 0);
+    assert_eq!(with(&["--transport-spec", "tk-kryoptic"]), 23);
     assert_eq!(with(&["--transport-spec", "ek1-kry"]), 15);
     // `migrate` names its transport key in the same way (no test ran it before).
     let mv = ["migrate", "ek1", "--from", "softhsm", "--to", "kryoptic", "--spec", "ek1-kry", "--dry-run"];
     let moved = |extra: &[&str]| code(&e.run(soft, &[&mv[..], extra].concat()));
-    assert_eq!(moved(&["--transport-spec", "tk-kryoptic"]), 0);
+    assert_eq!(moved(&["--transport-spec", "tk-kryoptic"]), 23);
     assert_eq!(moved(&["--transport-spec", "ek1-kry"]), 15);
     let copy = e.dir.join("copy.lock");
     std::fs::copy(e.dir.join("keys.lock"), &copy).unwrap();
     let locked =
         |lock: &std::path::Path| code(&e.run(soft, &[&["--lock", lock.to_str().unwrap()], &plan[..]].concat()));
-    assert_eq!(locked(&copy), 0);
+    assert_eq!(locked(&copy), 23);
     let absent = e.dir.join("absent.lock");
     assert_eq!(locked(&absent), 17);
     let new = [&["--new-lock", "--lock", absent.to_str().unwrap()], &plan[..]].concat();
@@ -1273,7 +1273,7 @@ fn bundles_carry_every_key_of_an_export() {
     assert_eq!(b["keys"].as_array().map(Vec::len), Some(2), "{b}");
     assert!(b.get("kek").is_some(), "{b}");
     let o = e.run(kry, &["import", "--to", "kryoptic", "--in", both.to_str().unwrap(), "--dry-run"]);
-    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(code(&o), 23, "{}", stderr(&o));
     assert!(empty("xb-ek1") && empty("xb-sk1"), "the dry run imported");
     // Each key is imported on its own. With the commitment label of sk1 altered, ek1 still
     // imports and is recorded, sk1 fails with 10 and leaves nothing, and the run exits 22
@@ -1595,7 +1595,7 @@ fn transport_files_and_bundle_entries_are_checked(e: &Env, soft: &Ref, transport
           note: imported, so CKA_LOCAL is false on the target
     ");
     let o = plan("generic.transport.toml", provider, "provider = \"generic\"");
-    assert_eq!(code(&o), 0, "{} {}", stdout(&o), stderr(&o));
+    assert_eq!(code(&o), 23, "{} {}", stdout(&o), stderr(&o));
     a_transport_file_of_another_pinned_key_is_refused(e, soft, &text);
 
     // The certificate has a spec on SoftHSM and on kryoptic, and none on the third token. A bundle
@@ -1881,7 +1881,7 @@ fn bundles_are_bound_to_the_targets_transport_key() {
     let v1 = file_arg(&e, "v1.bundle.toml");
     std::fs::write(&v1, toml::to_string(&old).unwrap()).unwrap();
     let o = e.run(&kry, &["import", "--to", "kryoptic", "--in", &v1, "--dry-run"]);
-    transcript += &exits(&o, 0, "a version-1 bundle names no target");
+    transcript += &exits(&o, 23, "a version-1 bundle names no target");
     assert_said!(transcript);
 }
 
@@ -2129,7 +2129,7 @@ fn exports_to_a_token_need_only_the_lock() {
         base64::engine::general_purpose::STANDARD.decode(tk["publicKey"].as_str().unwrap()).unwrap()
     };
     assert_eq!(tk["ids"]["rfc7093m4"].as_str(), Some(cakeys_core::id::sri(&spki).as_str()));
-    assert_eq!(code(&plan(&e)), 0);
+    assert_eq!(code(&plan(&e)), 23);
     let out = e.dir.join("mv.bundle.toml");
     let o = e.run(
         soft,
@@ -2256,7 +2256,7 @@ fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
     let o = e.run(kry, &[&args[..], &["--dry-run", "--json"]].concat());
     let plan: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     // The dry run's exit code is its plan's exit code.
-    assert_eq!((code(&o), plan["plans"][0]["ready"].as_bool()), (0, Some(true)), "{plan}");
+    assert_eq!((code(&o), plan["plans"][0]["ready"].as_bool()), (23, Some(true)), "{plan}");
     assert_eq!(plan["plans"][0]["method"].as_str(), Some("rsa-oaep-sha256+aes-kwp"), "{plan}");
     let o = e.run(kry, &args);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
@@ -2351,7 +2351,7 @@ fn enforced_moves_wrap_only_under_the_trusted_transport_key() {
     let plan = |o: &str, from: &Ref, to: &Ref| -> serde_json::Value {
         let out = e.run(from, &["migrate", o, "--from", from.name, "--to", to.name, "--dry-run", "--json"]);
         let p: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
-        let want = if p["plans"][0]["ready"].as_bool() == Some(true) { 0 } else { 15 };
+        let want = if p["plans"][0]["ready"].as_bool() == Some(true) { 23 } else { 15 };
         assert_eq!(code(&out), want, "{p}");
         p
     };
@@ -2569,7 +2569,7 @@ fn host_moves_do_what_the_plan_says() {
         let out = e.run(s, &[&args[..], &["--dry-run", "--json"]].concat());
         let plan: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
         let ready = plan["plans"][0]["ready"].as_bool().unwrap();
-        assert_eq!(code(&out) == 0, ready, "{spec}: the dry run's exit and its plan disagree");
+        assert_eq!(code(&out) == 23, ready, "{spec}: the dry run's exit and its plan disagree");
         let method = plan["plans"][0]["method"].as_str().unwrap_or("-").to_owned();
         let through_host = method.starts_with("host-") || method == "tpm2-ptool";
         let before = std::fs::read(&lock_path).unwrap();
@@ -3016,7 +3016,7 @@ fn key_file_dry_run(e: &Env, kry: &Ref, p12: &std::path::Path, pass: &std::path:
         e.run(kry, &[&args[..], &["--allow-host-plaintext", "--dry-run"], extra].concat())
     };
     let o = dry(&[]);
-    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(code(&o), 23, "{}", stderr(&o));
     let rows: Vec<serde_json::Value> = serde_json::from_slice(&o.stdout).unwrap();
     let row =
         |object: &str| rows.iter().find(|r| r["object"] == object).unwrap_or_else(|| panic!("{object}: {rows:?}"));

@@ -197,7 +197,7 @@ let
           delete = f"{cakeys} delete --spec signing-soft --token softhsm"
           expect(f"{delete} --if-match sha256-AAAA", 14)
           expect(f"{cakeys} check --spec signing-soft --token softhsm", 0)
-          expect(f"{delete} --dry-run", 0)
+          expect(f"{delete} --dry-run", 23)
           expect(f"{cakeys} check --spec signing-soft --token softhsm", 0)
           expect(delete, 22)
           expect(delete, 0)

@@ -939,13 +939,20 @@ impl Tool for Fixture {
     /// Returns the exit code of a run of `verb` on `object` when no fault is injected. That is
     /// the object's own code ([`Object::honest`]) if it has one. Otherwise it is 22 for a run
     /// that writes the lock, which the verb's arguments decide: `delete`, or `create` of an
-    /// object that does not exist yet, without `--dry-run`. Every other run exits 0.
+    /// object that does not exist yet, without `--dry-run`. A dry run that passes exits 23, and
+    /// every other run exits 0.
     fn honest_exit(&self, table: &Table, verb: &str, object: &str) -> i32 {
         let o = &table.objects[object];
         let args = &table.verbs[verb].args;
         let dry = args.iter().any(|a| a == "--dry-run");
         let writes = !dry && (args[0] == "delete" || (args[0] == "create" && !o.made));
-        o.honest.unwrap_or(if writes { 22 } else { 0 })
+        o.honest.unwrap_or(if writes {
+            22
+        } else if dry {
+            i32::from(cakeys_core::DRY_RUN_PASSED)
+        } else {
+            0
+        })
     }
 
     /// Checks that the run exits 22 exactly when it changed the lock, and that a `check` changes
@@ -1103,7 +1110,7 @@ pub fn judge(tool: &impl Tool, table: &Table, cell: &Cell, n: usize) -> Vec<Stri
     }
     // The exit code that the refused row must show. It is the cell's `refused` value when an
     // earlier pair wrote the lock (the run then exits 22), and otherwise the run's own code.
-    let refusal = e.refused.or_else(|| exit.filter(|x| !matches!(x, 0 | 22)));
+    let refusal = e.refused.or_else(|| exit.filter(|x| !matches!(x, 0 | 22 | 23)));
     let refused = refusal.is_some();
     match verb.form {
         Form::Rows => wrong.extend(judge_rows(e, &out, refusal, verb.pairs)),

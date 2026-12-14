@@ -140,7 +140,7 @@ plan = ""
 lies = ["none"]
 verbs = ["migrate --dry-run", "export --dry-run"]
 objects = ["aes-u"]
-expect = { exit = 0, deferred = "capability", fired = false }
+expect = { exit = 23, deferred = "capability", fired = false }
 
 # ── OTHER: another object than the one asked for.
 

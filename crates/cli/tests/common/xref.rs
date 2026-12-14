@@ -298,8 +298,9 @@ impl Dry {
     }
 
     /// Returns whether the real run, which exited `real` with `rows`, is the run that this dry run
-    /// promised. The real run must have the same exit code, with three allowances. 0 and 22 count
-    /// as the same, because a written lock is not a different outcome. When a comparison refused
+    /// promised. The real run must have the same exit code, with three allowances. A dry run that
+    /// passed (23) promises a run that succeeds, 0 or 22, because a written lock is not a
+    /// different outcome; a dry run never exits 0 or 22 itself. When a comparison refused
     /// something for the lock to record (18 or 14), a real `lock` that writes the lock (22) keeps
     /// the verdict. And a row may end with a failure of the device, which no dry run foresees, or
     /// with a rule that this dry run named as deferred. The decision never depends on the text that
@@ -310,12 +311,13 @@ impl Dry {
             Some(failed) if real == 22 => i32::from(failed.exit),
             _ => real,
         };
-        let succeeded = |c: i32| matches!(c, 0 | 22);
+        let passed = self.exit == i32::from(cakeys_core::DRY_RUN_PASSED);
         let admitted = |r: &Row| {
             i32::from(r.exit) == real && (r.device || r.rule.as_ref().is_some_and(|x| self.deferred.contains(x)))
         };
         let recorded = self.compares && matches!(self.exit, 14 | 18) && real == 22;
-        real == self.exit || (succeeded(real) && succeeded(self.exit)) || recorded || rows.iter().any(admitted)
+        let refused_alike = real == self.exit && !passed && !matches!(self.exit, 0 | 22);
+        refused_alike || (passed && matches!(real, 0 | 22)) || recorded || rows.iter().any(admitted)
     }
 }
 

@@ -505,6 +505,6 @@ fn a_write_protected_target_is_refused_by_each_dry_run_as_by_its_run() {
             state::assert_unchanged(&before, &now(), &format!("{args:?}"));
         }
         let (code, said, _) = faulted(&e, &format!("honest-{i}"), "", &dry);
-        assert_eq!(code, 0, "{dry:?}: {said}");
+        assert_eq!(code, 23, "{dry:?}: {said}");
     }
 }

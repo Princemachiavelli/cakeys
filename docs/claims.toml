@@ -60,6 +60,19 @@ tests = [
   "a_run_exits_22_exactly_when_it_wrote_the_lock",
 ]
 
+[claim.dry-run-exits-23]
+doc = "docs/CAKEYS.md"
+heading = "Verbs"
+says = "a dry run that passed exits 23, never 0"
+desc = "A `--dry-run` that would go ahead exits 23, so no caller takes it for a run that wrote."
+tests = [
+  "a_dry_run_that_passed_exits_23_and_never_0",
+  "fault_matrix_ok",
+  "gc_prints_then_removes_stale_entries",
+  "lock_is_written_by_default_and_refused_where_it_cannot_be",
+  "ec_lifecycle",
+]
+
 [claim.unknowns-are-deferred-not-passed]
 doc = "docs/CAKEYS.md"
 heading = "Verbs"

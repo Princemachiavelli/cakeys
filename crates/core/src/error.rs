@@ -308,10 +308,16 @@ impl KmError {
 /// written lock.
 pub const LOCK_WRITTEN: u8 = 22;
 
+/// The exit code of a `--dry-run` that passed: the run would go ahead, and the dry run wrote
+/// nothing, neither to a token nor to the lock nor to a file. The code is not 0, so that a
+/// consumer never takes a dry run for the real run that writes. A dry run that fails exits with
+/// its failure's code, as the run would.
+pub const DRY_RUN_PASSED: u8 = 23;
+
 /// Every exit code of the three tools, in order, with its meaning. This is the one table that every
 /// `--help` prints, and the table "Exit codes" in docs/CAKEYS.md lists the same codes
 /// (`the_exit_code_table_lists_every_code`).
-pub const EXIT_CODES: [(u8, &str); 16] = [
+pub const EXIT_CODES: [(u8, &str); 17] = [
     (0, "ok"),
     (1, "I/O or other failure"),
     (2, "command-line usage"),
@@ -328,6 +334,7 @@ pub const EXIT_CODES: [(u8, &str); 16] = [
     (20, "objects failed: check --token lists each failure with its own code"),
     (21, "the lock cannot be written (read-only, or inside a Nix build)"),
     (LOCK_WRITTEN, "the lock was written: review and commit it, and retry any failed row"),
+    (DRY_RUN_PASSED, "dry run passed: it wrote nothing, and the run would go ahead"),
 ];
 
 /// A result whose error is a [`KmError`].

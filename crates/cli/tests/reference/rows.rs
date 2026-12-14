@@ -65,7 +65,7 @@ fn every_pair_has_a_row_of_one_shape() {
     let o = e.run(&["delete", "--spec", "a", "--token", "ref", "--if-match", "sha256-AAAA"]);
     assert_eq!((code(&o), rows(&o)), (14, vec![row("a", "failed", 14, Some("if-match"))]), "{}", stderr(&o));
     let o = e.run(&["delete", "--spec", "a", "--token", "ref", "--dry-run"]);
-    assert_eq!((code(&o), rows(&o)), (0, vec![row("a", "would-delete", 0, None)]), "{}", stderr(&o));
+    assert_eq!((code(&o), rows(&o)), (23, vec![row("a", "would-delete", 0, None)]), "{}", stderr(&o));
     let o = e.run(&["delete", "--spec", "a", "--token", "ref"]);
     assert_eq!((code(&o), rows(&o)), (22, vec![row("a", "deleted", 0, None)]), "{}", stderr(&o));
 }
