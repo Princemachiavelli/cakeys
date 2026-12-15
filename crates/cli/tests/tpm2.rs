@@ -643,8 +643,9 @@ fn tpm2_attestation_activates_a_credential_to_the_certified_ek() {
     assert_eq!(persistent_handles(), handles);
 }
 
-/// Checks the session salted to the EK on the wire. swtpm's log (level 20, nix/tpm2-test-env.sh)
-/// holds every command and response. With the EK certificate, neither the seal auth derived from
+/// Checks the session salted to the EK on the wire. swtpm's log (level 20 via
+/// `CAKEYS_SWTPM_LOG_LEVEL=20` in nix/test-tokens.sh and nix/tpm2-test-env.sh) holds every command
+/// and response. With the EK certificate, neither the seal auth derived from
 /// the PIN (an HMAC session never sends it) nor the unsealed wrapping key (64 ASCII hex characters,
 /// encrypted in the response) crosses the transport. Without the certificate, cakeys uses password
 /// sessions as before, and both values cross; this control run shows that the capture can see them.
