@@ -4,11 +4,10 @@
 //! when it is dropped, including the copies inside creation templates. No plaintext buffer is
 //! formatted, logged or put in an error.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Attribute, Check, CkError, KmError, Locator, Mechanism, Object, ObjectCfg, ObjectHandle, Reason, Result,
+    SessionKey, SessionObject, Token, Topic, rv_name,
+};
 use aes_kw::cipher::KeyInit as _;
 use cakeys_core::plaintext::PrivateParts;
 use zeroize::{Zeroize as _, Zeroizing};
@@ -59,7 +58,7 @@ impl Token {
 
     /// Creates a private key from its `parts`, under the template `base` (the class, the key
     /// type, `CKA_TOKEN`, the locator and the spec's policy attributes). The provider has already
-    /// adjusted `base` as a [`Template::Import`] by [`Via::CreateObject`]. The caller makes that
+    /// adjusted `base` as a [`crate::provider::Template::Import`] by [`Via::CreateObject`]. The caller makes that
     /// adjustment, so that a refusal by the provider comes before the public half is made. The
     /// plaintext copies in the template are zeroized after the call.
     ///

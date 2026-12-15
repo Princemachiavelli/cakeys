@@ -3,11 +3,12 @@
 //! a key file, and the module `keyfile` reads it. This module runs the verbs around them: it reads
 //! the passphrase, makes the plan and updates the lock.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the verbs split from lib.rs work on its imports and helpers, as pkcs11's token/"
-)]
-use super::*;
+use super::{
+    Access, BTreeMap, Class, Config, Exposure, FROM_FILE, KEY_FILE, KeyOrigin, KmError, Lock, Method, MoveCtx, Notes,
+    Of, Origin, Path, Registry, Run, Tally, Target, Zeroizing, file, host, import_checks, import_target, keyfile,
+    public, sealed, source_target, spec_for, specs_select, unmoved, write_whole,
+};
+use anyhow::Context as _;
 use cakeys_core::{Check, Reason};
 
 impl Run<'_> {

@@ -1,11 +1,12 @@
 //! The proof of possession on the token (`cakeys_core::pop`, docs/DESIGN.md §3.6). The token
 //! signs, derives with, decrypts or unwraps a fresh challenge, and the host checks the result.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Access, Attribute, AttributeType, AuthPin, Binding, Check, CkError, EcKdf, Ecdh1DeriveParams, EddsaParams,
+    EddsaSignatureScheme, KeyType, KmError, Mechanism, MechanismType, Object, ObjectHandle, PkcsMgfType,
+    PkcsOaepParams, PkcsOaepSource, Reason, Result, RvError, Session, SessionKey, SessionObject, Token, Topic,
+    UserType, Zeroizing, id, key_type_of, rv_name, rv_of,
+};
 use cakeys_core::pop;
 use cakeys_core::sig::digest;
 use cakeys_profile::{Capability, Profile};
@@ -901,6 +902,7 @@ fn after_sealed(e: KmError, why: &str) -> KmError {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Class, Kt, Msg, ObjectCfg};
     use super::*;
     use pop::HashAlg::{Sha256, Sha512};
     use pop::RsaSignature::{Pkcs1v15, Pss};

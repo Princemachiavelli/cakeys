@@ -2,11 +2,11 @@
 //! reports, reads the observed policy vector and the immutable attributes, and maps the boolean
 //! attributes to `cryptoki`.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    AttrValue, Attribute, AttributeType, BTreeMap, CertificateType, Check, CkError, Curve, Immutables, KmError, Kt,
+    Locator, MechanismType, Object, ObjectClass, ObjectHandle, Reason, Result, SpecCfg, Token, Topic, attrs, ck,
+    class_of, id, if_readable, key_type_of, managed_class,
+};
 
 impl Token {
     /// Checks the intrinsic type and every policy attribute of the spec against the live object.
@@ -453,6 +453,7 @@ const CK_UNAVAILABLE_INFORMATION: std::os::raw::c_ulong = !0;
 
 #[cfg(test)]
 mod tests {
+    use super::super::Class;
     use super::*;
 
     /// Every boolean attribute that the core table names maps to a `cryptoki` attribute, and back.

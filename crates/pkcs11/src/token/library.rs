@@ -1,11 +1,7 @@
 //! The loaded PKCS#11 libraries and what `C_GetInfo` reports about each of them. The process
 //! loads one library per module path, and every token of the process shares it.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{Arc, BTreeMap, CInitializeArgs, CInitializeFlags, ModuleInfo, Pkcs11, Result, Zeroizing, ck, id};
 
 /// An initialized module library. Every `Token` of the module that is open at the same time
 /// shares it, and it is finalized when the last of them is dropped, because cryptoki 0.12 never

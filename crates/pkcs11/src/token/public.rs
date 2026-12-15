@@ -3,11 +3,7 @@
 //! public objects with them (docs/CAMIGRATE.md, `public`), and caprobe asks a module to create
 //! each kind of object with them.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{Attribute, CertificateType, Check, Class, KeyType, KmError, Object, ObjectClass, Reason, Result};
 use cakeys_core::id::KeyAlg;
 use rsa::traits::PublicKeyParts as _;
 use x509_cert::der::{Decode as _, Encode as _};
@@ -99,6 +95,7 @@ pub fn public_key_attrs(object: Object<'_>, spki: &[u8]) -> Result<Vec<Attribute
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Curve, Kt, ObjectCfg, id};
     use super::*;
     use x509_cert::der::asn1::{Any, BitString, ObjectIdentifier};
     use x509_cert::spki::{AlgorithmIdentifierOwned, SubjectPublicKeyInfoOwned};

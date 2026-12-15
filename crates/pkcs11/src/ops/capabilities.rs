@@ -2,11 +2,10 @@
 //! mechanisms that its identity and its attestation use, the templates that the token accepts,
 //! and the checks before an import.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the ops/ split files work on the parent module's imports, as token/'s; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Commit, KeyType, KmError, MechanismType, Mode, Provider, Result, Rule, Seat, Target, Token, Topic, Verb, hal,
+    plan_mode, static_rules, wanted_commits,
+};
 
 /// What a target needs from its token, independent of which token it is. Both the live check
 /// before anything is created (`check_capabilities`) and the static gate against the capability
@@ -162,7 +161,7 @@ pub fn plan_templates(
 }
 
 /// Checks what an import into `tok` must pass before anything is created there. These are the
-/// capabilities that `lock` checks right after the import ([`lock_import`]), including the
+/// capabilities that `lock` checks right after the import ([`super::lock_import`]), including the
 /// templates of the proof and of the commitments. camigrate's imports call this function first,
 /// so that a refusal leaves nothing behind on the token.
 ///
@@ -305,6 +304,7 @@ pub(super) fn check_capabilities(t: &Target, tok: &Token, mode: Mode, verb: Verb
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Class, Scheme};
     use super::*;
     use crate::SessionKey;
     use crate::provider::{AttestCtx, AttestationCap, Attested, Generation};

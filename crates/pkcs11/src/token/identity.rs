@@ -1,11 +1,12 @@
 //! The material CA-IDs. This file computes the canonical SPKI of a key, and the commitments of a
 //! secret key, either directly or through a wrap-and-rebind copy.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Access, Attribute, AttributeType, BTreeMap, Binding, BlockCipher, Check, CkError, Commit, Curve, GcmParams,
+    HkdfParams, HkdfSalt, HmacHash, KeyType, KmError, Locator, Mechanism, MechanismType, Mode, Msg, Object, ObjectCfg,
+    ObjectClass, ObjectHandle, Reason, Result, RvError, Scheme, SessionKey, SessionObject, Token, ck, class_of, id,
+    if_readable, refused_unless_device, rv_of, templates,
+};
 
 impl Token {
     /// Computes the material CA-IDs of the object with `mode`. Secret keys use the commitments
@@ -540,6 +541,7 @@ fn operation(c: Commit) -> Mechanism<'static> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Kt;
     use super::*;
 
     /// Known answers for the parts of each scheme's definition that are in this file: the HMAC
