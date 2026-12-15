@@ -369,7 +369,7 @@ Not built:
 - **The NixOS populate unit (F-e).**
 
 The Nix library (`nix/lib.nix`) reads keys.toml with `fromTOML`, and its `type` now drops an
-object's `migrate` table (checked in `checks.nix`'s `lib`). Any other use of the path is
+object's `migrate` table (checked in `nix/tests/lib.nix`). Any other use of the path is
 camigrate's. A keys.toml written from Nix that interpolates a key file (`"${./k.pem}"`) puts the
 key into the store. The store refusal then turns it away when camigrate reads it.
 

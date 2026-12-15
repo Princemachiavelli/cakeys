@@ -27,7 +27,7 @@ git -C "$repo" diff --quiet HEAD || commit=$commit-dirty
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml")
 cryptoki=$(sed -n '/^name = "cryptoki"$/{n;s/^version = "\(.*\)"$/\1/p;}' "$repo/Cargo.lock")
 rev=$(sed -n '/^name = "cryptoki"$/{n;n;s/^source = "git+.*#\([0-9a-f]\{7\}\).*/\1/p;}' "$repo/Cargo.lock")
-patches=$(sed -n 's#^ *\.\{1,2\}/.*/\([^/]*\.patch\)$#\1#p' "$repo/nix/package-common.nix")
+patches=$(nix eval --json "$repo#cakeys.patchedCryptoki.patches" | jq -r '.[] | sub("^.*/[0-9a-z]{32}-"; "")')
 
 jq -n --arg name "$artifact" --arg digest "$digest" --arg command "$*" --arg commit "$commit" \
   --arg date "$(date -u +%F)" --arg tool "${PROVENANCE_TOOL:-caprobe}" --arg version "$version" \

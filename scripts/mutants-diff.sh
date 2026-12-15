@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A pull request's mutation gate, here (.github/workflows/mutants.yml): the mutants in the lines
 # this tree changes since BASE (origin/main by default; uncommitted changes to tracked files
-# included, as the flake sees them), built as cakeys-crane.mutantsDiff (nix/package-crane.nix)
+# included, as the flake sees them), built as cakeys-crane.mutantsTier (nix/package-crane.nix)
 # for Linux on this machine's builder, never a remote one, then held to the baseline by
 # packages.mutants-gate.
 #
@@ -38,7 +38,7 @@ case $system in *-darwin) system=aarch64-linux ;; esac
 
 build() {
   nix build --option builders '' -L --impure --out-link "result-mutants-$1" --expr \
-    "(builtins.getFlake \"git+file://$PWD\").packages.$system.cakeys-crane.mutantsDiff { diff = builtins.path { path = \"$tmp/changes.diff\"; name = \"changes.diff\"; }; tier = \"$1\"; }"
+    "(builtins.getFlake \"git+file://$PWD\").packages.$system.cakeys-crane.mutantsTier { diff = builtins.path { path = \"$tmp/changes.diff\"; name = \"changes.diff\"; }; tier = \"$1\"; }"
 }
 
 build unit

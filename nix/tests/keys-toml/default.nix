@@ -453,7 +453,7 @@ let
         } == "pkcs11:token=t;object=d;type=data?pin-source=env:PIN"
     ))
     # The header parser, on headers of its own: files, as a `builtins.toFile` path read back is
-    # "not valid" on CI's Determinate Nix (checks.nix, `lib`).
+    # "not valid" on CI's Determinate Nix (nix/tests/lib.nix).
     (run "the header parser reads indented defines and a comment's first word" (
       let
         h = import ../../pkcs11/header.nix {
