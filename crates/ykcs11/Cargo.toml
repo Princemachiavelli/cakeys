@@ -26,3 +26,6 @@ x509-cert.workspace = true
 [build-dependencies]
 base16ct.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+cakeys-core = { workspace = true, features = ["testing"] }

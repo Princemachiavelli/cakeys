@@ -19,6 +19,7 @@ pub mod pop;
 pub mod reconcile;
 pub mod secret;
 pub mod sig;
+#[cfg(any(test, feature = "testing"))]
 pub mod testing;
 // The only way in which a test skips, shared by every crate.
 #[cfg(test)]

@@ -59,6 +59,7 @@ hmac.workspace = true
 # The integration tests include crates/cli/tests/common (one harness for every tool), and with
 # it its dependencies.
 [dev-dependencies]
+cakeys-core = { workspace = true, features = ["testing"] }
 insta.workspace = true
 expect-test.workspace = true
 proptest.workspace = true
