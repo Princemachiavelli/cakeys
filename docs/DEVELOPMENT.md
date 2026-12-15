@@ -359,8 +359,8 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   a new entry needs `max` raised by hand in the same diff, with the entry's reason.
 - Timeouts and unviable mutants are listed in the output and never fail the gate.
 - While the baseline sets `enforce = false`, the gate is in report mode: it prints what would
-  fail and exits 0. The commit that adds the seeded baseline sets `enforce = true` (the steps
-  are below).
+  fail and exits 0. The committed baseline is already seeded and sets `enforce = true`
+  (`cargo xtask mutants-baseline --seed` seeds locally while `enforce = false`).
 
 **CI** (`.github/workflows/mutants.yml`, x86_64 Linux):
 
@@ -397,32 +397,17 @@ may stay, so that a change cannot add an unchecked decision without a reason.
 applying the mutant by hand. If the mutant changes nothing that a test can observe, add its entry
 with that reason instead, and raise `max` by one in the same commit.
 
-**Seeding the baseline.** This is done once, and the gate stays in report mode until it is done.
-
-1. Run `gh workflow run mutants.yml --ref main -f run=calibrate`, and read the time per mutant
-   in the summaries of its two `tokens` jobs. Each of the sweep's 32 token shards must end within
-   the job limit of 355 minutes, after a build of about 30 minutes. A shard's time is about 1,900
-   mutants, less those that the first pass catches, divided by 32, times the time per mutant. If
-   that is more than about 300 minutes, raise the third number in the `sweep` case of the `plan`
-   job (`set -- 4 4 32`) before step 2. Add about 10 minutes for each scope a shard touches (its
-   unmutated run). The sweep of 2026-11-27 (run 45925263162) ran out of time in 10 of its then
-   16 shards. The one of 2026-12-02 (run 46890926532) took about 10 minutes per second-pass
-   mutant, and its 32 shards took 2.3 to over 5.9 hours (one ran out) while cargo-mutants dealt
-   them in slices of consecutive mutants; the shards are now dealt round-robin, which evens them
-   out.
-2. Run `gh workflow run mutants.yml --ref main -f run=sweep`. The sweep's gate passes in report
-   mode, and the job `sweep` uploads two artifacts: `mutants-baseline-seeded` (the baseline with
-   every survivor listed as `{ why = "seeded <date>", reviewed = false }` and `max` set to their
-   count) and `mutants-missed`. The job `sweep` runs only when every shard succeeded. If a shard
-   ran out of time, raise that tier's shard count and run the sweep again.
-3. Run `gh run download <run-id> -n mutants-baseline-seeded -D /tmp/seed`. Copy
-   `/tmp/seed/mutants-baseline.toml` over `nix/mutants-baseline.toml`, change
-   `enforce = false` to `enforce = true`, run `nix fmt -- nix/mutants-baseline.toml`, and commit
-   with the run's URL in `Ran:`. Commit it before other Rust changes reach `main`, because the
-   seed lists the survivors of the commit that the sweep ran on.
-4. Optionally, make the job `unit` of the workflow `mutants` a required status check for `main`
-   in the repository's settings. No check is required today, so without this step a new survivor
-   fails the job but does not block a merge.
+**Calibration.** To verify shard sizing for a monthly sweep, run
+`gh workflow run mutants.yml --ref main -f run=calibrate` and read the time per mutant in the
+summaries of its two `tokens` jobs. Each of the sweep's 32 token shards must end within the job
+limit of 355 minutes, after a build of about 30 minutes. A shard's time is about 1,900 mutants,
+less those that the first pass catches, divided by 32, times the time per mutant, plus about 10
+minutes for each scope a shard touches (its unmutated run). If that approaches 300 minutes, raise
+the third number in the `sweep` case of the `plan` job (`set -- 4 4 32`). The sweep of 2026-11-27
+(run 45925263162) ran out of time in 10 of its then 16 shards; the one of 2026-12-02 (run
+46890926532) took about 10 minutes per second-pass mutant, and its 32 shards took 2.3 to over 5.9
+hours while cargo-mutants dealt them in slices of consecutive mutants. Shards are now dealt
+round-robin, which evens them out.
 
 **The Nix library.** `cargo xtask nix-mutants` (`nix run .#nix-mutants [-- <file>...]`) mutates
 `nix/pkcs11`, `nix/keys-toml.nix` and `nix/token-default.nix`, which cargo-mutants does not read, and runs the eval-time

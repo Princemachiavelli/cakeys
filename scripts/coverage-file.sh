@@ -23,7 +23,7 @@ mkdir -p "$trace"
 # Not run: the coverage test (it checks the file it is about to rewrite), and the fault suites
 # (nix/test-tokens.sh leaves them untraced, with the other tests that run their own p11-fault).
 CAKEYS_TRACE_DIR=$trace scripts/local-tests.sh -E \
-  'not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))'
+  'not (binary(fault) | binary(fault_matrix) | test(committed_coverage_is_generated_from_the_trace))'
 # The rewrite through local-tests too, so it reuses that build (the same tree copy, features and
 # target directory) instead of building the workspace again here. The test rewrites the file in
 # the tree copy it runs in under UPDATE_EXPECT=1 (expect-test: docs/DEVELOPMENT.md, "Snapshots"),

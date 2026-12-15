@@ -5,9 +5,9 @@
 # cargo-deny, MSRV, the demo, the examples, the SoftHSM repros, ...) and evaluates every output;
 # `vm` the NixOS VM tests and the fuzz smoke run; `kani` the Kani proofs, up to 5.7 GB each
 # (nix/package-crane.nix). All run on x86_64 Linux; darwin's checks, and the release build's
-# own check phase, run daily on main (daily.yml). Every job starts at once: what two of them build alike (the dependencies, the
-# tools, the test binaries) each builds, or substitutes from Cachix when an earlier run pushed it,
-# rather than waiting on a job that builds it first.
+# own check phase, run daily on main (daily.yml). Every job starts at once: what two of them build
+# alike (the dependencies, the tools, the test binaries) each builds, or substitutes from Cachix
+# when an earlier run pushed it, rather than waiting on a job that builds it first.
 #
 # Stacked pull requests (each based on the one below it, docs/DEVELOPMENT.md) run nothing here:
 # only a pull request based on main does, the next to merge. stack.yml starts the run when a pull
@@ -30,8 +30,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   checks:
@@ -53,30 +53,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
-      # The runner image's toolchains the build never uses: room for the Nix store.
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
+      - uses: ./.github/actions/setup-nix
         with:
-          diagnostic-endpoint: ""
-      # What the run builds (not what cache.nixos.org serves), in the cakeys Cachix cache: every
-      # job reads it; pushes to main and this repository's own pull requests write it, so a
-      # re-push, and the next pull request of a stack, reuse what was built before. A fork's
-      # pull request has no token and only reads. The mutant reports, VM test runs and coverage
-      # are one-off outputs, not pushed. The test binaries are (tests-build, about 200 MB on the
-      # 300 MB of mutantsDeps): the jobs of one run each build them, but a re-run, or a push that
-      # leaves the tree as it was (a rebase onto what merged), substitutes them.
-      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
-        with:
-          name: cakeys
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          skipPush: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov)'
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skip-push: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       # The VM tests need /dev/kvm, which GitHub's standard Linux runners give public
       # repositories (determinate-nix-action opens it to the build users). Without it they would
       # fall back to emulation and crawl into the timeout: fail here instead.
