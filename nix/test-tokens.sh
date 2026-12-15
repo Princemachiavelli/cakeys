@@ -26,6 +26,18 @@ case " $* " in *" --list "*) exec "$@" ;; esac
 tokens=${CAKEYS_TOKEN_TEMPLATE:-}
 [ -n "$tokens${CAKEYS_TPM_MODULE:-}" ] || exec "$@"
 
+# The test binary's name without cargo's hash: which suite this is.
+suite=$(basename "$1")
+suite=${suite%-*}
+
+# Pure unit and offline suites never open SoftHSM or kryoptic: skip mktemp and token copies
+# (cakeys_tpm2_pkcs11 still enters below so its swtpm_* unit tests get a software TPM).
+case $suite in
+cakeys_aws_cloudhsm | cakeys_cli_common | cakeys_core | cakeys_kmsp11 | cakeys_names | cakeys_pkcs11 | cakeys_profile | cakeys_ykcs11 | camigrate | caprobe | p11_fault | p11_names | xtask | config_doc | exit_codes | fuzzing_surface | lock_mbt | properties | refusals | token_default | patched_cryptoki | answers | profile_dir | fault_matrix_lint | harness | offline | surface | supports | validate | cloud | ftpm)
+  exec "$@"
+  ;;
+esac
+
 # Short: a socket path has to fit in sun_path.
 D=$(mktemp -d "${TMPDIR:-/tmp}/tok.XXXXXX")
 cleanup() {
@@ -35,7 +47,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [ -n "$tokens" ]; then
+if [ -n "$tokens" ] && [ "$suite" != cakeys_tpm2_pkcs11 ]; then
   # shellcheck source=nix/token-env.sh
   . "${CAKEYS_TOKEN_ENV_SH:?the token setup, nix/token-env.sh}"
   cp -r "$CAKEYS_TOKEN_TEMPLATE/softhsm-tokens" "$D/softhsm-tokens"
@@ -43,10 +55,6 @@ if [ -n "$tokens" ]; then
   cp "$CAKEYS_TOKEN_TEMPLATE/kryoptic.sql" "$D/kryoptic.sql"
   kryoptic_conf "$D"
 fi
-
-# The test binary's name without cargo's hash: which suite this is.
-suite=$(basename "$1")
-suite=${suite%-*}
 
 # Coverage (docs/PLAN.md A1): with $CAKEYS_TRACE_DIR, every module this test can load goes
 # through a copy of p11-fault with a tag of its own (libp11_fault-<tag>.so reads only
@@ -64,7 +72,7 @@ for a in "$@"; do
   prev=$a
 done
 case $suite/$test in
-fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | kryoptic/wrap_rebind_unwraps_with_the_iv_that_the_module_made | tpm2/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2/tpm2_vendor_attestation_fault_matrix | tpm2/tpm2_vendor_attestation_needs_each_part_of_the_module | dry_run/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
+fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | kryoptic/wrap_rebind_unwraps_with_the_iv_that_the_module_made | tpm2/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2/tpm2_vendor_attestation_fault_matrix | tpm2/tpm2_vendor_attestation_needs_each_part_of_the_module | tpm2/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
 *) untraced= ;;
 esac
 if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
@@ -95,8 +103,8 @@ provider_contract) export P11_FAULT_MODULE=$CAKEYS_TEST_MODULE P11_FAULT_PLAN=$D
 esac
 # p11-kit forwards the SoftHSM token, so only with the token templates. ($tokens is an absolute
 # path, so the pattern tests whether it is set, not its text.)
-case ${tokens:+tokens}/$suite in
-tokens/p11kit | tokens/reference | tokens/references | tokens/dry_run)
+case ${tokens:+tokens}/$suite/$test in
+tokens/p11kit/* | tokens/reference/* | tokens/references/* | tokens/dry_run/export_plans_follow_each_sides_capabilities | tokens/dry_run/public_moves_do_what_the_plan_says | tokens/dry_run/sealed_moves_do_what_the_plan_says | tokens/dry_run/host_moves_do_what_the_plan_says | tokens/dry_run/unnamed)
   SOFTHSM_MODULE=$CAKEYS_TEST_MODULE bash "$CAKEYS_P11KIT_ENV_SH" up "$D/p11"
   # shellcheck source=/dev/null
   . "$D/p11/env"
@@ -107,8 +115,13 @@ esac
 # nix/package-crane.nix). Under cargo test, which passes no test name, the library's tests share
 # one, one at a time.
 case $suite/$test in
-tpm2/* | references/* | dry_run/* | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
+tpm2/* | references/* | dry_run/export_plans_follow_each_sides_capabilities | dry_run/public_moves_do_what_the_plan_says | dry_run/sealed_moves_do_what_the_plan_says | dry_run/host_moves_do_what_the_plan_says | dry_run/unnamed | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
   if [ -n "${CAKEYS_TPM_MODULE:-}" ]; then
+    case $suite/$test in
+    tpm2/tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire | tpm2/unnamed)
+      export CAKEYS_SWTPM_LOG_LEVEL=20
+      ;;
+    esac
     # A port pair of its own: nextest numbers the tests running at once, so its slot is free
     # within the run. Without nextest nothing numbers them: a random slot, and another one if that
     # pair turns out taken (a failed `up` stops what it started). After nextest's slot come random

@@ -1,5 +1,5 @@
 ---
-source: crates/camigrate/tests/dry_run.rs
+source: crates/camigrate/tests/tpm2.rs
 expression: stderr(&o)
 ---
 WARNING: Listing FAPI token objects failed: "fapi:[..]"
