@@ -65,11 +65,11 @@ entries with `why = "unverified"`:
 | `commit.hmac-*`, `commit.cmac`, `commit.kcv-ecb`, `commit.kcv-ecb-dec`, `commit.kw` | 114 | `commit_row`, crates/caprobe/src/probe/secrets.rs |
 | `crypt.CKM_AES_CBC`, `_CBC_PAD`, `_CTR`, `_GCM` | 20 | `crypt_row`, crates/caprobe/src/probe/secrets.rs |
 | `import.*` (DES3, generic secret, HMAC key types) | 14 | `import_secret`, crates/caprobe/src/probe/moves.rs |
-| `unwrap.*` (the same key types) | 14 | `import_secret` and `export_sealed`, crates/caprobe/src/probe/moves.rs |
+| `unwrap.*` (the same key types) | 14 | `import_secret` (crates/caprobe/src/probe/moves.rs) and `export_sealed` (crates/caprobe/src/probe/moves/sealed.rs) |
 | `sign.CKM_ML_DSA`, `sign.CKM_SLH_DSA`, `sign.CKM_HASH_ML_DSA_*`, `sign.CKM_HASH_SLH_DSA_*` | 18 | `sign_rows`, crates/caprobe/src/probe/extras.rs |
 | `encapsulate.CKP_ML_KEM_512` | 1 | `kem_row`, crates/caprobe/src/probe/extras.rs |
 | `derive.ecdh.curve25519` | 1 | `montgomery_ecdh`, crates/caprobe/src/probe/extras.rs |
-| `[untested]` `CKM_ECDSA_SHA1`, `CKM_SHA1_RSA_PKCS`, `CKM_SHA1_RSA_PKCS_PSS`, `CKM_RSA_X_509` | 27 | `Draft::finish`, crates/caprobe/src/probe.rs |
+| `[untested]` `CKM_ECDSA_SHA1`, `CKM_SHA1_RSA_PKCS`, `CKM_SHA1_RSA_PKCS_PSS`, `CKM_RSA_X_509` | 27 | `Draft::finish`, crates/caprobe/src/probe/draft.rs |
 
 The `kdf-commitment` branch adds `commit.kdf-hkdf` rows, which are unverified in the same way.
 

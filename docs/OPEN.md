@@ -64,7 +64,7 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   the derivation, and no test covers it, because cryptoki cannot set an array attribute without
   the patch that PLAN A5 waits for. Whether cakeys should then read the template and refuse at
   validation (17) instead is open.
-- **X25519 / Montgomery keys**: `id.rs` has no key type for them (the work is an SPKI identity
+- **X25519 / Montgomery keys**: `id/spki.rs` has no key type for them (the work is an SPKI identity
   and X25519 on the host). ykcs11 cannot generate them anyway.
 - **More Triple DES** (2026-11-15). cakeys identifies `CKK_DES3` keys by the two check values
   (`kcv-ecb`, `kcv-ecb-dec`, `CKM_DES3_ECB`). It refuses the other Triple DES keys that payment

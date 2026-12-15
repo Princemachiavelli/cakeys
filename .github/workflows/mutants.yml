@@ -12,11 +12,11 @@
 # - Merge queue: `unit` passes at once, because the pull request's own run gated its mutants.
 #   `nix` runs again, on main with the pull requests queued ahead of it.
 # - Daily at 02:00 UTC: changes since the last successful scheduled run on main (falling back to
-#   1 day ago when unavailable or not an ancestor of HEAD), both tiers, the gate in `touched` mode;
-#   the token tier is T1. Note that after consecutive failed nights the diff window grows until a
-#   run succeeds while the shard counts stay fixed (`set -- 2 2 8`). The first Monday of a month,
-#   instead, every mutant of both tiers in shards (`sweep`): the gate fails on new survivors and on
-#   stale entries, and the README's badge is published.
+#   1 day ago when unavailable or not an ancestor of HEAD, and capped at 7 days so consecutive
+#   failed nights do not grow the diff window until shards time out), both tiers, the gate in
+#   `touched` mode; the token tier is T1. The first Monday of a month, instead, every mutant of
+#   both tiers in shards (`sweep`): the gate fails on new survivors and on stale entries, and the
+#   README's badge is published.
 # - By hand: either scheduled run, on any branch (the badge only from main); or `calibrate`, the
 #   token tier's time per mutant: both passes over
 #   crates/pkcs11/src/token/policy.rs as if it were new, 67 mutants, the token pass in 2 shards.
@@ -100,14 +100,24 @@ jobs:
           daily)
             # Diff from the last successful scheduled mutants run on main (including for a manual
             # `run=daily` when that commit is an ancestor of HEAD), so a failed or skipped night
-            # does not silently drop commits. Fall back to 1 day ago when no such ancestor exists.
-            # After multiple failed nights the diff window grows until a run succeeds; shard counts
-            # below are fixed.
+            # does not silently drop commits. Fall back to 1 day ago when no such ancestor exists,
+            # and cap the window at 7 days so consecutive failed nights do not grow past what the
+            # fixed shard counts below can finish before timing out.
             base=$(gh api "repos/$REPO/actions/workflows/mutants.yml/runs?branch=main&event=schedule&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+            base_source="last successful scheduled run on main"
             if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
               base=$(git rev-list -1 --before='1 day ago' HEAD)
+              base_source="1-day fallback"
             fi
+            cap=$(git rev-list -1 --before='7 days ago' HEAD)
+            if [ -n "$base" ] && [ -n "$cap" ] && [ "$base" != "$cap" ] && git merge-base --is-ancestor "$base" "$cap" 2>/dev/null; then
+              echo "::warning::daily mutants base ${base:0:12} is older than 7 days; capping diff window at ${cap:0:12}" >&2
+              printf 'Daily mutants base `%s` was older than 7 days; capped diff window at `%s`.\n' "${base:0:12}" "${cap:0:12}" >>"$GITHUB_STEP_SUMMARY"
+              base=$cap
+              base_source="7-day cap"
+            fi
+            echo "daily mutants base: ${base:-<empty tree>} ($base_source)" >&2
             git diff "${base:-$(git hash-object -t tree /dev/null)}" HEAD -- 'crates/**/*.rs' >"$RUNNER_TEMP/diff/changes.diff"
             echo "mode=touched" >>"$GITHUB_OUTPUT"
             # A day of merges can be a stack of pull requests: a week's unsharded first pass ran out
@@ -375,7 +385,8 @@ jobs:
         run: exit "$STATUS"
 
   # The Nix library's mutants (`cargo xtask nix-mutants`, nix/nix-mutants-baseline.toml): every
-  # mutant of nix/pkcs11 and nix/keys-toml.nix on every run, as the whole run takes minutes.
+  # mutant of nix/pkcs11 (excluding the data tables), nix/keys-toml.nix and nix/token-default.nix
+  # on every run, as the whole run takes minutes.
   nix:
     if: github.event_name != 'workflow_dispatch' || inputs.run != 'calibrate'
     runs-on: ubuntu-latest

@@ -818,7 +818,7 @@ reason = "deprecated since 2.20"
 table = "return-values"
 match = "CKR_TEMPLATE_IN*"
 status = "gap"
-reason = "matched by name (crates/pkcs11/src/token/possession.rs, generate.rs; caprobe's probe), met by no test"
+reason = "matched by name (crates/pkcs11/src/token/possession/plan.rs, generate.rs; caprobe's probe), met by no test"
 
 [[rule]]
 table = "return-values"
@@ -854,7 +854,7 @@ reason = "matched by name (caprobe's probe: an operation the module left active 
 table = "return-values"
 match = "CKR_MECHANISM_PARAM_INVALID"
 status = "gap"
-reason = "matched by name (crates/pkcs11/src/token/possession.rs, crates/camigrate/src/sealed.rs; caprobe's secret probes), met by no test"
+reason = "matched by name (crates/pkcs11/src/token/possession/plan.rs, crates/camigrate/src/sealed.rs; caprobe's secret probes), met by no test"
 
 [[rule]]
 table = "return-values"

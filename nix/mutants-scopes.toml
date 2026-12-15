@@ -9,8 +9,8 @@
 #
 # Each [[unit]] and [[tokens]] entry is one scope:
 # - `package` is the Cargo package whose files cargo-mutants mutates (`--package`).
-# - `files` are the files it mutates (`--file`), as paths from the repository root. `**` matches
-#   any number of directories and `*` any part of one name.
+# - `files` are the files it mutates (`--file`), as paths from the repository root: either an exact
+#   path or a recursive `<dir>/**/*.rs` pattern.
 # - `re`, if present, keeps only the mutants whose name matches this regular expression (`--re`),
 #   so only some functions of the files are mutated. cargo-mutants 27.1 lets its "delete field"
 #   mutants past `--re`, so the gate applies `re` again to the scope's report (re.txt).

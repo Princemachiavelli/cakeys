@@ -333,7 +333,9 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   under cargo-nextest: the test binaries in parallel, stopping at the first failure. A mutant
   that no test catches costs the package's slowest test: in `cakeys-core` that is
   `lock_mbt`'s `reconcile_refines_the_lock_model` (500 Quint traces, about 20 s), against well
-  under a second for every other test of the crate. On 2026-12-03 (x86_64, 16 cores), this
+  under a second for every other test that runs in debug/mutants builds
+  (`hex_properties_hold_exhaustively` is `#[cfg_attr(debug_assertions, ignore)]` and runs in
+  release checks). On 2026-12-03 (x86_64, 16 cores), this
   setup took a caught mutant of `crates/core/src/config/io.rs` from 36 s to 14 s of build, and a
   scope's wall time from 322 s to 136 s (`crates/camigrate/src/file.rs`: 798 s to 274 s;
   `crates/tpm2-pkcs11/src/attest/esys.rs`: 265 s to 124 s), with the same mutants caught. Building
@@ -359,7 +361,7 @@ may stay, so that a change cannot add an unchecked decision without a reason.
 - Timeouts and unviable mutants are listed in the output and never fail the gate.
 - While the baseline sets `enforce = false`, the gate is in report mode: it prints what would
   fail and exits 0. The committed baseline is already seeded and sets `enforce = true`
-  (`cargo xtask mutants-baseline --seed` seeds locally while `enforce = false`).
+  (`cargo xtask mutants-baseline --mode sweep --seed` seeds locally while `enforce = false`).
 
 **CI** (`.github/workflows/mutants.yml`, x86_64 Linux):
 
@@ -369,9 +371,9 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   to its files, run it on a Linux builder (below) and record the run in `Ran:`.
 - Every day at 02:00 UTC, both tiers run on the changes since the last successful scheduled
   mutants run on `main` (falling back to `--before='1 day ago'` when unavailable or not an ancestor
-  of `HEAD`; after consecutive failed nights the diff window grows until a run succeeds while shard
-  counts remain fixed), with the unit tier in 2 shards, the token tier's first pass in 2 and its
-  second pass in 8. The token tier is T1:
+  of `HEAD`, and capped at `--before='7 days ago'` so consecutive failed nights do not grow the
+  diff window past what the fixed shard counts can finish), with the unit tier in 2 shards, the
+  token tier's first pass in 2 and its second pass in 8. The token tier is T1:
   when it fails, the fix is a new commit. On the first
   Monday of a month, the sweep runs instead: every mutant of both tiers, with the unit tier in 4
   shards, the token tier's first pass in 4 and its second pass in 32. The sweep publishes the
@@ -412,8 +414,9 @@ hours while cargo-mutants dealt them in slices of consecutive mutants. Shards ar
 round-robin, which evens them out.
 
 **The Nix library.** `cargo xtask nix-mutants` (`nix run .#nix-mutants [-- <file>...]`) mutates
-`nix/pkcs11`, `nix/keys-toml.nix` and `nix/token-default.nix`, which cargo-mutants does not read, and runs the eval-time
-tests of `checks.keys-toml` (its `passthru.tests`) against each mutant.
+`nix/pkcs11` (excluding the specification data tables `key-types.nix` and `attributes.nix`),
+`nix/keys-toml.nix` and `nix/token-default.nix`, which cargo-mutants does not read, and runs the
+eval-time tests of `checks.keys-toml` (its `passthru.tests`) against each mutant.
 
 - It parses each file (rnix) and makes these mutants:
   - a comparison or boolean operator flipped;
@@ -425,8 +428,8 @@ tests of `checks.keys-toml` (its `passthru.tests`) against each mutant.
   - `lib.optional`, `lib.optionals`, `lib.optionalString` and `lib.optionalAttrs` made empty.
 
   `--list` prints them. Each runs in its own copy of the tracked tree with
-  `nix-instantiate --eval`, and a test that fails or an evaluation that fails catches it. On
-  2026-12-05 (x86_64, 8 jobs), the 607 mutants took 44 s.
+  `nix-instantiate --eval`, and a test that fails or an evaluation that fails catches it. With the
+  default file set (674 mutants), a full run takes under a minute on an 8-core Linux host.
 - `nix/nix-mutants-baseline.toml` lists the survivors that may stay, in the format of
   `nix/mutants-baseline.toml`. Each key names what the mutant changes and the bindings it is under
   (`replace == with != in checkObject`), never a line. Every run is a sweep of the files it
