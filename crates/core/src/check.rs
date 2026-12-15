@@ -149,7 +149,7 @@ names! {
         /// Each attribute that the spec declares has the declared value on the token: 13.
         PolicyAttribute = "policy.attribute",
 
-        // The lock's rules (crates/core/spec/lock.qnt; crates/core/tests/lock_mbt.rs).
+        // The lock's rules (crates/core/tests/lock_mbt.rs).
         /// The object's type in keys.toml is the type the lock recorded: 14.
         LockType = "lock.type",
         /// The spec (its object, locator, `publicOnly` and digest) is the spec that the lock

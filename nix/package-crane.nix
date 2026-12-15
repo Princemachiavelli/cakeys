@@ -12,7 +12,6 @@
   cargo-mutants,
   cargo-nextest,
   python3,
-  quint,
   # The toolchain at Cargo.toml's rust-version (pkgs.nix), for `msrv`.
   msrvToolchain,
   # The OASIS PKCS#11 headers' directory (the flake input pkcs11-oasis), which caprobe's
@@ -206,7 +205,6 @@ let
       cargo-mutants
       cargo-nextest
       python3
-      quint
       common
       base
       testEnv

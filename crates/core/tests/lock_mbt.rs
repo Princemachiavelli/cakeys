@@ -1,12 +1,31 @@
-//! This test checks the lock rules against their Quint model, crates/core/spec/lock.qnt
-//! (docs/DEVELOPMENT.md, "Verification beyond tests"). quint-connect runs `quint run` to simulate
-//! the model and replays each trace here. Each `realise` step of a trace becomes a `Target` and a
-//! `Resolved`, and the step runs the real `reconcile`. After each step, the lock that `reconcile`
-//! left, projected onto the model's lock, and the result must equal the model's lock and result.
-//! Each lock must also load, which checks the invariants of `parse_lock`.
+//! Stateful model-based test of the lock rules (`crates/core/src/reconcile.rs`: `reconcile`,
+//! `compare`, `record`; `docs/LOCK.md`) over an abstract `keys.lock`.
 //!
-//! The model fixes the keys.toml below and uses only what that file names. A lock entry outside
-//! that file (a pair, a public key, a provenance, `publicOnly`, or a different label) fails the
+//! A pure-Rust reference model states what one realisation run does to the abstract lock, and
+//! deterministic `proptest` traces (1,000 traces of 12 steps each, seeded so every build replays
+//! the same sequences) drive both the reference model and the real `reconcile`. After every step:
+//!
+//! 1. The reference model's 7 safety invariants must hold.
+//! 2. The lock that `reconcile` left, projected onto the model's lock, its verdict (the exit code
+//!    or whether the lock changed), and the deciding rule must equal the model's.
+//! 3. The lock must round-trip through `toml::to_string` and `parse_lock`.
+//!
+//! Across the run, every rule in [`MODEL_RULES`] (all 18 deciding outcomes) must be witnessed, and
+//! [`every_lock_rule_is_modelled_or_left_out`] checks that every `lock.*` check in `Check::ALL` is
+//! either in [`MODEL_RULES`] or explicitly listed in [`LEFT_OUT`].
+//!
+//! The `keys.toml` is fixed and small: tokens `t1` and `t2`; EC private keys `k` (whose curve one
+//! `keys.toml` edit changes) and `k2`; and AES key `aes`. Specs `s` (`k` on `t1` and `t2`), `s2`
+//! (`k2` on `t1`), and `a` (`aes` on `t1` and `t2`). Material is a number (`1` or `2`): two IDs
+//! are equal exactly when their scheme and material are.
+//!
+//! Left out, so neither modelled nor checked: imports (`facts.origin`, provenance); observations
+//! and `observed` (warnings only); notes; pairs and `publicKey` (no certificate, public key, or
+//! transport key in this `keys.toml`); locators and `publicOnly` (fixed per spec, so
+//! `spec_unchanged` sees only the spec digest); commitment labels other than the default;
+//! attestation on a secret key; and a spec pointed at another object (`compare` judges no
+//! downgrade across objects; a unit test in `reconcile.rs` covers it). A lock entry outside this
+//! file (a pair, a public key, a provenance, `publicOnly`, or a different label) fails the
 //! projection.
 
 mod common;
@@ -19,12 +38,12 @@ use cakeys_core::plan::Target;
 use cakeys_core::reconcile::{LockWrite, Notes, Resolved, commitment_label, reconcile};
 use cakeys_core::{Check, KmError};
 use common::{empty_lock, facts};
-use quint_connect::{Driver, State, Step, switch};
+use proptest::prelude::*;
+use proptest::test_runner::{Config as ProptestConfig, RngAlgorithm, TestRng, TestRunner};
 use serde::Deserialize;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::rc::Rc;
 
 /// The model's keys.toml. The test replaces `CURVE` with the curve of the object `k`.
 const CONFIG: &str = r#"
@@ -72,113 +91,37 @@ const CURVES: [&str; 2] = ["secp256r1", "secp384r1"];
 /// The numbers with which the model names its materials, spec digests, attestation anchors and
 /// attestation IDs: 1 and 2.
 const NUMBERS: [i64; 2] = [1, 2];
-
-// The model's values, as quint-connect reads them from a trace in the ITF format.
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(tag = "tag")]
-enum MWrite {
-    Compare,
-    Record,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(tag = "tag")]
-enum MMode {
-    Direct,
-    Commitment,
-    WrapRebind,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(tag = "tag")]
-enum MBinding {
-    Unbound,
-    PopSign,
-    PopEcdh,
-    TokenAsserted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(tag = "tag")]
-enum Flag {
-    Unset,
-    Yes,
-    No,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(tag = "tag", content = "value")]
-enum MAttestation {
-    Unattested,
-    Attested { anchor: i64, id: i64 },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(tag = "tag", content = "value")]
-enum Verdict {
-    Ok(bool),
-    Exit(i64),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MImmutables {
-    local: Flag,
-    never_extractable: Flag,
-    always_sensitive: Flag,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-struct MPolicy {
-    sign: Flag,
-    decrypt: Flag,
-}
-
+/// The `(spec, token)` targets in the fixed `keys.toml`.
+const TARGETS: [(&str, &str); 5] = [("s", "t1"), ("s", "t2"), ("s2", "t1"), ("a", "t1"), ("a", "t2")];
+/// The commitment schemes an AES key can report (any non-empty subset).
+const AES_SCHEMES: [&str; 4] = ["cmac", "kcv-ecb", "kcv-ecb-dec", "kw"];
 /// The policy attributes that the model reports, in the order of their positions in `MPolicy`.
 const POLICY: [&str; 2] = ["CKA_SIGN", "CKA_DECRYPT"];
 
-impl MPolicy {
-    fn flags(self) -> [Flag; 2] {
-        [self.sign, self.decrypt]
-    }
-}
-
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-struct MObject {
-    typ: String,
-    ids: BTreeMap<String, i64>,
-    labelled: bool,
-}
-
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MRealisation {
-    object: String,
-    mode: MMode,
-    binding: MBinding,
-    schemes: BTreeSet<String>,
-    attestation: MAttestation,
-    policy: MPolicy,
-    immutables: MImmutables,
-    spec_digest: i64,
-}
-
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-struct MLock {
-    objects: BTreeMap<String, MObject>,
-    realisations: BTreeMap<String, BTreeMap<String, MRealisation>>,
-}
-
-/// The values that the test compares after each step: the lock, the result, and the rule that
-/// decided the result (the model's `rule` ghost variable). Twelve rules exit with 14, so a
-/// comparison of the exit code alone would not detect that a different rule refused the step.
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-struct Compared {
-    lock: MLock,
-    verdict: Verdict,
-    rule: String,
-}
+/// Every rule that can decide a run of the model (18 total: 15 refusals plus the 3 success
+/// outcomes). `reconcile_refines_the_lock_model` asserts that every rule here is witnessed at
+/// least once, and `every_lock_rule_is_modelled_or_left_out` reconciles this list against
+/// `Check::ALL` and `LEFT_OUT`.
+const MODEL_RULES: [&str; 18] = [
+    "type",
+    "spec",
+    "mode",
+    "binding",
+    "attestation-anchor",
+    "attestation-id",
+    "attestation-kept",
+    "schemes-kept",
+    "immutables",
+    "attributes",
+    "shared-scheme",
+    "mismatch",
+    "first-use",
+    "realised",
+    "one-name",
+    "compared",
+    "recorded",
+    "unchanged",
+];
 
 /// The lock checks of the Rust code that the model does not have, each with the reason why the
 /// model leaves it out. A replayed step that one of these checks refuses fails, because the model
@@ -194,15 +137,433 @@ const LEFT_OUT: [(Check, &str); 3] = [
     (Check::LockSameKey, "the model's keys.toml has one key object, so no object names a key"),
 ];
 
+// Abstract model types.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MWrite {
+    Compare,
+    Record,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MMode {
+    Direct,
+    Commitment,
+    WrapRebind,
+}
+
+impl MMode {
+    /// Strength, strongest 0 (`Mode::rank`).
+    fn rank(self) -> u8 {
+        match self {
+            Self::Direct => 0,
+            Self::Commitment => 1,
+            Self::WrapRebind => 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MBinding {
+    Unbound,
+    PopSign,
+    PopEcdh,
+    TokenAsserted,
+}
+
+impl MBinding {
+    /// Strength, strongest 0 (`Binding::rank`).
+    fn rank(self) -> u8 {
+        match self {
+            Self::TokenAsserted => 1,
+            Self::Unbound | Self::PopSign | Self::PopEcdh => 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Flag {
+    Unset,
+    Yes,
+    No,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MAttestation {
+    Unattested,
+    Attested { anchor: i64, id: i64 },
+}
+
+/// `Ok(changed)`, or the exit code of the error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Ok(bool),
+    Exit(i64),
+}
+
+impl Verdict {
+    fn is_ok(self) -> bool {
+        matches!(self, Self::Ok(_))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MImmutables {
+    local: Flag,
+    never_extractable: Flag,
+    always_sensitive: Flag,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MPolicy {
+    sign: Flag,
+    decrypt: Flag,
+}
+
+impl MPolicy {
+    fn flags(self) -> [Flag; 2] {
+        [self.sign, self.decrypt]
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MObject {
+    typ: String,
+    ids: BTreeMap<String, i64>,
+    labelled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MRealisation {
+    object: String,
+    mode: MMode,
+    binding: MBinding,
+    schemes: BTreeSet<String>,
+    attestation: MAttestation,
+    policy: MPolicy,
+    immutables: MImmutables,
+    spec_digest: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct MLock {
+    objects: BTreeMap<String, MObject>,
+    realisations: BTreeMap<String, BTreeMap<String, MRealisation>>,
+}
+
+impl MLock {
+    fn realisation(&self, spec: &str, token: &str) -> Option<&MRealisation> {
+        self.realisations.get(spec)?.get(token)
+    }
+
+    fn locked_ids(&self, object: &str) -> Option<&BTreeMap<String, i64>> {
+        self.objects.get(object).map(|o| &o.ids)
+    }
+}
+
+/// The values that the test compares after each step: the lock, the result, and the rule that
+/// decided the result. Twelve rules exit with 14, so a comparison of the exit code alone would not
+/// detect that a different rule refused the step.
+#[derive(Debug, PartialEq, Eq)]
+struct Compared {
+    lock: MLock,
+    verdict: Verdict,
+    rule: &'static str,
+}
+
+/// What the token reports for one realisation (`Resolved`), and how the run writes.
+#[derive(Debug, Clone)]
+struct Input {
+    spec: &'static str,
+    token: &'static str,
+    write: MWrite,
+    /// `keys.toml`'s curve for `k`: another one is another object type.
+    curve: &'static str,
+    material: i64,
+    schemes: BTreeSet<String>,
+    mode: MMode,
+    binding: MBinding,
+    attestation: MAttestation,
+    policy: MPolicy,
+    immutables: MImmutables,
+    digest: i64,
+}
+
+/// Which field of a target's last report may change in a trace step: one, all, or none.
+#[derive(Debug, Clone, Copy)]
+enum Change {
+    All,
+    None,
+    Curve,
+    Material,
+    Schemes,
+    Mode,
+    Binding,
+    Attestation,
+    Policy,
+    Immutables,
+    SpecDigest,
+}
+
+/// One generated trace step before resolving against the target's previously seen [`Input`].
+#[derive(Debug, Clone)]
+struct RawStep {
+    target_idx: usize,
+    change: Change,
+    write: MWrite,
+    curve_idx: usize,
+    material: i64,
+    aes_scheme_mask: u8,
+    aes_mode_wrap: bool,
+    ec_binding_idx: usize,
+    ec_attestation: MAttestation,
+    policy: MPolicy,
+    immutables: MImmutables,
+    digest: i64,
+}
+
+// Reference model of `reconcile`, `compare`, and `record`.
+
+fn object_of(spec: &str) -> &'static str {
+    match spec {
+        "s" => "k",
+        "s2" => "k2",
+        "a" => "aes",
+        other => panic!("unknown model spec {other}"),
+    }
+}
+
+fn is_secret(object: &str) -> bool {
+    object == "aes"
+}
+
+fn type_of(object: &str, curve: &'static str) -> &'static str {
+    match object {
+        "k" => curve,
+        "k2" => "secp256r1",
+        "aes" => "aes",
+        other => panic!("unknown model object {other}"),
+    }
+}
+
+type Refusal = Option<(i64, &'static str)>;
+
+fn refuse_if(cond: bool, code: i64, rule: &'static str) -> Refusal {
+    cond.then_some((code, rule))
+}
+
+/// `Immutables::weakened_since`: a flag recorded true that is not true now.
+fn weakened(was: MImmutables, now: MImmutables) -> bool {
+    (was.local == Flag::Yes && now.local != Flag::Yes)
+        || (was.never_extractable == Flag::Yes && now.never_extractable != Flag::Yes)
+        || (was.always_sensitive == Flag::Yes && now.always_sensitive != Flag::Yes)
+}
+
+/// `no_downgrade`: what the realisation proved when locked it must still prove.
+fn no_downgrade(p: &MRealisation, i: &Input) -> Refusal {
+    if i.mode.rank() > p.mode.rank() {
+        return Some((14, "mode"));
+    }
+    if p.binding != MBinding::Unbound && i.binding != MBinding::Unbound && i.binding.rank() > p.binding.rank() {
+        return Some((14, "binding"));
+    }
+    if let MAttestation::Attested { anchor: was_anchor, id: was_id } = p.attestation {
+        match i.attestation {
+            MAttestation::Unattested => return Some((14, "attestation-kept")),
+            MAttestation::Attested { anchor: now_anchor, id: now_id } => {
+                if was_anchor != now_anchor {
+                    return Some((14, "attestation-anchor"));
+                }
+                if was_id != now_id {
+                    return Some((10, "attestation-id"));
+                }
+            }
+        }
+    }
+    refuse_if(p.schemes.iter().any(|s| !i.schemes.contains(s)), 14, "schemes-kept")
+        .or_else(|| refuse_if(weakened(p.immutables, i.immutables), 14, "immutables"))
+}
+
+/// `object_diff`: a policy attribute the lock recorded that reads otherwise (or not at all), or
+/// other immutables.
+fn object_changed(p: &MRealisation, i: &Input) -> bool {
+    (p.policy.sign != Flag::Unset && i.policy.sign != p.policy.sign)
+        || (p.policy.decrypt != Flag::Unset && i.policy.decrypt != p.policy.decrypt)
+        || p.immutables != i.immutables
+}
+
+/// The rules against the realisation the lock records for this spec on this token.
+fn against_realisation(p: &MRealisation, i: &Input) -> Refusal {
+    let update = i.write == MWrite::Record;
+    refuse_if(!update && p.spec_digest != i.digest, 14, "spec")
+        .or_else(|| no_downgrade(p, i))
+        .or_else(|| refuse_if(!update && object_changed(p, i), 14, "attributes"))
+}
+
+/// `compare_ids`: material links only through a shared scheme, never overrides a locked ID, and a
+/// clean compare needs the realisation recorded.
+fn compare_ids(l: &MLock, i: &Input) -> Refusal {
+    let update = i.write == MWrite::Record;
+    let locked = l.locked_ids(object_of(i.spec));
+    let has_locked = locked.is_some_and(|ids| !ids.is_empty());
+    let shared: Vec<&String> =
+        i.schemes.iter().filter(|s| locked.is_some_and(|ids| ids.contains_key(s.as_str()))).collect();
+    if has_locked && shared.is_empty() {
+        Some((14, "shared-scheme"))
+    } else if shared.iter().any(|s| locked.unwrap()[s.as_str()] != i.material) {
+        Some((10, "mismatch"))
+    } else if !update && shared.is_empty() {
+        Some((18, "first-use"))
+    } else if !update && l.realisation(i.spec, i.token).is_none() {
+        Some((14, "realised"))
+    } else {
+        None
+    }
+}
+
+/// `compare`, in the order that decides the exit code.
+fn model_compare(l: &MLock, i: &Input) -> Refusal {
+    let object = object_of(i.spec);
+    let type_changed = l.objects.get(object).is_some_and(|o| o.typ != type_of(object, i.curve));
+    refuse_if(type_changed, 14, "type")
+        .or_else(|| l.realisation(i.spec, i.token).and_then(|p| against_realisation(p, i)))
+        .or_else(|| compare_ids(l, i))
+}
+
+/// `record`'s refusal: the same material under a second name of the same class.
+fn second_name(l: &MLock, i: &Input) -> Refusal {
+    let object = object_of(i.spec);
+    let other = l.objects.iter().any(|(o, entry)| {
+        o != object
+            && is_secret(o) == is_secret(object)
+            && i.schemes.iter().any(|s| entry.ids.get(s) == Some(&i.material))
+    });
+    refuse_if(other, 14, "one-name")
+}
+
+/// `record`: fill the object's gaps (type, label, IDs; never an ID it has) and replace this
+/// realisation.
+fn recorded(l: &MLock, i: &Input) -> MLock {
+    let object = object_of(i.spec);
+    let mut next = l.clone();
+    let entry = next.objects.entry(object.to_owned()).or_insert_with(|| MObject {
+        typ: type_of(object, i.curve).to_owned(),
+        ids: BTreeMap::new(),
+        labelled: false,
+    });
+    for s in &i.schemes {
+        entry.ids.entry(s.clone()).or_insert(i.material);
+    }
+    entry.labelled |= is_secret(object);
+    let realisation = MRealisation {
+        object: object.to_owned(),
+        mode: i.mode,
+        binding: i.binding,
+        schemes: i.schemes.clone(),
+        attestation: i.attestation,
+        policy: i.policy,
+        immutables: i.immutables,
+        spec_digest: i.digest,
+    };
+    next.realisations.entry(i.spec.to_owned()).or_default().insert(i.token.to_owned(), realisation);
+    next
+}
+
+/// `reconcile`: the lock after the run, its verdict, and the rule that decided it.
+fn model_reconcile(l: &MLock, i: &Input) -> Compared {
+    if let Some((code, rule)) = model_compare(l, i) {
+        return Compared { lock: l.clone(), verdict: Verdict::Exit(code), rule };
+    }
+    if i.write == MWrite::Compare {
+        return Compared { lock: l.clone(), verdict: Verdict::Ok(false), rule: "compared" };
+    }
+    if let Some((code, rule)) = second_name(l, i) {
+        return Compared { lock: l.clone(), verdict: Verdict::Exit(code), rule };
+    }
+    let written = recorded(l, i);
+    let changed = written != *l;
+    Compared { lock: written, verdict: Verdict::Ok(changed), rule: if changed { "recorded" } else { "unchanged" } }
+}
+
+/// Checks all 7 lock safety invariants (`docs/LOCK.md`, `docs/DESIGN.md`) after one model step.
+fn assert_invariants(before: &MLock, input: &Input, after: &Compared) {
+    let lock = &after.lock;
+    // 1. onlyAWriteWrites: a failed run, and any compare, leaves the lock as it was.
+    if !after.verdict.is_ok() || input.write == MWrite::Compare {
+        assert_eq!(lock, before, "onlyAWriteWrites violated on {input:?}");
+    }
+    // 2. neverOverwritten: no run overwrites a locked ID or type, or drops an object or a label.
+    for (o, prev) in &before.objects {
+        let cur = lock.objects.get(o).unwrap_or_else(|| panic!("neverOverwritten: dropped object {o}"));
+        assert_eq!(cur.typ, prev.typ, "neverOverwritten: type changed for {o}");
+        assert!(!prev.labelled || cur.labelled, "neverOverwritten: label dropped for {o}");
+        for (s, id) in &prev.ids {
+            assert_eq!(cur.ids.get(s), Some(id), "neverOverwritten: ID {o}/{s} changed");
+        }
+    }
+    // 3. oneMaterialPerObject: an object's IDs are all of one material.
+    for (o, entry) in &lock.objects {
+        let first = entry.ids.values().next();
+        assert!(entry.ids.values().all(|v| Some(v) == first), "oneMaterialPerObject: {o} has {:?}", entry.ids);
+    }
+    // 4. oneObjectPerMaterial: no two objects of a class share a scheme's ID.
+    for (o, a) in &lock.objects {
+        for (p, b) in &lock.objects {
+            if o != p && is_secret(o) == is_secret(p) {
+                for (s, v) in &a.ids {
+                    assert_ne!(b.ids.get(s), Some(v), "oneObjectPerMaterial: {o} and {p} share {s}={v}");
+                }
+            }
+        }
+    }
+    // 5. realisedSchemesAreLocked: every realisation's schemes are among its object's IDs.
+    for (s, by_tok) in &lock.realisations {
+        for (t, r) in by_tok {
+            let entry = lock
+                .objects
+                .get(&r.object)
+                .unwrap_or_else(|| panic!("realisedSchemesAreLocked: {s}/{t} missing object {}", r.object));
+            assert!(
+                r.schemes.iter().all(|sc| entry.ids.contains_key(sc)),
+                "realisedSchemesAreLocked: {s}/{t} has unlocked scheme"
+            );
+        }
+    }
+    // 6. neverDowngraded: a successful run never lowers what a recorded realisation proved.
+    if after.verdict.is_ok()
+        && let Some(p) = before.realisation(input.spec, input.token)
+    {
+        let n = lock.realisation(input.spec, input.token).expect("realisation vanished after ok step");
+        assert!(n.mode.rank() <= p.mode.rank(), "neverDowngraded: mode");
+        assert!(n.binding.rank() <= p.binding.rank(), "neverDowngraded: binding");
+        assert!(p.attestation == MAttestation::Unattested || n.attestation == p.attestation, "neverDowngraded: att");
+        assert!(p.schemes.is_subset(&n.schemes), "neverDowngraded: schemes");
+        assert!(!weakened(p.immutables, n.immutables), "neverDowngraded: immutables");
+    }
+    // 7. recordedComparesClean: what a write recorded compares clean, and writing it again
+    //    changes nothing.
+    if input.write == MWrite::Record && after.verdict.is_ok() {
+        let compare_input = Input { write: MWrite::Compare, ..input.clone() };
+        assert_eq!(
+            model_reconcile(lock, &compare_input),
+            Compared { lock: lock.clone(), verdict: Verdict::Ok(false), rule: "compared" },
+            "recordedComparesClean (compare)"
+        );
+        assert_eq!(
+            model_reconcile(lock, input),
+            Compared { lock: lock.clone(), verdict: Verdict::Ok(false), rule: "unchanged" },
+            "recordedComparesClean (idempotent record)"
+        );
+    }
+}
+
 /// Returns the model's rule for the refusal `e` of `reconcile`, derived from the check that the
 /// error names. The rule is the lock check's name without its `lock.` prefix, `mismatch` for
 /// `identity.material`, and `first-use` for a `FirstUse` error, which names no check. A refusal by
 /// a check that the model leaves out, by a check that is not a lock check, or by no check returns
 /// an error. So a refusal that the model does not have fails the step, instead of being counted as
-/// one of the model's rules. The message markers that this function replaced matched the first part
-/// of a message and ignored a suffix, so they reported a different rule for a message that extended
-/// another rule's message.
-fn model_rule(e: &KmError) -> quint_connect::Result<&'static str> {
+/// one of the model's rules.
+fn model_rule(e: &KmError) -> anyhow::Result<&'static str> {
     if let KmError::FirstUse { .. } = e {
         return Ok("first-use");
     }
@@ -214,16 +575,6 @@ fn model_rule(e: &KmError) -> quint_connect::Result<&'static str> {
         Some(c) => c.name().strip_prefix("lock.").ok_or_else(|| anyhow::anyhow!("{e}: the check {c} is no lock check")),
         None => anyhow::bail!("{e}: no check of the model"),
     }
-}
-
-/// Returns the rules that can decide a run of the model: the names with which the model's
-/// `decidedBy` witnesses compare `rule`.
-fn model_rules() -> BTreeSet<String> {
-    let spec = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/spec/lock.qnt")).unwrap();
-    spec.lines()
-        .filter_map(|l| l.trim().strip_prefix("val decidedBy")?.split_once("rule == \"")?.1.strip_suffix('"'))
-        .map(str::to_owned)
-        .collect()
 }
 
 // These functions convert the model's numbers to the digests that the Rust code uses, and back.
@@ -245,7 +596,7 @@ fn attestation_id(n: i64) -> id::Sri {
 }
 
 /// Returns the model number whose digest is `digest`.
-fn number(digest: &id::Sri, of: impl Fn(i64) -> id::Sri, what: &str) -> quint_connect::Result<i64> {
+fn number(digest: &id::Sri, of: impl Fn(i64) -> id::Sri, what: &str) -> anyhow::Result<i64> {
     NUMBERS.into_iter().find(|n| of(*n) == *digest).ok_or_else(|| anyhow::anyhow!("{what} {digest} is no model value"))
 }
 
@@ -267,9 +618,9 @@ fn unflag(f: Flag) -> Option<bool> {
 
 /// A realisation as the lock writes it: the serialized fields of `LockRealisation`, because the
 /// projection reads what a keys.lock file holds. Every field is named here, including the fields
-/// that the model leaves out (the header of lock.qnt lists them: the locator and the observations).
-/// So a field that is added to the lock fails here until the model or this projection handles it,
-/// and the field is never ignored without a decision.
+/// that the model leaves out (the locator and the observations). So a field that is added to the
+/// lock fails here until the model or this projection handles it, and the field is never ignored
+/// without a decision.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[expect(dead_code, reason = "the fields the model leaves out are named only to be refused when new")]
@@ -300,7 +651,7 @@ struct Written {
 /// Fails when a lock or a lock object has a field that is not in `named`. `named` lists the
 /// fields that the projection reads or that it leaves out with the model (`observations`). Any
 /// other field is one for which no decision has been made.
-fn only_named(what: &str, value: &impl serde::Serialize, named: &[&str]) -> quint_connect::Result {
+fn only_named(what: &str, value: &impl serde::Serialize, named: &[&str]) -> anyhow::Result<()> {
     let value = serde_json::to_value(value)?;
     let unknown: Vec<&String> = value
         .as_object()
@@ -319,9 +670,7 @@ struct Mbt {
     types: Vec<(String, ObjectCfg)>,
     lock: Lock,
     verdict: Verdict,
-    rule: String,
-    /// Every rule that decided a replayed step. The test compares this set with the model's rules.
-    seen: Rc<RefCell<BTreeSet<String>>>,
+    rule: &'static str,
 }
 
 impl Default for Mbt {
@@ -333,75 +682,14 @@ impl Default for Mbt {
         let mut types: Vec<(String, ObjectCfg)> =
             configs.iter().map(|(c, cfg)| ((*c).to_owned(), cfg.object("k").unwrap().cfg().clone())).collect();
         types.push(("aes".into(), configs["secp256r1"].object("aes").unwrap().cfg().clone()));
-        Mbt {
-            configs,
-            types,
-            lock: empty_lock(),
-            verdict: Verdict::Ok(false),
-            rule: String::new(),
-            seen: Rc::default(),
-        }
-    }
-}
-
-/// The values that the model chose for one `realise` step.
-struct Input {
-    target: (String, String),
-    write: MWrite,
-    curve: String,
-    material: i64,
-    schemes: BTreeSet<String>,
-    mode: MMode,
-    binding: MBinding,
-    attestation: MAttestation,
-    policy: MPolicy,
-    immutables: MImmutables,
-    digest: i64,
-}
-
-impl Driver for Mbt {
-    type State = Compared;
-
-    fn step(&mut self, step: &Step) -> quint_connect::Result {
-        switch!(step {
-            init => {
-                self.lock = empty_lock();
-                self.verdict = Verdict::Ok(false);
-                self.rule = String::new();
-            },
-            realise(
-                target: (String, String),
-                write: MWrite,
-                curve: String,
-                material: i64,
-                schemes: BTreeSet<String>,
-                mode: MMode,
-                binding: MBinding,
-                attestation: MAttestation,
-                policy: MPolicy,
-                immutables: MImmutables,
-                digest: i64
-            ) => self.realise(&Input {
-                target,
-                write,
-                curve,
-                material,
-                schemes,
-                mode,
-                binding,
-                attestation,
-                policy,
-                immutables,
-                digest,
-            })?
-        })
+        Mbt { configs, types, lock: empty_lock(), verdict: Verdict::Ok(false), rule: "" }
     }
 }
 
 impl Mbt {
-    fn realise(&mut self, i: &Input) -> quint_connect::Result {
-        let cfg = self.configs.get(i.curve.as_str()).ok_or_else(|| anyhow::anyhow!("no curve {}", i.curve))?;
-        let t = Target::new(cfg, &i.target.0, &i.target.1)?;
+    fn realise(&mut self, i: &Input) -> anyhow::Result<()> {
+        let cfg = self.configs.get(i.curve).ok_or_else(|| anyhow::anyhow!("no curve {}", i.curve))?;
+        let t = Target::new(cfg, i.spec, i.token)?;
         let binding = match i.binding {
             MBinding::Unbound => None,
             MBinding::PopSign => Some(Binding::PopSign),
@@ -453,8 +741,7 @@ impl Mbt {
             MWrite::Compare => LockWrite::Compare,
             MWrite::Record => LockWrite::Record,
         };
-        let rule;
-        (self.verdict, rule) = match reconcile(&t, &r, &mut self.lock, &facts(), write, &mut Notes::default()) {
+        (self.verdict, self.rule) = match reconcile(&t, &r, &mut self.lock, &facts(), write, &mut Notes::default()) {
             Ok(changed) => (
                 Verdict::Ok(changed),
                 match (write, changed) {
@@ -465,8 +752,6 @@ impl Mbt {
             ),
             Err(e) => (Verdict::Exit(e.exit_code().into()), model_rule(&e)?),
         };
-        rule.clone_into(&mut self.rule);
-        self.seen.borrow_mut().insert(self.rule.clone());
         // The lock that the run left must load, so that the lock's invariants hold after every
         // write.
         parse_lock(&toml::to_string(&self.lock)?, Path::new("keys.lock"))
@@ -475,20 +760,19 @@ impl Mbt {
     }
 
     /// Returns the model's name for an object type.
-    fn type_name(&self, t: &ObjectCfg) -> quint_connect::Result<String> {
+    fn type_name(&self, t: &ObjectCfg) -> anyhow::Result<String> {
         self.types
             .iter()
             .find(|(_, ty)| ty == t)
             .map(|(n, _)| n.clone())
             .ok_or_else(|| anyhow::anyhow!("object type {t} is no model type"))
     }
-}
 
-impl State<Mbt> for Compared {
-    fn from_driver(d: &Mbt) -> quint_connect::Result<Self> {
-        only_named("the lock", &d.lock, &["version", "objects", "realisations", "observations"])?;
+    /// Projects the real `Lock`, verdict, and deciding rule into the model's [`Compared`] type.
+    fn project(&self) -> anyhow::Result<Compared> {
+        only_named("the lock", &self.lock, &["version", "objects", "realisations", "observations"])?;
         let mut objects = BTreeMap::new();
-        for (name, o) in &d.lock.objects {
+        for (name, o) in &self.lock.objects {
             only_named(name, o, &["commitmentLabel", "type", "ids", "pairs", "publicKey"])?;
             anyhow::ensure!(o.pairs.is_empty() && o.public_key.is_none(), "object '{name}' has pairs or a public key");
             let labelled = match o.commitment_label.as_deref() {
@@ -497,16 +781,16 @@ impl State<Mbt> for Compared {
                 Some(other) => anyhow::bail!("object '{name}' has the commitment label {other:?}"),
             };
             let typ =
-                d.type_name(o.object_type.as_ref().ok_or_else(|| anyhow::anyhow!("object '{name}' has no type"))?)?;
+                self.type_name(o.object_type.as_ref().ok_or_else(|| anyhow::anyhow!("object '{name}' has no type"))?)?;
             let ids = o
                 .ids
                 .iter()
                 .map(|(s, v)| Ok((s.name().to_owned(), number(v, |m| material_id(m, s.name()), "ID")?)))
-                .collect::<quint_connect::Result<_>>()?;
+                .collect::<anyhow::Result<_>>()?;
             objects.insert(name.clone(), MObject { typ, ids, labelled });
         }
         let mut realisations: BTreeMap<String, BTreeMap<String, MRealisation>> = BTreeMap::new();
-        for (spec, by_token) in &d.lock.realisations {
+        for (spec, by_token) in &self.lock.realisations {
             for (token, r) in by_token {
                 let w: Written = serde_json::from_value(serde_json::to_value(r)?)?;
                 anyhow::ensure!(
@@ -558,39 +842,171 @@ impl State<Mbt> for Compared {
                 realisations.entry(spec.clone()).or_default().insert(token.clone(), realisation);
             }
         }
-        Ok(Compared { lock: MLock { objects, realisations }, verdict: d.verdict, rule: d.rule.clone() })
+        Ok(Compared { lock: MLock { objects, realisations }, verdict: self.verdict, rule: self.rule })
     }
 }
 
-/// Replays simulated traces of the model against `reconcile`. The seed is fixed, so the check phase
-/// replays the same traces in every build. The replay must reach every rule that the model's
-/// witnesses name. `checks.quint` counts the rules on its own, larger sample, and that count says
-/// nothing about these 500 traces. The `#[quint_run]` attribute expands to this call of
-/// quint-connect's `runner` (which is doc-hidden; version 0.1.2, pinned by Cargo.lock). The call is
-/// written out here so that the test can read what the driver saw after the run ends.
+// Proptest trace generator matching the single-field-drift / all / none action distribution.
+
+fn flag_strategy() -> impl Strategy<Value = Flag> {
+    prop_oneof![Just(Flag::Unset), Just(Flag::Yes), Just(Flag::No)]
+}
+
+fn attestation_strategy() -> impl Strategy<Value = MAttestation> {
+    prop_oneof![
+        Just(MAttestation::Unattested),
+        (1_i64..=2, 1_i64..=2).prop_map(|(anchor, id)| MAttestation::Attested { anchor, id }),
+    ]
+}
+
+fn change_strategy() -> impl Strategy<Value = Change> {
+    prop_oneof![
+        Just(Change::All),
+        Just(Change::None),
+        Just(Change::Curve),
+        Just(Change::Material),
+        Just(Change::Schemes),
+        Just(Change::Mode),
+        Just(Change::Binding),
+        Just(Change::Attestation),
+        Just(Change::Policy),
+        Just(Change::Immutables),
+        Just(Change::SpecDigest),
+    ]
+}
+
+fn raw_step_strategy() -> impl Strategy<Value = RawStep> {
+    (
+        0..TARGETS.len(),
+        change_strategy(),
+        prop_oneof![Just(MWrite::Compare), Just(MWrite::Record)],
+        0..CURVES.len(),
+        1_i64..=2,
+        1_u8..=15,
+        any::<bool>(),
+        0_usize..3,
+        attestation_strategy(),
+        (flag_strategy(), flag_strategy()).prop_map(|(sign, decrypt)| MPolicy { sign, decrypt }),
+        (flag_strategy(), flag_strategy(), flag_strategy()).prop_map(|(local, never_extractable, always_sensitive)| {
+            MImmutables { local, never_extractable, always_sensitive }
+        }),
+        1_i64..=2,
+    )
+        .prop_map(
+            |(
+                target_idx,
+                change,
+                write,
+                curve_idx,
+                material,
+                aes_scheme_mask,
+                aes_mode_wrap,
+                ec_binding_idx,
+                ec_attestation,
+                policy,
+                immutables,
+                digest,
+            )| RawStep {
+                target_idx,
+                change,
+                write,
+                curve_idx,
+                material,
+                aes_scheme_mask,
+                aes_mode_wrap,
+                ec_binding_idx,
+                ec_attestation,
+                policy,
+                immutables,
+                digest,
+            },
+        )
+}
+
+fn materialize_step(raw: &RawStep, last_seen: &BTreeMap<(&'static str, &'static str), Input>) -> Input {
+    let (spec, token) = TARGETS[raw.target_idx];
+    let object = object_of(spec);
+    let secret = is_secret(object);
+    let last = last_seen.get(&(spec, token));
+    let free = |want: Change| {
+        last.is_none()
+            || matches!(raw.change, Change::All)
+            || std::mem::discriminant(&raw.change) == std::mem::discriminant(&want)
+    };
+    let fresh_schemes = || -> BTreeSet<String> {
+        if secret {
+            AES_SCHEMES
+                .iter()
+                .enumerate()
+                .filter(|(bit, _)| (raw.aes_scheme_mask & (1 << bit)) != 0)
+                .map(|(_, s)| (*s).to_owned())
+                .collect()
+        } else {
+            ["rfc7093m4".to_owned()].into()
+        }
+    };
+    let fresh_mode =
+        if secret { if raw.aes_mode_wrap { MMode::WrapRebind } else { MMode::Commitment } } else { MMode::Direct };
+    let fresh_binding = if secret {
+        MBinding::Unbound
+    } else {
+        [MBinding::PopSign, MBinding::PopEcdh, MBinding::TokenAsserted][raw.ec_binding_idx]
+    };
+    let fresh_attestation = if secret { MAttestation::Unattested } else { raw.ec_attestation };
+
+    Input {
+        spec,
+        token,
+        write: raw.write,
+        curve: if free(Change::Curve) { CURVES[raw.curve_idx] } else { last.unwrap().curve },
+        material: if free(Change::Material) { raw.material } else { last.unwrap().material },
+        schemes: if free(Change::Schemes) { fresh_schemes() } else { last.unwrap().schemes.clone() },
+        mode: if free(Change::Mode) { fresh_mode } else { last.unwrap().mode },
+        binding: if free(Change::Binding) { fresh_binding } else { last.unwrap().binding },
+        attestation: if free(Change::Attestation) { fresh_attestation } else { last.unwrap().attestation },
+        policy: if free(Change::Policy) { raw.policy } else { last.unwrap().policy },
+        immutables: if free(Change::Immutables) { raw.immutables } else { last.unwrap().immutables },
+        digest: if free(Change::SpecDigest) { raw.digest } else { last.unwrap().digest },
+    }
+}
+
+/// Replays 1,000 deterministic 12-step traces against both the pure-Rust reference model and the
+/// real `reconcile`. The seed is fixed, so every build replays the same traces. After each step,
+/// all 7 model invariants must hold, the projected lock / verdict / deciding rule from `reconcile`
+/// must equal the model's, and the serialized lock must reload cleanly. Across the run, every rule
+/// in [`MODEL_RULES`] must be reached.
 #[test]
 fn reconcile_refines_the_lock_model() {
-    let seen = Rc::default();
-    let driver = Mbt { seen: Rc::clone(&seen), ..Mbt::default() };
-    let config = quint_connect::runner::Config {
-        test_name: "reconcile_refines_the_lock_model".into(),
-        gen_config: quint_connect::runner::RunConfig {
-            spec: "spec/lock.qnt".into(),
-            main: None,
-            init: None,
-            step: None,
-            max_samples: Some(500),
-            max_steps: Some(12),
-            seed: "0x1".into(),
-        },
-    };
-    if let Err(e) = quint_connect::runner::run_test(driver, config) {
-        panic!("{e}");
-    }
-    let rules = model_rules();
-    assert_eq!(rules.len(), 18, "the witnesses the scan reads: {rules:?}");
+    let seen = RefCell::new(BTreeSet::new());
+    let trace_strategy = prop::collection::vec(raw_step_strategy(), 12);
+    let mut runner = TestRunner::new_with_rng(
+        ProptestConfig { cases: 1000, failure_persistence: None, ..ProptestConfig::default() },
+        TestRng::from_seed(RngAlgorithm::ChaCha, &[1; 32]),
+    );
+    runner
+        .run(&trace_strategy, |steps| {
+            let mut mbt = Mbt::default();
+            let mut model_lock = MLock::default();
+            let mut last_seen = BTreeMap::new();
+            for (step_idx, raw) in steps.iter().enumerate() {
+                let input = materialize_step(raw, &last_seen);
+                let expected = model_reconcile(&model_lock, &input);
+                assert_invariants(&model_lock, &input, &expected);
+                model_lock = expected.lock.clone();
+                last_seen.insert((input.spec, input.token), input.clone());
+
+                mbt.realise(&input).unwrap_or_else(|e| panic!("step {step_idx} ({input:?}): {e}"));
+                let actual = mbt.project().unwrap_or_else(|e| panic!("step {step_idx} projection: {e}"));
+                prop_assert_eq!(actual, expected, "step {} ({:?})", step_idx, input);
+                seen.borrow_mut().insert(mbt.rule);
+            }
+            Ok(())
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(MODEL_RULES.len(), 18, "the modelled rules: {MODEL_RULES:?}");
     let seen = seen.borrow();
-    let missed: Vec<&String> = rules.iter().filter(|r| !seen.contains(*r)).collect();
+    let missed: Vec<&&str> = MODEL_RULES.iter().filter(|r| !seen.contains(*r)).collect();
     assert!(missed.is_empty(), "rules no replayed trace reaches: {missed:?}");
 }
 
@@ -598,13 +1014,14 @@ fn reconcile_refines_the_lock_model() {
 /// the model or listed in `LEFT_OUT` with its reason, and never both. Every rule with which the
 /// model refuses is a lock check, `identity.material` or `FirstUse`. That every check that
 /// `reconcile.rs` names is a lock check or `identity.material`, so that each refusal of `reconcile`
-/// maps to the model through its check, is checks.source-lint's (`cargo xtask tidy`). A refusal that the model leaves out fails the replay and is
-/// never counted as a modelled rule. For example, when a second spec of one token object records
-/// the object with less than the first spec established, the refusal names `lock.same-object`,
-/// although its message ends with the message of the rule that it extends.
+/// maps to the model through its check, is checks.source-lint's (`cargo xtask tidy`). A refusal
+/// that the model leaves out fails the replay and is never counted as a modelled rule. For example,
+/// when a second spec of one token object records the object with less than the first spec
+/// established, the refusal names `lock.same-object`, although its message ends with the message
+/// of the rule that it extends.
 #[test]
 fn every_lock_rule_is_modelled_or_left_out() {
-    let modelled = model_rules();
+    let modelled: BTreeSet<&str> = MODEL_RULES.into_iter().collect();
     let left_out: Vec<Check> = LEFT_OUT.iter().map(|(c, _)| *c).collect();
     let lock_checks: Vec<Check> = Check::ALL.iter().copied().filter(|c| c.name().starts_with("lock.")).collect();
     let mut wrong = Vec::new();
@@ -612,8 +1029,8 @@ fn every_lock_rule_is_modelled_or_left_out() {
         let rule = c.name().trim_start_matches("lock.");
         match (modelled.contains(rule), left_out.contains(c)) {
             (true, false) | (false, true) => {}
-            (false, false) => wrong.push(format!("{c} is no rule of lock.qnt and not in LEFT_OUT")),
-            (true, true) => wrong.push(format!("{c} is a rule of lock.qnt and in LEFT_OUT")),
+            (false, false) => wrong.push(format!("{c} is no rule of lock_mbt and not in LEFT_OUT")),
+            (true, true) => wrong.push(format!("{c} is a rule of lock_mbt and in LEFT_OUT")),
         }
     }
     for (c, why) in &LEFT_OUT {
@@ -622,7 +1039,7 @@ fn every_lock_rule_is_modelled_or_left_out() {
         }
     }
     for rule in &modelled {
-        let verdict = ["compared", "recorded", "unchanged", "mismatch", "first-use"].contains(&rule.as_str());
+        let verdict = ["compared", "recorded", "unchanged", "mismatch", "first-use"].contains(rule);
         if !verdict && !lock_checks.iter().any(|c| c.name() == format!("lock.{rule}")) {
             wrong.push(format!("the model's rule {rule} is no lock check"));
         }
@@ -640,11 +1057,12 @@ fn every_lock_rule_is_modelled_or_left_out() {
                tokens.t1 = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\" }\n";
         *cfg = parse_config_with(&text, Path::new("keys.toml"), &|_| None).unwrap();
     }
-    let realise = |mbt: &mut Mbt, spec: &str, attestation| {
+    let realise = |mbt: &mut Mbt, spec: &'static str, attestation| {
         mbt.realise(&Input {
-            target: (spec.into(), "t1".into()),
+            spec,
+            token: "t1",
             write: MWrite::Record,
-            curve: CURVES[0].into(),
+            curve: CURVES[0],
             material: 1,
             schemes: ["rfc7093m4".to_owned()].into(),
             mode: MMode::Direct,

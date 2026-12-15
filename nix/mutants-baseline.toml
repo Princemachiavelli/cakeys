@@ -7,7 +7,7 @@
 # that is no longer a survivor. `--write` removes entries, never adds them, and never raises `max`.
 #
 #   ["crates/core/src/reconcile.rs"]
-#   "replace == with != in compare" = "a changed locator: lock.qnt leaves locators out"
+#   "replace == with != in compare" = "a changed locator: lock_mbt leaves locators out"
 #   "replace record -> Result<()> with Ok(())" = { why = "seeded 2026-12-07", reviewed = false }
 #
 # `enforce = false` is report mode: the gate prints what would fail and exits 0. The gate stays
