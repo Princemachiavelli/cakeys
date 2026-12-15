@@ -111,13 +111,9 @@ pub(crate) fn side_from_transport(t: &Transport, registry: &Registry) -> Option<
 
 /// Returns the attributes that `sealed::import` drops from a target's unwrap template, as the
 /// module profile lists them (docs/CAMIGRATE.md D6). For `SoftHSM`, this is `CKA_VALUE_LEN`.
+/// [`side_of`] uses it for a [`Side`] too.
 #[must_use]
-pub(crate) fn unwrap_refusals(tok: &Token) -> Vec<String> {
-    refusals_of(tok.profiles.module.as_ref())
-}
-
-/// Returns the [`unwrap_refusals`] of a module profile. [`side_of`] uses it for a [`Side`] too.
-fn refusals_of(module: Option<&Profile>) -> Vec<String> {
+pub(crate) fn refusals_of(module: Option<&Profile>) -> Vec<String> {
     let mut out: Vec<String> = module.iter().flat_map(|p| p.unwrap_refuse().into_iter().flatten()).collect();
     out.sort_unstable();
     out.dedup();
@@ -1109,5 +1105,32 @@ mod tests {
         let out = source_refusal(&Method::Pkcs12, cakeys_core::migrate::Exposure::File, &side(&kwp), &registry);
         assert!(out.is_err_and(|why| why.contains("asked refuses")));
         assert_eq!(*asked.lock().unwrap(), ["HostKek"]);
+    }
+
+    /// `refusals_of` collects the attributes a module profile refuses in an unwrap template and
+    /// ignores attributes the profile accepts.
+    #[test]
+    fn refusals_of_collects_and_deduplicates_unwrap_refusals() {
+        assert_eq!(refusals_of(None), Vec::<String>::new());
+        let refused = Profile::from_toml(
+            r#"
+            profile = "test/1"
+            mode = "observed"
+            [capabilities."unwrap.template.CKA_VALUE_LEN"]
+            answer = "no"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(refusals_of(Some(&refused)), ["CKA_VALUE_LEN"]);
+        let accepted = Profile::from_toml(
+            r#"
+            profile = "test/2"
+            mode = "observed"
+            [capabilities."unwrap.template.CKA_VALUE_LEN"]
+            answer = "yes"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(refusals_of(Some(&accepted)), Vec::<String>::new());
     }
 }
