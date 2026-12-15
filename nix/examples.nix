@@ -40,7 +40,7 @@ let
   # The secure-boot build, evaluated only: building it needs the host's TPM. Its lock is the
   # host's own, which this repository has no host to record: an empty version-1 lock stands in,
   # so the evaluated check is the one a deployment runs, `--lock` included. A fixture file, not
-  # `builtins.toFile`, to avoid a possible DetSys Nix parallel-eval issue (checks.nix, `lib`).
+  # `builtins.toFile`, to avoid a possible DetSys Nix parallel-eval issue (nix/tests/lib.nix).
   signed = import ../examples/secure-boot/sign.nix {
     inherit pkgs;
     cakeys = self;

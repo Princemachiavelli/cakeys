@@ -195,19 +195,47 @@ fn paths(files: Vec<ListedFile>) -> BTreeSet<String> {
     files.into_iter().map(|f| f.path).collect()
 }
 
+/// Compiles a supported scope/exclude glob pattern into an anchored regular expression matching
+/// workspace-relative POSIX paths.
+///
+/// Only exact paths (no glob metacharacters) and recursive `dir/**/*.rs` patterns are accepted,
+/// because `globset` (used by `cargo-mutants`) may interpret other forms such as bare `*` across
+/// path separators differently.
+fn glob_regex(pattern: &str) -> Result<regex::Regex, Unreadable> {
+    let has_meta = |s: &str| s.chars().any(|c| matches!(c, '*' | '?' | '[' | ']' | '{' | '}'));
+    let re = if let Some(prefix) = pattern.strip_suffix("/**/*.rs") {
+        if has_meta(prefix) {
+            return Err(Unreadable(format!("glob {pattern:?}: unsupported metacharacters in prefix")));
+        }
+        format!("^{}/(?:.*/)?[^/]*\\.rs$", regex::escape(prefix))
+    } else if !has_meta(pattern) {
+        format!("^{}$", regex::escape(pattern))
+    } else {
+        return Err(Unreadable(format!(
+            "glob {pattern:?}: unsupported pattern form (use an exact path or `<dir>/**/*.rs`)"
+        )));
+    };
+    regex::Regex::new(&re).map_err(|e| Unreadable(format!("glob {pattern:?}: {e}")))
+}
+
 /// What cargo-mutants lists for the workspace and each scope.
+///
+/// Queries `cargo mutants --list-files` twice for the whole workspace (with and without config)
+/// and matches every exclude glob and scope pattern in-process, instead of spawning a subprocess
+/// per pattern. Scopes with a `re` filter still call `cargo mutants --list` once to obtain exact
+/// mutant names.
 fn list(root: &Path, tiers: &Tiers, config: &Config) -> Result<Listing, Unreadable> {
     let every: Vec<ListedFile> = cargo_mutants(root, &["--no-config", "--workspace", "--list-files"])?;
     let members: BTreeSet<String> = every.iter().map(|f| f.package.clone()).collect();
     let mut listing = Listing {
         mutated: paths(cargo_mutants(root, &["--workspace", "--list-files"])?),
-        every: paths(every),
+        every: every.iter().map(|f| f.path.clone()).collect(),
         ..Listing::default()
     };
     for glob in &config.exclude_globs {
-        let matched: Vec<ListedFile> =
-            cargo_mutants(root, &["--no-config", "--workspace", "--list-files", "--file", glob])?;
-        listing.globs.push((glob.clone(), matched.len()));
+        let re = glob_regex(glob)?;
+        let count = every.iter().filter(|f| re.is_match(&f.path)).count();
+        listing.globs.push((glob.clone(), count));
     }
     for (tier, scopes) in [("unit", &tiers.unit), ("tokens", &tiers.tokens)] {
         for scope in scopes {
@@ -218,11 +246,13 @@ fn list(root: &Path, tiers: &Tiers, config: &Config) -> Result<Listing, Unreadab
             };
             if s.member {
                 for pattern in &scope.files {
-                    let matched = cargo_mutants(
-                        root,
-                        &["--no-config", "--package", &scope.package, "--list-files", "--file", pattern],
-                    )?;
-                    s.patterns.push((pattern.clone(), paths(matched)));
+                    let re = glob_regex(pattern)?;
+                    let matched: BTreeSet<String> = every
+                        .iter()
+                        .filter(|f| f.package == scope.package && re.is_match(&f.path))
+                        .map(|f| f.path.clone())
+                        .collect();
+                    s.patterns.push((pattern.clone(), matched));
                 }
                 if let Some(re) = &scope.re {
                     let mut args = vec!["--no-config", "--package", scope.package.as_str(), "--list"];
@@ -346,6 +376,23 @@ mod tests {
     fn alternatives_split_outside_groups_and_escapes() {
         assert_eq!(alternatives("a|(b|c)|d\\|e"), ["a", "(b|c)", "d\\|e"]);
         assert_eq!(alternatives("one"), ["one"]);
+    }
+
+    #[test]
+    fn glob_regex_matches_exact_and_recursive_rs_and_refuses_other_forms() {
+        let rec = glob_regex("crates/core/src/**/*.rs").unwrap();
+        assert!(rec.is_match("crates/core/src/lib.rs"));
+        assert!(rec.is_match("crates/core/src/id/spki.rs"));
+        assert!(rec.is_match("crates/core/src/a/b/c.rs"));
+        assert!(!rec.is_match("crates/core/src/lib.toml"));
+
+        let exact = glob_regex("crates/pkcs11/src/provider.rs").unwrap();
+        assert!(exact.is_match("crates/pkcs11/src/provider.rs"));
+        assert!(!exact.is_match("crates/pkcs11/src/provider_rs"));
+
+        for bad in ["crates/core/src/*.rs", "crates/*/src/**/*.rs", "crates/core/src/?.rs", "crates/{a,b}.rs"] {
+            assert!(glob_regex(bad).is_err(), "expected {bad:?} to be refused");
+        }
     }
 
     #[test]

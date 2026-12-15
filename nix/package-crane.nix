@@ -591,12 +591,11 @@ craneLib.buildPackage (
           inherit tokens;
         };
       # The gate's runs (.github/workflows/mutants.yml, scripts/mutants-diff.sh): `mutantsTier
-      # { tier; diff ? null; shard ? null; iterate ? …; }` above; `mutantsDiff` is it over a diff,
-      # which a pull request's job hands in as a path:
+      # { tier; diff ? null; shard ? null; iterate ? …; }` above. A pull request's job passes `diff`
+      # as a path:
       #   nix build --impure --expr \
-      #     "(builtins.getFlake \"git+file://$PWD\").packages.x86_64-linux.cakeys-crane.mutantsDiff { diff = builtins.path { path = \"$PWD/pr.diff\"; name = \"pr.diff\"; }; tier = \"unit\"; }"
+      #     "(builtins.getFlake \"git+file://$PWD\").packages.x86_64-linux.cakeys-crane.mutantsTier { diff = builtins.path { path = \"$PWD/pr.diff\"; name = \"pr.diff\"; }; tier = \"unit\"; }"
       inherit mutantsTier;
-      mutantsDiff = { diff, ... }@args: mutantsTier (args // { inherit diff; });
       # Coverage as data (docs/PLAN.md A1, docs/CAPROBE.md "Coverage"): the suites again with every
       # module behind a tracing p11-fault (nix/test-tokens.sh), then spec-coverage/cakeys.toml
       # regenerated from that trace, with the tests behind each used row (coverage-report.txt). A
