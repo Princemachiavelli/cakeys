@@ -19,8 +19,6 @@
 #   token tier's time per mutant: both passes over
 #   crates/pkcs11/src/token/policy.rs as if it were new, 67 mutants, the token pass in 2 shards.
 #
-# The gate is in report mode until the first sweep seeds the baseline (`enforce = false`): it
-# prints what would fail and passes, and the sweep uploads the seeded baseline to commit.
 # Every gate also writes missed.md, the survivors grouped by file and function with their baseline
 # status (`mutants-gate --missed`). A pull request's and a day's missed.md go into the
 # job summary. A sweep's is uploaded as the artifact `mutants-missed`, which a review starts from
@@ -49,7 +47,7 @@ permissions:
 
 concurrency:
   # A queued pull request (merge_group) has a ref of its own, so it never waits on a scheduled run.
-  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group' || inputs.run == 'pr') && github.ref || 'scheduled' }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group' || inputs.run == 'pr') && (github.event.pull_request.number || github.ref) || 'scheduled' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || inputs.run == 'pr' }}
 
 jobs:
@@ -161,34 +159,17 @@ jobs:
       TIER: unit
       SHARD: ${{ matrix.shard }}
     steps:
-      # The runner image's toolchains the build never uses: room for the Nix store.
-      - &free-disk
-        name: Free disk space
-        if: env.SKIP != 'true'
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - &checkout
         if: env.SKIP != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - &nix
+      - &setup-nix
         if: env.SKIP != 'true'
-        uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
+        uses: ./.github/actions/setup-nix
         with:
-          diagnostic-endpoint: ""
-      # What the run builds (not what cache.nixos.org serves), in the cakeys Cachix cache
-      # (checks.yml): the scheduled and manual sweeps and this repository's own pull requests write it;
-      # a fork's pull request has no token and only reads it.
-      - &cache
-        if: env.SKIP != 'true'
-        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
-        with:
-          name: cakeys
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          skipPush: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-          pushFilter: '(-mutants-[0-9]|-mutants-scopes|vm-test-run-|-coverage|-llvm-cov)'
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skip-push: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - &diff
         if: env.SKIP != 'true' && env.KIND != 'sweep'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -263,10 +244,8 @@ jobs:
       TIER: tokens-first
       SHARD: ${{ matrix.shard }}
     steps:
-      - *free-disk
       - *checkout
-      - *nix
-      - *cache
+      - *setup-nix
       - *diff
       - *build
       - *upload
@@ -286,10 +265,8 @@ jobs:
       TIER: tokens
       SHARD: ${{ matrix.shard }}
     steps:
-      - *free-disk
       - *checkout
-      - *nix
-      - *cache
+      - *setup-nix
       - *diff
       # Every shard of the first pass: what any of them caught, no shard of this tier tests.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -324,18 +301,18 @@ jobs:
         with:
           persist-credentials: false
       - &nix-gate
-        uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
+        uses: ./.github/actions/setup-nix
         with:
-          diagnostic-endpoint: ""
+          free-disk: "false"
+          skip-push: "true"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: report-tokens*
           path: ${{ runner.temp }}/reports
       - *gate
 
-  # The monthly sweep's gate over every shard of both tiers, its missed.md, the badge (the
-  # mutants caught, of the viable ones) and, while the baseline is in report mode, the seeded
-  # baseline.
+  # The monthly sweep's gate over every shard of both tiers, its missed.md, and the badge (the
+  # mutants caught, of the viable ones).
   sweep:
     needs: [plan, unit, tokens-first, tokens]
     if: needs.plan.outputs.kind == 'sweep'
@@ -376,21 +353,6 @@ jobs:
           path: ${{ runner.temp }}/badge/mutants.json
           if-no-files-found: error
           retention-days: 1
-      - name: Seed the baseline (report mode only)
-        id: seed
-        run: |
-          if grep -q '^enforce = false' nix/mutants-baseline.toml; then
-            cp nix/mutants-baseline.toml "$RUNNER_TEMP/mutants-baseline.toml"
-            nix run .#mutants-gate -- --mode sweep --seed --baseline "$RUNNER_TEMP/mutants-baseline.toml" "$RUNNER_TEMP"/reports/*
-            echo "seeded=true" >>"$GITHUB_OUTPUT"
-          fi
-      - if: steps.seed.outputs.seeded == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutants-baseline-seeded
-          path: ${{ runner.temp }}/mutants-baseline.toml
-          if-no-files-found: error
-          retention-days: 30
       - name: Verdict
         env:
           STATUS: ${{ steps.gate.outputs.status }}
@@ -406,51 +368,16 @@ jobs:
       SKIP: "false"
     steps:
       - *checkout
-      - *nix
-      - *cache
+      - *setup-nix
       - name: Nix library mutants
         run: nix run .#nix-mutants -- --jobs "$(nproc)"
 
-  # No checkout and no Nix: nothing of the repository runs next to the write token. The badge
-  # is the sweep's even when its gate fails: the number is right either way.
+  # The badge is the sweep's even when its gate fails: the number is right either way.
   publish-mutants:
     needs: [plan, sweep]
     if: ${{ !cancelled() && needs.plan.outputs.kind == 'sweep' && needs.sweep.outputs.badge == 'ready' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    uses: ./.github/workflows/_publish-badge.yml
     permissions:
       contents: write
-    env:
-      REPORT: mutants
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: badge-${{ env.REPORT }}
-          path: ${{ runner.temp }}/badge
-      # The branch is created by the first run. reports.yml's coverage may push between the fetch
-      # and the push: fetch again and retry.
-      - name: Push the badge
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          git init -q "$RUNNER_TEMP/badges"
-          cd "$RUNNER_TEMP/badges"
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git config http.https://github.com/.extraheader "$auth"
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          for attempt in 1 2 3 4 5; do
-            if git fetch -q --depth 1 origin badges; then
-              git checkout -q --detach FETCH_HEAD
-            else
-              git checkout -q --orphan "first-$attempt"
-            fi
-            cp "$RUNNER_TEMP/badge/$REPORT.json" "$REPORT.json"
-            git add "$REPORT.json"
-            git diff --cached --quiet && exit 0
-            git commit -q -m "$REPORT badge for $GITHUB_SHA"
-            git push -q origin HEAD:refs/heads/badges && exit 0
-            sleep $((attempt * 5))
-          done
-          exit 1
+    with:
+      report: mutants

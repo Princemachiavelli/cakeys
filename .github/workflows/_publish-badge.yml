@@ -1,0 +1,54 @@
+# Reusable badge publisher: no checkout and no Nix, so nothing of the repository runs next to the
+# write token. Downloads `badge-<report>` and pushes `<report>.json` to the `badges` branch with
+# retries for concurrent pushes from reports.yml and mutants.yml.
+name: publish-badge
+
+on:
+  workflow_call:
+    inputs:
+      report:
+        description: Badge report name (`coverage` or `mutants`).
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      REPORT: ${{ inputs.report }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: badge-${{ env.REPORT }}
+          path: ${{ runner.temp }}/badge
+      - name: Push the badge
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git init -q "$RUNNER_TEMP/badges"
+          cd "$RUNNER_TEMP/badges"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git config http.https://github.com/.extraheader "$auth"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          for attempt in 1 2 3 4 5; do
+            if git fetch -q --depth 1 origin badges; then
+              git checkout -q --detach FETCH_HEAD
+            else
+              git checkout -q --orphan "first-$attempt"
+            fi
+            cp "$RUNNER_TEMP/badge/$REPORT.json" "$REPORT.json"
+            git add "$REPORT.json"
+            git diff --cached --quiet && exit 0
+            git commit -q -m "$REPORT badge for $GITHUB_SHA"
+            git push -q origin HEAD:refs/heads/badges && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1

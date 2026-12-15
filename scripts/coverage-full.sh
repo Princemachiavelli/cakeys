@@ -56,7 +56,8 @@ ftpm_profile=${CAKEYS_FTPM_PROFILE:-} ftpm_attest=${CAKEYS_FTPM_ATTEST:-}
 ftpm_ek=${CAKEYS_FTPM_EK_CERTIFICATE:-}
 ftpm_module=${CAKEYS_FTPM_MODULE:-$CAKEYS_TPM_MODULE}
 unset CAKEYS_TEST_YUBIKEY_PIN CAKEYS_TEST_YUBIKEY_MGM CAKEYS_TEST_YUBIKEY_MODULE CAKEYS_YUBIKEY_REQUIRE \
-  CAKEYS_FTPM_PROFILE CAKEYS_FTPM_ATTEST CAKEYS_FTPM_EK_CERTIFICATE CAKEYS_FTPM_MODULE CAKEYS_FTPM_REQUIRE
+  CAKEYS_FTPM_PROFILE CAKEYS_FTPM_ATTEST CAKEYS_FTPM_ATTEST_REQUIRE CAKEYS_FTPM_EK_CERTIFICATE \
+  CAKEYS_FTPM_MODULE CAKEYS_FTPM_REQUIRE CAKEYS_CLOUD_REQUIRE CAKEYS_TEST_AWS CAKEYS_TEST_GCP
 
 ran=() failed=()
 # One instrumented nextest run, its profile data added to what the runs before it left.
@@ -132,7 +133,7 @@ if [ -n "$ftpm_profile" ]; then
     before=$(handles) || exit 1
     # As for the YubiKey: required, so a suite that finds no opt-in fails.
     export CAKEYS_FTPM_MODULE=$ftpm_module CAKEYS_FTPM_PROFILE=$ftpm_profile CAKEYS_FTPM_REQUIRE=1
-    [ -z "$ftpm_attest" ] || export CAKEYS_FTPM_ATTEST=$ftpm_attest
+    [ -z "$ftpm_attest" ] || export CAKEYS_FTPM_ATTEST=$ftpm_attest CAKEYS_FTPM_ATTEST_REQUIRE=1
     # A relative path names a file of the repository, not of the tree copy the tests run in.
     case $ftpm_ek in '' | /*) ;; *) ftpm_ek=$CAKEYS_COVERAGE_REPO/$ftpm_ek ;; esac
     [ -z "$ftpm_ek" ] || export CAKEYS_FTPM_EK_CERTIFICATE=$ftpm_ek
@@ -165,10 +166,17 @@ fi
 
 rm -rf "$out"
 mkdir -p "$out"
-cargo llvm-cov report --lcov --output-path "$out/lcov.info"
-cargo llvm-cov report --summary-only >"$out/summary.txt"
-cargo llvm-cov report --show-missing-lines >"$out/missing.txt"
-cargo llvm-cov report --html --output-dir "$out"
+ignore='(crates/(xtask|p11-fault|p11-names)/|crates/caprobe/src/(coverage|baseline)\.rs|crates/core/src/(testing|fuzzing)\.rs)'
+cargo llvm-cov report --ignore-filename-regex "$ignore" --lcov --output-path "$out/lcov.info"
+cargo llvm-cov report --ignore-filename-regex "$ignore" --summary-only >"$out/summary.txt"
+cargo llvm-cov report --ignore-filename-regex "$ignore" --show-missing-lines >"$out/missing.txt"
+cargo llvm-cov report --ignore-filename-regex "$ignore" --html --output-dir "$out"
+if command -v llvm-cxxfilt >/dev/null; then
+  awk '/^SF:/ { f = substr($0, 4) } /^FNDA:/ { i = index($0, ","); print f "\t" substr($0, 6, i - 6) "\t" substr($0, i + 1) }' "$out/lcov.info" |
+    sed "s|^$PWD/||" | llvm-cxxfilt |
+    awk -F '\t' '{ n[$1 "\t" $3] += $2 } END { for (k in n) if (n[k] == 0) print k }' |
+    { grep -v '::<_\(, _\)*>$' || true; } | sort >"$out/uncovered-functions.txt"
+fi
 {
   printf 'ran: %s\n' "${ran[@]}"
   [ ${#failed[@]} -eq 0 ] || printf 'FAILED: %s\n' "${failed[@]}"
