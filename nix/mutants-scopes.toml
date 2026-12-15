@@ -125,6 +125,7 @@ files = [
 package = "caprobe"
 files = [
   "crates/caprobe/src/probe/moves.rs",
+  "crates/caprobe/src/probe/moves/sealed.rs",
   "crates/caprobe/src/probe/secrets.rs",
   "crates/caprobe/src/probe/asymmetric.rs",
   "crates/caprobe/src/probe/extras.rs",
@@ -138,7 +139,7 @@ files = [
 [[tokens]]
 package = "caprobe"
 name = "caprobe-probe"
-files = ["crates/caprobe/src/probe.rs"]
+files = ["crates/caprobe/src/probe.rs", "crates/caprobe/src/probe/draft.rs"]
 # Only check_slot, which checks what occupies the scratch slot, and the functions that write the
 # profile's rows. The probe writes the slot's mark certificate in probe/moves.rs, which the scope
 # above mutates whole.
