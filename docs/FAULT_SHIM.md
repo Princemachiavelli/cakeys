@@ -348,9 +348,10 @@ also has its line, with the `CKR_GENERAL_ERROR` that the caller received and the
    module made of the test's own functions, they check the hooks (`add_label` adds once per
    search, and `corrupt` stays inside the caller's buffer), the trace of a failed call, and the
    table's version.
-2. **Parity**: the reference suite runs a third time, through the shim with no plan, in front of
-   SoftHSM (`tests/fault.rs`, like `tests/softhsm.rs`, with a `Reference` that names
-   `libp11_fault.so`). It must pass exactly as it passes without the shim. This proves that the
+2. **Parity**: `tests/fault.rs` (`passthrough_forwards_every_verb_and_object_class`) runs every
+   verb (`validate`, `create`, `lock`, `check`, `resolve`, `delete`, `gc`) and object class
+   through the shim with no plan in front of SoftHSM, checks parity directly against SoftHSM, and
+   asserts the trace recorded the forwarded calls with no rule fired. This proves that the
    forwarder changes nothing before any test relies on it to inject faults.
 3. **Another client**: in the Nix check, `pkcs11-tool --module libp11_fault.so` lists the slots,
    and then, under a plan that fails `C_GetSlotList`, fails with that return value. This tests

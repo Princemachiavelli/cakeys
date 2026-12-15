@@ -92,9 +92,9 @@ if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
     export "P11_FAULT_MODULE_${tag^^}=${!var}" "P11_FAULT_TRACE_${tag^^}=$trace" "$var=$copy"
   done
 fi
-# tests/fault.rs runs the reference suite again, and tests/fault_matrix.rs its fault matrix, through
-# p11-fault in front of this test's own SoftHSM token. CAKEYS_FAULT_REQUIRE is test_env's, not
-# this arm's: a fault suite this name match misses fails rather than skipping.
+# tests/fault.rs runs a pass-through smoke test and fault cases, and tests/fault_matrix.rs its
+# fault matrix, through p11-fault in front of this test's own SoftHSM token. CAKEYS_FAULT_REQUIRE
+# is test_env's, not this arm's: a fault suite this name match misses fails rather than skipping.
 # cli-common's tests/provider_contract.rs loads it in-process, under a plan it writes
 # before the shim reads it: a file of this test's own directory.
 case $suite in

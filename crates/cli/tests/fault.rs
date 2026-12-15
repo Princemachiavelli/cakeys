@@ -1,27 +1,27 @@
-//! Tests with `p11-fault` (`crates/p11-fault`, `docs/FAULT_SHIM.md`). The reference suite
-//! (`tests/reference/`) runs through the shim in front of `SoftHSM` with no plan, and it must pass
-//! as it does directly. A client that is not cakeys (`pkcs11-tool`) runs through the shim. The
-//! other tests check what cakeys does when the module fails a call.
+//! Tests with `p11-fault` (`crates/p11-fault`, `docs/FAULT_SHIM.md`). A focused pass-through test
+//! runs every verb and object class through the shim in front of `SoftHSM` with no plan and checks
+//! parity against `SoftHSM` directly; a client that is not cakeys (`pkcs11-tool`) runs through the
+//! shim; and the other tests check what cakeys does when the module fails a call.
 //!
 //! The tests need what `tests/softhsm.rs` needs, plus `P11_FAULT_MODULE` naming `SoftHSM`, which
 //! the per-test runner (nix/test-tokens.sh) sets, and `libp11_fault.so` built next to the test
 //! binaries.
 
 mod common;
-mod reference;
 
 use common::*;
 use cryptoki::mechanism::Mechanism;
-use cryptoki::object::Attribute;
+use cryptoki::object::{Attribute, ObjectClass};
 use std::fmt::Write as _;
 use std::process::Command;
 
-const REF: &common::Reference = &common::FAULT;
+const MODULE_VAR: &str = "P11_FAULT_MODULE";
+const REQUIRE_VAR: &str = "CAKEYS_FAULT_REQUIRE";
 
 /// Returns a test's directory with the reference tokens on the shim, a plan file and a trace file,
 /// or `None` (the test is skipped) without `P11_FAULT_MODULE`.
 fn faulted(name: &str, plan: &str) -> Option<(Workdir, std::path::PathBuf, std::path::PathBuf)> {
-    suite_var(REF.module_var, REF.require_var, name)?;
+    suite_var(MODULE_VAR, REQUIRE_VAR, name)?;
     let w = Workdir::new(name);
     let (plan_path, trace) = (w.dir.join("plan.toml"), w.dir.join("trace.jsonl"));
     std::fs::write(&plan_path, plan).unwrap();
@@ -32,6 +32,104 @@ fn faulted(name: &str, plan: &str) -> Option<(Workdir, std::path::PathBuf, std::
 const EC_SPEC: &str = "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
                        [specs.k]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
                        tokens.ref = { locator = { CKA_LABEL = \"NAME\" }, origin = \"create\" }\n";
+
+/// With no fault plan, `p11-fault` forwards every PKCS#11 call transparently across verbs
+/// (`validate`, `create`, `lock`, `check`, `resolve`, `delete`, `gc`) and object classes
+/// (EC P-256, RSA-2048, Ed25519, AES-256, generic secret, certificate, data), and `SoftHSM`
+/// directly agrees with every locked identity and mode.
+#[test]
+fn passthrough_forwards_every_verb_and_object_class() {
+    let name = "fault-passthrough";
+    let Some(real) = suite_var(MODULE_VAR, REQUIRE_VAR, name) else { return };
+    let w = Workdir::new(name);
+    let trace = w.dir.join("trace.jsonl");
+
+    // Plant a certificate and a data object on SoftHSM for adoption alongside generated keys.
+    let s = open_session(&real, "kmtest", "1234");
+    s.create_object(&cert_object(include_bytes!("fixtures/adopt-cert.der"), b"pt-cert", None)).unwrap();
+    s.create_object(&[
+        Attribute::Class(ObjectClass::DATA),
+        Attribute::Token(true),
+        Attribute::Private(false),
+        Attribute::Label(b"pt-data".to_vec()),
+        Attribute::Value(b"passthrough-data-payload".to_vec()),
+    ])
+    .unwrap();
+    drop(s);
+
+    w.write_config(&format!(
+        "{}\
+[objects.ec]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+[objects.rsa]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_RSA\"\nmodulusBits = 2048\n\n\
+[objects.ed]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC_EDWARDS\"\ncurve = \"edwards25519\"\n\n\
+[objects.aes]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_AES\"\nvalueLen = 32\n\n\
+[objects.mac]\nclass = \"CKO_SECRET_KEY\"\nkeyType = \"CKK_GENERIC_SECRET\"\nvalueLen = 32\n\n\
+[objects.cert]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\n\n\
+[objects.data]\nclass = \"CKO_DATA\"\n\n\
+[specs.ec]\nobject = \"ec\"\nattributes = {{ CKA_SIGN = true }}\n\
+tokens.ref = {{ locator = {{ CKA_LABEL = \"pt-ec\" }}, origin = \"create\" }}\n\n\
+[specs.rsa]\nobject = \"rsa\"\nattributes = {{ CKA_DECRYPT = true }}\n\
+tokens.ref = {{ locator = {{ CKA_LABEL = \"pt-rsa\" }}, origin = \"create\", binding = \"pop-decrypt\" }}\n\n\
+[specs.ed]\nobject = \"ed\"\nattributes = {{ CKA_SIGN = true }}\n\
+tokens.ref = {{ locator = {{ CKA_LABEL = \"pt-ed\" }}, origin = \"create\" }}\n\n\
+[specs.aes]\nobject = \"aes\"\nattributes = {{ CKA_SIGN = true, CKA_ENCRYPT = true, CKA_DECRYPT = true, CKA_WRAP = true }}\n\
+tokens.ref = {{ locator = {{ CKA_LABEL = \"pt-aes\" }}, origin = \"create\" }}\n\n\
+[specs.mac]\nobject = \"mac\"\nattributes = {{ CKA_SIGN = true }}\n\
+tokens.ref = {{ locator = {{ CKA_LABEL = \"pt-mac\" }}, origin = \"create\" }}\n\n\
+[specs.cert]\nobject = \"cert\"\n\
+tokens.ref = {{ locator = {{ CKA_LABEL = \"pt-cert\" }}, origin = \"adopt\" }}\n\n\
+[specs.data]\nobject = \"data\"\n\
+tokens.ref = {{ locator = {{ CKA_LABEL = \"pt-data\" }}, origin = \"adopt\" }}\n",
+        reference_tokens(&fault_shim(), &w.dir)
+    ));
+
+    let env = [("P11_FAULT_TRACE", trace.as_path())];
+    let o = w.run_env(&["validate"], &env);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+
+    // Create the generated keys and lock the adopted objects through the shim.
+    let o = w.run_env(&["create", "--token", "ref"], &env);
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    let o = w.run_env(&["lock", "--spec", "cert", "--token", "ref"], &env);
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    let o = w.run_env(&["lock", "--spec", "data", "--token", "ref"], &env);
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+
+    // Check, resolve, and idempotent lock through the shim.
+    for args in [
+        &["check", "--token", "ref"][..],
+        &["resolve", "ec", "--token", "ref"][..],
+        &["lock", "ec", "rsa", "ed", "aes", "mac", "cert", "data", "--token", "ref"][..],
+    ] {
+        let o = w.run_env(args, &env);
+        assert_eq!(code(&o), 0, "{args:?}: {}", stderr(&o));
+    }
+
+    // Direct SoftHSM (bypassing the shim) agrees with every locked identity and mode.
+    let direct = format!("ref={real}");
+    let o = w.run(&["--module", &direct, "check", "--token", "ref"]);
+    assert_eq!(code(&o), 0, "direct SoftHSM disagreed: {}", stderr(&o));
+
+    // Delete and gc through the shim.
+    let o = w.run_env(&["delete", "ec", "--token", "ref"], &env);
+    assert_eq!(code(&o), 22, "{}", stderr(&o));
+    let o = w.run_env(&["gc"], &env);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+
+    // The trace saw forwarded calls for every phase and fired no fault rule.
+    assert!(fired(&trace).is_empty(), "pass-through fired rules: {:?}", fired(&trace));
+    for f in [
+        "C_GenerateKeyPair",
+        "C_GenerateKey",
+        "C_FindObjects",
+        "C_GetAttributeValue",
+        "C_Sign",
+        "C_Decrypt",
+        "C_DestroyObject",
+    ] {
+        assert!(calls(&trace, f) > 0, "expected forwarded {f} in trace");
+    }
+}
 
 /// Any client can load the shim: `pkcs11-tool` lists the token through it, and under a plan that
 /// fails `C_GetSlotList`, `pkcs11-tool` reports that return value.
@@ -209,7 +307,7 @@ fn a_failing_module_call_is_unavailable() {
 /// under `<name>-other`, which no spec names. keys.toml also declares `new` (P-256), which is not
 /// created.
 fn lying(name: &str) -> Option<Workdir> {
-    let real = suite_var(REF.module_var, REF.require_var, name)?;
+    let real = suite_var(MODULE_VAR, REQUIRE_VAR, name)?;
     let w = Workdir::new(name);
     let key = |name: &str, ty: &str, usage: &str, binding: &str| {
         format!(
@@ -409,7 +507,7 @@ fn a_public_key_of_another_type_is_not_an_rsa_keys_identity() {
 #[test]
 fn a_creation_that_cannot_be_identified_is_undone_or_reported() {
     let Some(w) = lying("fault-undo") else { return };
-    let real = std::env::var(REF.module_var).unwrap();
+    let real = std::env::var(MODULE_VAR).unwrap();
     let left = || open_session(&real, "kmtest", "1234").labelled("new").len();
     let run = |name: &str, plan: &str| {
         let (path, trace) = (w.dir.join(format!("{name}.toml")), w.dir.join(format!("{name}.jsonl")));
@@ -481,7 +579,7 @@ fn a_create_killed_part_way_has_recorded_what_it_made() {
         )
     };
     w.write_config(&(reference_tokens(&fault_shim(), &w.dir) + &spec("k1") + &spec("k2")));
-    let real = std::env::var(REF.module_var).unwrap();
+    let real = std::env::var(MODULE_VAR).unwrap();
     let on_token = |n: &str| open_session(&real, "kmtest", "1234").labelled(&format!("killed-{n}")).len();
     let create = ["create", "--token", "ref"];
     let o = w.run_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
@@ -503,7 +601,7 @@ fn a_create_killed_part_way_has_recorded_what_it_made() {
 fn a_creation_that_fails_after_the_write_is_undone() {
     let plan = "[[rule]]\nfn = \"C_GenerateKeyPair\"\nwhen = \"after\"\nrv = \"CKR_DEVICE_ERROR\"\n";
     let Some((w, plan_path, trace)) = faulted("fault-late-error", plan) else { return };
-    let real = std::env::var(REF.module_var).unwrap();
+    let real = std::env::var(MODULE_VAR).unwrap();
     let left = || open_session(&real, "kmtest", "1234").labelled("fault-late-error").len();
     let create = ["create", "--spec", "k", "--token", "ref"];
     let o = w.run_env(&create, &[("P11_FAULT_PLAN", &plan_path), ("P11_FAULT_TRACE", &trace)]);
@@ -698,7 +796,7 @@ fn a_failed_attribute_read_is_never_an_answer() {
 /// with an HMAC on the copy); `w` (AES that only wraps, so its commitment is a wrap); and `n`
 /// (AES), which is declared but not made.
 fn told(name: &str) -> Option<(Workdir, String)> {
-    let real = suite_var(REF.module_var, REF.require_var, name)?;
+    let real = suite_var(MODULE_VAR, REQUIRE_VAR, name)?;
     let w = Workdir::new(name);
     let object = |name: &str, kind: &str, attributes: &str| {
         format!(
@@ -1066,7 +1164,7 @@ fn a_certificate_pem_is_the_checked_certificate_or_nothing() {
         )
     };
     let Some((w, plan_path, trace)) = faulted(name, &plan("nth = 1000")) else { return };
-    let real = suite_var(REF.module_var, REF.require_var, name).unwrap();
+    let real = suite_var(MODULE_VAR, REQUIRE_VAR, name).unwrap();
     let s = open_session(&real, "kmtest", "1234");
     for (der, label) in [
         (&include_bytes!("fixtures/adopt-cert.der")[..], name.to_owned()),

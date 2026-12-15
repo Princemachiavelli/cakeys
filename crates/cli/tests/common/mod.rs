@@ -511,9 +511,6 @@ pub struct Reference {
     pub profile: (&'static str, &'static str),
     /// Returns the module's configuration (the file in `conf_var`) with `mechanisms` hidden.
     pub hide_mechanisms: fn(conf: &str, mechanisms: &[&str]) -> String,
-    /// Whether the suite loads the module through `p11-fault` (`P11_FAULT_MODULE` names the
-    /// module) with no fault plan. The shim must then forward every call without a change.
-    pub through_fault_shim: bool,
 }
 
 pub const SOFTHSM: Reference = Reference {
@@ -528,7 +525,6 @@ pub const SOFTHSM: Reference = Reference {
     hmac_key_gen: false,
     profile: ("softhsm/2.7", "modules/softhsm/2.7.toml"),
     hide_mechanisms: |conf, m| format!("{conf}\nslots.mechanisms = -{}\n", m.join(",")),
-    through_fault_shim: false,
 };
 
 /// kryoptic 1.5.5 (with its `OpenSSL` backend) generates neither secp256k1 nor the brainpool
@@ -549,18 +545,6 @@ pub const KRYOPTIC: Reference = Reference {
     hmac_key_gen: true,
     profile: ("kryoptic/1.5.5", "modules/kryoptic/1.5.5.toml"),
     hide_mechanisms: |conf, m| format!("{conf}\nmechanisms = [\"DENY\", \"{}\"]\n", m.join("\", \"")),
-    through_fault_shim: false,
-};
-
-/// `SoftHSM` behind `p11-fault` (`docs/FAULT_SHIM.md`) with no fault plan. The whole suite runs a
-/// third time through the shim, and it must pass as it does directly. The per-test runner
-/// (nix/test-tokens.sh) points `P11_FAULT_MODULE` at the test's own `SoftHSM` token, and the
-/// token's module is the shim.
-pub const FAULT: Reference = Reference {
-    module_var: "P11_FAULT_MODULE",
-    require_var: "CAKEYS_FAULT_REQUIRE",
-    through_fault_shim: true,
-    ..SOFTHSM
 };
 
 /// Returns the path of `libp11_fault.so`, whose suffix is the platform's own (dylib on darwin,

@@ -13,11 +13,8 @@ deduplication, and refactoring items are tracked in git history.
   unit-tested (no longer baselined), but still matches no spec attribute in practice; decide
   whether to keep or retire D6 unwrap-template attribute filtering.
 
-## 2. Remaining Test & Nix Items
+## 2. Remaining Nix Items
 
-- **Fault pass-through runs:** Identical reference-suite snapshots have been deduplicated via
-  `assert_shared_said!`, but the `fault` binary still runs the full reference suite rather than a
-  targeted smoke subset.
 - **Further Nix organization:** `nix/package-common.nix` remains unsplit (its only consumer is
   `nix/package-crane.nix`, whose mutants and reports modules are now split out).
 
