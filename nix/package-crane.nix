@@ -24,8 +24,6 @@
   # The newer kryoptic and swtpm (pkgs.nix), which the tests run on.
   kryoptic,
   swtpm,
-  # Kani (nix/kani.nix), for `kani`; x86_64-linux only, null elsewhere.
-  kani ? null,
   # See nix/package-common.nix.
   withTpm2 ? null,
   plugins ? [ ],
@@ -653,26 +651,6 @@ craneLib.buildPackage (
             installPhaseCommand = "mkdir -p $out";
           }
         );
-      # The Kani proofs in cakeys_core::fuzzing (docs/OPEN.md, "Kani and fuzzing"), each for every
-      # input up to the bound it sets. kani-compiler builds the crates and their dependencies itself, from the
-      # same vendored sources: no crane artifacts to reuse. Not in checks-crane-only (flake.nix).
-      kani = lib.mapNullable (
-        kani:
-        craneLib.mkCargoDerivation (
-          base
-          // {
-            pnameSuffix = "-kani";
-            nativeBuildInputs = base.nativeBuildInputs ++ [ kani ];
-            cargoArtifacts = null;
-            buildPhaseCargoCommand = ''
-              export HOME=$TMPDIR
-              cargo kani -p cakeys-core
-            '';
-            doInstallCargoArtifacts = false;
-            installPhaseCommand = "mkdir -p $out";
-          }
-        )
-      ) kani;
       minimal = craneLib.buildPackage (minimal // { cargoArtifacts = craneLib.buildDepsOnly minimal; });
       # Mutation testing (docs/DEVELOPMENT.md). `mutants` is the code whose own unit and property
       # tests are its tests, no token needed: `nix build .#mutants`. `mutantsOf` takes one scope

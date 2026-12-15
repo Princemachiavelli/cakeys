@@ -1,13 +1,13 @@
 # CI: every flake check, split over runners so none waits on or shares memory with another
 # (flake.nix, `vmChecks`, `testChecks`). `tests-1` and `tests-2` each run a slice of the crane
 # build's test suites, on test binaries both build the same way (checks.nix); `light` builds every
-# other check that needs no VM, no fuzz run and no Kani (the tools, clippy, rustdoc, formatting,
+# other check that needs no VM and no fuzz run (the tools, clippy, rustdoc, formatting,
 # cargo-deny, MSRV, the demo, the examples, the SoftHSM repros, ...) and evaluates every output;
-# `vm` the NixOS VM tests and the fuzz smoke run; `kani` the Kani proofs, up to 5.7 GB each
-# (nix/package-crane.nix). All run on x86_64 Linux; darwin's checks, and the release build's
-# own check phase, run daily on main (daily.yml). Every job starts at once: what two of them build
-# alike (the dependencies, the tools, the test binaries) each builds, or substitutes from Cachix
-# when an earlier run pushed it, rather than waiting on a job that builds it first.
+# `vm` the NixOS VM tests and the fuzz smoke run. All run on x86_64 Linux; darwin's checks, and
+# the release build's own check phase, run daily on main (daily.yml). Every job starts at once:
+# what two of them build alike (the dependencies, the tools, the test binaries) each builds, or
+# substitutes from Cachix when an earlier run pushed it, rather than waiting on a job that builds
+# it first.
 #
 # Stacked pull requests (each based on the one below it, docs/DEVELOPMENT.md) run nothing here:
 # only a pull request based on main does, the next to merge. stack.yml starts the run when a pull
@@ -47,8 +47,6 @@ jobs:
             build: .#checks.x86_64-linux.tests-2
           - job: vm
             build: .#checks-vm
-          - job: kani
-            build: .#checks.x86_64-linux.kani
     name: ${{ matrix.job }}
     runs-on: ubuntu-latest
     timeout-minutes: 300

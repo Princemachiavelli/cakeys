@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The entry points the fuzz targets (fuzz/) call: built only for them, the tests and Kani, never
+# The entry points the fuzz targets (fuzz/) call: built only for them and the tests, never
 # into a product.
 fuzzing = []
 

@@ -104,7 +104,7 @@ fn is_der_octets(raw: &[u8]) -> bool {
 /// The property that the fuzz target (`fuzz/fuzz_targets/p521_point.rs`) and the proptest below
 /// check on any bytes. The module also exposes the attestation's parsers for arbitrary input
 /// (`tpm_store_row.rs`, `tpms_attest.rs`).
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing {
     pub use crate::attest::fuzzing::{store_row, tpms_attest};
 

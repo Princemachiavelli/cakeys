@@ -420,37 +420,19 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   Apalache proves the properties for every reachable lock, not only within two steps. After the
   Quint model come Alloy for the lock's structure and for concurrent lock updates, and Tamarin for proof of possession
   and attestation.
-- **Kani and fuzzing**: a property is written once, as a function that panics when the property
+- **Fuzzing**: a property is written once, as a function that panics when the property
   fails (`cakeys_core::fuzzing`, `cakeys_tpm2_pkcs11::fuzzing`, `camigrate::fuzzing`). A
-  proptest then checks it on random inputs, a cargo-fuzz target checks it under libFuzzer, and,
-  where a proof fits, a Kani proof checks it for every input up to a bound. A proof fits only
-  code without FFI or deep parser stacks. The properties (2026-11-18, [DEVELOPMENT.md, "Testing"](DEVELOPMENT.md#testing))
-  are these: hex round-trips, and `decode` accepts exactly hex (fuzz target `hex`); the
-  length-prefixed encoding of the attestation IDs reads back to its fields (`attest_encoding`);
-  `tpm2_pkcs11::fix_ec_point` repairs exactly the malformed short form (`p521_point`); the lock
-  and the bundle read back from their own output (`lock`, `bundle`); and a key file yields a
-  private key only where the shape scan sees one (`key_file`). Kani is packaged (`nix/kani.nix`,
-  0.68.0 built from source), and `checks.kani` (in `nix flake check`, not in
-  `checks-crane-only`) proves two properties: the hex round trip for every input of up to two
-  bytes (52 s, 2.5 GB), and `decode` for every text of up to four bytes (13 s, 0.5 GB).
-  `fix_ec_point` has no proof: it is a repair for one module's quirk, and its fuzz target and
-  proptest check it against the `der` crate's reader, which CBMC does not finish on. Under Kani, a heap value of symbolic length becomes array
-  constraints. So a proof takes a fixed array and a length, never a `Vec` or a `String`, and the
-  cost comes from code that copies symbolic lengths onto the heap. `attest_encoding`, which copies every field, has no proof: even with
-  fields of up to one byte, the proof ran out of 8 GB, both for the two encodings together and
-  for `tpm-certify`'s two fields alone. All three engines first ran through bolero (one harness,
-  `--engine kani`), and bolero was dropped on 2026-11-18 for three reasons. Its `Vec` and
-  `String` generators produce such heap values (there is no fix as of 2026-11; bolero #231
-  fixed only its byte-slice input). Its engine took the hex round trip past 8 GB, where the
-  plain proof takes 2.5 GB.
-  And its libFuzzer side was never wired, while cargo-fuzz is. The injectivity of
-  `Commit::label` stays a proptest: Kani handles `format!` badly, and a proof would need a label
-  parser written only for the proof. The other fuzz targets stay with cargo-fuzz, because
-  tss-esapi's unmarshalling is C, and the DER, X.509 and TOML parsers are too deep for a bounded
-  proof. Kani's use is minimal so far: there are three proofs, each of a
-  property that a proptest already samples, so for these three alone the proptests would be
-  enough. The check stays for the proofs to come. Until then, it adds only exhaustive coverage
-  up to each bound.
+  proptest checks it on random inputs (plus an exhaustive unit test for small hex inputs), and a
+  cargo-fuzz target checks it under libFuzzer. The properties (2026-11-18,
+  [DEVELOPMENT.md, "Testing"](DEVELOPMENT.md#testing)) are these: hex round-trips, and `decode`
+  accepts exactly hex (fuzz target `hex`); the length-prefixed encoding of the attestation IDs
+  reads back to its fields (`attest_encoding`); `tpm2_pkcs11::fix_ec_point` repairs exactly the
+  malformed short form (`p521_point`); the lock and the bundle read back from their own output
+  (`lock`, `bundle`); and a key file yields a private key only where the shape scan sees one
+  (`key_file`). Kani was previously evaluated for bounded proofs of `hex`, but was removed after
+  non-trivial parsers (`attest_encoding`, DER, X.509, TOML, C FFI) exceeded memory bounds while
+  the same small hex bounds (every 0..=2 byte slice for `hex_round_trips` and every valid UTF-8
+  string of 0..=4 bytes for `only_hex_decodes`) are exhaustively covered by a Rust unit test.
 - **More reference tokens**: the reference suite against the OP-TEE PKCS#11 TA in QEMU (its
   profile exists, `optee-pkcs11/4.7`; docs/PLAN.md B3); a Nitrokey.
 - **Examples on hardware and in the cloud** (2026-11-17): `examples/` runs on software tokens and

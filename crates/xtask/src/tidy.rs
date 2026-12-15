@@ -28,7 +28,7 @@
 //!   `#[cfg(test)]`, is a lock check (`lock.…`) or `identity.material`, so the lock model
 //!   (`crates/core/tests/lock_mbt.rs`) maps each of its refusals through the check.
 //! - `fuzzing`: every `mod fuzzing` carries `GATE`, so the fuzz targets' entry points are built
-//!   only for the tests, the `fuzzing` feature and Kani.
+//!   only for the tests and the `fuzzing` feature.
 //! - `exit-codes`: every `` `Variant` (NN) `` in a comment of a crate's src/ names a `KmError`
 //!   variant and the code with which `KmError::exit_code` (crates/core/src/error.rs) exits it.
 //!
@@ -48,7 +48,7 @@ use crate::{Findings, Unreadable};
 /// The tables of the tests that hold each plan rule: cakeys' entry paths, and camigrate's.
 const RULE_TABLES: [&str; 2] = ["crates/cli/tests/rules.toml", "crates/camigrate/tests/rules.toml"];
 /// The attribute every `mod fuzzing` carries, its tokens without spaces.
-const GATE: &str = r#"cfg(any(test,feature="fuzzing",kani))"#;
+const GATE: &str = r#"cfg(any(test,feature="fuzzing"))"#;
 const SKIP_HELPER: &str = "crates/test-skip.rs";
 const HARNESS: &str = "crates/cli/tests/common/";
 const HARNESS_MOD: &str = "crates/cli/tests/common/mod.rs";
@@ -650,7 +650,7 @@ names! {
                 "crates/core/src/lib.rs",
                 r#"
 /// The entry points.
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing;
 // `Conflict` (13), in a comment.
 const S: &str = "`Conflict` (14) in a string";
@@ -904,7 +904,7 @@ why = "no cell can"
 
     #[test]
     fn an_ungated_or_otherwise_gated_fuzzing_module_fails() {
-        for gate in ["", "#[cfg(test)]\n", "#[cfg(any(test, feature = \"fuzzing\"))]\n"] {
+        for gate in ["", "#[cfg(test)]\n", "#[cfg(feature = \"fuzzing\")]\n"] {
             let text = format!("{gate}pub(crate) mod fuzzing {{}}\n");
             fails(&tree(), &[("crates/a/src/lib.rs", &text)], &["mod fuzzing` without"]);
         }
@@ -917,7 +917,7 @@ why = "no cell can"
         let f = tree();
         f.write(&[(
             "crates/a/src/lib.rs",
-            "#[cfg(any(test, feature = \"fuzzing\", kani))]\n#[doc(hidden)]\nmod fuzzing {}\n",
+            "#[cfg(any(test, feature = \"fuzzing\"))]\n#[doc(hidden)]\nmod fuzzing {}\n",
         )]);
         passes(&f);
         fails(&f, &[("crates/core/src/lib.rs", "mod other;\n"), ("crates/a/src/lib.rs", "")], &["no `mod fuzzing`"]);
@@ -943,7 +943,7 @@ why = "no cell can"
             &tree(),
             &[
                 ("crates/core/src/error.rs", &bare),
-                ("crates/core/src/lib.rs", "#[cfg(any(test, feature = \"fuzzing\", kani))]\npub mod fuzzing;\n"),
+                ("crates/core/src/lib.rs", "#[cfg(any(test, feature = \"fuzzing\"))]\npub mod fuzzing;\n"),
             ],
             &["no documented exit code"],
         );

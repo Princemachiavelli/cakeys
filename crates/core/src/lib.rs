@@ -6,7 +6,7 @@ pub mod chain;
 pub mod check;
 pub mod config;
 pub mod error;
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing;
 pub mod hex;
 pub mod id;

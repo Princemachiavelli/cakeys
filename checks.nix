@@ -16,7 +16,6 @@
   # The newer kryoptic and swtpm (pkgs.nix).
   kryoptic,
   swtpm,
-  kani-library-lock,
   mkTest,
   softhsm-unwrap-value-len-tested,
 }:
@@ -42,10 +41,6 @@
   # `lock`): the fuzz run is Linux's and CI's vm job's, this resolution every system's and the
   # light job's.
   fuzz-lock = fuzz.lock;
-  # nix/kani/library-Cargo.lock is the Kani nightly's own (nix/kani.nix, `libraryLock`): the Kani
-  # build is x86_64-linux's and CI's kani job's, this comparison every system's and the light
-  # job's.
-  inherit kani-library-lock;
   # Every test and function the docs name is a `fn`, every name and path a doc or a Rust comment
   # cites is in the sources, and every docs/*.md cited exists (`cargo xtask doc-references`). Its
   # own fileset, so a docs edit does not rebuild crane. rustdoc's broken intra-doc links are
@@ -77,8 +72,8 @@
   # always, … about a PIN, the lock, a slot, …) names the tests that hold it in the test plan
   # docs/claims.toml (`cargo xtask claims`); each bullet of docs/DESIGN.md §8.1 names a test that holds it. The tests are
   # the crane build's nextest list (`crane.tests.build`, the test slices' binaries); a bullet may also name a check, so the
-  # names of the checks go in as JSON: x86_64-linux's, the system with every check (the Linux VM
-  # tests and Kani). Only the names are read, so this check is not among its own inputs. Its own
+  # names of the checks go in as JSON: x86_64-linux's, the system with every check (including the
+  # Linux VM tests). Only the names are read, so this check is not among its own inputs. Its own
   # fileset, the docs: a docs edit does not rebuild crane. A build without every feature (darwin)
   # lists fewer tests, and a name it lacks is said, not refused.
   claims =
@@ -219,7 +214,7 @@
       fi
     }
     for part in '.#checks-light' '.#checks.x86_64-linux.tests-1' '.#checks.x86_64-linux.tests-2' \
-      '.#checks-vm' '.#checks.x86_64-linux.kani'; do
+      '.#checks-vm'; do
       once checks.yml "build: $part"
     done
     once daily.yml 'build: .#packages.aarch64-darwin.checks-no-vm'
@@ -659,8 +654,4 @@
       ])
     );
     pkgs.runCommand "cakeys-module-assertions" { } "touch $out";
-}
-# x86_64-linux only, as Kani is packaged (nix/kani.nix): the Kani proofs in cakeys_core::fuzzing.
-// pkgs.lib.optionalAttrs (crane.kani != null) {
-  inherit (crane) kani;
 }

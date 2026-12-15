@@ -6,8 +6,6 @@
   advisory-db,
   craneLib,
   rustBin,
-  kani-src,
-  charon-src,
   # The OASIS PKCS#11 headers' directory (flake input pkcs11-oasis), for caprobe's baseline test.
   pkcs11Headers,
 }:
@@ -26,8 +24,7 @@ let
   # mold does not write Mach-O.
   linkerStdenv =
     p: if p.stdenv.hostPlatform.isLinux then p.stdenvAdapters.useMoldLinker p.stdenv else p.stdenv;
-  # crane with every derivation on that stdenv: the workspace's builds and the fuzz run. Kani's own
-  # build (below) keeps the plain one.
+  # crane with every derivation on that stdenv: the workspace's builds and the fuzz run.
   craneLinker = craneLib.overrideScope (_: _: { stdenvSelector = linkerStdenv; });
 in
 rec {
@@ -52,7 +49,6 @@ rec {
       swtpm
       ;
     craneLib = craneLinker;
-    kani = if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then kani else null;
   };
   # The module measurer, the key mover (README.md, "Three tools") and the fault-injecting PKCS#11
   # module (docs/FAULT_SHIM.md): outputs of the same build.
@@ -91,16 +87,6 @@ rec {
       lockFile = ./Cargo.lock;
       allowBuiltinFetchGit = true;
     };
-  };
-  # Kani, from source (nix/kani.nix), x86_64-linux only: checks.kani runs the proofs in
-  # cakeys_core::fuzzing with it.
-  kani = pkgs.callPackage ./nix/kani.nix {
-    inherit
-      craneLib
-      rustBin
-      kani-src
-      charon-src
-      ;
   };
   # cargo-fuzz (fuzz/): a fixed-seed smoke run in checks.fuzz, and apps.fuzz for long runs.
   fuzz = pkgs.callPackage ./nix/fuzz.nix {
