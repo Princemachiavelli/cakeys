@@ -11,6 +11,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# RFC 5649 (CKM_AES_KEY_WRAP_KWP) and CKM_RSA_AES_KEY_WRAP, added by the Nix patches to cryptoki
+# (nix/patches). Turned on by camigrate/kwp and caprobe/kwp (via patched-cryptoki).
+kwp = []
+
 [dependencies]
 cakeys-core.workspace = true
 cakeys-profile.workspace = true

@@ -29,7 +29,7 @@ use cakeys_profile::{Answer, By, Capability, GenerateRow, KeyKind, MatchInfo, Mo
 use cryptoki::error::{Error as CkError, RvError};
 use cryptoki::mechanism::eddsa::{EddsaParams, EddsaSignatureScheme};
 use cryptoki::mechanism::elliptic_curve::{EcKdf, Ecdh1DeriveParams};
-use cryptoki::mechanism::rsa::{PkcsMgfType, PkcsOaepParams, PkcsPssParams};
+use cryptoki::mechanism::rsa::{PkcsMgfType, PkcsPssParams};
 use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
 use cryptoki::session::Session;
@@ -51,7 +51,7 @@ use asymmetric::{montgomery, operate, probe_curves, probe_rsa};
 use bound::probe_bound;
 use checked::Checked;
 use scratch::{Scratch, write_probes};
-use wraps::{probe_key_wraps, probe_wrapping, rsa_aes_key_wrap};
+use wraps::{probe_key_wraps, probe_wrapping};
 
 /// Returns the name of a generated profile when neither `--name` nor `--diff` gives one:
 /// `<provider>/<version>`, with the version cleaned by [`unpadded`] in the same way as the match
@@ -1286,7 +1286,7 @@ pub(crate) fn generate(
     req: &Request,
     notes: &mut cakeys_pkcs11::ops::Notes,
 ) -> Result<Profile> {
-    let lacks = build_lacks(cakeys_pkcs11::binding::patched(), cfg!(feature = "kwp"));
+    let lacks = build_lacks(cakeys_pkcs11::binding::patched(), cakeys_pkcs11::binding::HAS_KWP);
     if !lacks.is_empty() {
         if req.kept {
             return Err(KmError::Validation(
@@ -1435,7 +1435,7 @@ mod tests {
     /// `patched-cryptoki` feature), so the probe of the Nix build may write a profile.
     #[test]
     fn the_patched_binding_comes_with_its_features() {
-        let (patched, kwp) = (cakeys_pkcs11::binding::patched(), cfg!(feature = "kwp"));
+        let (patched, kwp) = (cakeys_pkcs11::binding::patched(), cakeys_pkcs11::binding::HAS_KWP);
         assert!(
             !patched || build_lacks(patched, kwp).is_empty(),
             "the patched cryptoki is linked without caprobe's `patched-cryptoki` feature: {:?}",

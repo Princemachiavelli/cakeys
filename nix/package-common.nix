@@ -83,8 +83,9 @@ in
 
   # What only the patched cryptoki above has, as each tool's one `patched-cryptoki` feature: the
   # mechanisms it names (CKM_AES_KEY_WRAP_KWP, CKM_RSA_AES_KEY_WRAP), which camigrate uses and
-  # caprobe probes (`kwp`). caprobe refuses to write a profile without them; tests hold each tool's
-  # feature to its parts and fail when the patched binding is linked without them.
+  # caprobe probes (`kwp`, forwarded to `cakeys-pkcs11/kwp`). caprobe refuses to write a profile
+  # without them; tests hold each tool's feature to its parts and fail when the patched binding is
+  # linked without them.
   features = [
     "cakeys/patched-cryptoki"
     "caprobe/patched-cryptoki"

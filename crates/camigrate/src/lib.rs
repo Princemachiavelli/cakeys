@@ -1375,7 +1375,7 @@ mod tests {
     #[test]
     fn the_kwp_feature_comes_with_the_patched_binding() {
         assert!(
-            !cakeys_pkcs11::binding::patched() || cfg!(feature = "kwp"),
+            !cakeys_pkcs11::binding::patched() || cakeys_pkcs11::binding::HAS_KWP,
             "the patched cryptoki is linked without camigrate's `kwp` feature (nix/package-common.nix features)"
         );
     }

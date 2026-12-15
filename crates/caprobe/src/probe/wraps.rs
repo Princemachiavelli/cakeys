@@ -5,8 +5,7 @@ use cryptoki::mechanism::aead::GcmParams;
 
 use super::{
     Attribute, Capability, Checked, CkError, Draft, KeyType, KmError, Kt, Made, Mechanism, OaepHash, ObjectClass,
-    ObjectHandle, PkcsOaepParams, RsaPadding, RvError, Session, ckr, evidence, moves, pop, refused, secret_template,
-    token,
+    ObjectHandle, RsaPadding, RvError, Session, ckr, evidence, moves, pop, refused, secret_template, token,
 };
 
 /// Finds the OAEP hashes that the module actually implements, and probes the unwrap-template
@@ -160,11 +159,12 @@ pub(super) fn probe_key_wraps(
     if let Some(kek) = kek {
         wraps.push(("CKM_AES_KEY_WRAP", vec![KeyWrap::Aes(Mechanism::AesKeyWrap)], kek, kek));
         wraps.push(("CKM_AES_KEY_WRAP_PAD", vec![KeyWrap::Aes(Mechanism::AesKeyWrapPad)], kek, kek));
-        #[cfg(feature = "kwp")]
-        wraps.push(("CKM_AES_KEY_WRAP_KWP", vec![KeyWrap::Aes(Mechanism::AesKeyWrapKwp)], kek, kek));
+        if let Some((kwp, _)) = cakeys_pkcs11::binding::aes_key_wrap_kwp() {
+            wraps.push(("CKM_AES_KEY_WRAP_KWP", vec![KeyWrap::Aes(kwp)], kek, kek));
+        }
         wraps.push(("CKM_AES_CBC_PAD", vec![KeyWrap::Aes(Mechanism::AesCbcPad([7; 16]))], kek, kek));
     }
-    if cfg!(feature = "kwp") {
+    if cakeys_pkcs11::binding::HAS_KWP {
         let hashes = [KeyWrap::RsaAes(OaepHash::Sha1), KeyWrap::RsaAes(OaepHash::Sha256)];
         wraps.push(("CKM_RSA_AES_KEY_WRAP", hashes.into(), transport.0, transport.1));
     }
@@ -182,7 +182,7 @@ pub(super) fn probe_key_wraps(
                 KeyWrap::Aes(m) => m,
                 KeyWrap::RsaAes(hash) => {
                     oaep = token::oaep_of(hash).0;
-                    match rsa_aes_key_wrap(&oaep) {
+                    match cakeys_pkcs11::binding::rsa_aes_key_wrap(&oaep) {
                         Some(m) => m,
                         None => continue,
                     }
@@ -439,18 +439,4 @@ pub(super) fn host_blob(
 pub(super) enum KeyWrap {
     Aes(Mechanism<'static>),
     RsaAes(OaepHash),
-}
-
-/// Returns `CKM_RSA_AES_KEY_WRAP` with a 256-bit AES key and the OAEP parameters `oaep`. Only the
-/// patched cryptoki names this mechanism, so this function returns it only with the `kwp`
-/// feature.
-#[cfg(feature = "kwp")]
-#[allow(clippy::unnecessary_wraps, reason = "the unpatched build's twin has nothing to return")]
-pub(super) fn rsa_aes_key_wrap<'a>(oaep: &'a PkcsOaepParams<'a>) -> Option<Mechanism<'a>> {
-    Some(Mechanism::RsaAesKeyWrap(cryptoki::mechanism::rsa::RsaAesKeyWrapParams::new(256.into(), oaep)))
-}
-
-#[cfg(not(feature = "kwp"))]
-pub(super) fn rsa_aes_key_wrap<'a>(_: &'a PkcsOaepParams<'a>) -> Option<Mechanism<'a>> {
-    None
 }

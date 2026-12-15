@@ -13,9 +13,7 @@
 //! ykcs11 writes for every key it generates, because the next run's guard (`super::check_slot`)
 //! refuses a slot that holds ykcs11's placeholder.
 
-use super::{
-    Checked, Created, Draft, Made, Target, ckr, evidence, read_value, refused, rsa_aes_key_wrap, so_login, spec, worst,
-};
+use super::{Checked, Created, Draft, Made, Target, ckr, evidence, read_value, refused, so_login, spec, worst};
 use cakeys_core::config::{Binding, Locator, Object, ObjectCfg};
 use cakeys_core::migrate::Method;
 use cakeys_core::migrate::OaepHash;
@@ -635,10 +633,9 @@ fn host_encoding(locator: &Locator, object: &ObjectCfg, value: &[u8]) -> Result<
 /// `CKM_AES_KEY_WRAP_PAD`, and also `CKM_AES_KEY_WRAP_KWP` when this build has the `kwp` feature.
 /// The probes try each mechanism whether or not the module lists it, as every probe does.
 fn host_wraps() -> Vec<(Mechanism<'static>, MechanismType)> {
-    let wraps = std::iter::once((Mechanism::AesKeyWrapPad, MechanismType::AES_KEY_WRAP_PAD));
-    #[cfg(feature = "kwp")]
-    let wraps = wraps.chain(std::iter::once((Mechanism::AesKeyWrapKwp, MechanismType::AES_KEY_WRAP_KWP)));
-    wraps.collect()
+    std::iter::once((Mechanism::AesKeyWrapPad, MechanismType::AES_KEY_WRAP_PAD))
+        .chain(cakeys_pkcs11::binding::aes_key_wrap_kwp())
+        .collect()
 }
 
 /// Writes the `export.host.*` row. The function hands `h` to the host with `Token::extract` (an
@@ -746,7 +743,7 @@ fn trip(made: &Made, way: Sealed, t: &Transport, h: ObjectHandle, template: &[At
         Sealed::Direct(hash) => one(&Mechanism::RsaPkcsOaep(token::oaep_of(hash).0)),
         Sealed::RsaAes(hash) => {
             let oaep = token::oaep_of(hash).0;
-            match rsa_aes_key_wrap(&oaep) {
+            match cakeys_pkcs11::binding::rsa_aes_key_wrap(&oaep) {
                 Some(mech) => one(&mech),
                 None => Trip::WrapRefused("this build cannot name CKM_RSA_AES_KEY_WRAP".into(), None),
             }
