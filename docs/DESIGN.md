@@ -153,7 +153,7 @@ Supported curves:
 ### 3.3 Commitment label
 
 The token computes its commitment over `<commitment label>/<scheme>/<keyType>/<bits>`, which
-`crates/core/src/id.rs` builds.
+`crates/core/src/id/commit.rs` builds.
 
 - **The lock records the commitment label per object** (`objects.<name>.commitmentLabel`), and
   verification always uses the recorded value. The code supplies the default

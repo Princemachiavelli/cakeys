@@ -52,7 +52,7 @@ let
   # Montgomery ones (crates/names/src/lib.rs `Curve::in_core`).
   coreCurves = builtins.attrNames (lib.filterAttrs (_: c: c.family != "montgomery") pkcs11.curves);
   # The names keys.toml takes for them: canonical, display, and prime256v1, never an OID
-  # (crates/core/src/id.rs `from_cfg`).
+  # (crates/core/src/id/spki.rs `from_cfg`).
   coreCurveNames = lib.concatMap (
     n:
     [

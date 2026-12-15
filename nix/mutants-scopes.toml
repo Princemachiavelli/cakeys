@@ -80,6 +80,7 @@ files = [
   "crates/pkcs11/src/token/identity.rs",
   "crates/pkcs11/src/token/policy.rs",
   "crates/pkcs11/src/provider.rs",
+  "crates/pkcs11/src/provider/types.rs",
   "crates/pkcs11/src/token/generate.rs",
   "crates/pkcs11/src/ops/capabilities.rs",
   "crates/pkcs11/src/templates.rs",

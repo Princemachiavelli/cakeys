@@ -181,7 +181,7 @@ impl<'a> Effective<'a> {
 
     /// Shared prelude of [`Self::generate_secret`] and [`Self::generate`]: checks the baseline
     /// key type and optional item, checks layer refusals, and looks up the module's
-    /// [`GenerateRow`].
+    /// [`crate::profile::GenerateRow`].
     fn generation_row(
         &self,
         key_type: &str,
