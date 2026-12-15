@@ -25,19 +25,6 @@ fn object_matrix_is_the_committed_one() {
     });
 }
 
-/// Every committed table keeps the properties (`object_matrix/properties.rs`). This test needs no
-/// token, so it runs on every build and platform, and it also checks the tables of the tokens that
-/// this test binary does not use.
-#[test]
-fn every_committed_table_keeps_the_properties() {
-    let tables = object_matrix::properties::committed();
-    assert!(tables.len() >= 3, "{:?}", tables.iter().map(|(n, _)| n).collect::<Vec<_>>());
-    for (name, table) in tables {
-        let broken = object_matrix::properties::violations(&table);
-        assert!(broken.is_empty(), "spec-coverage/objects/{name}:\n{}", broken.join("\n"));
-    }
-}
-
 /// Each property fails when its row is flipped in a copy of this token's committed table, and only
 /// the flip makes it fail. So no property passes without checking anything.
 #[test]

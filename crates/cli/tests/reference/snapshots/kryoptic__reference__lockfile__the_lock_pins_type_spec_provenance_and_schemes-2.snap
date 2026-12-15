@@ -1,5 +1,0 @@
----
-source: crates/cli/tests/reference/lockfile.rs
-expression: stderr(&o)
----
-warning: 'signing' (spec 'signing-soft') on token 'ref' was realised with provider other, now kryoptic

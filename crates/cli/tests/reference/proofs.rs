@@ -115,7 +115,7 @@ fn derive_and_decrypt_only_keys_prove_possession() {
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     writeln!(said, "pop-sign:\n{}", stderr(&o)).unwrap();
-    assert_said!(said);
+    assert_shared_said!("derive-decrypt-validate", said);
 
     // A derive-only EC key, proven by deriving: the key is created, recorded as pop-ecdh, and
     // verified.

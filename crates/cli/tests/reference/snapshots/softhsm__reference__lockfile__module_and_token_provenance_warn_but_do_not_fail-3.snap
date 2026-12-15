@@ -2,4 +2,4 @@
 source: crates/cli/tests/reference/lockfile.rs
 expression: stderr(&o)
 ---
-note: 'signing' (spec 'signing-soft') on token 'ref' was realised with module file /nix/store/old-softhsm/lib/libsofthsm2.so, now [STORE]/lib/softhsm/libsofthsm2.so
+warning: 'signing' (spec 'signing-soft') on token 'ref' was realised with module file [STORE]/lib/softhsm/libsofthsm2.so of hash [SRI], now [SRI]

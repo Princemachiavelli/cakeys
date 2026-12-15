@@ -23,7 +23,7 @@ fn module_and_token_provenance_warn_but_do_not_fail() {
     assert_ne!(seen["module"]["version"].as_str().unwrap(), "");
     assert_eq!(seen["token"]["model"].as_str(), Some(REF.model));
     assert!(!real["observed"]["uri"].as_str().unwrap().contains("module-path"), "URI is a pure locator");
-    assert_said!(stderr(&e.run(&verify)));
+    assert_shared_said!("provenance-initial-verify", stderr(&e.run(&verify)));
 
     let path = e.dir.join("keys.lock");
     let original = std::fs::read_to_string(&path).unwrap();
@@ -82,9 +82,9 @@ fn module_and_token_provenance_warn_but_do_not_fail() {
     e.write_config(&toml.replace(&format!("module = \"{}\"", e.module), "module = \"$CAKEYS_TEST_UNSET_MODULE\""));
     let o = e.run(&verify);
     assert_eq!(code(&o), 16);
-    assert_said!(stderr(&o));
+    assert_shared_said!("provenance-missing-module", stderr(&o));
     assert_eq!(e.code(&[&["--module", via_link.as_str()][..], &verify[..]].concat()), 0);
-    assert_said!(stderr(&e.run(&verify)));
+    assert_shared_said!("provenance-restored-verify", stderr(&e.run(&verify)));
 }
 
 /// The field classes have an effect: removing `observed`, `provenance` and the observation table
@@ -535,7 +535,7 @@ fn the_lock_pins_type_spec_provenance_and_schemes() {
         .unwrap();
     let o = e.run(&verify);
     assert_eq!(code(&o), 14);
-    assert_said!(stderr(&o));
+    assert_shared_said!("lock-pins-spec-change", stderr(&o));
     assert_eq!(e.code(&r), 22);
     assert_eq!(e.code(&verify), 0);
     std::fs::write(&toml, &config).unwrap();
@@ -553,7 +553,7 @@ fn the_lock_pins_type_spec_provenance_and_schemes() {
         .unwrap();
     let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert_said!(stderr(&o));
+    assert_shared_said!("lock-pins-cakeys-version", stderr(&o));
 
     // 4. A scheme that this cakeys does not know is reported by name, and not skipped without
     //    a message.
@@ -567,14 +567,14 @@ fn the_lock_pins_type_spec_provenance_and_schemes() {
     .unwrap();
     let o = e.run(&verify);
     assert_eq!(code(&o), 0);
-    assert_said!(stderr(&o));
+    assert_shared_said!("lock-pins-unknown-scheme", stderr(&o));
 
     // The alias is accepted only as input: a lock that records `pubkeyhash` is refused with a
     // hint to rename it.
     std::fs::write(&path, locked.replace("rfc7093m4 = ", "pubkeyhash = ")).unwrap();
     let o = e.run(&verify);
     assert_eq!(code(&o), 17);
-    assert_said!(stderr(&o));
+    assert_shared_said!("lock-pins-alias-pubkeyhash", stderr(&o));
 
     // A lock with IDs but without a type is incomplete.
     let lock_without_type = locked

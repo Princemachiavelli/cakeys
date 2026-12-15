@@ -2,4 +2,4 @@
 source: crates/cli/tests/reference/lockfile.rs
 expression: stderr(&o)
 ---
-warning: 'signing' (spec 'signing-soft') on token 'ref' was realised with module Kryoptic PKCS11 Module 99.99 (Kryoptic), now Kryoptic PKCS11 Module 0.0 (Kryoptic)
+note: 'signing' (spec 'signing-soft') on token 'ref' was realised with module file /nix/store/old-softhsm/lib/libsofthsm2.so, now [STORE]/lib/libkryoptic_pkcs11.so
