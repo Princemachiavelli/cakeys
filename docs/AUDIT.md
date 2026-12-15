@@ -12,18 +12,9 @@ decisions). Completed cleanup, deduplication, and refactoring items are tracked 
   `cfg!(feature = "tpm2")`). Moving non-env-dependent helpers (like `fault_matrix` and DER oracles)
   into a `publish = false` dev-dependency crate would reduce test recompile time while keeping the
   thin per-binary macro/env wrapper.
-- **Gate `crates/core/src/testing.rs`:** Currently compiled unconditionally into production
-  binaries even though callers are under tests; could be gated behind a `testing` feature.
-- **Move `crates/pkcs11/src/files.rs` out of `cakeys-pkcs11`:** `files.rs` never touches PKCS#11
-  or `cryptoki`; moving it alongside backend-agnostic verb helpers (`PairCheck`,
-  `requested_scheme`, `scheme_locked`, `split_reference`) into `cakeys-core` would keep
-  `cakeys-pkcs11` strictly the PKCS#11 backend.
 - **Remaining large source files:** `crates/caprobe/src/probe.rs` (`Draft` + structured evidence
   formatting), `crates/caprobe/src/probe/moves.rs`, `crates/pkcs11/src/token/possession.rs`,
   `crates/cli/src/lib.rs`, `crates/p11-fault/src/hooks.rs`, and `crates/cli/tests/tpm2.rs`.
-- **Hand-rolled DER TLV helpers:** Small DER TLV writers remain in `crates/caprobe/src/probe/moves.rs`,
-  `crates/camigrate/src/keyfile.rs`, `crates/core/src/chain.rs` (tests), and
-  `crates/cli/tests/common/mod.rs`.
 - **Inert D6 unwrap-refusal filter:** `refusals_of`/`unwrap_refusals` in
   `crates/camigrate/src/tokens.rs` currently matches no spec attribute (generating 6 inert entries
   in `nix/mutants-baseline.toml`); remove only if D6 unwrap-template attribute filtering is

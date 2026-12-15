@@ -7,12 +7,14 @@ pub mod check;
 pub mod config;
 pub mod der;
 pub mod error;
+pub mod files;
 #[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing;
 pub mod hex;
 pub mod id;
 pub mod known;
 pub mod migrate;
+pub mod ops;
 pub mod pem;
 pub mod plaintext;
 pub mod plan;

@@ -281,7 +281,7 @@ impl Token {
         chain_time: crate::ChainTime,
     ) -> Result<Token> {
         // A file token has no module: only `resolve`, `check` and `lock` read it, through
-        // `crate::files`, and every verb that would open it as a PKCS#11 token is refused here.
+        // `cakeys_core::files`, and every verb that would open it as a PKCS#11 token is refused here.
         if cfg.is_files() {
             return Err(KmError::Unsupported(
                 format!(

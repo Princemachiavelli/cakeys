@@ -8,10 +8,10 @@ use cakeys_cli_common::{
 };
 use cakeys_core::KmError;
 use cakeys_core::config::{Config, Lock, TokenCfg, gc, save_lock};
+use cakeys_core::files::{self, FileToken};
 use cakeys_core::id::Scheme;
 use cakeys_core::types::ObjectClass;
 use cakeys_pkcs11::Registry;
-use cakeys_pkcs11::files::{self, FileToken};
 use cakeys_pkcs11::ops::{self, LockWrite, Notes, Target};
 use cakeys_pkcs11::token::{Access, certificate_pem, pin_ref, provider_pem, with_query};
 use clap::{Parser, Subcommand};
