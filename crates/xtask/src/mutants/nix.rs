@@ -31,13 +31,14 @@ use rnix::{NodeOrToken, SyntaxKind as K, SyntaxNode};
 use super::baseline::{Baseline, bad, load_baseline, read, rewrite, today};
 use crate::{Findings, Unreadable};
 
-/// The files mutated when none are named.
-const DEFAULT_FILES: [&str; 8] = [
+/// The files mutated when none are named. PKCS#11 specification data tables
+/// (`nix/pkcs11/key-types.nix` and `nix/pkcs11/attributes.nix`) are excluded: mutating fixed
+/// specification constants mostly yields survivors that would force tests to restate the tables
+/// (the small structural helpers in `key-types.nix` remain covered by `checks.keys-toml`).
+const DEFAULT_FILES: [&str; 6] = [
     "nix/pkcs11/default.nix",
     "nix/pkcs11/header.nix",
     "nix/pkcs11/uri.nix",
-    "nix/pkcs11/key-types.nix",
-    "nix/pkcs11/attributes.nix",
     "nix/pkcs11/curves.nix",
     "nix/keys-toml.nix",
     "nix/token-default.nix",
