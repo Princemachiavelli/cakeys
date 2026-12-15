@@ -146,6 +146,15 @@ impl BoundTransport {
                 format!("the transport key's spec '{spec}' is gone from keys.toml"),
             ));
         };
+        if declared.object != r.object {
+            return Err(precondition(
+                Check::ImportTransport,
+                format!(
+                    "transport key '{spec}' on '{to}': keys.toml points it to '{}', but the lock realises '{}' there",
+                    declared.object, r.object
+                ),
+            ));
+        }
         let rsa = |class, key_type| class == ObjectClass::PrivateKey && key_type == Some(KeyType::Rsa);
         if let Some(o) = cfg.object(&declared.object).filter(|o| !rsa(o.class(), o.key_type())) {
             return Err(KmError::Validation(

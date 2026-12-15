@@ -1,5 +1,6 @@
 //! Command-line argument definitions (`clap`) for `camigrate`.
 
+use crate::plan::FileFormat;
 use cakeys_cli_common::CommonArgs;
 use cakeys_core::KmError;
 use clap::{Parser, Subcommand};
@@ -153,7 +154,7 @@ pub(crate) enum ExportDest<'a> {
     /// given.
     Bundle { to: &'a str, transport_file: Option<&'a Path> },
     /// One key in a key file of this format.
-    KeyFile(FileArg),
+    KeyFile(FileFormat),
 }
 
 /// The flags of [`ExportDest`], as clap parses them.
@@ -174,7 +175,7 @@ pub(crate) struct ExportDestArgs {
     /// Export one key to a passphrase-protected key file of this format. This needs --out and
     /// --passphrase-file.
     #[arg(long, value_enum)]
-    pub(crate) to_key_file: Option<FileArg>,
+    pub(crate) to_key_file: Option<FileFormat>,
 }
 
 impl ExportDestArgs {
@@ -205,10 +206,4 @@ pub(crate) struct MoveArgs {
     /// Allow the `host` and `file` methods, which put plaintext in this process's memory.
     #[arg(long)]
     pub(crate) allow_host_plaintext: bool,
-}
-
-#[derive(Clone, Copy, clap::ValueEnum)]
-pub(crate) enum FileArg {
-    Pkcs8,
-    Pkcs12,
 }

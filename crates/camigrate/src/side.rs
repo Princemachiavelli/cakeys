@@ -151,9 +151,6 @@ pub(crate) struct Side {
     /// Whether an ECDH proof of possession derives into a sealed secret on this token, as its
     /// module profile says (`derive.ecdh.sealed`). It is `None` when the profile does not say.
     pub(crate) derive_sealed: Option<bool>,
-    /// The attributes that the module refuses in an unwrap template (`unwrap.refuse`). They are
-    /// left out of an unwrapped key's template.
-    pub(crate) unwrap_refuse: Vec<String>,
     /// Whether the token creates public key objects. If it does, an imported private key gets its
     /// public half next to it. PIV does not, because it derives the public key from the slot.
     pub(crate) public_keys: bool,
@@ -182,7 +179,6 @@ impl Side {
             refuses: vec![],
             probed: ProbedWays::default(),
             derive_sealed: None,
-            unwrap_refuse: vec![],
             public_keys: true,
         }
     }
@@ -193,11 +189,11 @@ impl Side {
         self.mechanisms.contains(mechanism)
     }
 
-    /// Returns whether the token offers RFC 5649 key wrap under either of its PKCS#11 names, which
-    /// produce the same format (docs/CAMIGRATE.md spike).
+    /// Returns whether the token offers RFC 5649 key wrap under either of its PKCS#11 names that
+    /// this build can name, which produce the same format (docs/CAMIGRATE.md spike).
     #[must_use]
     pub(crate) fn kwp(&self) -> bool {
-        self.has("CKM_AES_KEY_WRAP_KWP") || self.has("CKM_AES_KEY_WRAP_PAD")
+        (cakeys_pkcs11::binding::HAS_KWP && self.has("CKM_AES_KEY_WRAP_KWP")) || self.has("CKM_AES_KEY_WRAP_PAD")
     }
 }
 
@@ -261,7 +257,7 @@ mod tests {
         let side = |mechanisms: &[&str]| Side::pkcs11("t", "p", mechanisms.iter().map(|m| (*m).to_owned()));
         let none = side(&["CKM_RSA_PKCS_OAEP"]);
         assert!(none.has("CKM_RSA_PKCS_OAEP") && !none.has("CKM_AES_KEY_WRAP_KWP") && !none.kwp());
-        assert!(side(&["CKM_AES_KEY_WRAP_KWP"]).kwp());
+        assert_eq!(side(&["CKM_AES_KEY_WRAP_KWP"]).kwp(), cakeys_pkcs11::binding::HAS_KWP);
         assert!(side(&["CKM_AES_KEY_WRAP_PAD"]).kwp());
         assert!(!side(&[]).has(""));
     }

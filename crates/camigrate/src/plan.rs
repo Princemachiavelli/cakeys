@@ -18,7 +18,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 /// A passphrase-protected file format for targets cakeys cannot reach (`file` exposure).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub(crate) enum FileFormat {
     /// PKCS#8 `EncryptedPrivateKeyInfo` (PBES2).
     Pkcs8,
@@ -471,62 +471,16 @@ fn sealed(m: &Material, from: &Side, dst: &Side, trusted_only: bool, allow: Allo
         .into_iter()
         .flatten()
         .any(|r| r.yes && r.unverified);
-    match ProbedWays::of(&dst.probed.unwrap, m.ty) {
-        Some(r) if !r.yes => {
-            ways.block(format!(
-                "{} ({}) does not unwrap a {} ({})",
-                dst.token,
-                dst.provider,
-                describe(m.ty),
-                r.said("unwrap.*")
-            ));
-            return;
-        }
-        None if !dst.unwraps => {
-            ways.block(format!("{} ({}) unwraps nothing", dst.token, dst.provider));
-            return;
-        }
-        _ => {}
-    }
-    if let Some(r) = ProbedWays::of(&from.probed.export_sealed, m.ty).filter(|r| !r.yes) {
-        ways.block(format!(
-            "{} ({}) wraps no {} toward another token ({})",
-            from.token,
-            from.provider,
-            describe(m.ty),
-            r.said("export.sealed.*")
-        ));
+    if let Some(why) = sealed_refusal(m.ty, from, dst) {
+        ways.block(why);
         return;
     }
-    if m.ty.class == ObjectClass::SecretKey && !dst.secret_unwraps {
-        ways.block(format!(
-            "{} ({}) unwraps a secret key without its length (CKA_VALUE_LEN), so its type cannot be checked \
-             there",
-            dst.token, dst.provider
-        ));
-        return;
-    }
-    let exposure = if trusted_only {
-        if !from.trusted_wrap {
-            ways.block(format!(
-                "CKA_WRAP_WITH_TRUSTED: {} ({}) cannot wrap under a transport key it trusts (its profile's \
-                 move.trusted-wrap row says no), so the key never leaves it",
-                from.token, from.provider
-            ));
+    let exposure = match sealed_exposure(from, trusted_only, allow) {
+        Ok(e) => e,
+        Err(why) => {
+            ways.block(why);
             return;
         }
-        if !allow.trusted_transport {
-            ways.block(format!(
-                "CKA_WRAP_WITH_TRUSTED: {} holds no trusted copy of the transport key; its SO makes one with \
-                 `{}`",
-                from.token,
-                trust_command(None, &from.token)
-            ));
-            return;
-        }
-        Exposure::Enforced
-    } else {
-        Exposure::Sealed
     };
     let oaep = [OaepHash::Sha256, OaepHash::Sha1].into_iter().find(|h| {
         from.has("CKM_RSA_PKCS_OAEP") && dst.has("CKM_RSA_PKCS_OAEP") && from.oaep.contains(h) && dst.oaep.contains(h)
@@ -568,6 +522,63 @@ fn sealed(m: &Material, from: &Side, dst: &Side, trusted_only: bool, allow: Allo
             )
         });
     }
+}
+
+/// Returns why either side cannot perform a sealed move of `ty` according to its probed rows and
+/// claims, or `None` when both sides permit it.
+fn sealed_refusal(ty: &ObjectCfg, from: &Side, dst: &Side) -> Option<String> {
+    match ProbedWays::of(&dst.probed.unwrap, ty) {
+        Some(r) if !r.yes => {
+            return Some(format!(
+                "{} ({}) does not unwrap a {} ({})",
+                dst.token,
+                dst.provider,
+                describe(ty),
+                r.said("unwrap.*")
+            ));
+        }
+        None if !dst.unwraps => return Some(format!("{} ({}) unwraps nothing", dst.token, dst.provider)),
+        _ => {}
+    }
+    if let Some(r) = ProbedWays::of(&from.probed.export_sealed, ty).filter(|r| !r.yes) {
+        return Some(format!(
+            "{} ({}) wraps no {} toward another token ({})",
+            from.token,
+            from.provider,
+            describe(ty),
+            r.said("export.sealed.*")
+        ));
+    }
+    if ty.class == ObjectClass::SecretKey && !dst.secret_unwraps {
+        return Some(format!(
+            "{} ({}) unwraps a secret key without its length (CKA_VALUE_LEN), so its type cannot be checked there",
+            dst.token, dst.provider
+        ));
+    }
+    None
+}
+
+/// Returns the exposure of a sealed move (`Enforced` when `CKA_WRAP_WITH_TRUSTED` holds, `Sealed`
+/// otherwise), or the reason why an enforced move cannot proceed.
+fn sealed_exposure(from: &Side, trusted_only: bool, allow: Allow) -> Result<Exposure, String> {
+    if !trusted_only {
+        return Ok(Exposure::Sealed);
+    }
+    if !from.trusted_wrap {
+        return Err(format!(
+            "CKA_WRAP_WITH_TRUSTED: {} ({}) cannot wrap under a transport key it trusts (its profile's \
+             move.trusted-wrap row says no), so the key never leaves it",
+            from.token, from.provider
+        ));
+    }
+    if !allow.trusted_transport {
+        return Err(format!(
+            "CKA_WRAP_WITH_TRUSTED: {} holds no trusted copy of the transport key; its SO makes one with `{}`",
+            from.token,
+            trust_command(None, &from.token)
+        ));
+    }
+    Ok(Exposure::Enforced)
 }
 
 /// The largest secret key, in bytes, that RSA-OAEP with SHA-256 carries directly under a 2048-bit

@@ -106,7 +106,7 @@ pub(crate) fn source_key(
 /// can write it. A token that cannot delete what it imported (a `YubiKey`'s PIV slot, or a TPM)
 /// must never receive the wrong key, `tpm2_ptool`'s import included. Every writer here takes the
 /// [`Checked`] value that this function returns.
-fn hand_over(from: &Token, h: ObjectHandle, dst: &Target, lock: &Lock) -> Result<Checked> {
+pub(crate) fn hand_over(from: &Token, h: ObjectHandle, dst: &Target, lock: &Lock) -> Result<Checked> {
     let kwp = rfc5649(from).ok_or_else(|| {
         from.unsupported_for(
             Topic::Mechanism,
@@ -214,11 +214,8 @@ pub(crate) fn import_ptool(
         Err(err) => {
             // The locator held no object of the key's classes before the import, so this removes
             // only the imported objects.
-            match to.destroy(dst.object.cfg(), &dst.on_token.locator) {
-                Ok(0) => {}
-                Ok(n) => notes.say(format!("removed {n} object(s) just imported for {dst}: {err}")),
-                Err(d) => notes.say(format!("what was just imported for {dst} is still on the token ({d})")),
-            }
+            let destroyed = to.destroy(dst.object.cfg(), &dst.on_token.locator);
+            crate::public::report_rollback(dst, destroyed, &err, notes);
             Err(err)
         }
     }
@@ -227,22 +224,25 @@ pub(crate) fn import_ptool(
 /// Creates the key under `dst` from `plain`. For a private key, it first creates the public half
 /// (unless one is already there), and then the key with the target spec's attributes.
 fn create(dst: &Target, to: &Token, plain: &Checked, spki: Option<&[u8]>, made: &mut Vec<ObjectHandle>) -> Result<()> {
-    // Build the key's template as the provider adjusts it, before anything is created.
+    // Build the key's template and decode its plaintext before anything is created on the token.
     let base = templates::import_key(dst.into(), to.policy_template(&dst.spec.attributes)?)?;
     let base = to.provider.adjusted(&Template::Import(dst.into(), Via::CreateObject), base)?;
+    let parts = match dst.object.class() {
+        Class::PrivateKey => {
+            let kt = dst.object.key_type().ok_or_else(|| KmError::Validation(format!("{dst}: no key type").into()))?;
+            Some(private_from_pkcs8(plain.plaintext(), kt, dst.object.curve())?)
+        }
+        Class::SecretKey => None,
+        class => return Err(KmError::Validation(format!("{dst}: a {class} does not take the host path").into())),
+    };
     // A module that makes no public key objects (ykcs11, because PIV derives the public key from
     // the slot) gets only the private key.
     if let Some(spki) = spki.filter(|_| to.accepts_public_key_objects()) {
         made.push(create_public_half(dst, to, spki)?);
     }
-    let key = match dst.object.class() {
-        Class::PrivateKey => {
-            let kt = dst.object.key_type().ok_or_else(|| KmError::Validation(format!("{dst}: no key type").into()))?;
-            let parts = private_from_pkcs8(plain.plaintext(), kt, dst.object.curve())?;
-            to.create_private(dst.object, base, &parts)?
-        }
-        Class::SecretKey => to.create_secret(base, plain.plaintext())?,
-        class => return Err(KmError::Validation(format!("{dst}: a {class} does not take the host path").into())),
+    let key = match parts {
+        Some(parts) => to.create_private(dst.object, base, &parts)?,
+        None => to.create_secret(base, plain.plaintext())?,
     };
     made.push(key);
     Ok(())

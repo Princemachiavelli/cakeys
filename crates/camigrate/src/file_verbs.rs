@@ -4,11 +4,11 @@
 //! the passphrase, makes the plan and updates the lock.
 
 use super::{
-    Access, BTreeMap, Class, Config, Exposure, FROM_FILE, KEY_FILE, KeyOrigin, KmError, Lock, Method, MoveCtx, Notes,
-    Of, Origin, Path, Registry, Run, Tally, Target, Zeroizing, file, host, import_checks, import_target, keyfile,
-    public, sealed, source_target, spec_for, specs_select, unmoved, write_whole,
+    Access, BTreeMap, Class, Config, FROM_FILE, KEY_FILE, KeyOrigin, KmError, Lock, Method, MoveCtx, Notes, Of, Path,
+    Registry, Run, Tally, Target, Zeroizing, file, host, import_checks, import_target, keyfile, public, source_target,
+    spec_for, specs_select, unmoved, write_whole,
 };
-use anyhow::Context as _;
+use cakeys_core::migrate::Exposure;
 use cakeys_core::{Check, Reason};
 
 impl Run<'_> {
@@ -26,28 +26,25 @@ impl Run<'_> {
         let pass = read_passphrase(pass)?;
         let src = source_target(cfg, &self.lock, &p.object, from)?;
         let source = self.source(from, source, notes)?;
-        cakeys_pkcs11::ops::verify(&src, &source, &self.lock, notes)?;
-        let h = source
-            .find_key(src.object.cfg(), &src.on_token.locator, false)?
-            .ok_or_else(|| KmError::NotFound(src.to_string().into()))?;
-        let kwp = sealed::rfc5649(&source).ok_or_else(|| {
-            source.unsupported_for(
-                cakeys_pkcs11::Topic::Mechanism,
-                format!("'{from}' offers no RFC 5649 key wrap to hand the key over"),
-            )
-        })?;
+        let (h, _) = host::source_key(&src, &source, &self.lock, notes)?;
+        // For PKCS#12, gather the paired certificate and localKeyId before extracting the private
+        // key into host memory, so a missing certificate never exposes plaintext unnecessarily.
+        let pkcs12_parts = if *method == Method::Pkcs12 {
+            let cert = self.paired_certificate(&p.object, from, &source, notes)?;
+            let id = local_key_id(&self.lock, &p.object)?;
+            Some((cert, id))
+        } else {
+            None
+        };
         // The key that the source extracted must be the key that the lock pins. This is checked
         // before the key is written to a file.
-        let pkcs8 = cakeys_pkcs11::ops::check_identity(&src, &self.lock, source.extract(h, &kwp)?)?;
-        let bytes = match method {
-            Method::Pkcs12 => {
-                let cert = self.paired_certificate(&p.object, from, &source, notes)?;
-                let id = local_key_id(&self.lock, &p.object)?;
-                file::write_pkcs12(pkcs8.plaintext(), &cert, &pass, id.as_bytes())?
-            }
-            _ => file::write_pkcs8(pkcs8.plaintext(), &pass)?.into_bytes(),
+        let pkcs8 = host::hand_over(&source, h, &src, &self.lock)?;
+        let bytes = match pkcs12_parts {
+            Some((cert, id)) => file::write_pkcs12(pkcs8.plaintext(), &cert, &pass, id.as_bytes())?,
+            None => file::write_pkcs8(pkcs8.plaintext(), &pass)?.into_bytes(),
         };
         drop(pkcs8);
+        drop(pass);
         write_whole(out, &bytes, 0o600)?;
         notes.say(format!("wrote {} ({} by {}, file)", out.display(), p.object, method.name()));
         Ok(())
@@ -90,44 +87,34 @@ impl Run<'_> {
     /// When the file carries a certificate and the lock pairs a certificate with the object on
     /// `token`, it imports that certificate too. The lock records the origin of each object as
     /// `file`.
+    #[expect(clippy::too_many_arguments, reason = "import --in parameters plus the pre-read file bytes")]
     pub(super) fn import_file(
         &mut self,
         token: &str,
         specs: &[String],
         input: &Path,
+        bytes: Zeroizing<Vec<u8>>,
         pass: Option<&Path>,
         dry_run: bool,
         notes: &mut Notes,
     ) -> anyhow::Result<()> {
         let pass = pass.map(read_passphrase).transpose()?;
-        let bytes = Zeroizing::new(std::fs::read(input).with_context(|| format!("reading {}", input.display()))?);
         let keyfile::PrivateKey { pkcs8, certificates, format: method } =
             keyfile::private_key(&bytes, pass.as_ref().map(|p| p.as_str())).map_err(|e| e.prefixed(input.display()))?;
         drop(pass);
         drop(bytes);
         let spki = cakeys_core::id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(&pkcs8)?)?;
         let id = cakeys_core::id::sri(&spki);
-        let object = self
-            .lock
-            .objects
-            .iter()
-            .find(|(_, o)| {
-                o.ids.get(cakeys_core::id::Scheme::Rfc7093m4.name()) == Some(&id)
-                    && o.object_type.as_ref().is_some_and(|t| t.class == cakeys_core::types::ObjectClass::PrivateKey)
-            })
-            .map(|(name, _)| name.clone())
-            .ok_or_else(|| {
-                KmError::PreconditionFailed(Reason::check(
-                    Check::ImportLocked,
-                    format!("{}: the lock pins no private key with this key's identity ({id})", input.display()),
-                ))
-            })?;
+        let object = locked_private_key(&self.lock, &id, input)?;
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
         let pairs = self.lock.objects.get(&object).map(|o| o.pairs.clone()).unwrap_or_default();
         let spec_for = |o: &str| spec_for(cfg, specs, o);
         // The certificate that a PKCS#12 file carries for its key is imported under the pair on
         // this token of the certificate that the lock pairs with the key.
-        let cert_target = pairs.iter().find_map(|o| import_target(cfg, o, token, spec_for(o), KEY_FILE).ok());
+        let cert_target = pairs
+            .iter()
+            .filter(|o| cfg.object(o).is_some_and(|obj| obj.class() == Class::Certificate))
+            .find_map(|o| import_target(cfg, o, token, spec_for(o), KEY_FILE).ok());
         let certificate = keyfile::key_certificate(&certificates, &spki);
         // A refusal before the first object still prints a row for the key and for the certificate
         // that goes with it.
@@ -158,48 +145,48 @@ impl Run<'_> {
             self.plan_key_file(&target, &dst, (&spki, &method), paired, input, &mut tally, notes);
             return tally.finish(self, notes);
         }
-        let origin = cakeys_core::config::Origin {
-            from: "file".into(),
-            method: method_name.clone(),
-            exposure: Exposure::File,
-            declared: false,
-        };
+        let origin = public::origin("file", &method, Exposure::File);
         let pkcs8 = cakeys_pkcs11::ops::Extracted::from_file(pkcs8);
-        match host::create_and_record(&dst, &target, &mut self.lock, pkcs8, Some(&spki), origin, notes) {
-            Ok(public::Moved::Imported) => {
-                let hint = public::unrecorded_hint(&dst);
-                if !tally.record(self, Of::pair(&dst), ("imported", Some(&method_name)), &hint, notes) {
-                    return tally.finish(self, notes);
-                }
-                notes.say(format!("imported {object} from {} into {dst}", input.display()));
-            }
-            Ok(public::Moved::AlreadyThere) => {
-                notes.note(format_args!("{dst} is already realised and verifies; nothing to import"));
-                tally.done(Of::pair(&dst), "already-there", None);
-            }
-            // When the key fails, its certificate is not imported either.
-            Err(err) => {
-                tally.fail(Of::pair(&dst), format_args!("{dst}: not imported"), err, notes);
-                return tally.finish(self, notes);
-            }
+        let key_res = host::create_and_record(&dst, &target, &mut self.lock, pkcs8, Some(&spki), origin, notes);
+        let key_ok = key_res.is_ok();
+        let hint = public::unrecorded_hint(&dst);
+        if !tally.finish_move(
+            self,
+            Of::pair(&dst),
+            key_res,
+            ("imported", Some(&method_name), &hint),
+            (
+                || format!("imported {object} from {} into {dst}", input.display()),
+                Some(format!("{dst} is already realised and verifies; nothing to import")),
+                format_args!("{dst}: not imported"),
+            ),
+            notes,
+        ) || !key_ok
+        {
+            // When the key fails (or its lock save fails), its certificate is not imported either.
+            return tally.finish(self, notes);
         }
         // Import the certificate that a PKCS#12 file carries, when the lock pairs a certificate
         // with the key on this token. A failure here ends the run only after the lock is saved,
         // because the key is already on the token at this point.
         if let Some(cert) = &certificate {
             match cert_target {
-                Some(t) => match public::create(&t, &target, cert, "file", &mut self.lock, notes) {
-                    Ok(public::Moved::Imported) => {
-                        // The lock is saved for the certificate as it was for the key, so that
-                        // `check` finds the certificate's realisation in the lock.
-                        let (public, hint) = (Method::Public.name(), public::unrecorded_hint(&t));
-                        if tally.record(self, Of::pair(&t), ("imported", Some(&public)), &hint, notes) {
-                            notes.say(format!("imported its certificate into {t}"));
-                        }
-                    }
-                    Ok(public::Moved::AlreadyThere) => tally.done(Of::pair(&t), "already-there", None),
-                    Err(e) => tally.fail(Of::pair(&t), format_args!("{t}: its certificate is not imported"), e, notes),
-                },
+                Some(t) => {
+                    let res = public::create(&t, &target, cert, "file", &mut self.lock, notes);
+                    let (public, hint) = (Method::Public.name(), public::unrecorded_hint(&t));
+                    tally.finish_move(
+                        self,
+                        Of::pair(&t),
+                        res,
+                        ("imported", Some(&public), &hint),
+                        (
+                            || format!("imported its certificate into {t}"),
+                            None,
+                            format_args!("{t}: its certificate is not imported"),
+                        ),
+                        notes,
+                    );
+                }
                 None => notes.note(format_args!(
                     "the file's certificate is not imported: the lock pairs no certificate with '{object}' on '{token}'"
                 )),
@@ -256,7 +243,10 @@ impl Run<'_> {
                         notes.say(format!("{t}: its certificate: ready"));
                         tally.done(Of::pair(t), "ready", Some(&Method::Public.name()));
                     }
-                    Ok(false) => {}
+                    Ok(false) => {
+                        notes.note(format_args!("{t} is already realised and verifies; nothing to import"));
+                        tally.done(Of::pair(t), "already-there", None);
+                    }
                     Err(e) => tally.fail(Of::pair(t), format_args!("{t}: its certificate is not imported"), e, notes),
                 }
             }
@@ -330,16 +320,22 @@ impl Run<'_> {
             };
             match from_its_file((cfg, self.opener.registry), &dst, &target, &mut self.lock, how, notes) {
                 Ok(Filed::Ready(method)) => tally.done(Of::pair(&dst), "ready", Some(&method)),
-                Ok(Filed::Moved(public::Moved::Imported, method)) => {
+                Ok(Filed::Moved(moved, method)) => {
                     let hint = public::unrecorded_hint(&dst);
-                    if !tally.record(self, Of::pair(&dst), ("imported", Some(&method)), &hint, notes) {
+                    if !tally.finish_move(
+                        self,
+                        Of::pair(&dst),
+                        Ok(moved),
+                        ("imported", Some(&method), &hint),
+                        (
+                            || format!("imported {object} from its file into {dst}"),
+                            Some(format!("{dst} is already realised and verifies; nothing to import")),
+                            format_args!("{dst}: not imported"),
+                        ),
+                        notes,
+                    ) {
                         break;
                     }
-                    notes.say(format!("imported {object} from its file into {dst}"));
-                }
-                Ok(Filed::Moved(public::Moved::AlreadyThere, _)) => {
-                    notes.note(format_args!("{dst} is already realised and verifies; nothing to import"));
-                    tally.done(Of::pair(&dst), "already-there", None);
                 }
                 Err(err) => tally.fail(Of::pair(&dst), format_args!("{dst}: not imported"), err, notes),
             }
@@ -463,6 +459,7 @@ fn from_its_file(
             KmError::Validation(why) => KmError::Validation(format!("{}: {why}", path.display()).into()),
             other => other,
         })?;
+    drop(pass);
     drop(bytes);
     let ids = keyfile::host_ids(dst.object.cfg(), &m);
     let locked = lock.objects.get(dst.object_name).map(|o| &o.ids);
@@ -478,21 +475,17 @@ fn from_its_file(
             });
         }
     }
-    // A secret key's identity is its commitments, which the host computes
-    // (`ops::check_identity`). They are checked here, so that the dry run refuses what the run
-    // would refuse (10).
-    if class == Class::SecretKey {
-        cakeys_pkcs11::ops::check_identity(dst, lock, cakeys_pkcs11::ops::Extracted::from_file(m.bytes.clone()))?;
-    }
     let first_use = locked.is_none_or(BTreeMap::is_empty);
     if how.dry_run {
-        match class {
-            Class::PrivateKey | Class::SecretKey => {
-                public::free_locator(dst, to, m.spki.as_deref())?;
-            }
-            _ => {
-                public::preflight(dst, to, &m.bytes)?;
-            }
+        // A secret key's identity is its commitments, which the host computes
+        // (`ops::check_identity`), so the dry run refuses what the run would refuse (10).
+        if class == Class::SecretKey {
+            cakeys_pkcs11::ops::check_identity(dst, lock, cakeys_pkcs11::ops::Extracted::from_file(m.bytes))?;
+            public::free_locator(dst, to, m.spki.as_deref())?;
+        } else if class == Class::PrivateKey {
+            public::free_locator(dst, to, m.spki.as_deref())?;
+        } else {
+            public::preflight(dst, to, &m.bytes)?;
         }
         import_checks(dst, to, &m.method, registry, notes)?;
         let first = if first_use { "; its first use, the lock pins it from the file" } else { "" };
@@ -512,10 +505,10 @@ fn from_its_file(
         entry.ids.extend(ids.iter().map(|(s, v)| ((*s).into(), v.clone())));
     }
     let method = m.method.name();
-    let origin = Origin { from: "file".into(), method: method.clone(), exposure: m.exposure, declared: false };
+    let origin = public::origin("file", &m.method, m.exposure);
     let moved = match class {
         Class::PrivateKey | Class::SecretKey => {
-            let plain = cakeys_pkcs11::ops::Extracted::from_file(m.bytes.clone());
+            let plain = cakeys_pkcs11::ops::Extracted::from_file(m.bytes);
             host::create_and_record(dst, to, lock, plain, m.spki.as_deref(), origin, notes)
         }
         _ => public::create_as(dst, to, &m.bytes, origin, lock, notes),
@@ -531,6 +524,34 @@ fn from_its_file(
 enum Filed {
     Ready(String),
     Moved(public::Moved, String),
+}
+
+/// Finds the unique locked private key matching `id`, refusing when none or several match.
+fn locked_private_key(lock: &Lock, id: &cakeys_core::id::Sri, input: &Path) -> Result<String, KmError> {
+    let matches: Vec<&str> = lock
+        .objects
+        .iter()
+        .filter(|(_, o)| {
+            o.ids.get(cakeys_core::id::Scheme::Rfc7093m4.name()) == Some(id)
+                && o.object_type.as_ref().is_some_and(|t| t.class == Class::PrivateKey)
+        })
+        .map(|(name, _)| name.as_str())
+        .collect();
+    match matches.as_slice() {
+        [name] => Ok((*name).to_owned()),
+        [] => Err(KmError::PreconditionFailed(Reason::check(
+            Check::ImportLocked,
+            format!("{}: the lock pins no private key with this key's identity ({id})", input.display()),
+        ))),
+        several => Err(KmError::Ambiguous(Reason::check(
+            Check::ImportLocked,
+            format!(
+                "{}: the lock pins several private keys with this key's identity ({id}): {}",
+                input.display(),
+                several.join(", ")
+            ),
+        ))),
+    }
 }
 
 #[cfg(test)]

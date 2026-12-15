@@ -20,10 +20,19 @@ use cakeys_profile::{By, Capability, KeyKind, Move, On, PlaintextKind, Profile, 
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
+/// Applies a resolved stack's mechanism subtractions and additions to `mechanisms`.
+fn stack_mechanisms(stack: &Resolved, mechanisms: &[String]) -> BTreeSet<String> {
+    let subtracted = stack.subtracted_mechanisms();
+    let mut out: BTreeSet<String> =
+        mechanisms.iter().filter(|m| !subtracted.contains(m.as_str())).cloned().collect();
+    out.extend(stack.added_mechanisms().into_iter().filter(|m| !subtracted.contains(m)).map(str::to_owned));
+    out
+}
+
 /// Returns a token's capabilities, taken from the open token. They are the token's resolved
 /// capability profile, applied to its usable mechanisms, with the subtractions of the layers
 /// included. When no module profile is committed for the token, they are the capabilities of a
-/// spec-compliant module (`Side::pkcs11`).
+/// spec-compliant module (`Side::pkcs11`), still adjusted by the resolved layers.
 ///
 /// # Errors
 ///
@@ -31,9 +40,10 @@ use std::str::FromStr;
 /// baseline does not know. Such a row is a bug in the committed profile, and the error names the
 /// profile.
 pub(crate) fn side(tok: &Token) -> Result<Side> {
+    let mechs = tok.mechanism_names();
     match &tok.profiles.module {
-        Some(p) => side_of(p, &tok.profiles, &tok.name, tok.provider.name(), &tok.mechanism_names()),
-        None => Ok(Side::pkcs11(&tok.name, tok.provider.name(), tok.mechanism_names())),
+        Some(p) => side_of(p, &tok.profiles, &tok.name, tok.provider.name(), &mechs),
+        None => Ok(Side::pkcs11(&tok.name, tok.provider.name(), stack_mechanisms(&tok.profiles, &mechs))),
     }
 }
 
@@ -67,7 +77,7 @@ pub(crate) fn side_from_lock(
             Ok(p) => p?.name(),
             Err(e) => return Some(Err(e)),
         };
-        return Some(Ok(Side::pkcs11(token, name, observed.mechanisms.iter().cloned())));
+        return Some(Ok(Side::pkcs11(token, name, stack_mechanisms(&resolved, &observed.mechanisms))));
     }
     Some(side_of(resolved.module.as_ref()?, &resolved, token, &provider, &observed.mechanisms))
 }
@@ -105,19 +115,8 @@ pub(crate) fn side_from_transport(t: &Transport, registry: &Registry) -> Option<
         None => registry
             .named(&t.provider)
             .transpose()
-            .map(|p| p.map(|p| Side::pkcs11(&t.token, p.name(), t.mechanisms.iter().cloned()))),
+            .map(|p| p.map(|p| Side::pkcs11(&t.token, p.name(), stack_mechanisms(&resolved, &t.mechanisms)))),
     }
-}
-
-/// Returns the attributes that `sealed::import` drops from a target's unwrap template, as the
-/// module profile lists them (docs/CAMIGRATE.md D6). For `SoftHSM`, this is `CKA_VALUE_LEN`.
-/// [`side_of`] uses it for a [`Side`] too.
-#[must_use]
-pub(crate) fn refusals_of(module: Option<&Profile>) -> Vec<String> {
-    let mut out: Vec<String> = module.iter().flat_map(|p| p.unwrap_refuse().into_iter().flatten()).collect();
-    out.sort_unstable();
-    out.dedup();
-    out
 }
 
 /// Builds a [`Side`] from a module profile and a resolved stack. It starts from a spec-compliant
@@ -130,10 +129,9 @@ pub(crate) fn refusals_of(module: Option<&Profile>) -> Vec<String> {
 /// does not know. The error names the profile and the row.
 fn side_of(module: &Profile, stack: &Resolved, token: &str, provider: &str, mechanisms: &[String]) -> Result<Side> {
     let who = |what: &str| KmError::Validation(format!("module profile {}: {what}", module.profile).into());
-    let mut side = Side::pkcs11(token, provider, mechanisms.iter().cloned());
-    // Remove what the stack subtracts: the mechanisms that the module advertises but that are
-    // broken, and the mechanisms that each layer drops.
-    side.mechanisms.retain(|m| !stack.subtracted_mechanisms().contains(m.as_str()));
+    // Apply what the stack subtracts (broken or layer-dropped mechanisms) and adds (provider
+    // substitutes the probe verified).
+    let mut side = Side::pkcs11(token, provider, stack_mechanisms(stack, mechanisms));
     let m = module.migration.as_ref();
     for (way, field) in [
         (Move::Export, &mut side.exports),
@@ -170,7 +168,6 @@ fn side_of(module: &Profile, stack: &Resolved, token: &str, provider: &str, mech
     }
     side.probed = probed_of(module, stack, &side.mechanisms);
     side.derive_sealed = module.answer(&Capability::DeriveSealed);
-    side.unwrap_refuse = refusals_of(Some(module));
     side.public_keys = cakeys_pkcs11::token::accepts_public_keys(Some(module));
     Ok(side)
 }
@@ -211,19 +208,18 @@ fn ask(
 /// The source's part of [`template_refusal`]. It is also everything that a plan asks when nothing
 /// is created on a token here (for a transport file or a key file). It asks about the session keys
 /// that the export creates, under the same conditions as the export ([`shares_kek`],
-/// [`side_rfc5649`]). For a key that the source hands to the host (for a target or for a file),
+/// [`Side::kwp`]). For a key that the source hands to the host (for a target or for a file),
 /// that is the host's KEK. For a sealed key, that is the transport key and, when the export uses
 /// one, the shared KEK.
 ///
 /// [`shares_kek`]: crate::sealed::shares_kek
-/// [`side_rfc5649`]: crate::sealed::side_rfc5649
 pub(crate) fn source_refusal(
     method: &Method,
     exposure: cakeys_core::migrate::Exposure,
     source: &Side,
     registry: &Registry,
 ) -> std::result::Result<(), String> {
-    use crate::sealed::{shares_kek, side_rfc5649};
+    use crate::sealed::shares_kek;
     use cakeys_pkcs11::templates::session;
     use cakeys_pkcs11::{SessionKey, Template};
     let session_key = |key| ask(source, registry, &Template::Session(key), session(key).into());
@@ -236,7 +232,7 @@ pub(crate) fn source_refusal(
         | Method::Pkcs12 => session_key(SessionKey::HostKek),
         Method::RsaOaep(_) | Method::RsaOaepAesKwp(_) => {
             session_key(SessionKey::TransportKey)?;
-            if shares_kek(method, exposure, side_rfc5649(source), source.has("CKM_AES_KEY_GEN")) {
+            if shares_kek(method, exposure, source.kwp(), source.has("CKM_AES_KEY_GEN")) {
                 session_key(SessionKey::ExportKek)?;
             }
             Ok(())
@@ -249,18 +245,15 @@ pub(crate) fn source_refusal(
 /// It asks about the object that `method` creates under `dst` (a key, by `C_CreateObject` or
 /// `C_UnwrapKey`, or a public object), about the public half of an imported private key when the
 /// target creates one, about the KEK that a composed unwrap creates on the target
-/// ([`side_rfc5649`]), and about the session keys of the proof and of the commitments that the
+/// ([`Side::kwp`]), and about the session keys of the proof and of the commitments that the
 /// record of the object creates. The templates leave out a public object's value and a public
 /// key's material, because those are not read yet.
-///
-/// [`side_rfc5649`]: crate::sealed::side_rfc5649
 pub(crate) fn target_refusal(
     dst: &Target,
     method: &Method,
     target: &Side,
     registry: &Registry,
 ) -> std::result::Result<Option<String>, String> {
-    use crate::sealed::{side_rfc5649, unwrap_declared};
     use cakeys_pkcs11::templates::{import_key, known_policy, object, public_half, session};
     use cakeys_pkcs11::{Declared, SessionKey, Template, Via};
     let ask = |req: Template<'_>, t: Result<Vec<cryptoki::object::Attribute>>| {
@@ -280,14 +273,11 @@ pub(crate) fn target_refusal(
     };
     match method {
         Method::RsaOaep(_) | Method::RsaOaepAesKwp(_) => {
-            let Some(unwrapped) = known(&unwrap_declared(&dst.spec.attributes, &target.unwrap_refuse))? else {
-                return Ok(unknown);
-            };
-            ask(Template::Import(on, Via::Unwrap), import_key(on, unwrapped))?;
-            if matches!(method, Method::RsaOaepAesKwp(_)) && side_rfc5649(target) {
+            ask(Template::Import(on, Via::Unwrap), import_key(on, policy))?;
+            if matches!(method, Method::RsaOaepAesKwp(_)) && target.kwp() {
                 ask(Template::Session(SessionKey::ImportKek), Ok(session(SessionKey::ImportKek).into()))?;
             }
-            if private {
+            if private && target.public_keys {
                 ask(Template::PublicHalf(on), public_half(on, public_policy, None))?;
             }
         }
@@ -390,10 +380,11 @@ fn covers_of(class: Option<&str>, key: Option<(&KeyKind, &On)>, subtracted: &BTr
 /// are not imported through it either.
 fn accept_of(row: &cakeys_profile::AcceptRow, stack: &Resolved) -> std::result::Result<Option<Accept>, String> {
     let class = ObjectClass::from_str(&row.class).map_err(|e| format!("{}: {e}", row.class))?;
+    let subtracted = stack.subtracted_key_types();
     let key_types: std::result::Result<Vec<KeyType>, String> = row
         .key_types
         .iter()
-        .filter(|k| !stack.subtracted_key_types().contains(k.as_str()))
+        .filter(|k| !subtracted.contains(k.as_str()))
         .map(|k| KeyType::from_str(k).map_err(|e| format!("{k}: {e}")))
         .collect();
     let key_types = key_types?;
@@ -577,11 +568,8 @@ pub(crate) struct Request<'a> {
     /// Whether the `host` and `file` paths are allowed. They put plaintext in this process's
     /// memory (docs/CAMIGRATE.md D2).
     pub host_plaintext: bool,
-    /// keys.toml, which names each target's transport key (`transportWith`).
-    pub cfg: &'a Config,
-    /// The spec of the target's transport key, which overrides the target's `transportWith`
-    /// (`--transport-spec`, docs/CAMIGRATE.md D3).
-    pub transport_spec: Option<&'a str>,
+    /// The target's bound transport key (or the reason it is missing), when `dest` names a token.
+    pub bound: Option<&'a std::result::Result<BoundTransport, String>>,
     /// Whether the source holds a copy of that transport key that its SO marked `CKA_TRUSTED`
     /// (docs/CAMIGRATE.md D2, `enforced`).
     pub trusted_transport: bool,
@@ -783,22 +771,18 @@ pub(crate) fn plan_moves(
     // file, the key that this lock pins. The lock is the authenticated channel for the key (D3;
     // `trust::BoundTransport`).
     let ready_sealed = |p: &Plan| matches!(p.ready(), Some((Method::RsaOaepAesKwp(_) | Method::RsaOaep(_), _)));
-    let missing = match req.dest {
-        Dest::Token(name) | Dest::Bundle(BundleFor::Token(name)) => {
-            match trust::planned(BoundTransport::from_lock(req.cfg, lock, name, req.transport_spec))? {
-                Err(why) => Some(why),
-                // The target is not open here, so the export can seal only to the public key that
-                // the lock recorded. When the lock records none, the sealed plans are blocked.
-                Ok(bound) if target_from == KnownFrom::Lock && bound.spki().is_none() => {
-                    Some(format!("'{name}' is not open, and {}", trust::reason(bound.no_public_key())))
-                }
-                Ok(_) => None,
+    let missing = match (req.dest, req.bound) {
+        (Dest::Token(name) | Dest::Bundle(BundleFor::Token(name)), Some(bound)) => match bound {
+            Err(why) => Some(why.clone()),
+            // The target is not open here, so the export can seal only to the public key that
+            // the lock recorded. When the lock records none, the sealed plans are blocked.
+            Ok(bound) if target_from == KnownFrom::Lock && bound.spki().is_none() => {
+                Some(format!("'{name}' is not open, and {}", trust::reason(bound.no_public_key())))
             }
-        }
-        Dest::Bundle(BundleFor::Transport(file)) => {
-            trust::planned(BoundTransport::from_file(file, req.cfg, lock, req.transport_spec))?.err()
-        }
-        Dest::File(_) => None,
+            Ok(_) => None,
+        },
+        (Dest::Bundle(BundleFor::Transport(_)), Some(bound)) => bound.as_ref().err().cloned(),
+        _ => None,
     };
     if let Some(why) = missing {
         for p in plans.iter_mut().filter(|p| ready_sealed(p)) {
@@ -1105,32 +1089,5 @@ mod tests {
         let out = source_refusal(&Method::Pkcs12, cakeys_core::migrate::Exposure::File, &side(&kwp), &registry);
         assert!(out.is_err_and(|why| why.contains("asked refuses")));
         assert_eq!(*asked.lock().unwrap(), ["HostKek"]);
-    }
-
-    /// `refusals_of` collects the attributes a module profile refuses in an unwrap template and
-    /// ignores attributes the profile accepts.
-    #[test]
-    fn refusals_of_collects_and_deduplicates_unwrap_refusals() {
-        assert_eq!(refusals_of(None), Vec::<String>::new());
-        let refused = Profile::from_toml(
-            r#"
-            profile = "test/1"
-            mode = "observed"
-            [capabilities."unwrap.template.CKA_VALUE_LEN"]
-            answer = "no"
-            "#,
-        )
-        .unwrap();
-        assert_eq!(refusals_of(Some(&refused)), ["CKA_VALUE_LEN"]);
-        let accepted = Profile::from_toml(
-            r#"
-            profile = "test/2"
-            mode = "observed"
-            [capabilities."unwrap.template.CKA_VALUE_LEN"]
-            answer = "yes"
-            "#,
-        )
-        .unwrap();
-        assert_eq!(refusals_of(Some(&accepted)), Vec::<String>::new());
     }
 }

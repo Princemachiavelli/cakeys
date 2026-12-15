@@ -9,14 +9,11 @@
 //! each key is imported, checked and rolled back on its own.
 
 use crate::bundle::{BUNDLE_FORMAT, BUNDLE_VERSION, Bundle, Entry, Source, TransportRef, encode};
-use crate::public::free_locator;
-use crate::public::{Moved, already_there, public_key, roll_back};
-use crate::side::Side;
-use crate::tokens::refusals_of;
+use crate::public::{Moved, already_there, free_locator, origin, public_key, roll_back};
 use crate::trust::{BoundBundle, BoundTransport};
-use cakeys_core::config::{AttrValue, Binding, Lock, Origin};
+use cakeys_core::config::{Binding, Lock};
 use cakeys_core::migrate::{Exposure, Method, OaepHash};
-use cakeys_core::types::{KeyType, ObjectClass as Class};
+use cakeys_core::types::KeyType;
 use cakeys_core::{Check, KmError, Reason, Result};
 use cakeys_pkcs11::ops::{self, Notes, Target};
 use cakeys_pkcs11::token::{SessionObject, with_public_default_dropped};
@@ -26,7 +23,6 @@ use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, ObjectHandle};
 use rsa::pkcs8::DecodePublicKey as _;
 use rsa::traits::PublicKeyParts as _;
-use std::collections::BTreeMap;
 
 /// One object that an export puts into a bundle: its source realisation, and the planned method
 /// and exposure.
@@ -89,13 +85,7 @@ pub(crate) fn export(
     // source trusts no key-encryption key.
     let trusted = if items.iter().any(|i| i.exposure == Exposure::Enforced) {
         let (copy, others) = from.trusted(spki)?;
-        if others > 0 {
-            notes.warn(format_args!(
-                "{others} other object(s) on '{}' are CKA_TRUSTED: a CKA_WRAP_WITH_TRUSTED key there wraps under any \
-                 of them, so `enforced` is only as narrow as that set",
-                from.name
-            ));
-        }
+        warn_other_trusted(others, &from.name, notes);
         Some(copy.ok_or_else(|| {
             KmError::PreconditionFailed(Reason::check(
                 Check::ImportTransport,
@@ -201,17 +191,28 @@ struct Wrapped {
     blob: Vec<u8>,
 }
 
+/// Warns when `others` other objects on `source` carry `CKA_TRUSTED`, because a
+/// `CKA_WRAP_WITH_TRUSTED` key can be wrapped under any of them.
+pub(crate) fn warn_other_trusted(others: usize, source: &str, notes: &mut Notes) {
+    if others > 0 {
+        notes.warn(format_args!(
+            "{others} other object(s) on '{source}' are CKA_TRUSTED: a CKA_WRAP_WITH_TRUSTED key there wraps under \
+             any of them, so `enforced` is only as narrow as that set"
+        ));
+    }
+}
+
 /// Finds each item on the source, after it verifies the item against the lock.
 fn hold<'a>(items: &'a [Item<'a>], from: &Token, lock: &'a Lock, notes: &mut Notes) -> Result<Vec<Found<'a>>> {
     let mut found = Vec::new();
     for item in items {
         let src = &item.src;
-        // A public object is copied as it is: its bytes are read and verified on the source.
-        let public = if item.method == Method::Public {
-            Some(crate::public::material(src, from, lock, notes)?)
+        // A public object is copied as it is; a key is verified and located via `host::source_key`.
+        let held = if item.method == Method::Public {
+            Held::Public(crate::public::material(src, from, lock, notes)?)
         } else {
-            ops::verify(src, from, lock, notes)?;
-            None
+            let (h, spki) = crate::host::source_key(src, from, lock, notes)?;
+            Held::Key(h, spki)
         };
         let locked = lock.objects.get(src.object_name).filter(|o| !o.ids.is_empty()).ok_or_else(|| {
             KmError::PreconditionFailed(Reason::check(
@@ -225,15 +226,6 @@ fn hold<'a>(items: &'a [Item<'a>], from: &Token, lock: &'a Lock, notes: &mut Not
                 format!("{src}: the lock records no type for object '{}'", src.object_name),
             ))
         })?;
-        let held = if let Some(bytes) = public {
-            Held::Public(bytes)
-        } else {
-            let loc = &src.on_token.locator;
-            let h = from
-                .find_key(src.object.cfg(), loc, false)?
-                .ok_or_else(|| KmError::NotFound(src.to_string().into()))?;
-            Held::Key(h, (src.object.class() == Class::PrivateKey).then(|| from.spki(h, loc)).transpose()?)
-        };
         found.push(Found { item, locked, object_type, held });
     }
     Ok(found)
@@ -384,8 +376,7 @@ pub(crate) fn import(
     let method = e.method().map_err(|e| KmError::Validation(e.into()))?;
     let mut made = Vec::new();
     let created = create(b, e, dst, to, &ready, &method, &mut made).and_then(|()| {
-        let origin =
-            Origin { from: b.source.token.clone(), method: e.method.clone(), exposure: e.exposure, declared: false };
+        let origin = origin(&b.source.token, &method, e.exposure);
         // When the unwrapped key fails its proof of possession (13), it is not the key that the
         // lock pins. The error then names the check that only the run decides (`IDENTITY`), as
         // the error of a mismatched ID (10) does.
@@ -537,10 +528,10 @@ fn check_against_lock(b: &Bundle, e: &Entry, dst: &Target, tr: Option<&Target>, 
     Ok(())
 }
 
-/// Creates the key under `dst` from the bundle's key `e`. For a private key, it first creates the
-/// public half from the entry's public key, as `generate` creates it. It then unwraps the key with
-/// the target spec's attributes as the template, without the attributes that this module refuses
-/// in an unwrap template (docs/CAMIGRATE.md D6).
+/// Creates the key under `dst` from the bundle's key `e`. For a private key on a token that
+/// creates public key objects, it first creates the public half from the entry's public key, as
+/// `generate` creates it. It then unwraps the key with the target spec's attributes as the
+/// template.
 fn create(
     b: &Bundle,
     e: &Entry,
@@ -557,25 +548,16 @@ fn create(
     let refused = |what: &str, e: cryptoki::error::Error| {
         unwrap_error(&format!("{dst}: {what} on '{}'", to.name), &e, |m| to.unsupported_for(Topic::Mechanism, m))
     };
-    // Build the templates, as the provider adjusts them, before anything is created.
-    let template = templates::import_key(
-        dst.into(),
-        to.policy_template(&unwrap_declared(&dst.spec.attributes, &refusals_of(to.profiles.module.as_ref())))?,
-    )?;
+    // Build the templates, decode the blobs, and check the target's unwrap mechanism before
+    // anything is created on the token.
+    let template = templates::import_key(dst.into(), to.policy_template(&dst.spec.attributes)?)?;
     let template = to.provider.adjusted(&Template::Import(dst.into(), Via::Unwrap), template)?;
-    // A KEK template is needed only when the KEK is unwrapped on its own, which happens for the
-    // composed method on a target with RFC 5649.
-    let kek_template = match method {
-        Method::RsaOaepAesKwp(_) if rfc5649(to).is_some() => to.session_template(SessionKey::ImportKek)?,
-        _ => Vec::new(),
-    };
-    if let Some(spki) =
-        e.public_spki().map_err(|e| KmError::Validation(e.into()))?.filter(|_| ready.public_half.is_none())
-    {
-        made.push(create_public_half(dst, to, &spki)?);
-    }
     let key = e.wrapped_key().map_err(|e| KmError::Validation(e.into()))?;
-    match method {
+    let spki = e
+        .public_spki()
+        .map_err(|e| KmError::Validation(e.into()))?
+        .filter(|_| to.accepts_public_key_objects() && ready.public_half.is_none());
+    let plan = match method {
         Method::RsaOaepAesKwp(hash) => {
             // A key that was wrapped by `CKM_RSA_AES_KEY_WRAP` (for example, an enforced key)
             // carries its own KEK, the first part of that mechanism's output. The other keys share
@@ -584,28 +566,30 @@ fn create(
                 Some(own) => own,
                 None => b.wrapped_kek().map_err(|e| KmError::Validation(e.into()))?.unwrap_or_default(),
             };
-            // A target with no RFC 5649 key wrap of its own (AWS CloudHSM lists one but refuses
-            // it [run]) unwraps both parts with one `CKM_RSA_AES_KEY_WRAP`. The input of that
-            // mechanism is the same two blobs, joined.
-            let Some(kwp) = rfc5649(to) else {
-                if !rsa_aes_key_wrap(to) {
-                    return Err(to.unsupported_for(
-                        Topic::Mechanism,
-                        format!(
-                            "'{}' offers no RFC 5649 key wrap, nor CKM_RSA_AES_KEY_WRAP, this build can name",
-                            to.name
-                        ),
-                    ));
-                }
-                let joined = [kek_blob, key].concat();
-                made.push(
-                    rsa_aes_unwrap(to, unwrapping, &joined, *hash, &template)
-                        .map_err(|e| refused("unwrapping the key (CKM_RSA_AES_KEY_WRAP)", e))?,
-                );
-                return Ok(());
-            };
+            if let Some(kwp) = rfc5649(to) {
+                UnwrapPlan::Composed { hash: *hash, kwp, kek_blob, kek_template: to.session_template(SessionKey::ImportKek)? }
+            } else if rsa_aes_key_wrap(to) {
+                UnwrapPlan::RsaAes { hash: *hash, joined: [kek_blob, key.clone()].concat() }
+            } else {
+                return Err(to.unsupported_for(
+                    Topic::Mechanism,
+                    format!(
+                        "'{}' offers no RFC 5649 key wrap, nor CKM_RSA_AES_KEY_WRAP, this build can name",
+                        to.name
+                    ),
+                ));
+            }
+        }
+        Method::RsaOaep(hash) => UnwrapPlan::Direct(*hash),
+        other => return Err(KmError::Unsupported(format!("{other} is not a sealed method").into())),
+    };
+    if let Some(spki) = spki {
+        made.push(create_public_half(dst, to, &spki)?);
+    }
+    match plan {
+        UnwrapPlan::Composed { hash, kwp, kek_blob, kek_template } => {
             let kek = session
-                .unwrap_key(&oaep(*hash), unwrapping, &kek_blob, &kek_template)
+                .unwrap_key(&oaep(hash), unwrapping, &kek_blob, &kek_template)
                 .map_err(|e| refused("unwrapping the KEK", e))?;
             let kek = SessionObject::new(session, kek);
             made.push(
@@ -613,18 +597,29 @@ fn create(
                     .unwrap_key(&kwp, kek.handle(), &key, &template)
                     .map_err(|e| refused("unwrapping the key", e))?,
             );
-            Ok(())
         }
-        Method::RsaOaep(hash) => {
+        UnwrapPlan::RsaAes { hash, joined } => {
+            made.push(
+                rsa_aes_unwrap(to, unwrapping, &joined, hash, &template)
+                    .map_err(|e| refused("unwrapping the key (CKM_RSA_AES_KEY_WRAP)", e))?,
+            );
+        }
+        UnwrapPlan::Direct(hash) => {
             made.push(
                 session
-                    .unwrap_key(&oaep(*hash), unwrapping, &key, &template)
+                    .unwrap_key(&oaep(hash), unwrapping, &key, &template)
                     .map_err(|e| refused("unwrapping the key", e))?,
             );
-            Ok(())
         }
-        other => Err(KmError::Unsupported(format!("{other} is not a sealed method").into())),
     }
+    Ok(())
+}
+
+/// The prepared unwrap inputs, validated before creating a public half on the target.
+enum UnwrapPlan {
+    Composed { hash: OaepHash, kwp: Mechanism<'static>, kek_blob: Vec<u8>, kek_template: Vec<Attribute> },
+    RsaAes { hash: OaepHash, joined: Vec<u8> },
+    Direct(OaepHash),
 }
 
 /// The first check that a sealed import's dry run cannot decide and that only the real run
@@ -747,23 +742,6 @@ fn oaep(hash: OaepHash) -> Mechanism<'static> {
 
 fn oaep_params(hash: OaepHash) -> PkcsOaepParams<'static> {
     cakeys_pkcs11::token::oaep_of(hash).0
-}
-
-/// Returns the spec's declared `attributes` without those that the target's profile refuses in an
-/// unwrap template (`unwrap.refuse`, [`refusals_of`]). The result is what an unwrapped key's
-/// template declares.
-pub(crate) fn unwrap_declared(
-    attributes: &BTreeMap<String, AttrValue>,
-    refusals: &[String],
-) -> BTreeMap<String, AttrValue> {
-    attributes.iter().filter(|(n, _)| !refusals.contains(n)).map(|(n, v)| (n.clone(), v.clone())).collect()
-}
-
-/// Returns whether a side has an RFC 5649 key wrap. It is the counterpart of [`rfc5649`] for a
-/// plan, which knows a side only by its capabilities.
-pub(crate) fn side_rfc5649(side: &Side) -> bool {
-    let has = |m: MechanismType| side.mechanisms.contains(&m.to_string());
-    cakeys_pkcs11::binding::aes_key_wrap_kwp().is_some_and(|(_, mt)| has(mt)) || has(MechanismType::AES_KEY_WRAP_PAD)
 }
 
 /// Returns the RFC 5649 key wrap that a token offers, under the name that the token uses. Phase 0
