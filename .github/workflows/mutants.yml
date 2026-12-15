@@ -11,10 +11,12 @@
 #   nothing until it is retargeted to main, when stack.yml dispatches this as `pr` on its branch.
 # - Merge queue: `unit` passes at once, because the pull request's own run gated its mutants.
 #   `nix` runs again, on main with the pull requests queued ahead of it.
-# - Daily at 02:00 UTC: the last day's changes on main, both tiers, the gate in `touched` mode;
-#   the token tier is T1. The first Monday of a month, instead, every mutant of both tiers in
-#   shards (`sweep`): the gate fails on new survivors and on stale entries, and the README's badge
-#   is published.
+# - Daily at 02:00 UTC: changes since the last successful scheduled run on main (falling back to
+#   1 day ago when unavailable or not an ancestor of HEAD), both tiers, the gate in `touched` mode;
+#   the token tier is T1. Note that after consecutive failed nights the diff window grows until a
+#   run succeeds while the shard counts stay fixed (`set -- 2 2 8`). The first Monday of a month,
+#   instead, every mutant of both tiers in shards (`sweep`): the gate fails on new survivors and on
+#   stale entries, and the README's badge is published.
 # - By hand: either scheduled run, on any branch (the badge only from main); or `calibrate`, the
 #   token tier's time per mutant: both passes over
 #   crates/pkcs11/src/token/policy.rs as if it were new, 67 mutants, the token pass in 2 shards.
@@ -37,7 +39,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: "sweep: every mutant; daily: the last day's changes on this branch; pr: a pull request's gate against main; calibrate: token/policy.rs"
+        description: "sweep: every mutant; daily: changes since the last successful scheduled run on main (fallback 1 day ago); pr: a pull request's gate against main; calibrate: token/policy.rs"
         type: choice
         options: [sweep, daily, pr, calibrate]
         default: sweep
@@ -55,6 +57,9 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       kind: ${{ steps.plan.outputs.kind }}
       mode: ${{ steps.plan.outputs.mode }}
@@ -73,6 +78,8 @@ jobs:
           # A dispatched `pr` (stack.yml, on retargeting) is against main.
           BASE_REF: ${{ github.base_ref || 'main' }}
           RUN: ${{ inputs.run }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           # Shard k of n is "k/n", k from 0 (cargo-mutants' --shard); "" is the tier unsharded.
           shards() { if [ "$1" = 1 ]; then echo '[""]'; else jq -cn --argjson n "$1" '[range($n) | "\(.)/\($n)"]'; fi; }
@@ -91,7 +98,16 @@ jobs:
             set -- 1 1 1
             ;;
           daily)
-            base=$(git rev-list -1 --before='1 day ago' HEAD)
+            # Diff from the last successful scheduled mutants run on main (including for a manual
+            # `run=daily` when that commit is an ancestor of HEAD), so a failed or skipped night
+            # does not silently drop commits. Fall back to 1 day ago when no such ancestor exists.
+            # After multiple failed nights the diff window grows until a run succeeds; shard counts
+            # below are fixed.
+            base=$(gh api "repos/$REPO/actions/workflows/mutants.yml/runs?branch=main&event=schedule&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+            if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+              base=$(git rev-list -1 --before='1 day ago' HEAD)
+            fi
             git diff "${base:-$(git hash-object -t tree /dev/null)}" HEAD -- 'crates/**/*.rs' >"$RUNNER_TEMP/diff/changes.diff"
             echo "mode=touched" >>"$GITHUB_OUTPUT"
             # A day of merges can be a stack of pull requests: a week's unsharded first pass ran out

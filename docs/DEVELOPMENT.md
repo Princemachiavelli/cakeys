@@ -367,8 +367,11 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   change touches (`--in-diff`): minutes. It is T0, so a new survivor blocks the merge. The token
   tier (minutes a mutant, an hour and more a change) does not run on a pull request; for a change
   to its files, run it on a Linux builder (below) and record the run in `Ran:`.
-- Every day at 02:00 UTC, both tiers run on the last day's changes to `main`, with the unit tier
-  in 2 shards, the token tier's first pass in 2 and its second pass in 8. The token tier is T1:
+- Every day at 02:00 UTC, both tiers run on the changes since the last successful scheduled
+  mutants run on `main` (falling back to `--before='1 day ago'` when unavailable or not an ancestor
+  of `HEAD`; after consecutive failed nights the diff window grows until a run succeeds while shard
+  counts remain fixed), with the unit tier in 2 shards, the token tier's first pass in 2 and its
+  second pass in 8. The token tier is T1:
   when it fails, the fix is a new commit. On the first
   Monday of a month, the sweep runs instead: every mutant of both tiers, with the unit tier in 4
   shards, the token tier's first pass in 4 and its second pass in 32. The sweep publishes the
