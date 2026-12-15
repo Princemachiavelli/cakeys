@@ -47,19 +47,21 @@ pub(crate) fn import(ctx: &ImportCtx<'_>) -> Result<()> {
     let label = ctx.locator.label();
     let id = ctx.locator.id().map(|id| id_text(ctx.token_name, id)).transpose()?;
     // The key never touches a disk. It goes into an anonymous in-memory file, which stays open in
-    // this process until the tool is done. The tool and its children open the file through
-    // /proc.
+    // this process until the tool is done, and is overwritten with zeros before close.
     let fd = rustix::fs::memfd_create("cakeys-import", rustix::fs::MemfdFlags::CLOEXEC)
         .map_err(|e| KmError::Unavailable(format!("memfd_create: {e}").into()))?;
-    let mut file = std::fs::File::from(fd);
-    file.write_all(&contents)
+    let mut memfd = ScrubbedMemfd { file: std::fs::File::from(fd), len: contents.len() };
+    memfd
+        .file
+        .write_all(&contents)
         .map_err(|e| KmError::Unavailable(format!("writing the in-memory key file: {e}").into()))?;
     drop(contents);
+    let userpin_arg = Zeroizing::new(format!("--userpin={pin}"));
     let mut cmd = Command::new("tpm2_ptool");
     cmd.arg("import")
         .arg(format!("--label={}", ctx.cfg.token_label))
-        .arg(format!("--userpin={pin}"))
-        .arg(format!("--privkey=/proc/{}/fd/{}", std::process::id(), file.as_raw_fd()))
+        .arg(userpin_arg.as_str())
+        .arg(format!("--privkey=/proc/{}/fd/{}", std::process::id(), memfd.file.as_raw_fd()))
         .arg(format!("--algorithm={algorithm}"))
         .arg(format!("--path={}", store.display()));
     if let Some(l) = label {
@@ -77,17 +79,46 @@ pub(crate) fn import(ctx: &ImportCtx<'_>) -> Result<()> {
         }
         _ => KmError::Unavailable(format!("running tpm2_ptool: {e}").into()),
     })?;
-    drop(file);
+    drop(userpin_arg);
+    drop(memfd);
     if !out.status.success() {
-        let said = String::from_utf8_lossy(&out.stderr);
-        // An empty pattern matches between every pair of characters, so an empty PIN is not
-        // replaced.
-        let said = if pin.is_empty() { said.into_owned() } else { said.replace(pin, "<pin>") };
-        return Err(KmError::Unavailable(
-            format!("tpm2_ptool import into '{}': {}", ctx.token_name, said.trim()).into(),
-        ));
+        let redact = |bytes: &[u8]| {
+            let text = String::from_utf8_lossy(bytes);
+            let trimmed = text.trim();
+            if pin.is_empty() { trimmed.to_owned() } else { trimmed.replace(pin, "<pin>") }
+        };
+        let said = redact(&out.stderr);
+        let detail = if said.is_empty() {
+            let stdout = redact(&out.stdout);
+            if stdout.is_empty() { format!("exited with {}", out.status) } else { stdout }
+        } else {
+            said
+        };
+        return Err(KmError::Unavailable(format!("tpm2_ptool import into '{}': {detail}", ctx.token_name).into()));
     }
     Ok(())
+}
+
+struct ScrubbedMemfd {
+    file: std::fs::File,
+    len: usize,
+}
+
+impl Drop for ScrubbedMemfd {
+    fn drop(&mut self) {
+        use std::io::Seek as _;
+        if self.file.rewind().is_ok() {
+            let zeros = [0u8; 4096];
+            let mut left = self.len;
+            while left > 0 {
+                let n = left.min(zeros.len());
+                if self.file.write_all(&zeros[..n]).is_err() {
+                    break;
+                }
+                left -= n;
+            }
+        }
+    }
 }
 
 /// Returns the `--id` value that makes `tpm2_ptool` store the `CKA_ID` that the locator names.
@@ -142,12 +173,12 @@ fn hmac(kt: KeyType) -> Option<&'static str> {
 }
 
 fn unsupported(ctx: &ImportCtx<'_>) -> KmError {
+    let what = match ctx.object.key_type {
+        Some(kt) => format!("{} ({kt})", ctx.object.class),
+        None => ctx.object.class.to_string(),
+    };
     KmError::Unsupported(
-        format!(
-            "tpm2_ptool imports EC and RSA private keys and HMAC keys, not a {} on '{}'",
-            ctx.object.class, ctx.token_name
-        )
-        .into(),
+        format!("tpm2_ptool imports EC and RSA private keys and HMAC keys, not a {what} on '{}'", ctx.token_name).into(),
     )
 }
 

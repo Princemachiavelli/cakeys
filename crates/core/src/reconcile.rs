@@ -270,8 +270,9 @@ pub fn compare(
 /// private key of the public key that the other object carries. An object that the lock does not
 /// pin yet has nothing to compare with.
 fn same_key(t: &Target, r: &Resolved, lock: &Lock) -> Result<()> {
-    let rfc7093m4 =
-        |ids: &BTreeMap<SchemeKey, Sri>| ids.iter().find(|(s, _)| **s == Scheme::Rfc7093m4).map(|(_, v)| v.clone());
+    fn rfc7093m4(ids: &BTreeMap<SchemeKey, Sri>) -> Option<&Sri> {
+        ids.get(Scheme::Rfc7093m4.name())
+    }
     let Some(mine) = rfc7093m4(&r.ids) else { return Ok(()) };
     for other in &t.same_key {
         let Some(theirs) = lock.objects.get(*other).and_then(|o| rfc7093m4(&o.ids)) else { continue };
@@ -644,6 +645,7 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
     let entry = lock.objects.entry(t.object_name.into()).or_default();
     changed |= record_object(t, r, entry);
     let schemes = r.ids.keys().cloned().collect();
+    let obs_key = facts.observation.digest();
     let real = LockRealisation {
         object: t.object_name.to_owned(),
         locator: t.on_token.locator.clone(),
@@ -655,7 +657,7 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
         attestation: r.attestation.clone(),
         policy: r.policy.clone(),
         immutables: r.immutables.clone(),
-        observation: Some(facts.observation.digest()),
+        observation: Some(obs_key.clone()),
         observed: Some(facts.observed.clone()),
         // The object's history is the import's `origin` for an import. Otherwise, it is what the
         // lock recorded for this same object. When the spec now points at another object, that
@@ -674,29 +676,29 @@ fn record(t: &Target, r: &Resolved, lock: &mut Lock, facts: &Facts, notes: &mut 
         }
         // When the spec now points at another object, its attributes differ from the old object's
         // attributes because it is a different object. That is not a change on the token, so no
-        // warning is printed.
-        for d in object_diff(r, prev).into_iter().filter(|_| prev.object == t.object_name) {
-            notes.warn(format_args!("re-recorded {t}: {d} (changed on the token)"));
-        }
-        for (n, now) in r.policy.iter().filter(|(n, _)| !prev.policy.contains_key(*n)) {
-            notes.note(format_args!("re-recorded {t}: {n} {now}, which the lock did not record"));
+        // warning or policy diff is printed.
+        if prev.object == t.object_name {
+            for d in object_diff(r, prev) {
+                notes.warn(format_args!("re-recorded {t}: {d} (changed on the token)"));
+            }
+            for (n, now) in r.policy.iter().filter(|(n, _)| !prev.policy.contains_key(*n)) {
+                notes.note(format_args!("re-recorded {t}: {n} {now}, which the lock did not record"));
+            }
         }
     }
     // The load does not compute the keys of the observations again, so an entry under this key
     // may have been edited by hand. What this run saw replaces that entry, except for the
     // capability answers that earlier runs and the probe recorded. Those answers are kept next
     // to this run's answers, and this run's answer wins when both have the same key.
-    if let Some(key) = &real.observation {
-        let mut seen = facts.observation.clone();
-        if let Some(prev) = lock.observations.get(key) {
-            let mut answers = prev.capabilities.clone();
-            answers.append(&mut seen.capabilities);
-            seen.capabilities = answers;
-        }
-        if lock.observations.get(key) != Some(&seen) {
-            lock.observations.insert(key.clone(), seen);
-            changed = true;
-        }
+    let mut seen = facts.observation.clone();
+    if let Some(prev) = lock.observations.get(&obs_key) {
+        let mut answers = prev.capabilities.clone();
+        answers.append(&mut seen.capabilities);
+        seen.capabilities = answers;
+    }
+    if lock.observations.get(&obs_key) != Some(&seen) {
+        lock.observations.insert(obs_key, seen);
+        changed = true;
     }
     let slot = lock.realisations.entry(t.spec_name.into()).or_default();
     if slot.get(t.token_name) != Some(&real) {
@@ -745,13 +747,12 @@ fn warn_observed(t: &Target, prev: &LockRealisation, lock: &Lock, now: &Facts, n
             keys.join(", ")
         ));
     }
-    let none = || "(none)".to_owned();
     if let Some(was) = &p.provider
         && Some(was) != n.provider.as_ref()
     {
         notes.warn(format_args!(
             "{t} was realised with provider {was}, now {}",
-            n.provider.clone().unwrap_or_else(none)
+            n.provider.as_deref().unwrap_or("(none)")
         ));
     }
     if let Some(was) = &p.cakeys_version
@@ -759,14 +760,14 @@ fn warn_observed(t: &Target, prev: &LockRealisation, lock: &Lock, now: &Facts, n
     {
         notes.note(format_args!(
             "{t} was realised by cakeys {was}, now {}",
-            n.cakeys_version.clone().unwrap_or_else(none)
+            n.cakeys_version.as_deref().unwrap_or("(none)")
         ));
     }
     if p.provider.is_some() && p.profile != n.profile {
         notes.note(format_args!(
             "{t} was realised under capability profile {}, now {}",
-            p.profile.clone().unwrap_or_else(none),
-            n.profile.clone().unwrap_or_else(none)
+            p.profile.as_deref().unwrap_or("(none)"),
+            n.profile.as_deref().unwrap_or("(none)")
         ));
     }
     if let (Some(m), Some(nm)) = (&p.module, &n.module) {

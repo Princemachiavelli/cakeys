@@ -104,9 +104,11 @@ pub(crate) struct Output {
 )]
 pub(crate) fn parse_output(bytes: &[u8]) -> Result<Output> {
     let bad = |why: &str| KmError::Conflict(Reason::malformed(format!("the module's certify output {why}")));
-    let size = usize::from(u16::from_be_bytes(*bytes.first_chunk::<2>().ok_or_else(|| bad("is empty"))?));
-    let attest_bytes = bytes.get(2..2 + size).ok_or_else(|| bad("is cut short in the attestation"))?;
-    let rest = &bytes[2 + size..];
+    if bytes.len() < 2 {
+        return Err(bad("is empty"));
+    }
+    let (attest_bytes, rest) =
+        verify::tpm2b_split(bytes).ok_or_else(|| bad("is cut short in the attestation"))?;
     // `Attest` checks the TPM2_GENERATED magic. Neither parser rejects trailing bytes, so each
     // structure must marshal back to exactly the bytes that it was read from.
     let attest = Attest::unmarshall(attest_bytes).map_err(|e| bad(&format!("has no attestation: {e}")))?;
@@ -156,6 +158,7 @@ struct Statement {
 /// request to the TPM fails. Returns `Conflict` when the statement or the signer is not what it
 /// must be.
 pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<verify::Certified> {
+    let spki = ctx.required_spki()?;
     if ctx.pin.is_none() {
         return Err(KmError::Unavailable(
             "attesting through the module needs the token's user PIN (pinFile/pinEnv)".into(),
@@ -167,12 +170,12 @@ pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<verify:
     getrandom::fill(&mut nonce).map_err(|e| KmError::Unavailable(format!("OS RNG: {e}").into()))?;
 
     let (signer, raw) = if let Some(label) = &opts.ak_label {
-        let (ak, spki) = token_ak(ctx, label)?;
+        let (ak, ak_spki) = token_ak(ctx, label)?;
         let raw = sign(ctx, CKM_TPM2_CERTIFY_OBJECT, &Signer(ak.handle()), &nonce)?;
-        (Statement { spki, qualified: None }, raw)
+        (Statement { spki: ak_spki, qualified: None }, raw)
     } else {
         let handle = opts.ak_handle(ctx.token_name)?;
-        let (spki, qualified) = {
+        let (ak_spki, qualified) = {
             let mut tpm = esys::context(&super::tcti(ctx, opts)?)?;
             let (_, public, qualified) = esys::attestation_key(&mut tpm, handle, ctx.provision)?;
             let spki = verify::material_of(&public)?.spki.ok_or_else(|| {
@@ -181,9 +184,9 @@ pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<verify:
             (spki, qualified.value().to_vec())
         };
         let raw = sign(ctx, CKM_TPM2_CERTIFY, &Signer(c_ulong::from(handle)), &nonce)?;
-        (Statement { spki, qualified: Some(qualified) }, raw)
+        (Statement { spki: ak_spki, qualified: Some(qualified) }, raw)
     };
-    check_statement(&parse_output(&raw)?, &nonce, (&blob, &public), signer, ctx.spki)
+    check_statement(&parse_output(&raw)?, &nonce, (&blob, &public), signer, spki)
 }
 
 /// Checks the certify statement that the module returned (`out`) and needs no session, so a unit
@@ -208,7 +211,7 @@ fn check_statement(
         attest: &out.attest,
         attest_bytes: &out.attest_bytes,
         signature: &out.signature,
-        nonce: Some(nonce),
+        nonce,
         pub_blob: blob,
         blob_source: "the public area the module reports for the object",
         public: Some(public),
@@ -222,10 +225,10 @@ fn check_statement(
 /// Runs `C_SignInit` and `C_Sign` on the object to attest with `mechanism`, and returns the
 /// statement and its signature.
 fn sign(ctx: &AttestCtx<'_>, mechanism: c_ulong, signer: &Signer, nonce: &[u8]) -> Result<Vec<u8>> {
+    let mech_name = if mechanism == CKM_TPM2_CERTIFY_OBJECT { "CKM_TPM2_CERTIFY_OBJECT" } else { "CKM_TPM2_CERTIFY" };
     let mech = Mechanism::VendorDefined(VendorDefinedMechanism::new(mechanism_type(mechanism)?, Some(signer)));
     ctx.session.sign(&mech, ctx.key, nonce).map_err(|e| {
-        KmError::Unavailable(format!("C_Sign (CKM_TPM2_CERTIFY, mechanism {mechanism:#x}): {e}").into())
-            .with_rv(rv_of(&e))
+        KmError::Unavailable(format!("C_Sign ({mech_name}, mechanism {mechanism:#x}): {e}").into()).with_rv(rv_of(&e))
     })
 }
 
@@ -259,19 +262,11 @@ fn token_ak(ctx: &AttestCtx<'_>, label: &str) -> Result<(ObjectHandle, Vec<u8>)>
             ];
             let private =
                 [Attribute::Token(true), Attribute::Private(true), Attribute::Label(label.as_bytes().to_vec())];
-            ctx.session.generate_key_pair(&mech, &public, &private).map_err(|e| {
+            let (_, ak) = ctx.session.generate_key_pair(&mech, &public, &private).map_err(|e| {
                 KmError::Unavailable(format!("making the Attestation Key {label:?} (CKM_TPM2_AK_PAIR_GEN): {e}").into())
                     .with_rv(rv_of(&e))
             })?;
-            match find()?.as_slice() {
-                [one] => *one,
-                found => {
-                    return Err(KmError::Unavailable(
-                        format!("the Attestation Key {label:?} just made is not found ({} objects)", found.len())
-                            .into(),
-                    ));
-                }
-            }
+            ak
         }
         [] => {
             return Err(KmError::Unavailable(
@@ -295,8 +290,9 @@ fn token_ak(ctx: &AttestCtx<'_>, label: &str) -> Result<(ObjectHandle, Vec<u8>)>
 
 /// Checks that `public` is an Attestation Key as the module makes one, as far as the host can
 /// read it from the public area: ECDSA over NIST P-256 with SHA-256, restricted (it signs only
-/// what the TPM itself generates), and fixed to the TPM and to its parent. Any other key could
-/// sign a forged statement, and a lock would pin that key on first use.
+/// what the TPM itself generates), TPM-generated (`sensitiveDataOrigin`), and fixed to the TPM
+/// and to its parent. Any other key could sign a forged statement, and a lock would pin that key
+/// on first use.
 fn check_ak(public: &Public, label: &str) -> Result<()> {
     use tss_esapi::interface_types::algorithm::HashingAlgorithm;
     use tss_esapi::interface_types::ecc::EccCurve;
@@ -310,6 +306,7 @@ fn check_ak(public: &Public, label: &str) -> Result<()> {
                 && !a.decrypt()
                 && a.fixed_tpm()
                 && a.fixed_parent()
+                && a.sensitive_data_origin()
         }
         _ => false,
     };

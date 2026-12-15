@@ -320,12 +320,14 @@ impl Lock {
     /// listed as its pairs.
     #[must_use]
     pub fn unlisted_pairs(&self, name: &str) -> BTreeSet<String> {
-        let listed = self.objects.get(name).map(|o| &o.pairs);
-        self.computed_pairs()
-            .remove(name)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|p| listed.is_none_or(|l| !l.contains(p)))
+        let Some(o) = self.objects.get(name) else { return BTreeSet::new() };
+        let Some(k) = o.ids.get(Scheme::Rfc7093m4.name()) else { return BTreeSet::new() };
+        self.objects
+            .iter()
+            .filter(|(n, p)| {
+                n.as_str() != name && !o.pairs.contains(n.as_str()) && p.ids.get(Scheme::Rfc7093m4.name()) == Some(k)
+            })
+            .map(|(n, _)| n.clone())
             .collect()
     }
 
@@ -333,7 +335,9 @@ impl Lock {
     /// `rfc7093m4` ID).
     #[must_use]
     pub fn computed_pairs(&self) -> BTreeMap<String, BTreeSet<String>> {
-        let key = |o: &LockObject| o.ids.get(Scheme::Rfc7093m4.name()).cloned();
+        fn key(o: &LockObject) -> Option<&Sri> {
+            o.ids.get(Scheme::Rfc7093m4.name())
+        }
         self.objects
             .iter()
             .filter_map(|(name, o)| {
@@ -341,7 +345,7 @@ impl Lock {
                 let others: BTreeSet<String> = self
                     .objects
                     .iter()
-                    .filter(|(n, p)| *n != name && key(p).as_ref() == Some(&k))
+                    .filter(|(n, p)| *n != name && key(p) == Some(k))
                     .map(|(n, _)| n.clone())
                     .collect();
                 (!others.is_empty()).then(|| (name.clone(), others))
@@ -540,11 +544,18 @@ pub fn gc(cfg: &Config, lock: &mut Lock, remove: bool) -> Vec<String> {
     let observations = lock.unreferenced_observations(&keep);
     stale.extend(observations.iter().map(|k| format!("observations.\"{k}\"")));
     if remove {
+        let removed_objects: BTreeSet<String> =
+            lock.objects.keys().filter(|o| !cfg.objects.contains_key(*o)).cloned().collect();
         for (spec, tokens) in &mut lock.realisations {
             tokens.retain(|t, _| keep(spec, t));
         }
         lock.realisations.retain(|_, tokens| !tokens.is_empty());
         lock.objects.retain(|o, _| cfg.objects.contains_key(o));
+        if !removed_objects.is_empty() {
+            for o in lock.objects.values_mut() {
+                o.pairs.retain(|p| !removed_objects.contains(p));
+            }
+        }
         lock.observations.retain(|k, _| !observations.contains(k));
     }
     stale

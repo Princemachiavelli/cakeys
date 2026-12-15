@@ -123,9 +123,8 @@ pub fn unpadded(field: &str) -> String {
 ///
 /// From this point on, the manufacturer and the description are compared exactly as they are
 /// returned here: every provider's `matches` and the profiles' `[match]` compare them exactly.
-pub(super) fn module_info(ctx: &Pkcs11, module: String) -> Result<ModuleInfo> {
+pub(super) fn module_info(ctx: &Pkcs11, path: String) -> Result<ModuleInfo> {
     let lib = ctx.get_library_info().map_err(ck("C_GetInfo"))?;
-    let path = loaded_path(&module).unwrap_or(module);
     Ok(ModuleInfo {
         hash: std::fs::read(&path).ok().map(|bytes| id::sri(&bytes)),
         path,

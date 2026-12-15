@@ -212,7 +212,7 @@ impl Token {
             key_gen_mechanism: match self.attr_if_readable(h, AttributeType::KeyGenMechanism)? {
                 // `CK_UNAVAILABLE_INFORMATION` means that there is no generation mechanism,
                 // because the key was imported.
-                Some(Attribute::KeyGenMechanism(m)) if *m != CK_UNAVAILABLE_INFORMATION => Some(m.to_string()),
+                Some(Attribute::KeyGenMechanism(m)) if *m != CK_UNAVAILABLE_INFORMATION => Some(mechanism_namer()(m)),
                 _ => None,
             },
         })

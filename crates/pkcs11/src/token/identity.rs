@@ -275,7 +275,7 @@ impl Token {
     }
 
     /// Fails with `Conflict` when the object's `CKA_PUBLIC_KEY_INFO` names a different key than
-    /// its material.
+    /// its material, or cannot be decoded as a canonical SPKI.
     fn cross_check(&self, h: ObjectHandle, spki: &[u8]) -> Result<()> {
         match self.public_key_info(h)? {
             Some(Ok(asserted)) if asserted != spki => Err(KmError::Conflict(Reason::check(
@@ -287,7 +287,11 @@ impl Token {
                     id::sri(spki)
                 ),
             ))),
-            _ => Ok(()),
+            Some(Err(e)) => Err(KmError::Conflict(Reason::check(
+                Check::PublicKeyInfo,
+                format!("token '{}' reports an unreadable CKA_PUBLIC_KEY_INFO: {e}", self.name),
+            ))),
+            Some(Ok(_)) | None => Ok(()),
         }
     }
 
@@ -327,7 +331,8 @@ impl Token {
                     _ => Ok(None),
                 }
             }
-            kt => Err(KmError::Unsupported(format!("public key of type {kt:?}").into())),
+            None => Ok(None),
+            Some(kt) => Err(KmError::Unsupported(format!("public key of type {kt:?}").into())),
         }
     }
 
@@ -509,6 +514,25 @@ fn mechanism_refused(rv: u64) -> bool {
             | cryptoki_sys::CKR_MECHANISM_PARAM_INVALID
             | cryptoki_sys::CKR_FUNCTION_NOT_SUPPORTED
     )
+}
+
+/// Returns every mechanism that [`Token::commit`] needs to compute `c`. `Commit::KdfHkdf`
+/// derives a session key with `CKM_HKDF_DERIVE` and computes the commitment with
+/// `CKM_SHA256_HMAC`; every other commitment needs only [`commit_mechanism`].
+#[must_use]
+pub(crate) fn commit_mechanisms(c: Commit) -> &'static [MechanismType] {
+    match c {
+        Commit::KdfHkdf => &[MechanismType::HKDF_DERIVE, MechanismType::SHA256_HMAC],
+        Commit::Cmac => &[MechanismType::AES_CMAC],
+        Commit::Kw => &[MechanismType::AES_KEY_WRAP],
+        Commit::KcvEcb(BlockCipher::Aes) | Commit::KcvEcbDecrypt(BlockCipher::Aes) => &[MechanismType::AES_ECB],
+        Commit::KcvEcb(BlockCipher::Des3) | Commit::KcvEcbDecrypt(BlockCipher::Des3) => &[MechanismType::DES3_ECB],
+        Commit::Hmac(HmacHash::Sha1) => &[MechanismType::SHA1_HMAC],
+        Commit::Hmac(HmacHash::Sha224) => &[MechanismType::SHA224_HMAC],
+        Commit::Hmac(HmacHash::Sha256) => &[MechanismType::SHA256_HMAC],
+        Commit::Hmac(HmacHash::Sha384) => &[MechanismType::SHA384_HMAC],
+        Commit::Hmac(HmacHash::Sha512) => &[MechanismType::SHA512_HMAC],
+    }
 }
 
 /// Returns the mechanism with which a commitment is computed, as a cryptoki value. It is the

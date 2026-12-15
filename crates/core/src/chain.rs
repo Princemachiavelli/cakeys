@@ -62,6 +62,9 @@ impl Cert {
     pub fn from_der(der: Vec<u8>) -> Result<Cert> {
         let parsed = Certificate::from_der(&der)
             .map_err(|e| KmError::Conflict(Reason::malformed(format!("parsing certificate: {e}"))))?;
+        if let Some(oid) = duplicate_extension(&parsed) {
+            return Err(KmError::Conflict(Reason::malformed(format!("certificate has duplicate extension {oid}"))));
+        }
         Ok(Cert { der, parsed })
     }
 
@@ -94,10 +97,18 @@ impl Cert {
             .map_err(|e| KmError::Conflict(Reason::malformed(format!("certificate has no tbsCertificate: {e}"))))
     }
 
-    /// Returns the raw signature value: the content of the BIT STRING without the byte that
-    /// counts the unused bits.
-    fn signature(&self) -> &[u8] {
-        self.parsed.signature().raw_bytes()
+    /// Returns the signature value: the content of the BIT STRING, requiring whole octets
+    /// (`unused_bits == 0`).
+    fn signature(&self) -> Result<&[u8]> {
+        self.parsed.signature().as_bytes().ok_or_else(|| {
+            KmError::Conflict(Reason::check(
+                Check::ChainSignature,
+                format!(
+                    "certificate '{}': signature BIT STRING has non-zero unused bits",
+                    self.parsed.tbs_certificate().subject()
+                ),
+            ))
+        })
     }
 
     /// Returns the canonical SPKI of the subject ([`id::spki_canonical`]). For a PIV device
@@ -270,6 +281,14 @@ impl Cert {
     }
 }
 
+/// Returns the first extension OID that appears more than once in `cert` (RFC 5280 §4.2 forbids
+/// duplicate extensions).
+fn duplicate_extension(cert: &Certificate) -> Option<ObjectIdentifier> {
+    let exts = cert.tbs_certificate().extensions()?;
+    let mut seen = std::collections::BTreeSet::new();
+    exts.iter().find(|e| !seen.insert(e.extn_id)).map(|e| e.extn_id)
+}
+
 /// Parses every PEM `CERTIFICATE` block of `pem` (the anchor and pool files), and keeps the
 /// decoded bytes of each block as the certificate's DER. A new encoding could differ from the
 /// bytes that the issuer signed (see `Cert::tbs`). Text between the blocks is skipped. The blocks
@@ -283,12 +302,15 @@ impl Cert {
 pub fn pem_certs(pem: &str) -> Result<Vec<Cert>> {
     let bad = |e: String| KmError::Validation(format!("pem certificates: {e}").into());
     let mut certs = Vec::new();
-    for (_, block) in crate::pem::blocks(pem).map_err(bad)? {
-        let (label, der) = x509_cert::der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
+    for (label, block) in crate::pem::blocks(pem).map_err(bad)? {
         if label != "CERTIFICATE" {
             return Err(bad(format!("a {label} block, not a CERTIFICATE")));
         }
+        let (_, der) = x509_cert::der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
         let parsed = Certificate::from_der(&der).map_err(|e| bad(e.to_string()))?;
+        if let Some(oid) = duplicate_extension(&parsed) {
+            return Err(bad(format!("certificate has duplicate extension {oid}")));
+        }
         certs.push(Cert { der, parsed });
     }
     Ok(certs)
@@ -339,7 +361,7 @@ pub fn chain_to_anchor<'a>(
         cert.valid_at(at)?;
     }
     cert.no_unknown_critical()?;
-    issuer_chain(cert, Walk { links: 1, below: below(start) }, anchors, pool, at, max_links)
+    issuer_chain(cert, Walk { links: 1, below: below(start) }, anchors, pool, &mut Vec::new(), at, max_links)
 }
 
 /// The kind of certificate from which [`chain_to_anchor`] starts. The kind decides whether the
@@ -365,15 +387,16 @@ struct Walk {
 }
 
 /// Continues the walk of [`chain_to_anchor`] above `current`, in the state `walk`. The function
-/// tries every certificate whose subject is the issuer of `current`, first the intermediates of
-/// the pool and then the anchors. One subject may name two keys (a CA that got a new key), and a
-/// chain through the second key must not fail because of the first key's signature. When no
-/// candidate links, the function returns the first candidate's error.
+/// tries every certificate whose subject is the issuer of `current`, first the anchors and then
+/// the unvisited intermediates of the pool. One subject may name two keys (a CA that got a new
+/// key), and a chain through the second key must not fail because of the first key's signature.
+/// When no candidate links, the function returns the first candidate's error.
 fn issuer_chain<'a>(
     current: &Cert,
     walk: Walk,
     anchors: &'a [Cert],
     pool: &[Cert],
+    visited: &mut Vec<usize>,
     at: Option<u64>,
     max_links: u8,
 ) -> Result<&'a Cert> {
@@ -383,18 +406,24 @@ fn issuer_chain<'a>(
     }
     let link = |issuer: &Cert| issued_by(current, issuer, walk.below, at);
     let mut first_error = None;
-    for issuer in pool.iter().filter(|c| c.issued(current)) {
-        let above = Walk { links: walk.links + 1, below: walk.below + 1 };
-        match link(issuer).and_then(|()| issuer_chain(issuer, above, anchors, pool, at, max_links)) {
-            Ok(anchor) => return Ok(anchor),
+    for anchor in anchors.iter().filter(|a| a.issued(current)) {
+        match link(anchor) {
+            Ok(()) => return Ok(anchor),
             Err(e) => {
                 first_error.get_or_insert(e);
             }
         }
     }
-    for anchor in anchors.iter().filter(|a| a.issued(current)) {
-        match link(anchor) {
-            Ok(()) => return Ok(anchor),
+    for (idx, issuer) in pool.iter().enumerate() {
+        if visited.contains(&idx) || !issuer.issued(current) {
+            continue;
+        }
+        let above = Walk { links: walk.links + 1, below: walk.below + 1 };
+        visited.push(idx);
+        let res = link(issuer).and_then(|()| issuer_chain(issuer, above, anchors, pool, visited, at, max_links));
+        visited.pop();
+        match res {
+            Ok(anchor) => return Ok(anchor),
             Err(e) => {
                 first_error.get_or_insert(e);
             }
@@ -485,7 +514,7 @@ pub(crate) fn verify_signed_by(cert: &Cert, signer: &Cert) -> Result<()> {
         )));
     }
     let spki = signer.spki()?;
-    let (tbs, s) = (cert.tbs()?, cert.signature());
+    let (tbs, s) = (cert.tbs()?, cert.signature()?);
     let ecdsa = |hash| sig::ecdsa(&spki, tbs, s, Encoding::Der, Some(hash));
     let verdict = match cert.parsed.signature_algorithm().oid {
         ECDSA_SHA256 => ecdsa(HashAlg::Sha256),
@@ -568,10 +597,9 @@ mod tests {
             )),
             "{e}"
         );
-        // The self-signed root in the pool links to itself at every step, and the count of
-        // signatures stops the walk.
+        // A self-signed root in the pool cannot form a cycle: once visited, it is not tried again.
         let e = chain_to_anchor(&pool[0], Start::Intermediate, &[], &root, None, u8::MAX).unwrap_err();
-        assert!(e.to_string().contains("longer than 255 links"), "{e}");
+        assert!(matches!(&e, KmError::Conflict(m) if m.check() == Some(Check::ChainAnchor)), "{e}");
     }
 
     /// The caller decides whether the starting certificate counts against `pathLen`. AMD's fTPM

@@ -228,7 +228,7 @@ pub(super) fn ecdsa_hash(object: Object<'_>) -> Result<pop::HashAlg> {
 /// # Errors
 ///
 /// `Unsupported` for a key type or a curve for which no proof is defined.
-pub(super) fn proof_mechanisms(object: Object<'_>, binding: Binding) -> Result<Vec<Vec<MechanismType>>> {
+pub(crate) fn proof_mechanisms(object: Object<'_>, binding: Binding) -> Result<Vec<Vec<MechanismType>>> {
     Ok(match binding {
         Binding::TokenAsserted | Binding::HostPlaintext => vec![],
         Binding::PopSign | Binding::PopSignPin => match key_type_of(object)? {
@@ -332,9 +332,13 @@ pub fn derive_any(
         Err(e) if template_refusal(&e) => e,
         Err(e) => return Err(e),
     };
-    let with_len = [template, &[Attribute::ValueLen((len as u64).into())]].concat();
-    let mut tries = vec![(with_len.clone(), format!("CKA_VALUE_LEN = {len} added"))];
-    for base in [template, &with_len[..]] {
+    let has_len = template.iter().any(|a| matches!(a, Attribute::ValueLen(_)));
+    let with_len = (!has_len).then(|| [template, &[Attribute::ValueLen((len as u64).into())]].concat());
+    let mut tries = Vec::new();
+    if let Some(wl) = &with_len {
+        tries.push((wl.clone(), format!("CKA_VALUE_LEN = {len} added")));
+    }
+    for base in std::iter::once(template).chain(with_len.as_deref()) {
         for default in template.iter().filter(|a| is_policy_default(a)) {
             let without: Vec<_> = base.iter().filter(|a| *a != default).cloned().collect();
             let added =

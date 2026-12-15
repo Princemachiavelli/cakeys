@@ -202,11 +202,11 @@ pub(crate) fn store_dir_of(token_name: &str, opts: &Tpm2Options) -> Result<PathB
     if let Some(dir) = &opts.tpm2_store {
         return Ok(PathBuf::from(expand_home(dir)));
     }
-    let env = |var: &str| std::env::var(var).ok();
-    let candidates = store_candidates(env, std::env::current_dir().ok());
-    if env("TPM2_PKCS11_STORE").is_some() {
-        return Ok(candidates.into_iter().next().unwrap_or_default());
+    let env = |var: &str| std::env::var(var).ok().filter(|v| !v.is_empty());
+    if let Some(dir) = env("TPM2_PKCS11_STORE") {
+        return Ok(PathBuf::from(dir));
     }
+    let candidates = store_candidates(env, std::env::current_dir().ok());
     candidates.iter().find(|d| d.join(store::DB_NAME).is_file()).cloned().ok_or_else(|| {
         let searched: Vec<String> = candidates.iter().map(|d| d.display().to_string()).collect();
         KmError::Unavailable(
@@ -280,7 +280,7 @@ fn tcti(cfg: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<tss_esapi::Tcti> {
     }
     let (source, value) = ["TPM2_PKCS11_TCTI", "TPM2TOOLS_TCTI", "TCTI"]
         .into_iter()
-        .find_map(|var| std::env::var(var).ok().map(|v| (format!("${var}"), v)))
+        .find_map(|var| std::env::var(var).ok().filter(|v| !v.is_empty()).map(|v| (format!("${var}"), v)))
         .ok_or_else(|| {
             KmError::Unavailable(
                 format!(

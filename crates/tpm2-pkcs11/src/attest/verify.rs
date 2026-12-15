@@ -53,8 +53,8 @@ pub(crate) struct StatementCheck<'a> {
     pub attest_bytes: &'a [u8],
     /// The AK's `TPMT_SIGNATURE` over `attest_bytes`.
     pub signature: &'a Signature,
-    /// When set, `attest.extra_data()` must equal this nonce.
-    pub nonce: Option<&'a [u8]>,
+    /// The freshness nonce: `attest.extra_data()` must equal this value.
+    pub nonce: &'a [u8],
     /// The marshaled `TPM2B_PUBLIC` whose Name was certified.
     pub pub_blob: &'a [u8],
     /// Human-readable name for where `pub_blob` came from (store vs module), used in errors.
@@ -69,6 +69,13 @@ pub(crate) struct StatementCheck<'a> {
     pub ak_qualified_name: Option<&'a [u8]>,
     /// Expected canonical SPKI of the PKCS#11 object (`None` for a secret key).
     pub spki: Option<&'a [u8]>,
+}
+
+/// Splits a 2-byte big-endian length-prefixed `TPM2B` buffer into `(body, trailing)`.
+pub(crate) fn tpm2b_split(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let size = usize::from(u16::from_be_bytes(*bytes.first_chunk::<2>()?));
+    let body = bytes.get(2..2 + size)?;
+    Some((body, &bytes[2 + size..]))
 }
 
 /// Unmarshals a marshaled `TPM2B_PUBLIC` (as the store or module holds it) into a tss-esapi
@@ -117,13 +124,13 @@ pub(crate) fn verify_signature(signature: &Signature, ak_spki: &[u8], bytes: &[u
                 format!("the AK signed with ECDSA over {:?}, not ECDSA-SHA256", ecc.hashing_algorithm()).into(),
             ));
         }
-        Signature::EcDsa(ecc) => (ecc.signature_r().value().to_vec(), ecc.signature_s().value().to_vec()),
+        Signature::EcDsa(ecc) => (ecc.signature_r().value(), ecc.signature_s().value()),
         s => return Err(KmError::Unsupported(format!("the AK signed with {s:?}, not ECDSA-SHA256").into())),
     };
     // r and s are minimal big-endian integers, so each is padded on the left to the 32-byte
     // field size. A longer value is not a P-256 signature (an error, never a panic).
     let mut raw = [0u8; 64];
-    for (half, v) in raw.as_chunks_mut::<32>().0.iter_mut().zip([&r, &s]) {
+    for (half, v) in raw.as_chunks_mut::<32>().0.iter_mut().zip([r, s]) {
         let at = 32usize.checked_sub(v.len()).ok_or_else(|| {
             KmError::Conflict(Reason::check(
                 Check::AttestTpmSignature,
@@ -154,19 +161,29 @@ pub(crate) fn verify_signature(signature: &Signature, ak_spki: &[u8], bytes: &[u
 pub(crate) fn material_of(public: &Public) -> Result<Material> {
     match public {
         Public::Ecc { object_attributes, parameters, unique, .. } => {
-            let curve = match parameters.ecc_curve() {
-                EccCurve::NistP256 => id::Curve::P256,
-                EccCurve::NistP384 => id::Curve::P384,
-                EccCurve::NistP521 => id::Curve::P521,
+            let (curve, coord_len) = match parameters.ecc_curve() {
+                EccCurve::NistP256 => (id::Curve::P256, 32usize),
+                EccCurve::NistP384 => (id::Curve::P384, 48usize),
+                EccCurve::NistP521 => (id::Curve::P521, 66usize),
                 c => {
                     return Err(KmError::Unsupported(
                         format!("TPM curve {c:?} (supported: NIST P-256/P-384/P-521)").into(),
                     ));
                 }
             };
-            let mut point = vec![0x04];
-            point.extend_from_slice(unique.x().value());
-            point.extend_from_slice(unique.y().value());
+            // TPM2B_ECC_PARAMETER coordinates may omit leading zeros (notably P-521, ~50% of keys).
+            let mut point = vec![0u8; 1 + 2 * coord_len];
+            point[0] = 0x04;
+            let (x_slot, y_slot) = point[1..].split_at_mut(coord_len);
+            for (slot, coord) in [(x_slot, unique.x().value()), (y_slot, unique.y().value())] {
+                let pad = coord_len.checked_sub(coord.len()).ok_or_else(|| {
+                    KmError::Conflict(Reason::check(
+                        Check::PublicKeyType,
+                        format!("TPM {} coordinate is {} bytes; expected at most {coord_len}", curve.display(), coord.len()),
+                    ))
+                })?;
+                slot[pad..].copy_from_slice(coord);
+            }
             Ok(Material { spki: Some(curve.spki_from_point(&point)?), attributes: *object_attributes })
         }
         Public::Rsa { object_attributes, parameters, unique, .. } => {
@@ -194,9 +211,9 @@ pub(crate) fn material_of(public: &Public) -> Result<Material> {
 /// `Unsupported` for a `nameAlg` that is not SHA-256, SHA-384 or SHA-512.
 #[expect(clippy::disallowed_methods, reason = "TPM2B_PUBLIC framing parser: truncated blobs are malformed")]
 pub(crate) fn recompute_name(pub_blob: &[u8]) -> Result<Vec<u8>> {
-    let truncated = || KmError::Conflict(Reason::malformed("the TPM public blob is truncated"));
-    let size = u16::from_be_bytes(*pub_blob.first_chunk::<2>().ok_or_else(truncated)?) as usize;
-    tpmt_name(pub_blob.get(2..2 + size).ok_or_else(truncated)?)
+    let (body, _) =
+        tpm2b_split(pub_blob).ok_or_else(|| KmError::Conflict(Reason::malformed("the TPM public blob is truncated")))?;
+    tpmt_name(body)
 }
 
 /// Returns the Name of a marshaled `TPMT_PUBLIC`, `nameAlg ‖ H(TPMT_PUBLIC)`. Both
@@ -243,9 +260,7 @@ pub(crate) fn verify_statement(check: StatementCheck<'_>) -> Result<Certified> {
             )));
         }
     };
-    if let Some(nonce) = check.nonce
-        && check.attest.extra_data().value() != nonce
-    {
+    if check.attest.extra_data().value() != check.nonce {
         return Err(KmError::Conflict(Reason::check(
             Check::AttestTpmNonce,
             "the attestation names other qualifying data than this run's nonce",

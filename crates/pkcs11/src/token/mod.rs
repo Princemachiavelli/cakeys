@@ -45,12 +45,14 @@ mod uri;
 
 pub use generate::{BY_NAME, CreateNote, PUBLIC_MADE_PRIVATE, with_public_default_dropped};
 pub use host::accepts_public_keys;
+pub(crate) use identity::commit_mechanisms;
 pub use identity::{REBIND_WRAPS, commit_mechanism};
 pub use library::unpadded;
 use library::{Library, Logins, library, module_info};
 pub use login::has_admin;
 use login::{Pin, PinState, open_session, read_pin, session, session_mode};
 pub use policy::bool_attr;
+pub(crate) use possession::proof_mechanisms;
 pub use possession::{
     Derived, Fallback, OAEP, ProofSide, derive_any, digest_info, is_policy_default, oaep_of, oaep_params,
     proof_refusal, show, template_refusal,
@@ -116,7 +118,7 @@ pub struct Token {
     /// The usable mechanisms (`usable_mechanisms`): the mechanisms that the module advertises,
     /// minus the mechanisms that the resolved capability profiles subtract (the module profile's
     /// rows for mechanisms that are advertised but broken, and the subtractions of every layer),
-    /// or else minus the mechanisms that the provider's override drops.
+    /// plus any mechanisms the module profile adds (stand-ins).
     pub mechanisms: Vec<MechanismType>,
     /// The list that `C_GetMechanismList` returned, unchanged. [`Token::unprofiled`] filters it
     /// again, and [`Token::advertised`] returns its names.
@@ -199,7 +201,8 @@ fn usable_mechanisms(
 /// Returns the `CKM_*` names of `mechanisms`, sorted, which is the form in which the lock, a
 /// profile and `caps` list them.
 fn sorted_names(mechanisms: &[MechanismType]) -> Vec<String> {
-    let mut names: Vec<String> = mechanisms.iter().map(ToString::to_string).collect();
+    let name = policy::mechanism_namer();
+    let mut names: Vec<String> = mechanisms.iter().map(|m| name(*m)).collect();
     names.sort();
     names
 }
@@ -302,7 +305,7 @@ impl Token {
         // open. The library is finalized with its last token.
         let module_guard = library(&module)?;
         let ctx = &module_guard.ctx;
-        let module = module_info(ctx, module)?;
+        let module = module_info(ctx, module_guard.key.clone())?;
         let provider = registry.select(cfg.named_provider(), &module)?;
         provider.check_options(name, &cfg.options)?;
         let FoundSlot { slot, token, pins, write_protected } =
@@ -310,8 +313,7 @@ impl Token {
         // Resolve the capability profiles (docs/CAPROBE.md). The module profile follows the
         // provider (D9). The binding layer is always in the stack, together with a forwarder that
         // the module names and the extra profiles of the configuration. The mechanisms that the
-        // stack subtracts are removed from the advertised list, and a token with no resolved
-        // profile keeps the provider's own filter.
+        // stack subtracts are removed from the advertised list.
         let profiles = crate::resolution::resolve(cfg, &module, Some(&token), provider.name())
             .map_err(|e| KmError::Validation(e.into()))?;
         let advertised = ctx.get_mechanism_list(slot).map_err(ck("C_GetMechanismList"))?;

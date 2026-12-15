@@ -56,15 +56,25 @@ pub(crate) fn trusted(token: &str, opts: &Tpm2Options, time: ChainTime, esys: &m
         anchors.extend(read_certs(token, "ekRoots", path)?);
     }
     if let Some(path) = &opts.ek_certificate {
-        let mut certs = read_certs(token, "ekCertificate", path)?.into_iter();
-        let leaf = certs.next().ok_or_else(|| empty(token, "ekCertificate", path))?;
-        let pool: Vec<Cert> = certs.collect();
-        return verify(&leaf, &anchors, &pool, time)
+        let certs = read_certs(token, "ekCertificate", path)?;
+        let (leaf, pool) = (&certs[0], &certs[1..]);
+        return verify(leaf, &anchors, pool, time)
             .map(Some)
             .map_err(|e| e.prefixed(format_args!("tokens.{token}.options.ekCertificate ({path})")));
     }
-    match esys::nv_ek_certificate(esys)?.and_then(|der| Cert::from_der(der).ok()) {
-        Some(leaf) => from_nv(&leaf, &anchors, time),
+    let mut date_error = None;
+    for der in esys::nv_ek_certificates(esys)? {
+        let Ok(leaf) = Cert::from_der(der) else { continue };
+        match from_nv(&leaf, &anchors, time) {
+            Ok(Some(t)) => return Ok(Some(t)),
+            Ok(None) => {}
+            Err(e) => {
+                date_error.get_or_insert(e);
+            }
+        }
+    }
+    match date_error {
+        Some(e) => Err(e),
         None => Ok(None),
     }
 }
@@ -74,10 +84,14 @@ pub(crate) fn trusted(token: &str, opts: &Tpm2Options, time: ChainTime, esys: &m
 /// checks returns that failure, as for `ekCertificate`, so `check` never reports it as an anchor
 /// that changed.
 fn from_nv(leaf: &Cert, anchors: &[Cert], time: ChainTime) -> Result<Option<Trusted>> {
-    if verify(leaf, anchors, &[], ChainTime::Unchecked).is_err() {
-        return Ok(None);
+    match verify(leaf, anchors, &[], time) {
+        Ok(t) => Ok(Some(t)),
+        Err(_) if matches!(time, ChainTime::Unchecked) => Ok(None),
+        Err(e) => match verify(leaf, anchors, &[], ChainTime::Unchecked) {
+            Ok(_) => Err(e),
+            Err(_) => Ok(None),
+        },
     }
-    verify(leaf, anchors, &[], time).map(Some)
 }
 
 /// Verifies `leaf` to one of `anchors` through `pool`, with its dates judged by `time`. A leaf

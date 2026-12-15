@@ -63,7 +63,11 @@ pub fn public_key_attrs(object: Object<'_>, spki: &[u8]) -> Result<Vec<Attribute
     let bad = |e: &dyn std::fmt::Display| {
         KmError::Conflict(Reason::check(Check::PublicKeyType, format!("the public key: {e}")))
     };
-    let declared = object.curve().map_or(KeyAlg::Rsa, KeyAlg::Ec);
+    let declared = match (object.key_type(), object.curve()) {
+        (Some(cakeys_core::types::KeyType::Rsa), None) => KeyAlg::Rsa,
+        (Some(cakeys_core::types::KeyType::Ec | cakeys_core::types::KeyType::EcEdwards), Some(c)) => KeyAlg::Ec(c),
+        _ => return Err(bad(&format_args!("unsupported public key type {}", object.cfg()))),
+    };
     let held = KeyAlg::of_spki(spki).map_err(|e| bad(&e))?;
     let curve = match (held, declared) {
         (KeyAlg::Rsa, KeyAlg::Rsa) => {

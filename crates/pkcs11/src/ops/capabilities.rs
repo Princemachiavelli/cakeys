@@ -79,7 +79,12 @@ pub fn session_templates(
     // returned.
     let usable: Option<Vec<Commit>> = wanted_commits(t, mode)
         .into_iter()
-        .map(|c| has(hal::commit_mechanism(c)).map(|yes| yes.then_some(c)))
+        .map(|c| {
+            hal::commit_mechanisms(c)
+                .iter()
+                .try_fold(true, |acc, &m| has(m).map(|yes| acc && yes))
+                .map(|yes| yes.then_some(c))
+        })
         .collect::<Option<Vec<_>>>()
         .map(|cs| cs.into_iter().flatten().collect());
     let Some(commits) = usable.filter(|cs| !cs.is_empty()) else { return Ok(out) };
@@ -182,8 +187,8 @@ pub fn check_import(t: &Target, tok: &Token) -> Result<()> {
 /// Refuses an attestation that is requested for a key about to be imported, when the provider
 /// attests only keys that the device generated (PIV). The refusal happens here, before the key is
 /// written, because a device such as a `YubiKey` cannot delete a key that it imported. Every
-/// import path calls [`check_import`] before its write, and camigrate's plan also calls this
-/// function.
+/// import path calls [`check_import`] before its write, and camigrate's plan goes through
+/// `ops::static_rules`.
 ///
 /// # Errors
 ///
@@ -216,6 +221,9 @@ pub fn needs(t: &Target, mode: Mode, creating: Option<bool>) -> Result<Needs> {
     let commits = wanted_commits(t, mode);
     if !commits.is_empty() {
         groups.push(commits.iter().map(|c| hal::commit_mechanism(*c)).collect());
+        if commits.iter().all(|c| *c == Commit::KdfHkdf) {
+            groups.push(vec![MechanismType::SHA256_HMAC]);
+        }
     }
     if mode == Mode::WrapRebind {
         groups.push(vec![MechanismType::AES_KEY_GEN]);

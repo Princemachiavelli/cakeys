@@ -167,7 +167,7 @@ impl Token {
                 let by_oid = pair(&mech, &by_oid_public, &key);
                 let retry = curve.params_by_name().zip(self.retries_by_name(&kt.to_string(), curve.name()));
                 match (by_oid, retry) {
-                    (Err(by_oid), Some((name, why))) => {
+                    (Err(by_oid), Some((name, why))) if !super::device_failed(&by_oid) => {
                         let by_name = self.generation_public(on, Some(name))?.unwrap_or_default();
                         pair(&mech, &by_name, &key).map(|d| note(d, Some(curve.name().to_owned()))).map_err(|by_name| {
                             refused_unless_device(by_name_refused(&self.name, why, &by_oid, &by_name), |m| {
@@ -177,6 +177,9 @@ impl Token {
                     }
                     (other, _) => other.map(|d| note(d, None)).map_err(refused),
                 }
+            }
+            (KeyType::RSA | KeyType::EC | KeyType::EC_EDWARDS, _, _) => {
+                Err(KmError::Validation(format!("asymmetric key {} is missing its public template", object.cfg()).into()))
             }
             // A secret key is generated with the mechanism that its key type names.
             _ => {
@@ -257,11 +260,15 @@ impl Token {
         // provider.
         crate::ops::deletion(self.provider.as_ref(), object.class, loc)
             .map_err(|e| e.prefixed(format_args!("deleting {} on '{}'", object.class, self.name)))?;
+        let before = self.find_any(loc)?.len();
         let req = Checked::new(Destroy { object, locator: loc, handles });
         let n = self.managing("deleting", || self.provider.destroy(self, &req))?;
-        // The count is only what the provider reports. A handle that is still found under the
-        // locator is an object that the module kept.
-        let kept = self.find_any(loc)?.into_iter().filter(|h| handles.contains(h)).count();
+        // The count is only what the provider reports. Check both surviving handles and surviving
+        // object count under the locator, because `as_so` (`C_Logout`) may reassign handles.
+        let after = self.find_any(loc)?;
+        let kept_by_handle = after.iter().filter(|h| handles.contains(h)).count();
+        let kept_by_count = after.len().saturating_sub(before.saturating_sub(handles.len()));
+        let kept = kept_by_handle.max(kept_by_count);
         if kept > 0 {
             let why = format!(
                 "{kept} of the {} object(s) of {} deleted on '{}' are still under its locator {loc}: the module \

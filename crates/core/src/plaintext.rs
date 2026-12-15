@@ -179,17 +179,14 @@ fn rsa_key_parts(mut key: rsa::PrivateKey) -> Result<RsaParts> {
     use rsa::traits::{PrivateKeyParts as _, PublicKeyParts as _};
     let bad =
         || KmError::Conflict(Reason::check(Check::HostKeyType, "the source's wrapped key is not a PKCS#8 RSA key"));
-    if key.primes().len() != 2 {
-        return Err(multi_prime());
-    }
     key.precompute().map_err(|_| bad())?;
     // `into_vec` keeps the allocation, so that no second copy of a private part exists without
     // being zeroized.
     let be = |n: &rsa::BoxedUint| Zeroizing::new(n.to_be_bytes_trimmed_vartime().into_vec());
     let [p, q] = key.primes() else { return Err(multi_prime()) };
     Ok(RsaParts {
-        modulus: key.n().to_be_bytes_trimmed_vartime().to_vec(),
-        public_exponent: key.e().to_be_bytes_trimmed_vartime().to_vec(),
+        modulus: key.n().to_be_bytes_trimmed_vartime().into_vec(),
+        public_exponent: key.e().to_be_bytes_trimmed_vartime().into_vec(),
         private_exponent: be(key.d()),
         prime_1: be(p),
         prime_2: be(q),

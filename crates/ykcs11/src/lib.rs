@@ -216,7 +216,7 @@ fn find_attestation_cert(ctx: &AttestCtx<'_>, id: &[u8]) -> Result<Vec<u8>> {
         // The f9 device certificate shares the prefix but not the key's `CKA_ID`. Require a
         // non-empty slot suffix, so that the two can never be confused.
         if let Some(Attribute::Label(l)) = label
-            && String::from_utf8_lossy(&l).strip_prefix(&label_prefix).is_some_and(|slot| !slot.is_empty())
+            && l.strip_prefix(label_prefix.as_bytes()).is_some_and(|slot| !slot.is_empty())
         {
             certs.push(certificate_value(ctx, h, "attestation")?);
         }

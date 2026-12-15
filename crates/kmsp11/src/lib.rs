@@ -82,11 +82,10 @@ struct Row {
 
 impl Row {
     fn template(&self, label: &str) -> Vec<Attribute> {
+        let id = std::ffi::c_ulong::try_from(self.id).unwrap_or(std::ffi::c_ulong::MAX);
         vec![
             Attribute::Label(label.as_bytes().to_vec()),
-            // The value is a `CK_ULONG`, which is 64 bits on every platform that this crate builds
-            // for (LP64).
-            Attribute::VendorDefined((AttributeType::VendorDefined(CKA_KMS_ALGORITHM), self.id.to_ne_bytes().to_vec())),
+            Attribute::VendorDefined((AttributeType::VendorDefined(CKA_KMS_ALGORITHM), id.to_ne_bytes().to_vec())),
         ]
     }
 
@@ -158,7 +157,7 @@ fn reported(row: &Row, public: bool) -> Vec<(&'static str, bool)> {
         ("CKA_UNWRAP", false),
         ("CKA_WRAP_WITH_TRUSTED", false),
     ]);
-    if row.kind == Kt::Aes || row.kind.is_hash_bound_hmac() {
+    if row.kind.is_hash_bound_hmac() {
         v.extend([("CKA_ENCRYPT", decrypts), ("CKA_VERIFY", signs), ("CKA_WRAP", false), ("CKA_TRUSTED", false)]);
     } else {
         v.extend([("CKA_SIGN_RECOVER", false), ("CKA_ALWAYS_AUTHENTICATE", false)]);
@@ -248,7 +247,7 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
             );
         }
         Kt::Sha1Hmac | Kt::Sha224Hmac | Kt::Sha256Hmac | Kt::Sha384Hmac | Kt::Sha512Hmac => {
-            (object.cfg().value_len.unwrap_or_default() * 8).to_string()
+            object.cfg().value_len.unwrap_or_default().saturating_mul(8).to_string()
         }
         Kt::Des3 => return unsupported("Cloud KMS has no Triple DES keys".into()),
         Kt::EcEdwards | Kt::GenericSecret => {
@@ -280,7 +279,12 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
     let of_purpose = || rows().iter().filter(|r| r.kind == kt && r.purpose == purpose);
     let candidates: Vec<&'static Row> = of_purpose().filter(|r| r.on == on).collect();
     if candidates.is_empty() {
-        let offered: Vec<&str> = of_purpose().map(|r| r.on.as_str()).collect();
+        let mut offered = Vec::new();
+        for r in of_purpose() {
+            if !offered.contains(&r.on.as_str()) {
+                offered.push(r.on.as_str());
+            }
+        }
         return unsupported(format!(
             "Cloud KMS has no {} {} key of {on} (offers: {})",
             kt.name(),
@@ -290,17 +294,13 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
     }
     let row = match spec.attributes.get("CKA_ALLOWED_MECHANISMS") {
         Some(AttrValue::Mechanisms(declared)) => {
-            let fits = |r: &&Row| r.mechanism_names() == *declared;
-            let names: Vec<String> = candidates
-                .iter()
-                .map(|r| {
-                    let listed: Vec<String> = r.mechanisms.iter().map(|m| m.0.to_string()).collect();
-                    format!("{} [{}]", r.algorithm, listed.join(", "))
-                })
-                .collect();
             // When two algorithms share a set (OAEP with SHA-256 or with SHA-512 at 4096 bits),
             // the table's first algorithm, the SHA-256 one, is chosen.
-            candidates.into_iter().find(fits).ok_or_else(|| {
+            candidates.iter().copied().find(|r| r.mechanism_names() == *declared).ok_or_else(|| {
+                let names: Vec<String> = candidates
+                    .iter()
+                    .map(|r| format!("{} [{}]", r.algorithm, r.mechanism_names().join(", ")))
+                    .collect();
                 KmError::Unsupported(
                     format!(
                         "no Cloud KMS algorithm serves exactly CKA_ALLOWED_MECHANISMS = [{}] (offered: {})",

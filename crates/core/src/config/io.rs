@@ -164,7 +164,14 @@ pub fn lock_for_update(lock_path: &Path, waiting: impl FnOnce(&Path)) -> Result<
     sidecar.push(".lck");
     let file = match std::fs::File::open(&sidecar) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            std::fs::File::options().write(true).create(true).truncate(false).open(&sidecar)
+            match std::fs::File::options().write(true).create_new(true).open(&sidecar) {
+                Err(e)
+                    if matches!(e.kind(), std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::PermissionDenied) =>
+                {
+                    std::fs::File::open(&sidecar)
+                }
+                created => created,
+            }
         }
         opened => opened,
     }
@@ -246,14 +253,23 @@ pub(crate) fn resolves_under(path: &Path, root: &Path) -> bool {
     resolve(path).starts_with(resolve(root))
 }
 
-/// Returns `path` as an absolute path. Its longest existing prefix is canonicalized, and the
-/// remaining components are applied as text (a `..` removes the last component), without access
-/// to the filesystem.
+/// Returns `path` as an absolute path, following symlinks (including dangling ones) up to the
+/// kernel's 40-link limit. Its longest existing prefix is canonicalized, and any remaining
+/// components are applied as text (a `..` removes the last component).
 fn resolve(path: &Path) -> PathBuf {
     use std::path::Component;
-    let path = std::env::current_dir().map_or_else(|_| path.to_owned(), |cwd| cwd.join(path));
+    let mut path = std::env::current_dir().map_or_else(|_| path.to_owned(), |cwd| cwd.join(path));
+    for _ in 0..40 {
+        if let Ok(real) = std::fs::canonicalize(&path) {
+            return real;
+        }
+        match std::fs::read_link(&path) {
+            Ok(target) => path = lock_dir(&path).join(target),
+            Err(_) => break,
+        }
+    }
     let parts: Vec<Component> = path.components().collect();
-    for exists in (0..=parts.len()).rev() {
+    for exists in (1..=parts.len()).rev() {
         let Ok(mut out) = std::fs::canonicalize(parts[..exists].iter().collect::<PathBuf>()) else { continue };
         for part in &parts[exists..] {
             match part {

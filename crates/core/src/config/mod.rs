@@ -328,10 +328,7 @@ fn resolve_locators(
                     |t| format!("spec '{spec}' on token '{t}'"),
                 );
                 l.resolve(|field, file| {
-                    let file = check::env_ref(file, &format!("{field} file"), env).map_err(|e| match e {
-                        KmError::Unavailable(m) => KmError::Validation(m),
-                        e => e,
-                    })?;
+                    let file = env_ref_validation(file, &format!("{field} file"), env)?;
                     std::fs::read_to_string(&file).map_err(KmError::io(format_args!("reading {field} file {file}")))
                 })
                 .map_err(|e| e.prefixed(format_args!("{}: {at}: locator", path.display())))
@@ -339,6 +336,15 @@ fn resolve_locators(
             Ok((spec, s))
         })
         .collect::<Result<BTreeMap<_, _>>>()
+}
+
+/// Resolves a `$NAME` reference that belongs to keys.toml itself, turning `Unavailable` into
+/// `Validation` (17).
+fn env_ref_validation(value: &str, what: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<String> {
+    env_ref(value, what, env).map_err(|e| match e {
+        KmError::Unavailable(m) => KmError::Validation(m),
+        e => e,
+    })
 }
 
 /// Works as [`load_config_with`] on text that was already read. `path` is used only to name the
@@ -353,13 +359,7 @@ pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<S
     // does. A reference that the load resolves belongs to keys.toml itself, so an unset variable
     // is invalid here (17).
     let env_ref = |value: &str, what: &str, env: &dyn Fn(&str) -> Option<String>| {
-        env_ref(value, what, env).map_err(|e| {
-            match e {
-                KmError::Unavailable(m) => KmError::Validation(m),
-                e => e,
-            }
-            .prefixed(path.display())
-        })
+        env_ref_validation(value, what, env).map_err(|e| e.prefixed(path.display()))
     };
     let mut raw: RawConfig = toml::from_str(text).map_err(|e| invalid(&e))?;
     check_names(&raw).map_err(|e| invalid(&e))?;
@@ -494,15 +494,8 @@ impl Config {
         object: &str,
         env: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Option<PathBuf>> {
-        let Some(file) = self.object_migrate.get(object).and_then(|m| m.passphrase_file.as_deref()) else {
-            return Ok(None);
-        };
-        let what = format!("object '{object}': migrate.passphraseFile");
-        let path = PathBuf::from(env_ref(file, &what, env)?);
-        if let Some(why) = secret_in_store(&what, &path) {
-            return Err(KmError::Validation(why.into()));
-        }
-        Ok(Some(path))
+        let file = self.object_migrate.get(object).and_then(|m| m.passphrase_file.as_deref());
+        secret_path(file.map(Path::new), &format!("object '{object}': migrate.passphraseFile"), env)
     }
 
     /// Returns whether the material of `object` is secret at rest: a private or secret key, or a

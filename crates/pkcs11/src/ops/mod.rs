@@ -58,9 +58,13 @@ fn commits(t: &Target, tok: &Token, mode: Mode) -> Result<Vec<Commit>> {
     if wanted.is_empty() {
         return Ok(vec![]);
     }
-    let usable: Vec<Commit> = wanted.iter().copied().filter(|c| tok.has(hal::commit_mechanism(*c))).collect();
+    let usable: Vec<Commit> =
+        wanted.iter().copied().filter(|c| hal::commit_mechanisms(*c).iter().all(|m| tok.has(*m))).collect();
     if usable.is_empty() {
-        let mechs: Vec<String> = wanted.iter().map(|c| hal::commit_mechanism(*c).to_string()).collect();
+        let mechs: Vec<String> = wanted
+            .iter()
+            .flat_map(|c| hal::commit_mechanisms(*c).iter().map(ToString::to_string))
+            .collect();
         return Err(tok.unsupported_for(
             Topic::Mechanism,
             format!("token '{}' implements none of {} needed for mode '{mode}' of {}", tok.name, mechs.join(", "), t),
@@ -136,23 +140,29 @@ fn resolve_with(
         tok.check_unique_private_id(h)?;
     }
     tok.check_public_half(h, t.spec, &t.on_token.locator, public_only)?;
-    let Computed { ids, binding, commitment_label, spki, commits } = compute_ids(t, tok, lock, h, mode)?;
-    // The key's public key is read once, so that every check below compares with the
-    // same value that the identity hashed. For a key whose identity is not computed from its
-    // public key, the closure reads the public key from the token when a check needs it.
-    let spki = || spki.clone().map_or_else(|| tok.spki(h, &t.on_token.locator), Ok);
+    let Computed { ids, binding, commitment_label, mut spki, commits } = compute_ids(t, tok, lock, h, mode)?;
     // This check runs after the IDs are computed, so that a private key that was replaced by
     // another key reports its failed proof of possession first.
     if t.object.class() == Class::PrivateKey && !public_only {
-        tok.check_public_objects(&spki()?, &t.on_token.locator)?;
+        tok.check_public_objects(ensure_spki(&mut spki, tok, h, &t.on_token.locator)?, &t.on_token.locator)?;
     }
     let attestation = match attestation_scheme(t, tok) {
         Some(scheme) => {
-            let spki = if t.object.class().is_asymmetric() { Some(spki()?) } else { None };
+            let att_spki = if t.object.class().is_asymmetric() {
+                Some(ensure_spki(&mut spki, tok, h, &t.on_token.locator)?)
+            } else {
+                None
+            };
             let committed = committed(t, &commits, commitment_label.as_deref(), &ids);
-            Some(attest(t, tok, lock, h, spki.as_deref(), &committed, scheme, provision, notes)?)
+            Some(attest(t, tok, lock, h, att_spki, &committed, scheme, provision, notes)?)
         }
         None => None,
+    };
+    let public_key = if t.transport {
+        ensure_spki(&mut spki, tok, h, &t.on_token.locator)?;
+        spki
+    } else {
+        None
     };
     Ok(Some(Resolved {
         object: t.object_name.into(),
@@ -173,8 +183,21 @@ fn resolve_with(
         immutables: tok.immutables(h)?,
         commitment_label,
         attestation,
-        public_key: if t.transport { Some(spki()?) } else { None },
+        public_key,
     }))
+}
+
+/// Reads the key's SPKI at most once into `slot` and returns a slice borrowing it.
+fn ensure_spki<'a>(
+    slot: &'a mut Option<Vec<u8>>,
+    tok: &Token,
+    h: ObjectHandle,
+    loc: &cakeys_core::config::Locator,
+) -> Result<&'a [u8]> {
+    if slot.is_none() {
+        *slot = Some(tok.spki(h, loc)?);
+    }
+    Ok(slot.as_deref().unwrap_or_default())
 }
 
 /// What [`compute_ids`] establishes about an object.
