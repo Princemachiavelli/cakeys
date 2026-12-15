@@ -284,9 +284,10 @@ cargo-nextest's list of the tests that its cargo arguments build (`cargo nextest
 --message-format json`), every test that a macro makes included; the crane build's check phase
 writes the same list as its `testlist` output. `checks.test-count` (`cargo xtask test-count`)
 counts each test binary's tests in the slices' list, under nextest's name for the binary, and fails where
-a binary has fewer than `nix/test-count.toml` gives it. When a test goes away, bring it back, or
-lower the manifest in the same diff and say why: `cargo xtask test-count --list <list> --write`
-records the list as it is. A new test needs no edit. The manifest is the full build's: a build
+a binary has fewer than `nix/test-count.toml` gives it or where a binary with tests is not listed.
+When a test goes away, bring it back, or lower the manifest in the same diff and say why:
+`cargo xtask test-count --list <list> --write` records the list as it is. A new test in an existing
+binary needs no edit; a new test binary must be recorded with `--write`. The manifest is the full build's: a build
 without every feature (darwin, without tpm2) lists fewer tests and only reports its counts. At
 run time, nextest writes every test that it ran to `<target>/nextest/default/junit.xml`
 (`.config/nextest.toml`), and `skip` logs each skip to `$CAKEYS_SKIP_LOG` (`test_env`). After the

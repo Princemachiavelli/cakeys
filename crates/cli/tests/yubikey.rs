@@ -33,12 +33,6 @@ mod common;
 use common::{code, got_hash};
 use std::fmt::Write as _;
 use std::process::Output;
-use std::time::Duration;
-
-/// The time limit of each CLI run. In the worst case, a `YubiKey` operation is an interactive
-/// hardware call. None of the tested operations needs the user's presence, so the limit turns a
-/// policy change (a touch requirement) into a test failure.
-const RUN_LIMIT: Duration = Duration::from_secs(60);
 
 struct Env {
     w: common::Workdir,
@@ -141,7 +135,7 @@ impl Env {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        self.turn.checked(self.w.command().within(args, RUN_LIMIT))
+        self.turn.checked(self.w.command().within(args, common::YUBIKEY_RUN_LIMIT))
     }
 
     /// Runs the first use, the recording, the verification, the refused delete and the repeated

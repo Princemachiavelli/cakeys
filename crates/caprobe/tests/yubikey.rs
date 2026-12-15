@@ -18,10 +18,6 @@ use std::time::Duration;
 /// The time limit of the write probe, which generates every curve and RSA size that it tries in
 /// one run (74 s measured on a `YubiKey` 5.7.4, including RSA-4096).
 const PROBE_LIMIT: Duration = Duration::from_secs(300);
-/// The time limit of every other run. A touch or PIN prompt would make the run wait forever, so
-/// the limit turns such a prompt into a failure.
-const RUN_LIMIT: Duration = Duration::from_secs(60);
-
 /// The committed ykcs11/2.7 profile is probe output (docs/CAPROBE.md). A new write probe in the
 /// scratch slot conforms to it, and regenerating the file changes no byte, with its
 /// `[migration]` claims and `[manual]` findings kept. A slot that holds anything other than the
@@ -72,7 +68,7 @@ fn the_read_only_probe_conforms() {
         "[tokens.yubikey]\nmodule = \"{module}\"\ntokenLabel = \"{}\"\nprobe = {{ scratch = true }}\n",
         yubikey_label(&module)
     ));
-    let run = |args: &[&str]| run_within(&w.dir.join("keys.toml"), args, RUN_LIMIT);
+    let run = |args: &[&str]| run_within(&w.dir.join("keys.toml"), args, YUBIKEY_RUN_LIMIT);
     let write = run(&["probe", "--token", "yubikey", "--write-probes", "--rsa-max-bits", "4096"]);
     assert_eq!(code(&write), 17, "{}", stderr(&write));
     assert!(stderr(&write).contains("Security Officer"), "{}", stderr(&write));

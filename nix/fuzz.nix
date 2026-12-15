@@ -80,6 +80,13 @@ let
     fi
     # `04 85 <133 bytes>`: the short-form length tpm2-pkcs11 1.10.1 writes for a P-521 point.
     { printf '\x04\x85'; head -c 133 /dev/zero | tr '\0' '\4'; } >fuzz/corpus/p521_point/malformed
+    # A real TPM2B_PUBLIC blob from the tpm2-pkcs11 store fixture, so tpms_attest starts past the
+    # framing check instead of from an empty corpus.
+    if [ ! -e fuzz/corpus/tpms_attest/pub_blob ]; then
+      hex=$(sed -n '/"2399141890"/{n;s/.*"\([0-9a-fA-F]*\)".*/\1/p;}' crates/tpm2-pkcs11/tests/fixtures/tobject-private.yaml)
+      # shellcheck disable=SC2059
+      printf "$(echo "$hex" | sed 's/../\\x&/g')" >fuzz/corpus/tpms_attest/pub_blob
+    fi
     for p in "$F"/*.pem; do
       openssl pkey -in "$p" -pubout -outform DER -out "fuzz/corpus/public_key/$(basename "$p" .pem).spki"
     done
