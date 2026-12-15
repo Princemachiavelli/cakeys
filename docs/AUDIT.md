@@ -23,9 +23,7 @@ deduplication, and refactoring items are tracked in git history.
   process ID instead of `tempfile`; and token-free `every_committed_table_keeps_the_properties`
   still lives in `crates/cli/tests/reference/matrix.rs`.
 - **Further Nix organization:** `nix/package-common.nix` remains unsplit (its only consumer is
-  `nix/package-crane.nix`, whose mutants and reports modules are now split out);
-  `.github/workflows/mutants.yml` daily diff could track the last swept commit instead of
-  `--before='1 day ago'`.
+  `nix/package-crane.nix`, whose mutants and reports modules are now split out).
 
 ## 3. Verification & Meta-Checks to Re-evaluate
 
