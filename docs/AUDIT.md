@@ -10,12 +10,7 @@ deduplication, and refactoring items are tracked in git history.
   unit-tested (no longer baselined), but still matches no spec attribute in practice; decide
   whether to keep or retire D6 unwrap-template attribute filtering.
 
-## 2. Remaining Nix Items
-
-- **Further Nix organization:** `nix/package-common.nix` remains unsplit (its only consumer is
-  `nix/package-crane.nix`, whose mutants and reports modules are now split out).
-
-## 3. Verification & Meta-Checks to Re-evaluate
+## 2. Verification & Meta-Checks to Re-evaluate
 
 Kept intact so refactoring proceeds with full guardrails; re-evaluate based on how useful each
 proves in practice:
