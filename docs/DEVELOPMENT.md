@@ -57,6 +57,12 @@ so run the repository's scripts through `nix develop -c`.
   repository's own pull requests are pushed to the Cachix cache, as `main`'s are, so each re-push,
   and the next pull request of a stack, reuse what was built before. A fork's pull request only
   reads the cache.
+- **Merge queue.** `main` merges through GitHub's merge queue (rebase, so the history stays
+  linear). A pull request whose checks passed is added to the queue ("Merge when ready", or
+  `gh pr merge --auto --rebase`). It is not rebased by hand on each merge before it: the queue
+  runs `checks.yml` and `mutants.yml` (the `merge_group` event) on `main` with the pull requests
+  ahead of it, and merges it when they pass. In the queue, `unit` passes at once, because the pull
+  request's own run gated the mutants of its diff, and `nix` runs again.
 - `.github/workflows/reports.yml` builds `packages.coverage` on each push to `main`.
   `.github/workflows/mutants.yml` runs the mutation gate's unit tier on the diff of each pull
   request, both tiers on each day's changes to `main`, and a monthly sweep of every mutant. `scripts/badges.sh` reduces each report
