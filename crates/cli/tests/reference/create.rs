@@ -110,7 +110,7 @@ fn create_never_fights_a_locked_identity() {
         let rows = e.refused(args, 14, "pinned-lost");
         writeln!(said, "{args:?}: {}", rows[0].error.as_deref().unwrap_or_default()).unwrap();
     }
-    assert_said!(said);
+    assert_shared_said!(said);
     let s = e.session();
 
     // The same material under the locator still realises (like `two_specs_same_material`): the
@@ -122,7 +122,7 @@ fn create_never_fights_a_locked_identity() {
     ));
     let o = e.run(&["create", "--spec", "second-slot", "--token", "ref", "--no-update-lock"]);
     assert_eq!(code(&o), 14, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert_eq!(s.labelled("d1-first").len(), 2, "the pair that was there, and no other");
     assert_eq!(e.code(&["lock", "--spec", "second-slot", "--token", "ref"]), 22);
     let lock = e.lock();
@@ -168,7 +168,7 @@ fn create_makes_keys_and_nothing_else_does() {
     // made is skipped.
     let o = e.run(&["create", "--token", "ref"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     let made: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(made.as_array().map(Vec::len), Some(2), "{made}");
     let lock = e.lock();
@@ -196,7 +196,7 @@ fn create_makes_keys_and_nothing_else_does() {
         writeln!(said, "{args:?}:\n{}", stderr(&o)).unwrap();
         assert_eq!(s.labelled("create-ec").len(), 2, "no second pair");
     }
-    assert_said!(said);
+    assert_shared_said!(said);
     assert_eq!(e.code(&["create", "--dry-run"]), 23);
     let plan: serde_json::Value = serde_json::from_str(&stdout(&e.run(&["create", "--dry-run"]))).unwrap();
     let action = |spec: &str| plan.as_array().unwrap().iter().find(|p| p["spec"] == spec).unwrap()["action"].clone();
@@ -241,7 +241,7 @@ fn create_makes_keys_and_nothing_else_does() {
     // A pair whose origin is not `create` is not created even when it is named (17).
     let o = e.run(&["create", "--spec", "cert", "--token", "ref"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert!(s.labelled("create-ec").is_empty(), "nothing regenerated");
 }
 
@@ -278,19 +278,19 @@ fn create_checks_the_profiles_before_it_makes_anything() {
     let action = |spec: &str| row(spec).more.action.clone();
     assert_eq!((action("p256"), action("k1")), ("create".into(), "refuse".into()), "{plan:?}");
     // The row names the profile that decided.
-    assert_said!(row("k1").error.as_deref().unwrap_or_default());
+    assert_shared_said!(row("k1").error.as_deref().unwrap_or_default());
     assert_eq!(e.code(&["create", "--dry-run", "--skip-unsupported"]), 23);
     assert!(nothing_made(), "a dry run makes nothing");
 
     let o = e.run(&["create"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert!(nothing_made(), "a refused run makes nothing");
 
     let o = e.run(&["create", "--skip-unsupported"]);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     // The skipped pair warns.
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert!(made("gate-p256") && !made("gate-k1"));
     assert!(e.lock()["realisations"]["p256"]["ref"].is_table());
 }
@@ -386,7 +386,7 @@ fn create_records_what_it_made_before_a_failure() {
     assert_eq!(code(&o), 24, "{err}");
     assert_eq!(exits(&o), [("a-two".to_owned(), 0), ("b-second".to_owned(), 16)], "{err}");
     // The module is initialized once for both tokens, and the second token says why it refused.
-    assert_said!(err);
+    assert_shared_said!(err);
     assert!(recorded("a-two"), "{}", e.lock());
 
     // An address that names nothing in keys.toml is invalid (17), as for every verb.
@@ -401,5 +401,5 @@ fn create_records_what_it_made_before_a_failure() {
         assert_eq!(code(&o), 17, "{args:?}: {}", stderr(&o));
         writeln!(said, "{args:?}:\n{}", stderr(&o)).unwrap();
     }
-    assert_said!(said);
+    assert_shared_said!(said);
 }

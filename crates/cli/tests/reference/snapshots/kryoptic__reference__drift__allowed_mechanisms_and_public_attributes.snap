@@ -1,5 +1,0 @@
----
-source: crates/cli/tests/reference/drift.rs
-expression: stderr(&o)
----
-error: conflict: CKA_ALLOWED_MECHANISMS is [CKM_ECDSA, CKM_ECDSA_SHA256] on token 'ref', spec wants [CKM_ECDSA_SHA256]

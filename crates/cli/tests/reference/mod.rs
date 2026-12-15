@@ -22,6 +22,22 @@ use std::process::{Command, Output};
 use crate::REF;
 use crate::common::*;
 
+/// `assert_said!` shared across every reference backend (`softhsm`, `kryoptic`, `fault`): it
+/// normalizes the per-binary temp-dir prefix and omits the binary prefix from the snapshot
+/// filename so identical output across backends is pinned in one `.snap` file instead of three.
+///
+/// Note: when regenerating with `--update-snapshots`, all three binaries write the same
+/// `.snap.new` file and the last writer wins, so a backend-specific difference surfaces only on
+/// the subsequent strict (`INSTA_UPDATE=no`) test run.
+macro_rules! assert_shared_said {
+    ($($snapshot:tt)*) => {{
+        let mut s = $crate::common::snapshot_settings();
+        s.add_filter(r"\[TESTS\]/cakeys-(softhsm|kryoptic|fault)-", "[TESTS]/cakeys-ref-");
+        s.set_prepend_module_to_snapshot(false);
+        s.bind(|| ::insta::assert_snapshot!($($snapshot)*))
+    }};
+}
+
 mod adoption;
 mod check;
 mod create;

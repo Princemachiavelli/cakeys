@@ -318,7 +318,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     // Each refusal says why it was refused, in a snapshot of its own, by name.
     let refused = |o: &Output, name: &str| {
         assert_eq!(code(o), 21, "{}", stderr(o));
-        assert_said!(name, stderr(o));
+        assert_shared_said!(name, stderr(o));
     };
 
     // Without a lock, every verb refuses (17), names --new-lock, and creates nothing.
@@ -329,7 +329,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
         assert_eq!(code(&o), 17, "{args:?}: {}", stderr(&o));
         writeln!(said, "{args:?}:\n{}", stderr(&o)).unwrap();
     }
-    assert_said!(said);
+    assert_shared_said!(said);
     assert!(!lock.exists());
     // With --new-lock, a compare-only run reads the lock as empty: first use exits 18, and no
     // lock is created.
@@ -348,7 +348,7 @@ fn lock_is_written_by_default_and_refused_where_it_cannot_be() {
     // A writing run records the first use, prints that it wrote the lock, and exits 22.
     let o = e.run(&[&["--new-lock"][..], &r[..]].concat());
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert!(e.lock()["realisations"]["signing-soft"]["ref"].is_table());
     // A second run changes nothing: it exits 0, and the lock is untouched.
     let before = std::fs::read(&lock).unwrap();

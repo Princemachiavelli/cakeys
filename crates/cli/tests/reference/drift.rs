@@ -133,7 +133,7 @@ fn a_second_private_key_under_the_same_id_is_ambiguous() {
     generate(b"dup-id-b");
     let o = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&o), 12);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     // A public session cannot see the other private key, so the check passes, as the lock says
     // that it would.
     assert_eq!(e.code(&["check", "--spec", "k-pub", "--token", "ref-anon"]), 0);
@@ -250,7 +250,7 @@ fn allowed_mechanisms_and_public_attributes() {
     e.config(&spec("\"CKM_ECDSA_SHA256\"", "CKA_VERIFY = false"));
     let o = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&o), 13);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     e.config(&spec("\"CKM_ECDSA\", \"CKM_ECDSA_SHA256\"", "CKA_VERIFY = false"));
 
     // A changed public half is a conflict (13). Without the public half, publicAttributes cannot
@@ -298,7 +298,7 @@ fn an_undeclared_mechanism_list_is_observed_policy() {
     e.write_lock(&lock);
     let o = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&o), 0);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "k", "--token", "ref"]), 22);
     assert_eq!(e.code(&["check", "--spec", "k", "--token", "ref"]), 0);
 }
@@ -411,7 +411,7 @@ fn the_live_object_must_be_what_the_spec_says() {
     let refused = |spec: &str, exit: i32| {
         let o = e.run(&["lock", "--spec", spec, "--token", "ref", "--dry-run"]);
         assert_eq!(code(&o), exit, "{spec}: {}", stderr(&o));
-        assert_said!(format!("live-{spec}"), stderr(&o));
+        assert_shared_said!(format!("live-{spec}"), stderr(&o));
     };
     refused("big", 13);
     refused("short", 13);
@@ -451,7 +451,7 @@ fn h1b_a_forged_public_key_info_is_a_conflict() {
     drop(s);
     let o = e.run(&["check", "--spec", "r", "--token", "ref"]);
     assert_eq!(code(&o), 13);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
 }
 
 /// A (spec, token) pair that the lock has never recorded does not verify on object IDs alone.
@@ -484,7 +484,7 @@ fn s4_a_public_only_flip_is_a_spec_change() {
     e.config(&body.replace("origin = \"create\", binding = ", "origin = \"adopt\", publicOnly = true, binding = "));
     let verify = e.run(&["check", "--spec", "k", "--token", "ref"]);
     assert_eq!(code(&verify), 14);
-    assert_said!(stderr(&verify));
+    assert_shared_said!(stderr(&verify));
 }
 
 /// Pointing a spec at another object, or another locator, is reported as a keys.toml change (exit
@@ -508,7 +508,7 @@ fn s8_a_retargeted_spec_is_a_spec_change() {
     );
     let verify = e.run(&["check", "--spec", "sa", "--token", "ref"]);
     assert_eq!(code(&verify), 14);
-    assert_said!(stderr(&verify));
+    assert_shared_said!(stderr(&verify));
     // The same object under another locator is also a change to review.
     e.config(&body.replace("CKA_LABEL = \"s8-a\"", "CKA_LABEL = \"s8-b\""));
     assert_eq!(e.code(&["check", "--spec", "sa", "--token", "ref"]), 14);

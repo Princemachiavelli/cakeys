@@ -65,7 +65,7 @@ fn attributes_are_validated_per_class() {
         assert_eq!(code(&o), 17, "{attrs}: {}", stderr(&o));
         writeln!(said, "{attrs}:\n{}", stderr(&o)).unwrap();
     }
-    assert_said!(said);
+    assert_shared_said!(said);
 
     // A CKA_ALWAYS_AUTHENTICATE key proves possession with a PIN for each use (pop-sign, the
     // default)...
@@ -99,7 +99,7 @@ fn attributes_are_validated_per_class() {
     );
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
 
     // The token's security officer sets CKA_TRUSTED, and generation never sets it. Such a key is
     // therefore adopted (or imported), and it never has `origin = "create"`.
@@ -114,7 +114,7 @@ fn attributes_are_validated_per_class() {
     assert_eq!(code(&trusted("adopt")), 0, "adopted, a trusted key is only read");
     let o = trusted("create");
     assert_eq!(code(&o), 17);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
 
     // The extra booleans can be set: the key is created with them, and the policy records them.
     // binding = "token-asserted" replaces the proof of possession, which this key cannot perform.
@@ -149,7 +149,7 @@ fn brainpool_p512_is_refused_clearly() {
     );
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 15);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
 }
 
 /// `[tokens.<t>.options]` belong to the token's provider, which checks them when the token is

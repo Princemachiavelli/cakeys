@@ -183,7 +183,7 @@ fn proofs_the_token_cannot_give_are_refused() {
     let (var, hidden) = e.hiding("CKM_ECDH1_DERIVE");
     let o = e.run_env(&["check", "k", "--token", "ref"], &[(var, hidden.as_path())]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     // A key that needs its PIN for each use, under a proof that has no use for a per-use login.
     // If the spec declared the attribute, the spec would be invalid
     // (attributes_are_validated_per_class), so here only the token reports the attribute. (The
@@ -206,7 +206,7 @@ fn proofs_the_token_cannot_give_are_refused() {
     e.config(&format!("{ec}{always}"));
     let o = e.run(&["lock", "a", "--token", "ref", "--dry-run"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
 }
 
 /// A proof falls back to another mechanism where the token lacks its first choice, and it still
@@ -446,7 +446,7 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     let refused = |exit: i32, name: &str| {
         let o = e.run(&["lock", "--spec", "piv", "--token", "yk", "--dry-run"]);
         assert_eq!(code(&o), exit, "{}", stderr(&o));
-        assert_said!(format!("piv-{name}"), stderr(&o));
+        assert_shared_said!(format!("piv-{name}"), stderr(&o));
     };
     refused(13, "unpinned-root");
     let second = piv.slot_cert();
@@ -469,7 +469,7 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     let checked = |more: &[&str], name: &str| {
         let o = e.run(&[&["check", "piv", "--token", "yk"][..], more].concat());
         assert_eq!(code(&o), 13, "{more:?}: {}", stderr(&o));
-        assert_said!(format!("piv-check-{name}"), stderr(&o));
+        assert_shared_said!(format!("piv-check-{name}"), stderr(&o));
     };
     checked(&["--at", "2026-01-01T00:00:00Z"], "before-not-before");
     checked(&["--ignore-validity"], "ignore-validity");
@@ -506,13 +506,13 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     assert_eq!(resolved["policy"]["CKA_DERIVE"].as_bool(), Some(true), "{resolved}");
     let o = e.run(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
     assert_eq!(code(&o), 15, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     // On delete, ykcs11 clears only a slot's certificate and keeps the key. So a delete is refused
     // (15) before it destroys anything, the message names the tool that does remove the key, and
     // the delete is never reported as done.
     assert_eq!(e.code(&["lock", "--spec", "sig", "--token", "yk"]), 22);
     let rows = e.refused(&["delete", "--spec", "sig", "--token", "yk"], 15, "delete-refused");
-    assert_said!(rows[0].error.as_deref().unwrap_or_default());
+    assert_shared_said!(rows[0].error.as_deref().unwrap_or_default());
     // When the module refuses the admin credential, the SO step is unavailable (16), and it is
     // never retried.
     std::fs::write(e.dir.join("bad-so"), "0000\n").unwrap();
@@ -521,5 +521,5 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     e.write_config(&text.replacen("provider = \"ykcs11\"\n", &bad_so, 1));
     let o = e.run(&["create", "--spec", "new", "--token", "yk", "--no-update-lock"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
 }
