@@ -1,8 +1,7 @@
-//! Properties that are checked in three ways (docs/OPEN.md, "Kani and fuzzing"): with random
-//! inputs by the proptests below, under libFuzzer by the fuzz targets
-//! (`fuzz/fuzz_targets/hex.rs`, `attest_encoding.rs`), and, where it is feasible, for every input
-//! up to a bound by the Kani proofs below. Each property panics when what it checks does not
-//! hold.
+//! Properties that are checked in two ways (docs/OPEN.md, "Fuzzing"): with random inputs by the
+//! proptests below (plus an exhaustive unit test for small hex inputs), and under libFuzzer by
+//! the fuzz targets (`fuzz/fuzz_targets/hex.rs`, `attest_encoding.rs`). Each property panics when
+//! what it checks does not hold.
 
 use crate::hex::{decode, encode};
 use crate::id::attest_encoding;
@@ -110,6 +109,125 @@ mod tests {
         }
     }
 
+    /// Visits `buf[..len]` and every valid UTF-8 extension up to 4 bytes, counting visited
+    /// strings.
+    fn visit_utf8_up_to_4(buf: &mut [u8; 4], len: usize, count: &mut u64) {
+        super::only_hex_decodes(std::str::from_utf8(&buf[..len]).unwrap());
+        *count += 1;
+        let rem = 4 - len;
+        if rem >= 1 {
+            for b0 in 0..=0x7f_u8 {
+                buf[len] = b0;
+                visit_utf8_up_to_4(buf, len + 1, count);
+            }
+        }
+        if rem >= 2 {
+            for b0 in 0xc2..=0xdf_u8 {
+                buf[len] = b0;
+                for b1 in 0x80..=0xbf_u8 {
+                    buf[len + 1] = b1;
+                    visit_utf8_up_to_4(buf, len + 2, count);
+                }
+            }
+        }
+        if rem >= 3 {
+            for b0 in 0xe0..=0xef_u8 {
+                let r1 = match b0 {
+                    0xe0 => 0xa0..=0xbf_u8,
+                    0xed => 0x80..=0x9f_u8,
+                    _ => 0x80..=0xbf_u8,
+                };
+                buf[len] = b0;
+                for b1 in r1 {
+                    buf[len + 1] = b1;
+                    for b2 in 0x80..=0xbf_u8 {
+                        buf[len + 2] = b2;
+                        visit_utf8_up_to_4(buf, len + 3, count);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Checks every valid UTF-8 string of 1..=4 bytes whose first byte is `b0`.
+    fn visit_utf8_leading(b0: u8) -> u64 {
+        let mut buf = [0_u8; 4];
+        let mut count = 0_u64;
+        buf[0] = b0;
+        match b0 {
+            0x00..=0x7f => visit_utf8_up_to_4(&mut buf, 1, &mut count),
+            0xc2..=0xdf => {
+                for b1 in 0x80..=0xbf_u8 {
+                    buf[1] = b1;
+                    visit_utf8_up_to_4(&mut buf, 2, &mut count);
+                }
+            }
+            0xe0..=0xef => {
+                let r1 = match b0 {
+                    0xe0 => 0xa0..=0xbf_u8,
+                    0xed => 0x80..=0x9f_u8,
+                    _ => 0x80..=0xbf_u8,
+                };
+                for b1 in r1 {
+                    buf[1] = b1;
+                    for b2 in 0x80..=0xbf_u8 {
+                        buf[2] = b2;
+                        visit_utf8_up_to_4(&mut buf, 3, &mut count);
+                    }
+                }
+            }
+            0xf0..=0xf4 => {
+                let r1 = match b0 {
+                    0xf0 => 0x90..=0xbf_u8,
+                    0xf4 => 0x80..=0x8f_u8,
+                    _ => 0x80..=0xbf_u8,
+                };
+                for b1 in r1 {
+                    buf[1] = b1;
+                    for b2 in 0x80..=0xbf_u8 {
+                        buf[2] = b2;
+                        for b3 in 0x80..=0xbf_u8 {
+                            buf[3] = b3;
+                            super::only_hex_decodes(std::str::from_utf8(&buf).unwrap());
+                            count += 1;
+                        }
+                    }
+                }
+            }
+            _ => unreachable!("only valid UTF-8 leading bytes are scheduled"),
+        }
+        count
+    }
+
+    /// Exhaustive check of `hex_round_trips` for every 0..=2 byte slice (65,793 inputs) and
+    /// `only_hex_decodes` for every valid UTF-8 text of 0..=4 bytes (385,939,457 inputs, matching
+    /// the bound of the removed Kani proof).
+    #[test]
+    fn hex_properties_hold_exhaustively() {
+        super::hex_round_trips(&[]);
+        for a in 0..=u8::MAX {
+            super::hex_round_trips(&[a]);
+            for b in 0..=u8::MAX {
+                super::hex_round_trips(&[a, b]);
+            }
+        }
+        super::only_hex_decodes("");
+        let leading: Vec<u8> = (0x00..=0x7f).chain(0xc2..=0xf4).collect();
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let checked: u64 = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..threads)
+                .map(|tid| {
+                    let leading = &leading;
+                    s.spawn(move || {
+                        leading.iter().skip(tid).step_by(threads).map(|&b0| visit_utf8_leading(b0)).sum::<u64>()
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).sum()
+        });
+        assert_eq!(1 + checked, 385_939_457);
+    }
+
     proptest! {
         #[test]
         fn hex_round_trips(bytes in vec(any::<u8>(), 0..64)) {
@@ -133,42 +251,6 @@ mod tests {
             c in vec(any::<u8>(), 0..64),
         ) {
             super::attest_encoding_reads_back(&a, &b, &c);
-        }
-    }
-}
-
-/// The hex properties for every input of up to a few bytes. Run them with
-/// `nix build .#checks.x86_64-linux.kani`, or with `cargo kani -p cakeys-core` with Kani on PATH
-/// (`nix build .#kani`). The inputs are a fixed array and a length of it to take, never a `Vec`
-/// or a `String`, because CBMC turns a heap value of symbolic length into array constraints that
-/// took more than 8 GB even at two bytes. `attest_encoding_reads_back` has no proof, because
-/// `attest_encoding` itself copies each field into its `Vec` at a symbolic length. A simple proof
-/// with fields of up to one byte ran out of 8 GB, with both encodings and also with only the two
-/// fields of `tpm-certify`.
-#[cfg(kani)]
-mod proofs {
-    fn bytes<const N: usize>() -> ([u8; N], usize) {
-        let n: usize = kani::any();
-        kani::assume(n <= N);
-        (kani::any(), n)
-    }
-
-    /// Every input of up to two bytes. The proof takes 52 s and 2.5 GB.
-    #[kani::proof]
-    #[kani::unwind(5)]
-    fn hex_round_trips() {
-        let (b, n) = bytes::<2>();
-        super::hex_round_trips(&b[..n]);
-    }
-
-    /// Every text of up to four bytes, which includes every char. The proof takes 13 s and
-    /// 0.5 GB.
-    #[kani::proof]
-    #[kani::unwind(5)]
-    fn only_hex_decodes() {
-        let (b, n) = bytes::<4>();
-        if let Ok(text) = std::str::from_utf8(&b[..n]) {
-            super::only_hex_decodes(text);
         }
     }
 }

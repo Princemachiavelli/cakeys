@@ -110,7 +110,7 @@ pub(crate) fn verify_piv_attestation(
 /// at a fixed time (2030) against the slot certificate's own key, first against Yubico's pinned
 /// roots with their pool and then against the test fixture's root, which a fuzzed chain can
 /// reach. This function is never built into a product, because the fixture root is a test key.
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub(crate) fn fuzz_piv_attestation(bytes: &[u8], anchors: &[Cert], pool: &[Cert]) -> Result<()> {
     static FIXTURE_ROOT: std::sync::LazyLock<Vec<Cert>> = std::sync::LazyLock::new(|| {
         cakeys_core::chain::pem_certs(include_str!("../tests/fixtures/root.pem")).expect("the fixture root parses")

@@ -42,7 +42,7 @@ static INTERMEDIATES: LazyLock<Vec<Cert>> = LazyLock::new(|| {
 /// Entry points for the fuzz targets (`fuzz/fuzz_targets/piv_chain.rs`). They run the PIV
 /// attestation chain on arbitrary certificates, which must be read or refused with an error, and
 /// never cause a panic.
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing {
     /// Reads `bytes` as a slot attestation certificate and the device certificate that signed
     /// it: a big-endian two-byte length, the slot certificate's DER, and then the device

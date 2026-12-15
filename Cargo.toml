@@ -148,8 +148,6 @@ unsafe_code = "deny"
 # and then it says what it is.
 missing_docs = "warn"
 unreachable_pub = "warn"
-# `kani`: set when Kani compiles the proofs in cakeys_core::fuzzing (docs/OPEN.md).
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 # Pedantic in full: no blanket allows. Where a lint does not fit, the exemption is a per-site

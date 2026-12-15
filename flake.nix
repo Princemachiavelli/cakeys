@@ -34,16 +34,6 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Kani and the Charon its compiler names as a path dependency (a submodule at this commit),
-    # built from source by nix/kani.nix: flake inputs, so its Cargo.lock is read at evaluation.
-    kani = {
-      url = "github:model-checking/kani/kani-0.68.0";
-      flake = false;
-    };
-    charon = {
-      url = "github:AeneasVerif/charon/b250680abd40ff1aaa07081d0497dc2755ed112e";
-      flake = false;
-    };
   };
 
   outputs =
@@ -54,8 +44,6 @@
       advisory-db,
       crane,
       rust-overlay,
-      kani,
-      charon,
       pkcs11-oasis,
     }:
     let
@@ -88,8 +76,6 @@
             inherit pkgs pkgsCloudhsm advisory-db;
             craneLib = crane.mkLib pkgs;
             rustBin = rust-overlay.lib.mkRustBin { } pkgs;
-            kani-src = kani;
-            charon-src = charon;
             inherit pkcs11Headers;
           };
         in
@@ -161,8 +147,7 @@
         }:
         let
           # CI's jobs split the checks (.github/workflows/checks.yml): these need a VM or are the
-          # fuzz run; Kani has a runner of its own; every other check, a new one included, is
-          # checks-no-vm's.
+          # fuzz run; every other check, a new one included, is checks-no-vm's.
           vmChecks = [
             "fuzz"
             "vm"
@@ -210,30 +195,26 @@
             exec ${local.cakeys-crane.xtask}/bin/xtask nix-mutants \
               --nixpkgs ${pkgs.path} --headers ${pkcs11Headers} "$@"
           '';
-          # Every check but the fuzz smoke run and the Kani proofs, whose builds cannot reuse
-          # crane's dependencies: the gate while working (`nix build .#checks-crane-only`);
-          # `nix flake check` adds those two.
+          # Every check but the fuzz smoke run, whose build cannot reuse crane's dependencies:
+          # the gate while working (`nix build .#checks-crane-only`); `nix flake check` adds it.
           checks-crane-only = pkgs.linkFarm "checks-crane-only" (
             builtins.removeAttrs self.checks.${system} [
               "fuzz"
-              "kani"
             ]
           );
-          # Every check that needs no VM, no fuzz run and no Kani (darwin's job), and the same
-          # without the test slices (Linux's `light` job, beside a job per slice); the VM tests
-          # with the fuzz run (the `vm` job). Kani has a job of its own.
-          checks-no-vm = pkgs.linkFarm "checks-no-vm" (
-            builtins.removeAttrs self.checks.${system} (vmChecks ++ [ "kani" ])
-          );
+          # Every check that needs no VM and no fuzz run (darwin's job), and the same without
+          # the test slices (Linux's `light` job, beside a job per slice); the VM tests with the
+          # fuzz run (the `vm` job).
+          checks-no-vm = pkgs.linkFarm "checks-no-vm" (builtins.removeAttrs self.checks.${system} vmChecks);
           checks-light = pkgs.linkFarm "checks-light" (
-            builtins.removeAttrs self.checks.${system} (vmChecks ++ testChecks ++ [ "kani" ])
+            builtins.removeAttrs self.checks.${system} (vmChecks ++ testChecks)
           );
           checks-vm = pkgs.linkFarm "checks-vm" (
             lib.filterAttrs (name: _: builtins.elem name vmChecks) self.checks.${system}
           );
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
-          inherit (local) kmsp11 kmsp11-fips kani;
+          inherit (local) kmsp11 kmsp11-fips;
           inherit (local.cloudhsm)
             cloudhsm-pkcs11
             cloudhsm-cli
@@ -322,7 +303,6 @@
             softhsm-unwrap-value-len-tested
             swtpm
             ;
-          kani-library-lock = local.kani.libraryLock;
           # The crane build (packages.cakeys-crane) for its test slices, lints and reports, and
           # its binaries (packages.cakeys) for every check that runs them.
           crane = local.cakeys-crane;

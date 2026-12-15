@@ -16,7 +16,7 @@
 enforce = true
 # The most entries this file may have. Only a hand edit raises it, so each raise is a visible diff
 # with the new entry's reason.
-max = 67
+max = 60
 
 ["crates/core/src/id.rs"]
 # The debug forms print a digest and a scheme name as plain quoted text, for readable assertion
@@ -86,17 +86,10 @@ max = 67
 "replace match guard c.is_asymmetric() with true in ObjectCfg::kind #3" = "equivalent: the class and key-type check above the match already refuses every key whose class is not asymmetric"
 
 ["crates/core/src/fuzzing.rs"]
-"replace <= with > in proofs::bytes" = "a Kani proof: mod proofs is cfg(kani), which only cargo kani compiles and no cargo test builds"
 "replace attest_encoding_reads_back with ()" = "a fuzz oracle: only a wrong id::attest_encoding, which the proptest and fuzz target drive, makes it fire"
 "replace hex_round_trips with ()" = "a fuzz oracle: only a wrong hex::encode or hex::decode, which the proptest and fuzz target drive, makes it fire"
 "replace lock_round_trips with ()" = "a fuzz oracle: only a lock that does not survive parse_lock and its write, which the proptest drives, makes it fire"
 "replace only_hex_decodes with ()" = "a fuzz oracle: only a wrong hex::decode or hex::encode, which the proptest and fuzz target drive, makes it fire"
-"replace proofs::bytes -> ([u8; N], usize) with ([0; N], 0)" = "a Kani proof: mod proofs is cfg(kani), which only cargo kani compiles and no cargo test builds"
-"replace proofs::bytes -> ([u8; N], usize) with ([0; N], 1)" = "a Kani proof: mod proofs is cfg(kani), which only cargo kani compiles and no cargo test builds"
-"replace proofs::bytes -> ([u8; N], usize) with ([1; N], 0)" = "a Kani proof: mod proofs is cfg(kani), which only cargo kani compiles and no cargo test builds"
-"replace proofs::bytes -> ([u8; N], usize) with ([1; N], 1)" = "a Kani proof: mod proofs is cfg(kani), which only cargo kani compiles and no cargo test builds"
-"replace proofs::hex_round_trips with ()" = "a Kani proof: mod proofs is cfg(kani), which only cargo kani compiles and no cargo test builds"
-"replace proofs::only_hex_decodes with ()" = "a Kani proof: mod proofs is cfg(kani), which only cargo kani compiles and no cargo test builds"
 
 ["crates/pkcs11/src/binding.rs"]
 "replace && with || in patched" = "the gate builds the patched binding, where all three comparisons hold, so && and || agree"

@@ -14,7 +14,7 @@ pub(crate) mod vendor;
 /// `tpms_attest.rs`). They run the parsers that the attestation path uses on data from the store
 /// and the TPM, on arbitrary input. Each input must be parsed or refused with an error, never
 /// with a panic.
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub(crate) mod fuzzing {
     use cakeys_core::Result;
 

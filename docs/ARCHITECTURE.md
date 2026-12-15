@@ -28,7 +28,7 @@ profiles/       the capability profiles: the PKCS#11 3.2 baseline (from the OASI
                 profiles, the layers (cryptoki, p11-kit), the hardware (swtpm), and REPROBE.toml (the
                 hardware and cloud profiles that are owed a run; each has its run in <file>.provenance.json)
 nix/            the crane package, lib.cakeys.mkKeys, the NixOS module, the sandbox hook, the VM, module and TPM tests,
-                the token test environments, the demo, fuzzing, Kani, cargo-deny, the cryptoki patches, the cloud
+                the token test environments, the demo, fuzzing, cargo-deny, the cryptoki patches, the cloud
                 HSM libraries, and the repository's own checks (doc references, claims, provenance, test
                 and oracle counts, mutation gate)
 fuzz/           the cargo-fuzz targets
@@ -39,8 +39,7 @@ spec-coverage/  the status of every row of the PKCS#11 baseline (cakeys.toml, ge
 upstream/       the drafts of pull requests for rust-cryptoki, tpm2-pkcs11 and SoftHSM
 scripts/        regen-profiles.sh, regen-optee-profile.sh, xversion.sh, local-tests.sh, the coverage, mutation, badge and pkcs11-check
                 scripts, yubikey-empty-slots.py, and the cloud test beds (cloud/)
-docs/           this documentation; docs/archive/ holds past reviews and plans, kept as history
-reports/, research_notes/   the design review of the lock format, and its research
+docs/           this documentation
 ```
 
 On 2026-11-14, the repository held about 19,700 lines of Rust code (tests included), 2,900 lines

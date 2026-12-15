@@ -30,7 +30,7 @@ pub use cakeys_cli_common::default_registry;
 
 /// Entry points for the fuzz targets (`fuzz/fuzz_targets/profile.rs`), which run the profile
 /// emitter on whatever the profile parser reads.
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing {
     /// Checks the round trip of `text` as a profile. When the parser reads `text`, the function
     /// emits the profile, and the emitted text must read back as the same profile and must emit

@@ -46,7 +46,7 @@ pub use cakeys_cli_common::default_registry;
 
 /// Entry points for the fuzz targets (`fuzz/fuzz_targets/bundle.rs`, `key_file.rs`). They run the
 /// code that reads the files camigrate is given (bundles and key files) on arbitrary input.
-#[cfg(any(test, feature = "fuzzing", kani))]
+#[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing {
     use cakeys_core::config::ObjectCfg;
     use cakeys_core::types::{KeyType, ObjectClass as Class};
