@@ -363,7 +363,6 @@ dependencies = [
  "getrandom 0.4.3",
  "hkdf",
  "hmac",
- "inventory",
  "libc",
  "p11-names",
  "rsa",
@@ -499,6 +498,7 @@ dependencies = [
  "sha2",
  "sha3",
  "slh-dsa",
+ "tempfile",
  "toml",
  "toml_edit",
  "x509-cert",
@@ -1342,15 +1342,6 @@ dependencies = [
  "similar",
  "strip-ansi-escapes",
  "tempfile",
-]
-
-[[package]]
-name = "inventory"
-version = "0.3.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
-dependencies = [
- "rustversion",
 ]
 
 [[package]]

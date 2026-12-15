@@ -55,7 +55,7 @@ clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 clap_complete = { version = "4", features = ["unstable-dynamic"] }
 # parallaxsecond/rust-cryptoki's main, not a release: the vendor mechanisms in
 # C_GetMechanismList (6cc2278) and the single-part Session::sign_single (d1b283e) are unreleased
-# (0.12.1 lacks both), and the Nix build patches the rest (nix/patches, upstream/rust-cryptoki/).
+# (0.12.1 lacks both), and the Nix build patches the rest (nix/patches/).
 # One rev for both crates: cryptoki-sys must be the one cryptoki uses. When a release has what
 # main has, go back to the version.
 cryptoki = { git = "https://github.com/parallaxsecond/rust-cryptoki", rev = "5d07d895952e03094a0d52b9b42ee05f3aef328c" }
@@ -125,7 +125,6 @@ pkcs12 = { version = "=0.2.0-rc.0", default-features = false, features = ["kdf"]
 der = { version = "0.8", features = ["alloc", "pem", "oid"] }
 zeroize = "1"
 libc = "0.2"
-inventory = "0.3"
 rustix = { version = "1", features = ["fs"] }
 tempfile = "3"
 # Snapshot tests (docs/DEVELOPMENT.md, "Snapshots"). insta holds what a tool said: its pending

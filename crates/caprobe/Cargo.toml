@@ -74,6 +74,7 @@ sha3.workspace = true
 [dev-dependencies]
 insta.workspace = true
 expect-test.workspace = true
+tempfile.workspace = true
 # The coverage test (src/coverage.rs) reads manual.toml.
 serde.workspace = true
 # tests/fault.rs loads its cdylib: as a dependency, every build of the tests makes it.

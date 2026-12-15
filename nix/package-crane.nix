@@ -7,9 +7,6 @@
   lib,
   callPackage,
   craneLib,
-  rustPlatform,
-  runCommand,
-  cargo,
   rustc,
   stdenv,
   cargo-mutants,
@@ -26,68 +23,12 @@
   swtpm,
   # See nix/package-common.nix.
   withTpm2 ? null,
-  plugins ? [ ],
 }:
 let
   common = callPackage ./package-common.nix (
     { inherit kryoptic swtpm; } // lib.optionalAttrs (withTpm2 != null) { inherit withTpm2; }
   );
-  workspaceDeps = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.dependencies // {
-    cakeys.path = "crates/cli";
-    caprobe.path = "crates/caprobe";
-    camigrate.path = "crates/camigrate";
-  };
-  vendor = rustPlatform.importCargoLock {
-    lockFile = ../Cargo.lock;
-    allowBuiltinFetchGit = true;
-  };
-  pluginSource =
-    if plugins == [ ] then
-      null
-    else
-      runCommand "cakeys-with-plugins-source"
-        {
-          nativeBuildInputs = [ cargo ];
-        }
-        ''
-          cp -r ${common.args.src}/. "$out"
-          chmod -R u+w "$out"
-          ${lib.concatMapStrings (
-            plugin:
-            let
-              deps = (builtins.fromTOML (builtins.readFile (plugin.src + /Cargo.toml))).dependencies;
-              replacements = lib.concatMapStrings (
-                name:
-                let
-                  dep = deps.${name} or null;
-                  path = workspaceDeps.${name}.path;
-                in
-                lib.optionalString (builtins.isAttrs dep && dep ? git) ''
-                  substituteInPlace "$out/crates/${plugin.package}/Cargo.toml" \
-                    --replace-fail '${name} = { git = "${dep.git}", branch = "${dep.branch}"' \
-                                   '${name} = { path = "../${lib.removePrefix "crates/" path}"'
-                ''
-              ) (builtins.attrNames workspaceDeps);
-            in
-            ''
-              cp -r ${plugin.src}/. "$out/crates/${plugin.package}"
-              chmod -R u+w "$out/crates/${plugin.package}"
-              sed -i '/"crates\/p11-fault",/a\  "crates/${plugin.package}",' "$out/Cargo.toml"
-              ${replacements}
-              printf '\n%s = { path = "../%s", default-features = false }\n' \
-                '${plugin.package}' '${plugin.package}' >> "$out/crates/cli-common/Cargo.toml"
-              printf '\nextern crate %s as _;\n' \
-                '${lib.replaceStrings [ "-" ] [ "_" ] plugin.package}' >> "$out/crates/cli-common/src/lib.rs"
-            ''
-          ) plugins}
-          mkdir -p "$out/.cargo"
-          printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "%s"\n' \
-            ${vendor} > "$out/.cargo/config.toml"
-          cd "$out"
-          cargo generate-lockfile --offline
-          rm "$out/.cargo/config.toml"
-        '';
-  source = if plugins == [ ] then common.args.src else pluginSource;
+  source = common.args.src;
   features = "--features ${lib.concatStringsSep "," common.features}";
   scope = lib.escapeShellArgs (
     common.cargoScope ++ lib.optional common.noDefaultFeatures "--no-default-features"
@@ -523,7 +464,7 @@ craneLib.buildPackage (
   // base
   // testEnv
   // {
-    doCheck = plugins == [ ];
+    doCheck = true;
     inherit cargoArtifacts;
     # cargo-nextest: one process per test, each through nix/test-tokens.sh (cargo's target
     # runner), which gives it a token set of its own: the suites run in parallel, and no test
@@ -582,25 +523,6 @@ craneLib.buildPackage (
         // {
           inherit cargoArtifacts;
           doCheck = false;
-          postInstall =
-            common.args.postInstall
-            + lib.optionalString (plugins != [ ]) ''
-              mkdir -p "$out/share/cakeys/profiles" "$caprobe/share/cakeys" "$camigrate/share/cakeys"
-              ${lib.concatMapStrings (plugin: ''
-                dir=${plugin.src}/profiles
-                if [ -d "$dir" ]; then
-                  while IFS= read -r -d "" file; do
-                    relative=''${file#"$dir"/}
-                    target="$out/share/cakeys/profiles/$relative"
-                    [ ! -e "$target" ] || { echo "duplicate profile: $relative" >&2; exit 1; }
-                    mkdir -p "''${target%/*}"
-                    cp "$file" "$target"
-                  done < <(find "$dir" -type f -name '*.toml' -print0)
-                fi
-              '') plugins}
-              ln -s "$out/share/cakeys/profiles" "$caprobe/share/cakeys/profiles"
-              ln -s "$out/share/cakeys/profiles" "$camigrate/share/cakeys/profiles"
-            '';
           # The cryptoki version and patches, and the features that need them, for builds outside
           # Nix: scripts/local-tests.sh reads them with `nix eval --json .#cakeys.patchedCryptoki`,
           # so its lists are these, not a copy. Each patch interpolated: a store path of its own,
@@ -698,8 +620,8 @@ craneLib.buildPackage (
           # committed one is a change for review.
           buildPhaseCargoCommand = ''
             export CAKEYS_TRACE_DIR=$TMPDIR/coverage-trace
-            ${cargoTestCommandFor "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))"}
-            ${testCount "not (binary(fault) | test(committed_coverage_is_generated_from_the_trace))" "$TMPDIR/nextest-list.json"}
+            ${cargoTestCommandFor "not (binary(fault) | binary(fault_matrix) | test(committed_coverage_is_generated_from_the_trace))"}
+            ${testCount "not (binary(fault) | binary(fault_matrix) | test(committed_coverage_is_generated_from_the_trace))" "$TMPDIR/nextest-list.json"}
             unset CAKEYS_TRACE_DIR
             CAKEYS_COVERAGE_TRACE=$TMPDIR/coverage-trace UPDATE_EXPECT=1 \
               ${cargoTestCommandFor "test(committed_coverage_is_generated_from_the_trace)"}
@@ -736,10 +658,13 @@ craneLib.buildPackage (
           cargoLlvmCovExtraArgs = "--no-report --no-fail-fast --no-tests=fail --show-progress none";
           postBuild = ''
             mkdir -p $out
-            cargo llvm-cov report --release --lcov --output-path $out/lcov.info
-            cargo llvm-cov report --release --summary-only > $out/summary.txt
-            cargo llvm-cov report --release --show-missing-lines > $out/missing.txt
-            cargo llvm-cov report --release --html --output-dir $out
+            # Measure shipped product code only: exclude repo checks, fault shim, name tables,
+            # coverage/baseline tooling, and test/fuzzing-only modules.
+            ignore='(crates/(xtask|p11-fault|p11-names)/|crates/caprobe/src/(coverage|baseline)\.rs|crates/core/src/(testing|fuzzing)\.rs)'
+            cargo llvm-cov report --release --ignore-filename-regex "$ignore" --lcov --output-path $out/lcov.info
+            cargo llvm-cov report --release --ignore-filename-regex "$ignore" --summary-only > $out/summary.txt
+            cargo llvm-cov report --release --ignore-filename-regex "$ignore" --show-missing-lines > $out/missing.txt
+            cargo llvm-cov report --release --ignore-filename-regex "$ignore" --html --output-dir $out
             # The functions no test entered, by file. lcov counts each compiled copy of a function
             # on its own (the library's, each test binary's), so a function is uncovered only when
             # every copy of its demangled name has a zero count. (`::<_>` is a generic function's
