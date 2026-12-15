@@ -1,4 +1,4 @@
-# Line counts and how they move between runs and git revisions (.mezura/config.txt). Not in
+# Line counts and how they move between runs and git revisions. Not in
 # nixpkgs, so built from its crates.io release.
 {
   lib,

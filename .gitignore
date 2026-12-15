@@ -16,5 +16,7 @@ result*
 *.new
 # insta's pending inline snapshots, for `cargo insta review` (docs/DEVELOPMENT.md, "Snapshots").
 *.pending-snap
-# Python bytecode of the nix/ scripts that load each other (nix/golden-rows.py, nix/claims.py).
+# Python bytecode.
 __pycache__/
+# rumdl's local cache directory.
+.rumdl_cache/

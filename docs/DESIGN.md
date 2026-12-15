@@ -380,8 +380,8 @@ Outcomes:
   The rule uses only the declared attributes, as `declared_commits` does.
 - **Opting out is needed** for keys with no provable capability, for Ed448 (RustCrypto has no
   verifier or ECDH for it yet), and for tpm2-pkcs11 1.10.1 P-521 keys. That module's
-  `C_SignInit` parses the module's own malformed `CKA_EC_POINT` and fails
-  (`upstream/tpm2-pkcs11` fixes both the point and the failure).
+  `C_SignInit` parses the module's own malformed `CKA_EC_POINT` and fails (the provider repairs
+  the point on read, while signing stays broken in 1.10.1).
 - **`publicOnly` implies `token-asserted`.** A proof that is configured beside it (`pop-ecdh`,
   `pop-decrypt`, `pop-unwrap`, `pop-sign`) is invalid (17), and cakeys never overrides it
   silently.

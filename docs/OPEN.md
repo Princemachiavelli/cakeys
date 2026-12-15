@@ -368,9 +368,9 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   phase and `scripts/local-tests.sh` test on SoftHSM with all four patches, and
   `checks.softhsm-pkcs11-provider` runs the reproduction. A deployment on stock 2.7.0 must list
   `default` before `pkcs11`, and it cannot sign a stream through the provider.
-- **rust-cryptoki**: the PRs for the HMAC key-type fix (#373), `CKM_AES_KEY_WRAP_KWP` (#376),
-  `CKM_RSA_AES_KEY_WRAP` (draft #377) and an `RvError` back to its `CK_RV` (draft #380) are
-  filed (`upstream/rust-cryptoki/`). The single-part sign after `C_SignInit` needs no PR,
+- **rust-cryptoki**: the HMAC key-type fix (#373) is merged on upstream main; the PRs for
+  `CKM_AES_KEY_WRAP_KWP` (#376) and `CKM_RSA_AES_KEY_WRAP` (draft #377) are filed
+  (`upstream/rust-cryptoki/`). The single-part sign after `C_SignInit` needs no PR,
   because upstream main has `Session::sign_single` (d1b283e). Later: array attributes and
   `CKM_DES3_CMAC` (a DES3 `cmac`, above).
 - **rust-cryptoki, untouched attributes read as zero** [src]: `get_attributes` (in 0.12, and in
@@ -384,7 +384,7 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   only for the length of every attribute would make the untouched entry a zero-length value,
   which fails to convert, instead of a false value. Reproduce it under the shim first
   ([FAULT_SHIM.md](FAULT_SHIM.md), "untouched"), and then report it.
-- **tpm2-pkcs11**: the P-521 `CKA_EC_POINT` fix (`upstream/tpm2-pkcs11/`). Another defect is not
+- **tpm2-pkcs11**: the P-521 `CKA_EC_POINT` bug (worked around in `cakeys-tpm2-pkcs11`). Another defect is not
   filed yet: a secret key made by `C_CreateObject` is stored without `CKA_VALUE_LEN`, which
   PKCS#11 requires of AES and generic secret keys (the object matrix shows it; it is the same
   class of defect as SoftHSM's unwrap above), so cakeys cannot check the key's length (15).

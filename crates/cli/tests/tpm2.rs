@@ -166,8 +166,7 @@ fn tpm2_generated_keys_match_der_oracle() {
     let mut body = String::new();
     for (k, ty) in kinds {
         // tpm2-pkcs11 1.10.1 cannot sign with its P-521 keys: C_SignInit parses the malformed
-        // CKA_EC_POINT that the module itself wrote, and fails with CKR_HOST_MEMORY. The patches in
-        // upstream/tpm2-pkcs11 fix both problems.
+        // CKA_EC_POINT that the module itself wrote, and fails with CKR_HOST_MEMORY.
         let binding = if k == "tpm-p521" { ", binding = \"token-asserted\"" } else { "" };
         body += &format!(
             "[objects.{k}]\nclass = \"CKO_PRIVATE_KEY\"\n{ty}\n\n\
@@ -1192,7 +1191,7 @@ fn tpm2_attests_each_key_type() {
     e.config(
         &[
             key("p384", "keyType = \"CKK_EC\"\ncurve = \"secp384r1\"", ""),
-            // tpm2-pkcs11 cannot sign with a P-521 key (upstream/tpm2-pkcs11/PR.md), so this key
+            // tpm2-pkcs11 1.10.1 cannot sign with a P-521 key, so this key
             // has no signing proof.
             key("p521", "keyType = \"CKK_EC\"\ncurve = \"secp521r1\"", ", binding = \"token-asserted\""),
             key("rsa", "keyType = \"CKK_RSA\"\nmodulusBits = 2048", ""),

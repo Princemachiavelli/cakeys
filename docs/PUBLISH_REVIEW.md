@@ -84,7 +84,7 @@ A published crate cannot ask for a patched dependency. The ways out:
    (HMAC key types), [#376](https://github.com/parallaxsecond/rust-cryptoki/pull/376)
    (`CKM_AES_KEY_WRAP_KWP`) and [#377](https://github.com/parallaxsecond/rust-cryptoki/pull/377)
    (`CKM_RSA_AES_KEY_WRAP`, draft) are open; `Session::sign_single` and the vendor arm are on
-   main already and cakeys uses them (upstream/rust-cryptoki/).
+   main already and cakeys uses them.
 2. **A renamed fork** depended on with `cryptoki = { package = "..." }`. Its types would not
    interoperate with any other crate using `cryptoki`; avoid.
 3. **The current design**, which suits a registry once cryptoki has a release with main's
