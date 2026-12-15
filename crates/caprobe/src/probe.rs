@@ -29,7 +29,7 @@ use cakeys_profile::{Answer, By, Capability, GenerateRow, KeyKind, MatchInfo, Mo
 use cryptoki::error::{Error as CkError, RvError};
 use cryptoki::mechanism::eddsa::{EddsaParams, EddsaSignatureScheme};
 use cryptoki::mechanism::elliptic_curve::{EcKdf, Ecdh1DeriveParams};
-use cryptoki::mechanism::rsa::{PkcsMgfType, PkcsOaepParams, PkcsOaepSource, PkcsPssParams};
+use cryptoki::mechanism::rsa::{PkcsMgfType, PkcsOaepParams, PkcsPssParams};
 use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
 use cryptoki::session::Session;
@@ -282,11 +282,7 @@ fn check_slot(tok: &Token, id: &[u8]) -> Result<()> {
         // A certificate whose value cannot be read counts as neither the probe's mark nor a
         // companion, because its empty value is not a certificate. The probe never assumes that
         // an object that it cannot read is scratch.
-        let der = match s.get_attributes(h, &[AttributeType::Value]).map(|v| v.into_iter().next()) {
-            Ok(Some(Attribute::Value(der))) => der,
-            _ => Vec::new(),
-        };
-        certs.push(der);
+        certs.push(read_value(s, h).ok().flatten().unwrap_or_default());
     }
     // The slot's keys, identified by their public keys. A key whose public key cannot be read
     // (for example, a private key whose module keeps the EC point only on the public key object)
@@ -656,9 +652,14 @@ const DIGESTS: [&str; 18] = [
     "CKM_SHAKE_256",
 ];
 
-/// The mechanisms for which the pinned cryptoki has no name and for which the probe builds no
-/// call by hand. The cryptoki layer (`profiles/layers/cryptoki.toml`) has the same entries.
-pub(crate) const CRYPTOKI_LACKS: [&str; 2] = ["CKM_XEDDSA", "CKM_AES_CFB128"];
+/// Reads `CKA_VALUE` from `h`. Returns `Ok(None)` when the module returns no `CKA_VALUE`
+/// attribute, and `Err` when `C_GetAttributeValue` fails.
+pub(super) fn read_value(s: &Session, h: ObjectHandle) -> std::result::Result<Option<Vec<u8>>, CkError> {
+    Ok(match s.get_attributes(h, &[AttributeType::Value])?.into_iter().next() {
+        Some(Attribute::Value(v)) => Some(v),
+        _ => None,
+    })
+}
 
 /// Returns the reason why no probe tried an advertised mechanism, and the note text for that
 /// reason.
@@ -667,7 +668,7 @@ fn untested_why(mechanism: &str, slot: bool) -> (Why, &'static str) {
         (Why::Vendor, "a vendor mechanism the baseline does not name: no known parameters or semantics to call it with")
     } else if DIGESTS.contains(&mechanism) {
         (Why::Scope, "the tools hash on the host, so a module's digest is never asked of it")
-    } else if CRYPTOKI_LACKS.contains(&mechanism) {
+    } else if cakeys_pkcs11::binding::UNNAMED_MECHANISMS.contains(&mechanism) {
         (Why::Cryptoki, "the pinned cryptoki has no name or parameter type for it; see profiles/layers/cryptoki.toml")
     } else if slot {
         (

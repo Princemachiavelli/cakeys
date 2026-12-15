@@ -760,14 +760,9 @@ impl Run<'_> {
             let Some(p) = t.named_provider() else { continue };
             // A named provider also checks the token's options here. An auto-detected provider is
             // known only after the token is opened, so it can check the options only then.
-            let provider = self.opener.registry.named(p)?.ok_or_else(|| {
-                KmError::Validation(
-                    format!(
-                        "token '{name}': unknown provider '{p}' (registered: generic, {})",
-                        self.opener.registry.names().join(", ")
-                    )
-                    .into(),
-                )
+            let provider = self.opener.registry.require_named(p).map_err(|e| match e {
+                KmError::Validation(m) => KmError::Validation(format!("token '{name}': {m}").into()),
+                other => other,
             })?;
             provider.check_options(name, &t.options)?;
         }

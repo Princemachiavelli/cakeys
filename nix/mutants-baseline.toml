@@ -16,7 +16,7 @@
 enforce = true
 # The most entries this file may have. Only a hand edit raises it, so each raise is a visible diff
 # with the new entry's reason.
-max = 49
+max = 45
 
 ["crates/core/src/id.rs"]
 # The debug forms print a digest and a scheme name as plain quoted text, for readable assertion
@@ -102,9 +102,3 @@ max = 49
 
 ["crates/tpm2-pkcs11/src/attest/credential.rs"]
 "replace < with <= in kdfa" = "equivalent: the extra HMAC block is cut off by truncate(bytes), so the output is the same"
-
-["crates/tpm2-pkcs11/src/attest/vendor.rs"]
-"replace | with ^" = "equivalent: VENDOR's low 24 bits are zero, so VENDOR ^ n and VENDOR | n are the same number"
-"replace | with ^ #2" = "equivalent: VENDOR's low 24 bits are zero, so VENDOR ^ n and VENDOR | n are the same number"
-"replace | with ^ #3" = "equivalent: VENDOR's low 24 bits are zero, so VENDOR ^ n and VENDOR | n are the same number"
-"replace | with ^ #4" = "equivalent: VENDOR's low 24 bits are zero, so VENDOR ^ n and VENDOR | n are the same number"

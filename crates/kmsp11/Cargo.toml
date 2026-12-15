@@ -15,6 +15,7 @@ workspace = true
 cakeys-core.workspace = true
 cakeys-pkcs11.workspace = true
 cakeys-profile.workspace = true
+p11-names.workspace = true
 cryptoki.workspace = true
 serde.workspace = true
 serde_json.workspace = true

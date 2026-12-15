@@ -3,7 +3,7 @@
 //! yes or no, for each key type that it tried. A mechanism that the module does not list is not
 //! tried, so it is left to the `[untested]` table.
 
-use super::{Checked, Draft, Made, ck_said, evidence, refused, spec};
+use super::{Checked, Draft, Made, ck_said, evidence, read_value, refused, spec};
 use cakeys_core::config::{Object, ObjectCfg};
 use cakeys_core::id::{BlockCipher, Commit, HmacHash};
 use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
@@ -19,9 +19,10 @@ use cryptoki::mechanism::ekdf::AesCbcDeriveParams;
 use cryptoki::mechanism::hkdf::{HkdfParams, HkdfSalt};
 use cryptoki::mechanism::misc::{ExtractParams, KeyDerivationStringData};
 use cryptoki::mechanism::{Mechanism, MechanismType};
-use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
+use cryptoki::object::{Attribute, KeyType, ObjectClass, ObjectHandle};
 use cryptoki::session::Session;
-use sha2::{Digest, Sha256};
+use hkdf::Hkdf;
+use sha2::Sha256;
 use std::collections::BTreeSet;
 
 /// The label every commitment probe computes over.
@@ -457,45 +458,13 @@ fn derived_value(
         template.push(Attribute::ValueLen(n.into()));
     }
     let h = s.derive_key(m, base, &template).map_err(|e| ck_said("C_DeriveKey", &e))?;
-    let value = s.get_attributes(h, &[AttributeType::Value]);
+    let value = read_value(s, h);
     let _ = s.destroy_object(h);
-    match value.map(|v| v.into_iter().next()) {
-        Ok(Some(Attribute::Value(v))) => Ok(v),
-        Ok(_) => Err(Msg::from("the derived key has no CKA_VALUE")),
+    match value {
+        Ok(Some(v)) => Ok(v),
+        Ok(None) => Err(Msg::from("the derived key has no CKA_VALUE")),
         Err(e) => Err(ck_said("reading the derived CKA_VALUE", &e)),
     }
-}
-
-/// Computes HMAC-SHA-256 on the host from the SHA-256 hash alone. HKDF needs no other primitive
-/// here.
-fn hmac_sha256(key: &[u8], msg: &[u8]) -> Vec<u8> {
-    let mut block = [0u8; 64];
-    if key.len() > 64 {
-        block[..32].copy_from_slice(&Sha256::digest(key));
-    } else {
-        block[..key.len()].copy_from_slice(key);
-    }
-    let pad = |b: u8| block.iter().map(|x| x ^ b).collect::<Vec<u8>>();
-    let inner = Sha256::digest([pad(0x36).as_slice(), msg].concat());
-    Sha256::digest([pad(0x5c).as_slice(), inner.as_slice()].concat()).to_vec()
-}
-
-/// AES-256 in CBC mode on the host, over whole blocks, from the block cipher alone.
-fn aes256_cbc(key: &[u8], iv: [u8; 16], data: &[u8]) -> Option<Vec<u8>> {
-    use aes::cipher::{BlockCipherEncrypt as _, KeyInit as _};
-    let cipher = aes::Aes256::new_from_slice(key).ok()?;
-    let mut prev = iv;
-    let mut out = Vec::new();
-    for chunk in data.as_chunks::<16>().0 {
-        let mut block = aes::Block::default();
-        for (i, b) in block.iter_mut().enumerate() {
-            *b = chunk[i] ^ prev[i];
-        }
-        cipher.encrypt_block(&mut block);
-        prev.copy_from_slice(&block);
-        out.extend_from_slice(&block);
-    }
-    Some(out)
 }
 
 /// One derivation to try: the mechanism, the base key, the length to ask for, the value that the
@@ -578,23 +547,24 @@ pub(super) fn probe_kdfs(made: &mut Made, profile: &mut Draft) {
         }
     }
     if let Some(base) = hkdf_base {
-        let prk = hmac_sha256(&salt, &base_v);
-        let okm = hmac_sha256(&prk, &[info.as_slice(), &[1]].concat());
-        tries.push(Derivation {
-            mechanism: Mechanism::HkdfDerive(HkdfParams::new(
-                MechanismType::SHA256,
-                Some(HkdfSalt::Data(&salt)),
-                Some(&info),
-            )),
-            base,
-            len: Some(32),
-            expected: okm,
-            key_type: generic_kind.clone(),
-        });
+        let mut okm = vec![0u8; 32];
+        if Hkdf::<Sha256>::new(Some(&salt), &base_v).expand(&info, &mut okm).is_ok() {
+            tries.push(Derivation {
+                mechanism: Mechanism::HkdfDerive(HkdfParams::new(
+                    MechanismType::SHA256,
+                    Some(HkdfSalt::Data(&salt)),
+                    Some(&info),
+                )),
+                base,
+                len: Some(32),
+                expected: okm,
+                key_type: generic_kind.clone(),
+            });
+        }
     }
     let cbc_data = [data, data].concat();
     if let Some(base) = aes
-        && let Some(expected) = aes256_cbc(&base_v, [3u8; 16], &cbc_data)
+        && let Some(expected) = host_encrypt(HostMode::AesCbc([3u8; 16]), &base_v, &cbc_data)
     {
         tries.push(Derivation {
             mechanism: Mechanism::AesCbcEncryptData(AesCbcDeriveParams::new([3u8; 16], &cbc_data)),
@@ -632,21 +602,6 @@ fn run_derivations(made: &mut Made, profile: &mut Draft, tries: &[Derivation]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The host's HMAC-SHA-256, from which the HKDF row's expected value comes, agrees with RFC
-    /// 4231 and with an independent HMAC (Python's `hmac`) at the block size and around it. A key
-    /// of exactly 64 bytes is used as it is, and only a longer key is hashed first.
-    #[test]
-    fn the_host_hmac_hashes_only_a_key_longer_than_a_block() {
-        let rfc4231_6 = b"Test Using Larger Than Block-Size Key - Hash Key First";
-        for (key, msg, want) in [
-            (vec![0xaa; 131], &rfc4231_6[..], "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"),
-            ((0..64).collect(), b"cakeys", "08605e242c3766bb86607d25de7104ad709fe442c4c9c4cd7db21abb90f047e8"),
-            ((0..65).collect(), b"cakeys", "69b63287e3f17f83876dd4438ea3e16fb3acf32259570c29a072c065fa4e191c"),
-        ] {
-            assert_eq!(cakeys_core::hex::encode(&hmac_sha256(&key, msg)), want, "a {}-byte key", key.len());
-        }
-    }
 
     /// The host computes each mode as NIST SP 800-38A gives it for AES-256 (F.2.5 for CBC, F.5.5
     /// for CTR, whose first block does not carry into the upper counter bits, so both counter

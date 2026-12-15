@@ -649,10 +649,10 @@ pub(super) fn try_extractable(
         };
     note_template(profile, d.on, fallback);
     *template = used;
-    let value = s.get_attributes(h, &[AttributeType::Value]).ok().and_then(|v| v.into_iter().next());
+    let value = super::read_value(s, h).ok().flatten();
     destroy_derived(s, h, "extractable", d.on, profile);
     match value {
-        Some(Attribute::Value(v)) if pop::ct_eq(&d.ch.secret, &v) => {
+        Some(v) if pop::ct_eq(&d.ch.secret, &v) => {
             // The failure of the sealed path is the module's no when the module refused the
             // derivation. A secret that was derived but is not sealed (no return value) is also
             // the module's answer, because the module reports those attributes of the secret.
@@ -665,8 +665,8 @@ pub(super) fn try_extractable(
             }
             Ok(())
         }
-        Some(Attribute::Value(_)) => Err(Msg::from("the derived secret is not the shared secret")),
-        _ => {
+        Some(_) => Err(Msg::from("the derived secret is not the shared secret")),
+        None => {
             Err(Msg::from(format!("{why}; the extractable derived secret's CKA_VALUE is unreadable")).with_rv(why.rv()))
         }
     }

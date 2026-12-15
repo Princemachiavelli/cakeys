@@ -23,9 +23,9 @@ pub(crate) const DB_NAME: &str = "tpm2_pkcs11.sqlite3";
 const ATTR_CLASS: u64 = 0; // CKA_CLASS
 const ATTR_LABEL: u64 = 3; // CKA_LABEL
 const ATTR_ID: u64 = 0x102; // CKA_ID
-const ATTR_OBJAUTH_ENC: u64 = 0x8F00_0001; // CKA_TPM2_OBJAUTH_ENC
-const ATTR_PUB_BLOB: u64 = 0x8F00_0002; // CKA_TPM2_PUB_BLOB
-const ATTR_PRIV_BLOB: u64 = 0x8F00_0003; // CKA_TPM2_PRIV_BLOB
+const ATTR_OBJAUTH_ENC: u64 = p11_names::tpm2::CKA_TPM2_OBJAUTH_ENC;
+const ATTR_PUB_BLOB: u64 = p11_names::tpm2::CKA_TPM2_PUB_BLOB;
+const ATTR_PRIV_BLOB: u64 = p11_names::tpm2::CKA_TPM2_PRIV_BLOB;
 
 /// The `CKA_CLASS` values of `CKO_PRIVATE_KEY` and `CKO_SECRET_KEY`, the only classes that
 /// [`store_class`] maps to. A `CKO_PUBLIC_KEY` row has no private blob, and `CKO_DATA` and

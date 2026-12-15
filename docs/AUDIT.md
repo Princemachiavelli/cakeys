@@ -56,8 +56,8 @@ land first and test/verification coverage can be re-evaluated afterward.
   - Duplicate constants: curve OIDs in `crates/aws-cloudhsm/src/lib.rs` and
     `crates/tpm2-pkcs11/src/attest/vendor.rs`, TPM2 vendor attribute/mechanism constants across
     `crates/tpm2-pkcs11/src/attest/store.rs`, `crates/tpm2-pkcs11/src/attest/vendor.rs`, and
-    `crates/p11-fault/src/record.rs` (move to `p11-names`), `CRYPTOKI_LACKS` in
-    `crates/caprobe/src/probe.rs` vs `crates/pkcs11/src/binding.rs`, and the 22-entry `MECHANISMS`
+    `crates/p11-fault/src/record.rs` (move to `p11-names`), unnamed mechanisms in
+    `crates/caprobe/src/probe.rs` vs `crates/pkcs11/src/binding.rs`, and the 22-entry mechanism
     table in `crates/kmsp11/src/lib.rs` vs `p11-names::mechanism`.
 - **CLI boilerplate:** `crates/cli/src/lib.rs` and `crates/camigrate/src/lib.rs` duplicate the
   same 5 global flags, lock-path defaulting, and `command()` wrapper (extract `CommonArgs` into

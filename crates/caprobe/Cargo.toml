@@ -45,6 +45,7 @@ cryptoki.workspace = true
 serde_json.workspace = true
 toml_edit.workspace = true
 sha2.workspace = true
+hkdf.workspace = true
 getrandom.workspace = true
 # The import probes' AES check value, computed on the host.
 aes.workspace = true

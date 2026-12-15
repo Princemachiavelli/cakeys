@@ -100,8 +100,7 @@ pub(crate) fn supports(cfg: &Config, set: &Set, q: &Query) -> Result<Support> {
     let (module, mut resolved, notes) = match (q.profile, q.token) {
         (Some(p), _) => (Some(find_module(p, q.layers)?.clone()), vec![binding()?], Vec::new()),
         (None, Some(t)) => {
-            let token =
-                cfg.tokens().get(t).ok_or_else(|| KmError::Validation(format!("unknown token '{t}'").into()))?;
+            let token = cakeys_cli_common::token_cfg(cfg, t)?;
             // This is the stack that `cakeys validate` and the gate of `create` resolve, from
             // keys.toml alone.
             let lock = Lock { version: LOCK_VERSION, ..Lock::default() };

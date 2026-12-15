@@ -568,7 +568,7 @@ fn transport_named(cfg: &Config, object: Option<&str>, spec: Option<&str>, token
     if object.is_some() || spec.is_some() {
         return Ok(cfg.address(object, spec, Some(token))?.0);
     }
-    let t = cfg.tokens().get(token).ok_or_else(|| KmError::Validation(format!("unknown token '{token}'").into()))?;
+    let t = cakeys_cli_common::token_cfg(cfg, token)?;
     t.migrate.transport_with.clone().ok_or_else(|| {
         KmError::Validation(
             format!(

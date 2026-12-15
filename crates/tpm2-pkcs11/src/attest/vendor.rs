@@ -15,37 +15,23 @@
 //! key prints a warning about this: the module is trusted more than on the store path.
 
 use super::{Tpm2Options, esys};
+use cakeys_core::id::Curve;
 use cakeys_core::{Check, KmError, Reason, Result};
 use cakeys_pkcs11::provider::AttestCtx;
 use cakeys_pkcs11::token::rv_of;
 use cryptoki::mechanism::vendor_defined::VendorDefinedMechanism;
 use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
+use p11_names::tpm2::{CKA_TPM2_PUB_BLOB, CKM_TPM2_AK_PAIR_GEN, CKM_TPM2_CERTIFY, CKM_TPM2_CERTIFY_OBJECT};
 use std::ffi::c_ulong;
 use tss_esapi::structures::{Attest, AttestInfo, Public, Signature};
 use tss_esapi::traits::{Marshall, UnMarshall};
-
-/// The base of the module's vendor range, `CKA_VENDOR_DEFINED | 0x0F000000`, to which each
-/// number `n` is added. The same range is used for attributes and mechanisms.
-const VENDOR: c_ulong = 0x8F00_0000;
-/// The object's TPM public area, a `TPM2B_PUBLIC`.
-const CKA_TPM2_PUB_BLOB: c_ulong = VENDOR | 2;
-/// `TPM2_Certify` with a persistent TPM key as the signer.
-const CKM_TPM2_CERTIFY: c_ulong = VENDOR | 1;
-/// Generates an attestation key as an object of the token (`C_GenerateKeyPair`).
-const CKM_TPM2_AK_PAIR_GEN: c_ulong = VENDOR | 2;
-/// `TPM2_Certify` with an attestation key of the token as the signer.
-const CKM_TPM2_CERTIFY_OBJECT: c_ulong = VENDOR | 3;
 
 /// The parameter of both certify mechanisms. `CK_TPM2_CERTIFY_PARAMS` (the signer's persistent
 /// TPM handle) and `CK_TPM2_CERTIFY_OBJECT_PARAMS` (the signer's object handle) are each one
 /// `CK_ULONG`.
 #[repr(C)]
 struct Signer(c_ulong);
-
-/// The DER of the curve OID of NIST P-256, as `CKA_EC_PARAMS`. This is the only curve that
-/// `esys::verify_signature` verifies (ECDSA-SHA256).
-const P256: &[u8] = &[0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07];
 
 fn mechanism_type(n: c_ulong) -> Result<MechanismType> {
     MechanismType::new_vendor_defined(n).map_err(|e| KmError::Unavailable(format!("mechanism {n:#x}: {e}").into()))
@@ -289,7 +275,7 @@ fn token_ak(ctx: &AttestCtx<'_>, label: &str) -> Result<(ObjectHandle, Vec<u8>)>
             ));
             let public = [
                 Attribute::Token(true),
-                Attribute::EcParams(P256.to_vec()),
+                Attribute::EcParams(Curve::P256.params().to_vec()),
                 Attribute::Label(label.as_bytes().to_vec()),
             ];
             let private =

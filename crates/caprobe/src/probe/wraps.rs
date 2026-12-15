@@ -4,9 +4,9 @@
 use cryptoki::mechanism::aead::GcmParams;
 
 use super::{
-    Attribute, Capability, Checked, CkError, Draft, KeyType, KmError, Kt, Made, Mechanism, MechanismType, OaepHash,
-    ObjectClass, ObjectHandle, PkcsMgfType, PkcsOaepParams, PkcsOaepSource, RsaPadding, RvError, Session, ckr,
-    evidence, moves, pop, refused, secret_template, token,
+    Attribute, Capability, Checked, CkError, Draft, KeyType, KmError, Kt, Made, Mechanism, OaepHash, ObjectClass,
+    ObjectHandle, PkcsOaepParams, RsaPadding, RvError, Session, ckr, evidence, moves, pop, refused, secret_template,
+    token,
 };
 
 /// Finds the OAEP hashes that the module actually implements, and probes the unwrap-template
@@ -165,10 +165,7 @@ pub(super) fn probe_key_wraps(
         wraps.push(("CKM_AES_CBC_PAD", vec![KeyWrap::Aes(Mechanism::AesCbcPad([7; 16]))], kek, kek));
     }
     if cfg!(feature = "kwp") {
-        let hashes = [
-            KeyWrap::RsaAes(MechanismType::SHA1, PkcsMgfType::MGF1_SHA1),
-            KeyWrap::RsaAes(MechanismType::SHA256, PkcsMgfType::MGF1_SHA256),
-        ];
+        let hashes = [KeyWrap::RsaAes(OaepHash::Sha1), KeyWrap::RsaAes(OaepHash::Sha256)];
         wraps.push(("CKM_RSA_AES_KEY_WRAP", hashes.into(), transport.0, transport.1));
     }
     let advertised = made.tok.advertised();
@@ -183,8 +180,8 @@ pub(super) fn probe_key_wraps(
             let oaep;
             let mech = match variant {
                 KeyWrap::Aes(m) => m,
-                KeyWrap::RsaAes(hash, mgf) => {
-                    oaep = PkcsOaepParams::new(hash, mgf, PkcsOaepSource::empty());
+                KeyWrap::RsaAes(hash) => {
+                    oaep = token::oaep_of(hash).0;
                     match rsa_aes_key_wrap(&oaep) {
                         Some(m) => m,
                         None => continue,
@@ -438,10 +435,10 @@ pub(super) fn host_blob(
 }
 
 /// One key wrap that [`probe_key_wraps`] tries: an AES key wrap, or `CKM_RSA_AES_KEY_WRAP` with
-/// RSA-OAEP of the given hash and the given MGF1 function, which uses the same hash.
+/// RSA-OAEP of the given hash and MGF1 with the same hash.
 pub(super) enum KeyWrap {
     Aes(Mechanism<'static>),
-    RsaAes(MechanismType, PkcsMgfType),
+    RsaAes(OaepHash),
 }
 
 /// Returns `CKM_RSA_AES_KEY_WRAP` with a 256-bit AES key and the OAEP parameters `oaep`. Only the
