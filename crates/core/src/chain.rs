@@ -281,27 +281,15 @@ impl Cert {
 /// Returns `Validation` for a block without its END line, a block that does not decode, a block
 /// of a kind other than `CERTIFICATE`, or a certificate that does not parse.
 pub fn pem_certs(pem: &str) -> Result<Vec<Cert>> {
-    const BEGIN: &str = "-----BEGIN ";
-    const END: &str = "-----END ";
-    const DASHES: &str = "-----";
     let bad = |e: String| KmError::Validation(format!("pem certificates: {e}").into());
     let mut certs = Vec::new();
-    let mut rest = pem;
-    while let Some(start) = rest.find(BEGIN) {
-        let block = &rest[start..];
-        // The block ends with the dashes that close its END line.
-        let end = block
-            .find(END)
-            .map(|e| e + END.len())
-            .and_then(|label| block[label..].find(DASHES).map(|close| label + close + DASHES.len()))
-            .ok_or_else(|| bad("a BEGIN line without its END line".into()))?;
-        let (label, der) = x509_cert::der::pem::decode_vec(&block.as_bytes()[..end]).map_err(|e| bad(e.to_string()))?;
+    for (_, block) in crate::pem::blocks(pem).map_err(|e| bad(e.to_string()))? {
+        let (label, der) = x509_cert::der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
         if label != "CERTIFICATE" {
             return Err(bad(format!("a {label} block, not a CERTIFICATE")));
         }
         let parsed = Certificate::from_der(&der).map_err(|e| bad(e.to_string()))?;
         certs.push(Cert { der, parsed });
-        rest = &block[end..];
     }
     Ok(certs)
 }

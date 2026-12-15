@@ -12,6 +12,7 @@ pub mod hex;
 pub mod id;
 pub mod known;
 pub mod migrate;
+pub mod pem;
 pub mod plaintext;
 pub mod plan;
 pub mod pop;
