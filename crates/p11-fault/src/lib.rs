@@ -339,14 +339,7 @@ pub(crate) fn empty_table() -> CK_FUNCTION_LIST {
 mod tests {
     use super::{Fatal, Fn, LOADING, empty_table, fake, first_time, tag, while_loading};
     use cryptoki_sys::{CK_TOKEN_INFO, CKR_DEVICE_ERROR, CKR_OK};
-    use std::path::{Path, PathBuf};
-
-    /// Returns the path of a new, empty trace file for the test `name`.
-    fn trace_file(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("p11-fault-{}-{name}.jsonl", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        path
-    }
+    use std::path::Path;
 
     fn lines(path: &Path) -> Vec<serde_json::Value> {
         std::fs::read_to_string(path).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
@@ -365,7 +358,8 @@ mod tests {
     /// with the value that the caller saw and the reason.
     #[test]
     fn a_fatal_call_is_traced() {
-        let path = trace_file("fatal");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fatal.jsonl");
         let shim = fake(&empty_table(), "", Some(&path));
         let out = shim.call(Fn::C_SignInit, |_| Err(Fatal("use_label: nothing".into())), |_| {});
         assert!(out.is_err());
@@ -381,7 +375,8 @@ mod tests {
     /// rule turned into `CKR_OK`.
     #[test]
     fn outputs_are_read_only_where_the_module_filled_them() {
-        let path = trace_file("outputs");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("outputs.jsonl");
         let plan = "[[rule]]\nfn = \"C_GetTokenInfo\"\ncall = 1\nrv = \"CKR_OK\"\n\n\
                     [[rule]]\nfn = \"C_GetTokenInfo\"\ncall = 2\nrv = \"CKR_OK\"\nwhen = \"after\"\n";
         let shim = fake(&empty_table(), plan, Some(&path));
