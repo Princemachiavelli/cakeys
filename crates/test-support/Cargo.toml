@@ -1,0 +1,24 @@
+[package]
+name = "cakeys-test-support"
+description = "Shared test oracles and PKCS#11 session helpers for cakeys integration tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+
+[lints]
+workspace = true
+
+[dependencies]
+aes.workspace = true
+aes-kw.workspace = true
+base64.workspace = true
+cmac.workspace = true
+cryptoki.workspace = true
+sha2.workspace = true
+x509-cert.workspace = true

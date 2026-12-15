@@ -39,6 +39,7 @@ exclude_globs = [
   # Test infrastructure.
   "crates/p11-fault/src/**/*.rs",
   "crates/p11-names/src/**/*.rs",
+  "crates/test-support/src/**/*.rs",
   # The repository's own checks (`cargo xtask`), not product code.
   "crates/xtask/src/**/*.rs",
 ]

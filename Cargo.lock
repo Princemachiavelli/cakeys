@@ -241,6 +241,7 @@ dependencies = [
  "cakeys-core",
  "cakeys-pkcs11",
  "cakeys-profile",
+ "cakeys-test-support",
  "clap",
  "clap_complete",
  "cmac",
@@ -387,6 +388,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cakeys-test-support"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "aes-kw",
+ "base64",
+ "cmac",
+ "cryptoki",
+ "sha2",
+ "x509-cert",
+]
+
+[[package]]
 name = "cakeys-tpm2-pkcs11"
 version = "0.1.0"
 dependencies = [
@@ -432,20 +446,17 @@ dependencies = [
 name = "camigrate"
 version = "0.1.0"
 dependencies = [
- "aes",
- "aes-kw",
  "anyhow",
  "base64",
  "cakeys-cli-common",
  "cakeys-core",
  "cakeys-pkcs11",
  "cakeys-profile",
+ "cakeys-test-support",
  "clap",
  "clap_complete",
- "cmac",
  "cryptoki",
  "der",
- "des",
  "expect-test",
  "getrandom 0.4.3",
  "hmac",
@@ -472,16 +483,15 @@ dependencies = [
  "aes-gcm",
  "aes-kw",
  "anyhow",
- "base64",
  "cakeys-cli-common",
  "cakeys-core",
  "cakeys-names",
  "cakeys-pkcs11",
  "cakeys-profile",
+ "cakeys-test-support",
  "cbc",
  "clap",
  "clap_complete",
- "cmac",
  "cryptoki",
  "ctr",
  "curve25519-dalek",

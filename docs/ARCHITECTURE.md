@@ -23,6 +23,7 @@ crates/
   camigrate/    camigrate        the tool that moves keys: export, import, migrate and transport, and the planner
   p11-fault/    p11-fault        a PKCS#11 module that forwards each call to a real module and injects faults on request
   p11-names/    p11-names        the PKCS#11 names and values from cryptoki-sys (no dependency on cakeys)
+  test-support/ cakeys-test-support  shared host oracles, independent DER fixtures, and process-shared PKCS#11 session helpers for integration tests (dev-dependency only)
   pin-roots.rs, test-skip.rs     source files that several crates include: the providers' build-time check of the pinned roots, and the one way a test skips
 profiles/       the capability profiles: the PKCS#11 3.2 baseline (from the OASIS headers, the flake input pkcs11-oasis), the module
                 profiles, the layers (cryptoki, p11-kit), the hardware (swtpm), and REPROBE.toml (the

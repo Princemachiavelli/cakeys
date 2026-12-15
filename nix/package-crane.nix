@@ -659,7 +659,7 @@ craneLib.buildPackage (
             mkdir -p $out
             # Measure shipped product code only: exclude repo checks, fault shim, name tables,
             # coverage/baseline tooling, and test/fuzzing-only modules.
-            ignore='(crates/(xtask|p11-fault|p11-names)/|crates/caprobe/src/(coverage|baseline)\.rs|crates/core/src/(testing|fuzzing)\.rs)'
+            ignore='(crates/(xtask|p11-fault|p11-names|test-support)/|crates/caprobe/src/(coverage|baseline)\.rs|crates/core/src/(testing|fuzzing)\.rs)'
             cargo llvm-cov report --release --ignore-filename-regex "$ignore" --lcov --output-path $out/lcov.info
             cargo llvm-cov report --release --ignore-filename-regex "$ignore" --summary-only > $out/summary.txt
             cargo llvm-cov report --release --ignore-filename-regex "$ignore" --show-missing-lines > $out/missing.txt
