@@ -48,7 +48,7 @@ crates/p11-fault/
   src/lib.rs       C_GetFunctionList, loading, the guard around every entry
   src/forward.rs   the 67 forwarders (every 2.40 function but C_GetFunctionList), generated from one signature list
   src/plan.rs      the plan: parsing, matching, call counting
-  src/hooks.rs     what rules do to the outputs of the few functions that need it (with src/hooks/state.rs)
+  src/hooks.rs     what rules do to the outputs of the few functions that need it (with src/hooks/)
   src/trace.rs     one JSON line per call
   src/record.rs    the public values a trace line records (P11_FAULT_RECORD_VALUES=public)
 crates/p11-names/

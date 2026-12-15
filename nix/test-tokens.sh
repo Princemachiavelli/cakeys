@@ -72,7 +72,7 @@ for a in "$@"; do
   prev=$a
 done
 case $suite/$test in
-fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | kryoptic/wrap_rebind_unwraps_with_the_iv_that_the_module_made | tpm2/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2/tpm2_vendor_attestation_fault_matrix | tpm2/tpm2_vendor_attestation_needs_each_part_of_the_module | tpm2/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
+fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | kryoptic/wrap_rebind_unwraps_with_the_iv_that_the_module_made | tpm2_attest/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2_vendor/tpm2_vendor_attestation_fault_matrix | tpm2_vendor/tpm2_vendor_attestation_needs_each_part_of_the_module | tpm2/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
 *) untraced= ;;
 esac
 if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
@@ -115,10 +115,10 @@ esac
 # nix/crane-mutants.nix). Under cargo test, which passes no test name, the library's tests share
 # one, one at a time.
 case $suite/$test in
-tpm2/* | references/* | moves/* | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
+tpm2/* | tpm2_attest/* | tpm2_vendor/* | references/* | moves/* | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
   if [ -n "${CAKEYS_TPM_MODULE:-}" ]; then
     case $suite/$test in
-    tpm2/tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire | tpm2/unnamed)
+    tpm2_attest/tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire | tpm2_attest/unnamed)
       export CAKEYS_SWTPM_LOG_LEVEL=20
       ;;
     esac

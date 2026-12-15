@@ -1,5 +1,5 @@
 ---
-source: crates/cli/tests/tpm2.rs
+source: crates/cli/tests/tpm2_vendor.rs
 expression: said
 ---
 CKM_TPM2_AK_PAIR_GEN hidden: WARNING: Listing FAPI token objects failed: "fapi:[..]"
