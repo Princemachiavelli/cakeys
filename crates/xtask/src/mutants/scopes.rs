@@ -1,8 +1,8 @@
 //! Every source file that cargo-mutants would mutate is in one scope of the mutation gate's tiers
 //! (nix/mutants-scopes.toml), or is excluded with its reason in cargo-mutants' own configuration
-//! (.cargo/mutants.toml, `exclude_globs`). The files, the globs' matches and the mutants' names
-//! are cargo-mutants' own (`--list-files`, `--list`), so what this check reads is what a run
-//! mutates.
+//! (.cargo/mutants.toml, `exclude_globs`). The file lists and mutant names come from cargo-mutants
+//! itself (`--list-files`, `--list`), while scope and exclude patterns (exact paths or
+//! `<dir>/**/*.rs`) are matched in-process against that list.
 //!
 //! It fails when
 //! - a file cargo-mutants lists is in no scope, or in two, or both in a scope and excluded: a new

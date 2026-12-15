@@ -15,6 +15,7 @@
 /crates/core/src/config/observe.rs            @Princemachiavelli
 /crates/core/src/reconcile.rs                 @Princemachiavelli
 /crates/core/src/id.rs                        @Princemachiavelli
+/crates/core/src/id/                          @Princemachiavelli
 /crates/core/src/pop.rs                       @Princemachiavelli
 /crates/core/src/sig.rs                       @Princemachiavelli
 /nix/patches/                                 @Princemachiavelli

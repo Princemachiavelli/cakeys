@@ -80,17 +80,17 @@ on every path dependency, and small packages (the largest 103 KiB compressed).
 
 A published crate cannot ask for a patched dependency. The ways out:
 
-1. **Upstream** (preferred). rust-cryptoki [#373](https://github.com/parallaxsecond/rust-cryptoki/pull/373)
-   (HMAC key types), [#376](https://github.com/parallaxsecond/rust-cryptoki/pull/376)
+1. **Upstream** (preferred). rust-cryptoki [#376](https://github.com/parallaxsecond/rust-cryptoki/pull/376)
    (`CKM_AES_KEY_WRAP_KWP`) and [#377](https://github.com/parallaxsecond/rust-cryptoki/pull/377)
-   (`CKM_RSA_AES_KEY_WRAP`, draft) are open; `Session::sign_single` and the vendor arm are on
-   main already and cakeys uses them.
+   (`CKM_RSA_AES_KEY_WRAP`, draft) are open; [#373](https://github.com/parallaxsecond/rust-cryptoki/pull/373)
+   (HMAC key types), `Session::sign_single`, and the vendor arm are merged on main already and
+   cakeys uses them.
 2. **A renamed fork** depended on with `cryptoki = { package = "..." }`. Its types would not
    interoperate with any other crate using `cryptoki`; avoid.
 3. **The current design**, which suits a registry once cryptoki has a release with main's
    changes: `kwp` is off by default, so a stock build compiles and does less. Document on the
    feature that it needs the patched cryptoki. The HMAC fix cannot be a feature, so stock builds
-   refuse those key types until #373 is released.
+   against crates.io 0.12.1 refuse those key types until a release includes #373.
 
 ## How many crates
 
