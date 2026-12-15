@@ -20,6 +20,7 @@ fuzzing = []
 serde.workspace = true
 cakeys-core.workspace = true
 cakeys-pkcs11.workspace = true
+p11-names.workspace = true
 cryptoki.workspace = true
 tss-esapi.workspace = true
 rusqlite.workspace = true

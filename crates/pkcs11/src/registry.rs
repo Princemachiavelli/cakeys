@@ -83,6 +83,31 @@ impl Registry {
         Ok(Some(Arc::new(Data::of(set, family)?)))
     }
 
+    /// Like [`Self::named`], but returns `Validation` when neither a registered provider nor a
+    /// profile family has the name.
+    ///
+    /// # Errors
+    ///
+    /// `Validation` (exit 17) when no profile set is active, when `name` is an unlinked family in
+    /// [`CODE_FAMILIES`], or when no provider or profile family has the name.
+    pub fn require_named(&self, name: &str) -> Result<Arc<dyn Provider>> {
+        let set = Set::active().map_err(|e| KmError::Validation(e.into()))?;
+        self.require_named_in(set, name)
+    }
+
+    fn require_named_in(&self, set: &'static Set, name: &str) -> Result<Arc<dyn Provider>> {
+        self.named_in(set, name)?.ok_or_else(|| {
+            KmError::Validation(
+                format!(
+                    "unknown provider '{name}' (registered: generic, {}; profile families: {})",
+                    self.names().join(", "),
+                    set.module_family_names().join(", ")
+                )
+                .into(),
+            )
+        })
+    }
+
     /// Returns the explicitly configured provider. Otherwise, it returns the first registered
     /// provider that recognizes the module. Otherwise, it returns the module profile family whose
     /// `[match] manufacturer` the module reports ([`Data`]). Otherwise, it returns [`Generic`].
@@ -99,16 +124,7 @@ impl Registry {
 
     fn select_in(&self, set: &'static Set, explicit: Option<&str>, module: &ModuleInfo) -> Result<Arc<dyn Provider>> {
         if let Some(name) = explicit {
-            return self.named_in(set, name)?.ok_or_else(|| {
-                KmError::Validation(
-                    format!(
-                        "unknown provider '{name}' (registered: generic, {}; profile families: {})",
-                        self.names().join(", "),
-                        set.module_family_names().join(", ")
-                    )
-                    .into(),
-                )
-            });
+            return self.require_named_in(set, name);
         }
         if let Some(p) = self.providers.iter().find(|p| p.matches(module)) {
             return Ok(Arc::clone(p));

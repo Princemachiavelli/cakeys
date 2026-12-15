@@ -974,6 +974,27 @@ pub fn rv_name(value: CK_RV) -> Option<&'static str> {
     RV.iter().find(|(_, v)| *v == value).map(|(n, _)| *n)
 }
 
+/// Vendor-defined PKCS#11 constants of `tpm2-pkcs11` (`CKA_VENDOR_DEFINED | 0x0F000000 | n`).
+pub mod tpm2 {
+    use cryptoki_sys::{CK_ATTRIBUTE_TYPE, CK_MECHANISM_TYPE, CK_ULONG};
+
+    const VENDOR: CK_ULONG = 0x8F00_0000;
+
+    /// `CKA_TPM2_OBJAUTH_ENC` (`src/lib/attrs.h`).
+    pub const CKA_TPM2_OBJAUTH_ENC: CK_ATTRIBUTE_TYPE = VENDOR | 1;
+    /// `CKA_TPM2_PUB_BLOB`: the object's `TPM2B_PUBLIC`.
+    pub const CKA_TPM2_PUB_BLOB: CK_ATTRIBUTE_TYPE = VENDOR | 2;
+    /// `CKA_TPM2_PRIV_BLOB`: the object's `TPM2B_PRIVATE`.
+    pub const CKA_TPM2_PRIV_BLOB: CK_ATTRIBUTE_TYPE = VENDOR | 3;
+
+    /// `CKM_TPM2_CERTIFY`: `TPM2_Certify` with a persistent TPM handle as signer.
+    pub const CKM_TPM2_CERTIFY: CK_MECHANISM_TYPE = VENDOR | 1;
+    /// `CKM_TPM2_AK_PAIR_GEN`: generate an Attestation Key as a token object.
+    pub const CKM_TPM2_AK_PAIR_GEN: CK_MECHANISM_TYPE = VENDOR | 2;
+    /// `CKM_TPM2_CERTIFY_OBJECT`: `TPM2_Certify` with a token Attestation Key as signer.
+    pub const CKM_TPM2_CERTIFY_OBJECT: CK_MECHANISM_TYPE = VENDOR | 3;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

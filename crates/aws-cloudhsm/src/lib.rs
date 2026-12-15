@@ -17,6 +17,7 @@
 //! ("Ed25519 key generation not available"), so its profile records no stand-in.
 
 use cakeys_core::config::ModuleInfo;
+use cakeys_core::id::Curve;
 use cakeys_pkcs11::Provider;
 use cryptoki::mechanism::vendor_defined::VendorDefinedMechanism;
 use cryptoki::mechanism::{Mechanism, MechanismType};
@@ -25,9 +26,6 @@ use std::borrow::Cow;
 
 /// `CKM_CLOUDHSM_EDDSA`: pure `EdDSA` with no parameters (`CKM_VENDOR_DEFINED | 0x1057`).
 pub const CKM_CLOUDHSM_EDDSA: u64 = 0x8000_1057;
-
-/// `CKA_EC_PARAMS` of an Ed25519 key: the OID 1.3.101.112 (RFC 8410).
-const ED25519_OID: [u8; 5] = [0x06, 0x03, 0x2b, 0x65, 0x70];
 
 /// The bytes that precede the 32-byte point in an Ed25519 `SubjectPublicKeyInfo` (RFC 8410).
 const ED25519_SPKI_PREFIX: [u8; 12] = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
@@ -63,7 +61,7 @@ impl Provider for AwsCloudHsm {
     /// marks the key as Edwards.
     fn key_type(&self, reported: KeyType, ec_params: Option<&[u8]>) -> KeyType {
         match (reported, ec_params) {
-            (KeyType::EC, Some(p)) if p == ED25519_OID => KeyType::EC_EDWARDS,
+            (KeyType::EC, Some(p)) if p == Curve::Ed25519.params() => KeyType::EC_EDWARDS,
             _ => reported,
         }
     }
@@ -135,9 +133,8 @@ mod tests {
 
     #[test]
     fn an_ec_key_on_the_ed25519_oid_is_edwards() {
-        assert_eq!(P.key_type(KeyType::EC, Some(&ED25519_OID)), KeyType::EC_EDWARDS);
-        let p256 = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
-        assert_eq!(P.key_type(KeyType::EC, Some(&p256)), KeyType::EC);
+        assert_eq!(P.key_type(KeyType::EC, Some(Curve::Ed25519.params())), KeyType::EC_EDWARDS);
+        assert_eq!(P.key_type(KeyType::EC, Some(Curve::P256.params())), KeyType::EC);
         assert_eq!(P.key_type(KeyType::RSA, None), KeyType::RSA);
     }
 

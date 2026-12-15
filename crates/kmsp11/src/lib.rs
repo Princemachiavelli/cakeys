@@ -29,33 +29,7 @@ pub const CKA_KMS_ALGORITHM: u64 = 0x8001_E101;
 /// Cloud KMS never deletes a key, so a rename would leave the old set of keys behind.
 pub const LABEL_PREFIX: &str = "caprobe-";
 
-/// The mechanisms that the table names, which are looked up by their PKCS#11 names.
-const MECHANISMS: [MechanismType; 22] = [
-    MechanismType::ECC_KEY_PAIR_GEN,
-    MechanismType::RSA_PKCS_KEY_PAIR_GEN,
-    MechanismType::AES_KEY_GEN,
-    MechanismType::GENERIC_SECRET_KEY_GEN,
-    MechanismType::ECDSA,
-    MechanismType::ECDSA_SHA256,
-    MechanismType::ECDSA_SHA384,
-    MechanismType::RSA_PKCS,
-    MechanismType::SHA256_RSA_PKCS,
-    MechanismType::SHA512_RSA_PKCS,
-    MechanismType::RSA_PKCS_PSS,
-    MechanismType::SHA256_RSA_PKCS_PSS,
-    MechanismType::SHA512_RSA_PKCS_PSS,
-    MechanismType::RSA_PKCS_OAEP,
-    MechanismType::SHA1_HMAC,
-    MechanismType::SHA224_HMAC,
-    MechanismType::SHA256_HMAC,
-    MechanismType::SHA384_HMAC,
-    MechanismType::SHA512_HMAC,
-    MechanismType::AES_CBC,
-    MechanismType::AES_CBC_PAD,
-    MechanismType::AES_CTR,
-];
-
-/// A mechanism of the table, read from its PKCS#11 name.
+/// A mechanism of the table, read from its PKCS#11 name via `p11_names::mechanism`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
 struct Mechanism(MechanismType);
@@ -64,11 +38,8 @@ impl TryFrom<String> for Mechanism {
     type Error = String;
 
     fn try_from(name: String) -> std::result::Result<Self, String> {
-        MECHANISMS
-            .iter()
-            .find(|m| m.to_string() == name)
-            .map(|m| Mechanism(*m))
-            .ok_or(format!("unknown mechanism {name}"))
+        let value = p11_names::mechanism(&name).ok_or_else(|| format!("unknown mechanism {name}"))?;
+        MechanismType::try_from(value).map(Mechanism).map_err(|e| format!("mechanism {name}: {e}"))
     }
 }
 

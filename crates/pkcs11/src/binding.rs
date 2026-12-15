@@ -12,6 +12,11 @@ use std::os::raw::c_ulong;
 /// The profile name of the binding layer, which is the one layer in every stack.
 pub const NAME: &str = "cryptoki/0.12";
 
+/// The mechanisms that no build of the pinned `cryptoki` names or has a parameter type for.
+/// `profiles/layers/cryptoki.toml` and `PATCHED` subtract these, and `caprobe` marks them
+/// `untested` for the same reason.
+pub const UNNAMED_MECHANISMS: [&str; 2] = ["CKM_AES_CFB128", "CKM_XEDDSA"];
+
 /// The layer for a patched binding. It subtracts only the two mechanisms that no build of the
 /// pinned cryptoki names (`CKM_AES_CFB128` and `CKM_XEDDSA`), and its notes say why.
 const PATCHED: &str = r#"

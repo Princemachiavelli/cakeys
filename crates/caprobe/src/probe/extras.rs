@@ -7,7 +7,7 @@
 //! [`pq_host`]). Where the host does not compute the curve, the set or the hash (X448, SHAKE
 //! pre-hashes), the yes rests on the module (`by = "unverified"`).
 
-use super::{Checked, Draft, Made, ck_said, ckr, pq_host};
+use super::{Checked, Draft, Made, ck_said, ckr, pq_host, read_value};
 use cakeys_pkcs11::token::{self, Token};
 use cakeys_profile::{Capability, KeyKind, On};
 use cryptoki::mechanism::dsa::{HedgeType, SignAdditionalContext};
@@ -315,10 +315,10 @@ pub(super) fn montgomery_ecdh(
             Attribute::Extractable(true),
         ];
         let h = s.derive_key(&mech, private, &template).map_err(|e| ck_said("C_DeriveKey", &e))?;
-        let v = s.get_attributes(h, &[AttributeType::Value]);
+        let v = read_value(s, h);
         let _ = s.destroy_object(h);
-        match v.map(|v| v.into_iter().next()) {
-            Ok(Some(Attribute::Value(v))) => Ok(v),
+        match v {
+            Ok(Some(v)) => Ok(v),
             _ => Err(cakeys_core::Msg::from("the derived secret is not readable")),
         }
     };
@@ -503,15 +503,6 @@ pub(super) fn probe_pq(made: &mut Made, profile: &mut Draft) {
     }
 }
 
-/// Returns the `CKA_VALUE` of the object `h` (a post-quantum public key's encoding), or `None`
-/// when the module does not return it.
-fn value_of(s: &Session, h: ObjectHandle) -> Option<Vec<u8>> {
-    match s.get_attributes(h, &[AttributeType::Value]).ok()?.into_iter().next() {
-        Some(Attribute::Value(v)) => Some(v),
-        _ => None,
-    }
-}
-
 /// Writes a `sign.<mechanism>.<type>.<set>` row for each signing mechanism that the module
 /// lists.
 fn sign_rows(
@@ -524,7 +515,7 @@ fn sign_rows(
     private: ObjectHandle,
 ) {
     let s = made.session;
-    let public_value = value_of(s, public);
+    let public_value = read_value(s, public).ok().flatten();
     for mech in pq_signers(key_type) {
         let mt = mech.mechanism_type();
         if !made.tok.lists(mt) {
@@ -567,10 +558,7 @@ fn kem_row(made: &mut Made, profile: &mut Draft, set: &str, public: ObjectHandle
         Attribute::Extractable(true),
     ];
     let mech = Mechanism::MlKem;
-    let value = |h: ObjectHandle| match s.get_attributes(h, &[AttributeType::Value]).map(|v| v.into_iter().next()) {
-        Ok(Some(Attribute::Value(v))) => Some(v),
-        _ => None,
-    };
+    let value = |h: ObjectHandle| read_value(s, h).ok().flatten();
     // A call that the binding or the interface in use cannot make (a 2.40 function list has no
     // C_EncapsulateKey) says nothing about the module, so it produces no row. Only a `CKR_*`
     // value from the module can be a no.
@@ -598,7 +586,7 @@ fn kem_row(made: &mut Made, profile: &mut Draft, set: &str, public: ObjectHandle
                     // module's public key itself, and the module must decapsulate the host's
                     // secret. Otherwise the yes is unverified.
                     (Some(ours), Some(theirs)) if ours == theirs => {
-                        let host = value_of(s, public).and_then(|p| pq_host::encapsulate(set, &p)).map(|(ct, want)| {
+                        let host = value(public).and_then(|p| pq_host::encapsulate(set, &p)).map(|(ct, want)| {
                             let got = s.decapsulate_key(&mech, private, &template, &ct).ok().and_then(|h| {
                                 let v = value(h);
                                 let _ = s.destroy_object(h);

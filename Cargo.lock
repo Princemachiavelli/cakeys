@@ -337,6 +337,7 @@ dependencies = [
  "cakeys-pkcs11",
  "cakeys-profile",
  "cryptoki",
+ "p11-names",
  "serde",
  "serde_json",
 ]
@@ -401,6 +402,7 @@ dependencies = [
  "elliptic-curve",
  "getrandom 0.4.3",
  "hmac",
+ "p11-names",
  "p256",
  "proptest",
  "rsa",
@@ -486,6 +488,7 @@ dependencies = [
  "des",
  "expect-test",
  "getrandom 0.4.3",
+ "hkdf",
  "insta",
  "ml-dsa",
  "ml-kem",

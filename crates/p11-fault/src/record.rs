@@ -13,18 +13,10 @@ use cryptoki_sys::{
     CK_ATTRIBUTE_TYPE, CK_MECHANISM_TYPE, CK_SESSION_HANDLE, CKA_EC_PARAMS, CKA_EC_POINT, CKA_MODULUS,
     CKA_PUBLIC_EXPONENT, CKA_PUBLIC_KEY_INFO, CKA_VALUE, CKO_CERTIFICATE,
 };
+use p11_names::tpm2::{CKA_TPM2_PUB_BLOB, CKM_TPM2_CERTIFY, CKM_TPM2_CERTIFY_OBJECT};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::sync::{Mutex, PoisonError};
-
-/// The `CKA_TPM2_PUB_BLOB` attribute of tpm2-pkcs11, which holds the key's `TPM2B_PUBLIC` (see
-/// the crate's vendor.rs).
-const CKA_TPM2_PUB_BLOB: CK_ATTRIBUTE_TYPE = 0x8F00_0002;
-/// The `CKM_TPM2_CERTIFY` and `CKM_TPM2_CERTIFY_OBJECT` mechanisms of tpm2-pkcs11. With them,
-/// `C_Sign` certifies a key: its data is the nonce (the qualifying data), and its signature is
-/// the attestation's signature.
-const CKM_TPM2_CERTIFY: CK_MECHANISM_TYPE = 0x8F00_0001;
-const CKM_TPM2_CERTIFY_OBJECT: CK_MECHANISM_TYPE = 0x8F00_0003;
 
 /// The attributes whose values `C_GetAttributeValue` may record, on any object.
 pub(crate) const PUBLIC: [CK_ATTRIBUTE_TYPE; 6] =

@@ -13,7 +13,9 @@
 //! ykcs11 writes for every key it generates, because the next run's guard (`super::check_slot`)
 //! refuses a slot that holds ykcs11's placeholder.
 
-use super::{Checked, Created, Draft, Made, Target, ckr, evidence, refused, rsa_aes_key_wrap, so_login, spec, worst};
+use super::{
+    Checked, Created, Draft, Made, Target, ckr, evidence, read_value, refused, rsa_aes_key_wrap, so_login, spec, worst,
+};
 use cakeys_core::config::{Binding, Locator, Object, ObjectCfg};
 use cakeys_core::migrate::Method;
 use cakeys_core::migrate::OaepHash;
@@ -25,9 +27,8 @@ use cakeys_pkcs11::provider::PlaintextKind;
 use cakeys_pkcs11::token::{self, SessionObject, locator_attrs, public_object_attrs};
 use cakeys_pkcs11::{Declared, SessionKey, Template, Topic, Via};
 use cakeys_profile::{Capability, KeyKind, On, Way};
-use cryptoki::mechanism::rsa::{PkcsMgfType, PkcsOaepParams, PkcsOaepSource};
 use cryptoki::mechanism::{Mechanism, MechanismType};
-use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
+use cryptoki::object::{Attribute, KeyType, ObjectClass, ObjectHandle};
 
 macro_rules! fixture {
     ($file:literal) => {
@@ -353,9 +354,9 @@ fn slot_keys(made: &Made) -> Result<Vec<Vec<u8>>> {
     };
     let marked: Vec<Vec<u8>> = find(ObjectClass::CERTIFICATE)?
         .into_iter()
-        .filter_map(|h| match made.session.get_attributes(h, &[AttributeType::Value]).ok()?.pop()? {
-            Attribute::Value(der) => id::cert_spki(&der).ok().filter(|k| slot_mark(k).as_ref() == Some(&der)),
-            _ => None,
+        .filter_map(|h| {
+            let der = read_value(made.session, h).ok()??;
+            id::cert_spki(&der).ok().filter(|k| slot_mark(k).as_ref() == Some(&der))
         })
         .collect();
     let (tested, mut keys) = (test_keys(), Vec::new());
@@ -498,10 +499,11 @@ fn import_private(
     if labels {
         public_half(made, profile, key, declared, label.as_ref(), &spki);
     }
+    let kt = token::key_type_of(object)?;
     let mut base = vec![
         Attribute::Token(true),
         Attribute::Class(ObjectClass::PRIVATE_KEY),
-        Attribute::KeyType(key_type_of(key)),
+        Attribute::KeyType(kt),
         Attribute::Sign(true),
         Attribute::Sensitive(true),
     ];
@@ -551,7 +553,7 @@ fn import_private(
             Attribute::Token(true),
             Attribute::Label(label.as_bytes().to_vec()),
             Attribute::Class(ObjectClass::PRIVATE_KEY),
-            Attribute::KeyType(key_type_of(key)),
+            Attribute::KeyType(kt),
             Attribute::Sign(true),
             Attribute::Sensitive(true),
         ];
@@ -629,15 +631,6 @@ fn host_encoding(locator: &Locator, object: &ObjectCfg, value: &[u8]) -> Result<
     Ok(t)
 }
 
-/// The `CKK_*` of `key`, as PKCS#11 names it.
-fn key_type_of(key: &PrivateKey) -> KeyType {
-    match key.kt {
-        Kt::Ec => KeyType::EC,
-        Kt::EcEdwards => KeyType::EC_EDWARDS,
-        _ => KeyType::RSA,
-    }
-}
-
 /// Returns the RFC 5649 key-wrap mechanisms with which `Token::extract` hands a key to the host:
 /// `CKM_AES_KEY_WRAP_PAD`, and also `CKM_AES_KEY_WRAP_KWP` when this build has the `kwp` feature.
 /// The probes try each mechanism whether or not the module lists it, as every probe does.
@@ -676,16 +669,6 @@ fn export_host(
     // The row is the module's no only when the module itself refused every mechanism; `worst`
     // picks the return value that classifies all the failures.
     profile.refused(&mut made.undetermined, cap, worst(&rvs), refusals.join("; "));
-}
-
-/// Returns the parameters of `CKM_RSA_AES_KEY_WRAP`: RSA-OAEP with the hash `hash`, and MGF1
-/// with the same hash.
-fn rsa_aes(hash: OaepHash) -> PkcsOaepParams<'static> {
-    let (h, mgf) = match hash {
-        OaepHash::Sha1 => (MechanismType::SHA1, PkcsMgfType::MGF1_SHA1),
-        OaepHash::Sha256 => (MechanismType::SHA256, PkcsMgfType::MGF1_SHA256),
-    };
-    PkcsOaepParams::new(h, mgf, PkcsOaepSource::empty())
 }
 
 /// One sealed way to export a key. Each way is one of the ways in which camigrate moves a key to
@@ -762,7 +745,7 @@ fn trip(made: &Made, way: Sealed, t: &Transport, h: ObjectHandle, template: &[At
     match way {
         Sealed::Direct(hash) => one(&Mechanism::RsaPkcsOaep(token::oaep_of(hash).0)),
         Sealed::RsaAes(hash) => {
-            let oaep = rsa_aes(hash);
+            let oaep = token::oaep_of(hash).0;
             match rsa_aes_key_wrap(&oaep) {
                 Some(mech) => one(&mech),
                 None => Trip::WrapRefused("this build cannot name CKM_RSA_AES_KEY_WRAP".into(), None),
@@ -1247,15 +1230,13 @@ fn create_public(made: &mut Made, profile: &mut Draft, class: Class, bytes: &[u8
         }
     };
     made.track(h, label.as_ref());
-    match made.session.get_attributes(h, &[AttributeType::Value]).as_deref() {
-        // The match does not use an `if let` guard, because the workspace's rust-version (1.89)
-        // does not have that feature.
-        Ok([Attribute::Value(v)]) => match Checked::same(v.as_slice(), bytes) {
+    match read_value(made.session, h) {
+        Ok(Some(v)) => match Checked::same(v.as_slice(), bytes) {
             Some(checked) => profile.yes(cap, checked, None),
             None => profile.wrong(cap, "CKA_VALUE reads otherwise".into()),
         },
-        Ok(_) => profile.wrong(cap, "CKA_VALUE reads otherwise".into()),
-        Err(e) => made.undetermined.push(format!("no {cap} row: reading CKA_VALUE back: {}", ckr(e))),
+        Ok(None) => profile.wrong(cap, "CKA_VALUE reads otherwise".into()),
+        Err(e) => made.undetermined.push(format!("no {cap} row: reading CKA_VALUE back: {}", ckr(&e))),
     }
     Ok(())
 }
