@@ -14,7 +14,7 @@
 //! detects a mislabeled key, but not a module that reports false values). Every run with such a
 //! key prints a warning about this: the module is trusted more than on the store path.
 
-use super::{Tpm2Options, esys};
+use super::{Tpm2Options, esys, verify};
 use cakeys_core::id::Curve;
 use cakeys_core::{Check, KmError, Reason, Result};
 use cakeys_pkcs11::provider::AttestCtx;
@@ -24,7 +24,7 @@ use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
 use p11_names::tpm2::{CKA_TPM2_PUB_BLOB, CKM_TPM2_AK_PAIR_GEN, CKM_TPM2_CERTIFY, CKM_TPM2_CERTIFY_OBJECT};
 use std::ffi::c_ulong;
-use tss_esapi::structures::{Attest, AttestInfo, Public, Signature};
+use tss_esapi::structures::{Attest, Public, Signature};
 use tss_esapi::traits::{Marshall, UnMarshall};
 
 /// The parameter of both certify mechanisms. `CK_TPM2_CERTIFY_PARAMS` (the signer's persistent
@@ -155,14 +155,14 @@ struct Statement {
 /// Returns `Unavailable` without the token's user PIN, when the module refuses, or when a
 /// request to the TPM fails. Returns `Conflict` when the statement or the signer is not what it
 /// must be.
-pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<esys::Certified> {
+pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<verify::Certified> {
     if ctx.pin.is_none() {
         return Err(KmError::Unavailable(
             "attesting through the module needs the token's user PIN (pinFile/pinEnv)".into(),
         ));
     }
     let blob = pub_blob(ctx, ctx.key)?;
-    let public = esys::unmarshal_public(&blob)?;
+    let public = verify::unmarshal_public(&blob)?;
     let mut nonce = [0u8; 32];
     getrandom::fill(&mut nonce).map_err(|e| KmError::Unavailable(format!("OS RNG: {e}").into()))?;
 
@@ -175,7 +175,7 @@ pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<esys::C
         let (spki, qualified) = {
             let mut tpm = esys::context(&super::tcti(ctx, opts)?)?;
             let (_, public, qualified) = esys::attestation_key(&mut tpm, handle, ctx.provision)?;
-            let spki = esys::material_of(&public)?.spki.ok_or_else(|| {
+            let spki = verify::material_of(&public)?.spki.ok_or_else(|| {
                 KmError::Conflict(Reason::check(Check::AttestTpmAk, "the Attestation Key exposes no public key"))
             })?;
             (spki, qualified.value().to_vec())
@@ -203,41 +203,20 @@ fn check_statement(
     (blob, public): (&[u8], &Public),
     signer: Statement,
     spki: Option<&[u8]>,
-) -> Result<esys::Certified> {
-    let info = match out.attest.attested() {
-        AttestInfo::Certify { info } => info,
-        other => {
-            return Err(KmError::Conflict(Reason::check(
-                Check::AttestTpmStatement,
-                format!("the attestation attests {other:?}, not a certify statement"),
-            )));
-        }
-    };
-    if out.attest.extra_data().value() != nonce {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmNonce,
-            "the attestation names other qualifying data than this run's nonce",
-        )));
-    }
-    let name = info.name().value().to_vec();
-    if name != esys::recompute_name(blob)? {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmName,
-            "the attested Name is not the Name of the public area the module reports for the object",
-        )));
-    }
-    esys::verify_signature(&out.signature, &signer.spki, &out.attest_bytes)?;
-    if let Some(qualified) = &signer.qualified
-        && out.attest.qualified_signer().value() != qualified.as_slice()
-    {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmSigner,
-            "the attestation was signed by another key than the AK",
-        )));
-    }
-    let material = esys::material_of(public)?;
-    esys::cross_check(&material, spki)?;
-    Ok(esys::certified(name, info.qualified_name().value().to_vec(), signer.spki, &material))
+) -> Result<verify::Certified> {
+    verify::verify_statement(verify::StatementCheck {
+        attest: &out.attest,
+        attest_bytes: &out.attest_bytes,
+        signature: &out.signature,
+        nonce: Some(nonce),
+        pub_blob: blob,
+        blob_source: "the public area the module reports for the object",
+        public: Some(public),
+        live: None,
+        ak_spki: signer.spki,
+        ak_qualified_name: signer.qualified.as_deref(),
+        spki,
+    })
 }
 
 /// Runs `C_SignInit` and `C_Sign` on the object to attest with `mechanism`, and returns the
@@ -306,9 +285,9 @@ fn token_ak(ctx: &AttestCtx<'_>, label: &str) -> Result<(ObjectHandle, Vec<u8>)>
             )));
         }
     };
-    let public = esys::unmarshal_public(&pub_blob(ctx, ak)?)?;
+    let public = verify::unmarshal_public(&pub_blob(ctx, ak)?)?;
     check_ak(&public, label)?;
-    let spki = esys::material_of(&public)?.spki.ok_or_else(|| {
+    let spki = verify::material_of(&public)?.spki.ok_or_else(|| {
         KmError::Conflict(Reason::check(Check::AttestTpmAk, "the Attestation Key exposes no public key"))
     })?;
     Ok((ak, spki))
@@ -423,12 +402,12 @@ mod tests {
         let key_of = |k: u8| SigningKey::from_slice(&[k; 32]).unwrap();
         let (ak, other, key) = (key_of(1), key_of(4), key_of(2));
         let blob = blob_of(&key);
-        let public = esys::unmarshal_public(&blob).unwrap();
-        let spki_of = |b: &[u8]| esys::material_of(&esys::unmarshal_public(b).unwrap()).unwrap().spki.unwrap();
+        let public = verify::unmarshal_public(&blob).unwrap();
+        let spki_of = |b: &[u8]| verify::material_of(&verify::unmarshal_public(b).unwrap()).unwrap().spki.unwrap();
         let (ak_spki, key_spki) = (spki_of(&blob_of(&ak)), spki_of(&blob));
         let (ak_qn, other_qn) = (vec![0x0b; 34], vec![0x0d; 34]);
         let (name, other_name) =
-            (esys::recompute_name(&blob).unwrap(), esys::recompute_name(&blob_of(&other)).unwrap());
+            (verify::recompute_name(&blob).unwrap(), verify::recompute_name(&blob_of(&other)).unwrap());
         // The closure builds a statement and checks it. Its arguments are the key that signs the
         // statement, the qualified signer Name written in the statement, the certified Name, the
         // nonce, the object's SPKI, and the AK's qualified Name if the host knows it.
@@ -439,7 +418,7 @@ mod tests {
                      spki: &[u8],
                      known: Option<&Vec<u8>>| {
             let (attest, signature) = certify_statement(signer, signed_qn, name, &[0x0c; 34]);
-            let out = Output { attest_bytes: esys::attest_bytes(&attest).unwrap(), attest, signature };
+            let out = Output { attest_bytes: verify::attest_bytes(&attest).unwrap(), attest, signature };
             let signer = Statement { spki: ak_spki.clone(), qualified: known.cloned() };
             check_statement(&out, &nonce, (&blob, &public), signer, Some(spki))
         };

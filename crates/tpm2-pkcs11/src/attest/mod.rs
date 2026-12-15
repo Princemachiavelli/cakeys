@@ -9,6 +9,7 @@ pub(crate) mod store;
 #[cfg(test)]
 pub(crate) mod swtpm;
 pub(crate) mod vendor;
+pub(crate) mod verify;
 
 /// Entry points for the fuzz targets (`fuzz/fuzz_targets/tpm_store_row.rs` and
 /// `tpms_attest.rs`). They run the parsers that the attestation path uses on data from the store
@@ -46,8 +47,8 @@ pub(crate) mod fuzzing {
         {
             let _ = (info.name().value().len(), info.qualified_name().value().len());
         }
-        super::esys::recompute_name(bytes)?;
-        super::esys::material_of(&super::esys::unmarshal_public(bytes)?).map(drop)
+        super::verify::recompute_name(bytes)?;
+        super::verify::material_of(&super::verify::unmarshal_public(bytes)?).map(drop)
     }
 }
 
@@ -380,7 +381,7 @@ pub(crate) fn attest(ctx: &AttestCtx<'_>) -> Result<Attested> {
 /// Runs the attestation for a module without the vendor mechanisms. cakeys itself loads and
 /// certifies the store row of the PKCS#11 object, and returns the result together with the EK
 /// against which the AK was activated (if any).
-fn certify_through_store(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<(esys::Certified, Option<ek::Trusted>)> {
+fn certify_through_store(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<(verify::Certified, Option<ek::Trusted>)> {
     check_version(ctx.module_version)?;
     // The store row is found in the same way that the module finds the object: by the
     // locator's CKA_ID (and label), within the key's class.
@@ -402,13 +403,15 @@ fn certify_through_store(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<(esy
     let ek = ek::trusted(ctx.token_name, opts, ctx.chain_time, &mut esys_ctx)?;
     let certified = esys::certify_key(
         &mut esys_ctx,
-        &store,
-        tobj,
-        ctx.pin.map(str::as_bytes),
-        opts.ak_handle(ctx.token_name)?,
-        ctx.provision,
-        want,
-        ek.as_ref().map(|t| t.spki.as_slice()),
+        &esys::CertifyReq {
+            store: &store,
+            tobj,
+            pin: ctx.pin.map(str::as_bytes),
+            ak_handle: opts.ak_handle(ctx.token_name)?,
+            provision: ctx.provision,
+            want,
+            ek: ek.as_ref().map(|t| t.spki.as_slice()),
+        },
     )?;
     Ok((certified, ek))
 }

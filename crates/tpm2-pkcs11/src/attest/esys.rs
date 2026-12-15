@@ -1,7 +1,7 @@
 //! The native `TPM2_Certify` attestation path for tpm2-pkcs11 tokens (docs/DESIGN.md §3.7).
 //!
-//! (For a module that has the `CKM_TPM2_CERTIFY` vendor mechanism, see [`super::vendor`]. This
-//! file is the path for the other modules, and it holds the checks that both paths share.)
+//! (For a module that has the `CKM_TPM2_CERTIFY` vendor mechanism, see [`super::vendor`]. Shared
+//! host-side verification lives in [`super::verify`].)
 //!
 //! tpm2-pkcs11 exposes no attestation through PKCS#11, so cakeys reaches the TPM itself. It
 //! reads the object's TPM blobs from the module's store, loads them under the token's primary
@@ -15,13 +15,10 @@
 //! and compares the key material in that blob (never the unauthenticated copy from
 //! `TPM2_ReadPublic`) with the object's SPKI. The qualifying data is a new random nonce, so the
 //! response proves that the object is *currently loaded in that TPM*.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "a parser of TPM structures (the store's blobs and wrapped auth values, a public area, the AK's signature): what does not unmarshal is malformed, not a failed check"
-)]
 
 use super::credential;
 use super::store::{Parent, Store, TObject};
+use super::verify::{self, Certified, StatementCheck, attest_bytes, material_of, unmarshal_public};
 use cakeys_core::id;
 use cakeys_core::{Check, KmError, Reason, Result};
 use std::convert::TryFrom;
@@ -29,7 +26,7 @@ use std::convert::TryFrom;
 use aes_gcm::aead::{Aead, KeyInit};
 use tss_esapi::Context;
 use tss_esapi::abstraction::{AsymmetricAlgorithmSelection, ek};
-use tss_esapi::attributes::{ObjectAttributes, ObjectAttributesBuilder, SessionAttributesBuilder};
+use tss_esapi::attributes::{ObjectAttributesBuilder, SessionAttributesBuilder};
 use tss_esapi::constants::SessionType;
 use tss_esapi::handles::{AuthHandle, KeyHandle, PersistentTpmHandle, SessionHandle, TpmHandle};
 use tss_esapi::interface_types::algorithm::{HashingAlgorithm, PublicAlgorithm};
@@ -40,30 +37,12 @@ use tss_esapi::interface_types::resource_handles::{Hierarchy, Provision};
 use tss_esapi::interface_types::session_handles::{AuthSession, PolicySession};
 use tss_esapi::interface_types::structure_tags::AttestationType;
 use tss_esapi::structures::{
-    Attest, AttestInfo, Auth, Data, Digest, EccPoint, EccScheme, EncryptedSecret, HashScheme, IdObject,
-    KeyDerivationFunctionScheme, MaxBuffer, Name, Nonce, Private, Public, PublicBuffer, PublicBuilder,
-    PublicEccParametersBuilder, Signature, SignatureScheme, SymmetricDefinition,
+    Attest, Auth, Data, Digest, EccPoint, EccScheme, EncryptedSecret, HashScheme, IdObject,
+    KeyDerivationFunctionScheme, MaxBuffer, Name, Nonce, Private, Public, PublicBuilder, PublicEccParametersBuilder,
+    Signature, SignatureScheme, SymmetricDefinition,
 };
-use tss_esapi::traits::{Marshall, UnMarshall};
+use tss_esapi::traits::Marshall;
 use zeroize::Zeroizing;
-
-/// What a certify run proved, as verified by the host.
-pub(crate) struct Certified {
-    /// The attested Name (`nameAlg ‖ H(TPMT_PUBLIC)`), in the form that the commitment hashes.
-    pub name: Vec<u8>,
-    /// The attested qualified Name, which identifies the object's position in the AK's
-    /// hierarchy.
-    pub qualified_name: Vec<u8>,
-    /// The canonical SPKI of the AK. The lock pins it as the anchor when no EK certificate
-    /// verifies.
-    pub ak_spki: Vec<u8>,
-    /// The `CKA_LOCAL` value that the module derives from the signed `objectAttributes`
-    /// (sensitiveDataOrigin).
-    pub local: bool,
-    /// The `CKA_EXTRACTABLE` value that the module derives from the signed `objectAttributes`
-    /// (neither fixedTPM nor fixedParent).
-    pub(crate) extractable: bool,
-}
 
 /// Opens a context to the same TPM that the module uses.
 ///
@@ -255,6 +234,7 @@ fn seal_auth(pin: &[u8], salt: &str) -> Zeroizing<Vec<u8>> {
 /// Returns `Unavailable` when the seal object cannot be loaded or the unseal fails (in practice,
 /// because of a wrong PIN). Returns `Conflict` when the unsealed payload is not 32 bytes of hex
 /// text.
+#[expect(clippy::disallowed_methods, reason = "unsealed wrapping key parser: invalid hex or length is malformed")]
 pub(crate) fn wrapping_key(
     ctx: &mut Context,
     store: &Store,
@@ -304,6 +284,7 @@ pub(crate) fn wrapping_key(
 ///
 /// Returns `Conflict` when the value is not `<iv>:<tag>:<ct>` with the right lengths, or does
 /// not decrypt under the token's wrapping key.
+#[expect(clippy::disallowed_methods, reason = "CKA_TPM2_OBJAUTH_ENC parser: framing/decrypt failures are malformed")]
 pub(crate) fn unwrap_objauth(wrapping_key: &[u8], wrapped: &str) -> Result<Zeroizing<Vec<u8>>> {
     let bad = || KmError::Conflict(Reason::malformed("CKA_TPM2_OBJAUTH_ENC is not <iv>:<tag>:<ct>"));
     let mut parts = wrapped.split(':');
@@ -344,6 +325,7 @@ fn load(ctx: &mut Context, parent: &Parent, priv_blob: &[u8], pub_blob: &[u8], a
 }
 
 /// Returns the content of one store blob that has a size prefix, after checking the prefix.
+#[expect(clippy::disallowed_methods, reason = "TPM2B framing parser: truncated store blobs are malformed")]
 fn blob_content<'a>(blob: &'a [u8], what: &str) -> Result<&'a [u8]> {
     let truncated = || KmError::Conflict(Reason::malformed(format!("the store's {what} blob is truncated")));
     let size = u16::from_be_bytes(*blob.first_chunk::<2>().ok_or_else(truncated)?) as usize;
@@ -353,25 +335,11 @@ fn blob_content<'a>(blob: &'a [u8], what: &str) -> Result<&'a [u8]> {
 /// Converts the store's marshaled `TPM2B_PRIVATE` and `TPM2B_PUBLIC` into tss-esapi values. The
 /// buffer types of tss-esapi hold the content without the size prefix, so the function checks
 /// and removes the prefix.
+#[expect(clippy::disallowed_methods, reason = "TPM2B_PRIVATE parser: invalid store blobs are malformed")]
 fn blobs(priv_blob: &[u8], pub_blob: &[u8]) -> Result<(Private, Public)> {
     let private = Private::try_from(blob_content(priv_blob, "private")?.to_vec())
         .map_err(|e| KmError::Conflict(Reason::malformed(format!("the store's private blob: {e}"))))?;
     Ok((private, unmarshal_public(pub_blob)?))
-}
-
-/// Unmarshals a marshaled `TPM2B_PUBLIC` (as the store holds it) into a tss-esapi `Public`.
-///
-/// # Errors
-///
-/// Returns `Conflict` when the blob does not unmarshal, or is not a public area that tss-esapi
-/// accepts.
-pub(crate) fn unmarshal_public(pub_blob: &[u8]) -> Result<Public> {
-    PublicBuffer::unmarshall(pub_blob)
-        .map_err(|e| KmError::Conflict(Reason::malformed(format!("the store's public blob does not unmarshal: {e}"))))
-        .and_then(|b| {
-            Public::try_from(b)
-                .map_err(|e| KmError::Conflict(Reason::malformed(format!("the store's public blob: {e}"))))
-        })
 }
 
 /// Certifies the loaded `key` with the AK. The qualifying data is a new random nonce, which
@@ -418,153 +386,6 @@ pub(crate) fn certify(
         )));
     }
     Ok((attest, signature))
-}
-
-/// Returns the exact bytes that the TPM signed, which is the `TPMS_ATTEST` marshaled again. TPM
-/// marshaling is canonical, and the magic field, which the safe view drops, is part of the
-/// signed bytes, so an attestation that did not come from a TPM never verifies.
-///
-/// # Errors
-///
-/// Returns `Unavailable` if the attestation cannot be marshaled again (a TPM2 command error
-/// code).
-pub(crate) fn attest_bytes(attest: &Attest) -> Result<Vec<u8>> {
-    attest.marshall().map_err(|e| KmError::Unavailable(format!("marshaling the attestation: {e}").into()))
-}
-
-/// Verifies the AK's ECDSA-SHA256 signature over the attestation bytes on the host. The TPM
-/// offers `TPM2_VerifySignature`, but the party that produces the proof must not also verify it.
-///
-/// # Errors
-///
-/// Returns `Unsupported` when the AK signed with something other than ECDSA-SHA256 (another
-/// scheme, or ECDSA over another hash). Returns `Conflict` when the signature does not verify
-/// against the pinned AK, or when a component is too long for P-256.
-pub(crate) fn verify_signature(signature: &Signature, ak_spki: &[u8], bytes: &[u8]) -> Result<()> {
-    use cakeys_core::sig::{self, Encoding, HashAlg};
-    let (r, s) = match signature {
-        // The AK's restricted scheme makes the TPM sign with SHA-256. A signature that names
-        // another hash would also fail to verify as SHA-256, but this error states the reason.
-        Signature::EcDsa(ecc) if ecc.hashing_algorithm() != HashingAlgorithm::Sha256 => {
-            return Err(KmError::Unsupported(
-                format!("the AK signed with ECDSA over {:?}, not ECDSA-SHA256", ecc.hashing_algorithm()).into(),
-            ));
-        }
-        Signature::EcDsa(ecc) => (ecc.signature_r().value().to_vec(), ecc.signature_s().value().to_vec()),
-        s => return Err(KmError::Unsupported(format!("the AK signed with {s:?}, not ECDSA-SHA256").into())),
-    };
-    // r and s are minimal big-endian integers, so each is padded on the left to the 32-byte
-    // field size. A longer value is not a P-256 signature (an error, never a panic).
-    let mut raw = [0u8; 64];
-    for (half, v) in raw.as_chunks_mut::<32>().0.iter_mut().zip([&r, &s]) {
-        let at = 32usize.checked_sub(v.len()).ok_or_else(|| {
-            KmError::Conflict(Reason::check(
-                Check::AttestTpmSignature,
-                format!("the AK's signature has a {}-byte component; P-256 has 32", v.len()),
-            ))
-        })?;
-        half[at..].copy_from_slice(v);
-    }
-    match sig::ecdsa(ak_spki, bytes, &raw, Encoding::Raw, Some(HashAlg::Sha256)) {
-        Some(Ok(())) => Ok(()),
-        Some(Err(_)) => Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmSignature,
-            "the attestation signature does not verify against the pinned AK",
-        ))),
-        None => {
-            Err(KmError::Conflict(Reason::check(Check::AttestTpmSignature, "the AK's public key is not an ECDSA key")))
-        }
-    }
-}
-
-/// The canonical SPKI of a TPM public area and the `objectAttributes` that the area carries,
-/// for the comparison with what the module reports. The SPKI is built from the ECC point in
-/// `unique`, or from the RSA modulus and exponent (where an exponent of 0 means 65537, TPM 2.0
-/// §12.2.3.4).
-pub(crate) struct Material {
-    /// The canonical SPKI, or `None` for a secret key.
-    pub(crate) spki: Option<Vec<u8>>,
-    /// The `objectAttributes` of the public area.
-    pub(crate) attributes: ObjectAttributes,
-}
-
-/// Returns the canonical SPKI and the signed attributes of a public area, against which the
-/// module's objects can be checked.
-///
-/// # Errors
-///
-/// Returns `Unsupported` for a TPM curve for which cakeys encodes no SPKI, and `Conflict` when
-/// the unique field is not a valid point or RSA key.
-pub(crate) fn material_of(public: &Public) -> Result<Material> {
-    match public {
-        Public::Ecc { object_attributes, parameters, unique, .. } => {
-            let curve = match parameters.ecc_curve() {
-                EccCurve::NistP256 => id::Curve::P256,
-                EccCurve::NistP384 => id::Curve::P384,
-                EccCurve::NistP521 => id::Curve::P521,
-                c => {
-                    return Err(KmError::Unsupported(
-                        format!("TPM curve {c:?} (supported: NIST P-256/P-384/P-521)").into(),
-                    ));
-                }
-            };
-            let mut point = vec![0x04];
-            point.extend_from_slice(unique.x().value());
-            point.extend_from_slice(unique.y().value());
-            Ok(Material { spki: Some(curve.spki_from_point(&point)?), attributes: *object_attributes })
-        }
-        Public::Rsa { object_attributes, parameters, unique, .. } => {
-            let exponent = match parameters.exponent().value() {
-                0 => vec![1, 0, 1], // 0 means 65537 (TPM 2.0 §12.2.3.4)
-                e => e.to_be_bytes().to_vec(),
-            };
-            Ok(Material { spki: Some(id::rsa_spki(unique.value(), &exponent)?), attributes: *object_attributes })
-        }
-        // Symmetric and keyed-hash objects expose no public key to compare. Their identity
-        // remains the portable commitment together with the attested Name.
-        Public::KeyedHash { object_attributes, .. } | Public::SymCipher { object_attributes, .. } => {
-            Ok(Material { spki: None, attributes: *object_attributes })
-        }
-    }
-}
-
-/// Recomputes the Name of a public blob on the host, as `nameAlg ‖ H(TPMT_PUBLIC)` over the
-/// store's own marshaled bytes (the blob content after its size prefix). The result does not
-/// depend on the TPM or on the way tss-esapi parses the blob.
-///
-/// # Errors
-///
-/// Returns `Conflict` when the blob is truncated (its size prefix points past its end), and
-/// `Unsupported` for a `nameAlg` that is not SHA-256, SHA-384 or SHA-512.
-pub(crate) fn recompute_name(pub_blob: &[u8]) -> Result<Vec<u8>> {
-    let truncated = || KmError::Conflict(Reason::malformed("the store's public blob is truncated"));
-    let size = u16::from_be_bytes(*pub_blob.first_chunk::<2>().ok_or_else(truncated)?) as usize;
-    tpmt_name(pub_blob.get(2..2 + size).ok_or_else(truncated)?)
-}
-
-/// Returns the Name of a marshaled `TPMT_PUBLIC`, `nameAlg ‖ H(TPMT_PUBLIC)`. Both
-/// [`recompute_name`] and the credential's `name_of` use this one computation.
-///
-/// # Errors
-///
-/// Returns `Conflict` when the bytes are too short to name an algorithm, and `Unsupported` for
-/// a `nameAlg` that is not SHA-256, SHA-384 or SHA-512.
-pub(crate) fn tpmt_name(tpmt: &[u8]) -> Result<Vec<u8>> {
-    use sha2::Digest;
-    let name_alg = u16::from_be_bytes(
-        tpmt.get(2..4)
-            .and_then(|s| s.try_into().ok())
-            .ok_or_else(|| KmError::Conflict(Reason::malformed("a public area too short to name its nameAlg")))?,
-    );
-    let hash = match name_alg {
-        0x000B => sha2::Sha256::digest(tpmt).to_vec(),
-        0x000C => sha2::Sha384::digest(tpmt).to_vec(),
-        0x0010 => sha2::Sha512::digest(tpmt).to_vec(),
-        a => return Err(KmError::Unsupported(format!("nameAlg 0x{a:04x} (supported: SHA-256/384/512)").into())),
-    };
-    let mut name = name_alg.to_be_bytes().to_vec();
-    name.extend_from_slice(&hash);
-    Ok(name)
 }
 
 /// What the certified object must be. It is either the key that the object's `rfc7093m4` names
@@ -648,59 +469,62 @@ fn bound(bind: Bind<'_>, hmac: impl FnOnce(MaxBuffer, HashingAlgorithm) -> tss_e
     )))
 }
 
+/// Inputs to [`certify_key`]: the store row to certify, the token PIN, the Attestation Key
+/// settings, the expected key material, and an optional verified EK public key.
+pub(crate) struct CertifyReq<'a> {
+    /// The token's sqlite store.
+    pub store: &'a Store,
+    /// The store row whose PKCS#11 object is being attested.
+    pub tobj: &'a TObject,
+    /// The token's user PIN, needed to unseal the object's auth value.
+    pub pin: Option<&'a [u8]>,
+    /// The persistent TPM handle of the Attestation Key.
+    pub ak_handle: u32,
+    /// Whether to provision a missing Attestation Key (only under `lock`).
+    pub provision: bool,
+    /// Expected asymmetric SPKI or secret HMAC commitment.
+    pub want: Expected<'a>,
+    /// Canonical SPKI of a verified EK certificate, if any.
+    pub ek: Option<&'a [u8]>,
+}
+
 /// Loads, certifies, verifies and pins one key of the token (docs/DESIGN.md §3.7). The key is the
-/// store row `tobj` whose PKCS#11 object is being attested, and it must match `want`. For an
-/// asymmetric key, the SPKI is compared with the attestation (the attested key must be the key that
-/// the object's `rfc7093m4` names). For a secret key, the certified object computes the HMAC
-/// commitment again ([`bound`]). `provision` allows a missing Attestation Key to be created (only
-/// under `lock`).
+/// store row `req.tobj` whose PKCS#11 object is being attested, and it must match `req.want`. For
+/// an asymmetric key, the SPKI is compared with the attestation (the attested key must be the key
+/// that the object's `rfc7093m4` names). For a secret key, the certified object computes the HMAC
+/// commitment again ([`bound`]). `req.provision` allows a missing Attestation Key to be created
+/// (only under `lock`).
 ///
-/// With `ek`, the public key of a verified EK certificate, every authorization of the run goes
+/// With `req.ek`, the public key of a verified EK certificate, every authorization of the run goes
 /// through a session salted to that EK ([`salted_session`]). In that session, the auth values
 /// never cross the transport, the unsealed wrapping key crosses it encrypted, and the responses
 /// are authenticated. The run then proves that the AK that signed resides in that EK's TPM
-/// ([`activate`]). Without `ek`, the run uses password sessions, as before.
+/// ([`activate`]). Without `req.ek`, the run uses password sessions, as before.
 ///
 /// # Errors
 ///
 /// Returns `Unavailable` without a PIN to unseal the object's auth value, or when any TPM call
 /// fails. Returns `Conflict` when the store row or the attestation does not match (a Name that
-/// is not the blob's, another signer, or material other than `want`), or when the activation
+/// is not the blob's, another signer, or material other than `req.want`), or when the activation
 /// fails its check. Returns `Unsupported` when the store object has no private blob to
 /// certify.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the store row, its PIN, the AK and what to check it against, all from attest()"
-)]
-pub(crate) fn certify_key(
-    ctx: &mut Context,
-    store: &Store,
-    tobj: &TObject,
-    pin: Option<&[u8]>,
-    ak_handle: u32,
-    provision: bool,
-    want: Expected<'_>,
-    ek: Option<&[u8]>,
-) -> Result<Certified> {
-    let pin = pin.ok_or_else(|| {
+pub(crate) fn certify_key(ctx: &mut Context, req: &CertifyReq<'_>) -> Result<Certified> {
+    let pin = req.pin.ok_or_else(|| {
         KmError::Unavailable(
             "TPM2_Certify needs the token's user PIN to unseal the object's auth value (pinFile/pinEnv)".into(),
         )
     })?;
-    let Some(ek_spki) = ek else {
-        return certify_under(ctx, store, tobj, pin, ak_handle, provision, want, AuthSession::Password)
-            .map(|(certified, ..)| certified);
+    let Some(ek_spki) = req.ek else {
+        return certify_under(ctx, req, pin, AuthSession::Password).map(|(certified, ..)| certified);
     };
     let ek = endorsement_key(ctx, ek_spki)?;
     flushing(ctx, ek, |ctx| {
         let session = salted_session(ctx, ek)?;
-        let out = certify_under(ctx, store, tobj, pin, ak_handle, provision, want, session).and_then(
-            |(certified, ak, ak_public)| {
-                // The credential is bound to the public area whose key verified the certify
-                // statement.
-                activate(ctx, ak, &ak_public, ek, ek_spki).map(|()| certified)
-            },
-        );
+        let out = certify_under(ctx, req, pin, session).and_then(|(certified, ak, ak_public)| {
+            // The credential is bound to the public area whose key verified the certify
+            // statement.
+            activate(ctx, ak, &ak_public, ek, ek_spki).map(|()| certified)
+        });
         let _ = ctx.flush_context(SessionHandle::from(session).into());
         out
     })
@@ -708,32 +532,29 @@ pub(crate) fn certify_key(
 
 /// Runs [`certify_key`] with every authorization of the token's objects through `auth`. It also
 /// returns the AK's handle and public area, which the activation needs.
-#[expect(clippy::too_many_arguments, reason = "certify_key's arguments, and the session it chose")]
+#[expect(clippy::disallowed_methods, reason = "store row check: missing CKA_TPM2_OBJAUTH_ENC is malformed")]
 fn certify_under(
     ctx: &mut Context,
-    store: &Store,
-    tobj: &TObject,
+    req: &CertifyReq<'_>,
     pin: &[u8],
-    ak_handle: u32,
-    provision: bool,
-    want: Expected<'_>,
     auth: AuthSession,
 ) -> Result<(Certified, KeyHandle, Public)> {
-    let wrapping = wrapping_key(ctx, store, pin, auth)?;
-    let objauth_enc = tobj.objauth_enc.as_deref().ok_or_else(|| {
+    let wrapping = wrapping_key(ctx, req.store, pin, auth)?;
+    let objauth_enc = req.tobj.objauth_enc.as_deref().ok_or_else(|| {
         KmError::Conflict(Reason::malformed("the store object carries no encrypted auth value to unwrap"))
     })?;
     let objauth = unwrap_objauth(&wrapping, objauth_enc)?;
-    let priv_blob = tobj
+    let priv_blob = req
+        .tobj
         .priv_blob
         .as_deref()
         .ok_or_else(|| KmError::Unsupported("the store object carries no private blob to certify".into()))?;
     // The AK is read first, because it is persistent, so nothing is left to flush if it is
     // missing.
-    let (ak, ak_public, ak_qualified_name) = attestation_key(ctx, ak_handle, provision)?;
-    let key = load(ctx, &store.parent, priv_blob, &tobj.pub_blob, auth)?;
+    let (ak, ak_public, ak_qualified_name) = attestation_key(ctx, req.ak_handle, req.provision)?;
+    let key = load(ctx, &req.store.parent, priv_blob, &req.tobj.pub_blob, auth)?;
     let certified = flushing(ctx, key, |ctx| {
-        certify_loaded(ctx, key, &objauth, tobj, auth, (ak, &ak_public, &ak_qualified_name), want)
+        certify_loaded(ctx, key, &objauth, req.tobj, auth, (ak, &ak_public, &ak_qualified_name), req.want)
     })?;
     Ok((certified, ak, ak_public))
 }
@@ -784,100 +605,23 @@ fn verify_certified(
     ak_qualified_name: &Name,
     spki: Option<&[u8]>,
 ) -> Result<Certified> {
-    let (live_public, live_name, live_qn) = live;
-    let certify_info = match attest.attested() {
-        AttestInfo::Certify { info } => info,
-        info => {
-            return Err(KmError::Conflict(Reason::check(
-                Check::AttestTpmStatement,
-                format!("the attestation attests {info:?}, not a certify statement"),
-            )));
-        }
-    };
-    let name = certify_info.name().value().to_vec();
-    let qualified_name = certify_info.qualified_name().value().to_vec();
-    if name != recompute_name(pub_blob)? {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmName,
-            "the attested Name is not the Name of the public blob in the store",
-        )));
-    }
-    if name != live_name.value() || qualified_name != live_qn.value() {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmName,
-            "the attested Names do not match the loaded object's",
-        )));
-    }
-    let ak_material = material_of(ak_public)?;
-    let ak_spki = ak_material.spki.ok_or_else(|| {
+    let ak_spki = material_of(ak_public)?.spki.ok_or_else(|| {
         KmError::Conflict(Reason::check(Check::AttestTpmAk, "the Attestation Key exposes no public key"))
     })?;
-    verify_signature(signature, &ak_spki, &attest_bytes(attest)?)?;
-    if attest.qualified_signer().value() != ak_qualified_name.value() {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmSigner,
-            "the attestation was signed by another key than the AK",
-        )));
-    }
-    // The attested public area is the store blob that the signed Name hashes, never the
-    // unauthenticated copy from ReadPublic, and the material check uses it.
-    let attested = unmarshal_public(pub_blob)?;
-    if *live_public != attested {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmName,
-            "TPM2_ReadPublic answered another public area than the one the attested Name hashes",
-        )));
-    }
-    let material = material_of(&attested)?;
-    cross_check(&material, spki)?;
-    Ok(certified(name, qualified_name, ak_spki, &material))
-}
-
-/// Checks the material (docs/DESIGN.md §3.7): the attested public area must hold the same key that
-/// the object's rfc7093m4 hashes, which is the value that verifies the identity on any other token.
-/// A symmetric PKCS#11 object backed by an asymmetric TPM object (or the reverse) is a different
-/// object.
-///
-/// # Errors
-///
-/// Returns `Conflict` when the attested material is a key other than `spki`, or a key of
-/// another kind.
-pub(crate) fn cross_check(material: &Material, spki: Option<&[u8]>) -> Result<()> {
-    match (spki, &material.spki) {
-        (Some(want), Some(attested)) if want != attested.as_slice() => Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmMaterial,
-            format!(
-                "the TPM attests the public key {}, but the object's material is {}",
-                id::sri(attested),
-                id::sri(want)
-            ),
-        ))),
-        (Some(_), Some(_)) | (None, None) => Ok(()),
-        (want, _) => Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmMaterial,
-            format!(
-                "the TPM object is {}, but the PKCS#11 object is {}",
-                if material.spki.is_some() { "an asymmetric key" } else { "a symmetric object" },
-                if want.is_some() { "an asymmetric key" } else { "a secret key" }
-            ),
-        ))),
-    }
-}
-
-/// Returns what a certify run proved, from the Names that it attested and from the signed
-/// attributes. The attributes are converted as the module derives its immutable attributes from
-/// them (tpm2-pkcs11: `CKA_LOCAL` = sensitiveDataOrigin, `CKA_EXTRACTABLE` =
-/// !(fixedTPM|fixedParent)).
-#[must_use]
-pub(crate) fn certified(name: Vec<u8>, qualified_name: Vec<u8>, ak_spki: Vec<u8>, material: &Material) -> Certified {
-    let attributes = material.attributes;
-    Certified {
-        name,
-        qualified_name,
+    let bytes = attest_bytes(attest)?;
+    verify::verify_statement(StatementCheck {
+        attest,
+        attest_bytes: &bytes,
+        signature,
+        nonce: None,
+        pub_blob,
+        blob_source: "the public blob in the store",
+        public: None,
+        live: Some(live),
         ak_spki,
-        local: attributes.sensitive_data_origin(),
-        extractable: !(attributes.fixed_tpm() || attributes.fixed_parent()),
-    }
+        ak_qualified_name: Some(ak_qualified_name.value()),
+        spki,
+    })
 }
 
 /// Returns the EK certificate that the TPM keeps in NV (TCG EK Credential Profile §2.2.1.4):
@@ -1001,6 +745,7 @@ fn session_attributes(ctx: &mut Context, session: AuthSession, encrypt: bool) ->
 ///
 /// Returns `Unavailable` when the TPM cannot be reached, and `Conflict` when the TPM refuses
 /// the credential or returns a wrong secret.
+#[expect(clippy::disallowed_methods, reason = "AK TPMT_PUBLIC marshaling failure is malformed")]
 pub(crate) fn activate(
     ctx: &mut Context,
     ak: KeyHandle,
@@ -1014,7 +759,7 @@ pub(crate) fn activate(
     getrandom::fill(&mut secret).map_err(|e| KmError::Unavailable(format!("OS RNG: {e}").into()))?;
     let cred = credential::make_credential(ek_spki, &ak_tpmt, &secret)?;
     let recovered = activate_with_ek(ctx, ak, ek, cred)?;
-    if recovered.as_slice() != secret.as_slice() {
+    if !cakeys_core::pop::ct_eq(&recovered, &secret) {
         return Err(KmError::Conflict(Reason::check(
             Check::AttestTpmCredential,
             "the TPM activated the credential to another secret",
@@ -1094,9 +839,12 @@ fn activate_with_ek(
 /// because the tests in vendor.rs use them to build certify statements too.
 #[cfg(test)]
 pub(crate) mod tests {
+    use super::verify::{Material, certified, recompute_name, verify_signature};
     use super::*;
     use cakeys_core::testing::assert_fires;
+    use tss_esapi::attributes::ObjectAttributes;
     use tss_esapi::structures::{EccParameter, EccSignature, PublicKeyRsa, RsaSignature};
+    use tss_esapi::traits::UnMarshall;
 
     /// The `TPM2B_PUBLIC` of a P-256 key from the store fixture
     /// (tests/fixtures/tobject-private.yaml).
@@ -1150,17 +898,19 @@ pub(crate) mod tests {
     /// refused.
     #[test]
     fn names_are_recomputed_by_their_name_alg() {
+        use tss_esapi::constants::tss::{TPM2_ALG_NULL, TPM2_ALG_SHA256, TPM2_ALG_SHA384, TPM2_ALG_SHA512};
         let with_alg = |alg: u16| {
             let mut blob = pub_blob();
             blob[4..6].copy_from_slice(&alg.to_be_bytes());
-            recompute_name(&blob)
+            verify::recompute_name(&blob)
         };
-        for (alg, len) in [(0x000B, 32), (0x000C, 48), (0x0010, 64)] {
+        for (alg, len) in [(TPM2_ALG_SHA256, 32), (TPM2_ALG_SHA384, 48), (TPM2_ALG_SHA512, 64)] {
             let name = with_alg(alg).unwrap();
             assert_eq!((&name[..2], name.len()), (&alg.to_be_bytes()[..], 2 + len), "{alg:#06x}");
         }
+        assert!(matches!(with_alg(TPM2_ALG_NULL), Err(KmError::Unsupported(_))));
         assert!(matches!(with_alg(0x0004), Err(KmError::Unsupported(m)) if m.contains("0x0004")));
-        assert!(matches!(recompute_name(&pub_blob()[..40]), Err(KmError::Conflict(_))));
+        assert!(matches!(verify::recompute_name(&pub_blob()[..40]), Err(KmError::Conflict(_))));
     }
 
     /// The wrapped object auth is `<iv>:<tag>:<ct>` under the token's wrapping key. It decrypts

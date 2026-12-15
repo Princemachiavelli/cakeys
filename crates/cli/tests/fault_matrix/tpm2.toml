@@ -124,7 +124,7 @@ from_label = "{other}"
 # ── Cells. Each refusal is the check named; with it removed, the run takes the forgery: a lock
 # of ec-sign compares equal (0), one of ec-adopt pins it (22).
 
-# The signature (esys::verify_signature against the pinned AK).
+# The signature (verify::verify_signature against the pinned AK).
 [[block]]
 lies = ["forge.certify.corrupt"]
 verbs = ["lock"]
@@ -156,7 +156,7 @@ verbs = ["lock"]
 objects = ["ec-adopt"]
 expect = { exit = 13, rule = "attest.tpm.name" }
 
-# The material (esys::cross_check: the certified area's key, the object's).
+# The material (verify::cross_check: the certified area's key, the object's).
 [[block]]
 lies = ["other.certify"]
 verbs = ["lock"]
