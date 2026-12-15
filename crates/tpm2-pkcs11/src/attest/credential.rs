@@ -72,8 +72,15 @@ fn seed_for(ek_spki: &[u8]) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
     match KeyAlg::of_spki(ek_spki).map_err(|e| KmError::Unsupported(format!("the EK's key: {e}").into()))? {
         KeyAlg::Rsa => {
             use rsa::pkcs8::DecodePublicKey as _;
+            use rsa::traits::PublicKeyParts as _;
             let key = rsa::PublicKey::from_public_key_der(ek_spki)
                 .map_err(|e| KmError::Unsupported(format!("the EK's RSA key: {e}").into()))?;
+            let bits = cakeys_core::id::modulus_bits(&key.n().to_be_bytes_trimmed_vartime());
+            if bits != 2048 {
+                return Err(KmError::Unsupported(
+                    format!("an RSA-{bits} EK (the credential takes the default RSA-2048 or P-256 EK)").into(),
+                ));
+            }
             let mut seed = Zeroizing::new(vec![0u8; 32]);
             getrandom::fill(&mut seed).map_err(|e| rng_failed(&e))?;
             let encrypted =
@@ -95,7 +102,7 @@ fn seed_for(ek_spki: &[u8]) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
             let (eph_point, ek_point) = (eph.public_key().to_sec1_point(false), ek.to_sec1_point(false));
             let (eph_x, eph_y) = (&eph_point.as_bytes()[1..33], &eph_point.as_bytes()[33..65]);
             let ek_x = &ek_point.as_bytes()[1..33];
-            let seed = Zeroizing::new(kdfe(z.raw_secret_bytes(), IDENTITY, eph_x, ek_x));
+            let seed = kdfe(z.raw_secret_bytes(), IDENTITY, eph_x, ek_x);
             // A TPMS_ECC_POINT holds x and y, each as a TPM2B.
             let mut point = Vec::with_capacity(4 + 64);
             for coordinate in [eph_x, eph_y] {
@@ -116,18 +123,20 @@ fn wrap(seed: &[u8], name: &[u8], secret: &[u8]) -> Result<Vec<u8>> {
     let too_long = || KmError::Unsupported("a credential longer than a TPM2B allows".into());
     // encIdentity is the credential as a TPM2B_DIGEST, encrypted with AES-128-CFB from a zero IV
     // under a key derived from the seed and the Name.
-    let mut identity = u16::try_from(secret.len()).map_err(|_| too_long())?.to_be_bytes().to_vec();
+    let secret_len = u16::try_from(secret.len()).map_err(|_| too_long())?;
+    let mut identity = Zeroizing::new(Vec::with_capacity(2 + secret.len()));
+    identity.extend_from_slice(&secret_len.to_be_bytes());
     identity.extend_from_slice(secret);
-    let identity = Zeroizing::new(identity);
-    let sym = Zeroizing::new(kdfa(seed, STORAGE, name, &[], 128));
+    let sym = kdfa(seed, STORAGE, name, &[], 128);
     let enc_identity = aes128_cfb(&sym, &identity);
     // The outer HMAC covers encIdentity ‖ Name, under a key derived from the seed alone.
-    let hmac_key = Zeroizing::new(kdfa(seed, INTEGRITY, &[], &[], 256));
-    let mut mac = <Hmac<Sha256>>::new_from_slice(&hmac_key).map_err(|_| too_long())?;
+    let hmac_key = kdfa(seed, INTEGRITY, &[], &[], 256);
+    let mut mac = <Hmac<Sha256>>::new_from_slice(&hmac_key).expect("HMAC takes any key length");
     mac.update(&enc_identity);
     mac.update(name);
     let integrity = mac.finalize().into_bytes();
-    let mut blob = u16::try_from(integrity.len()).map_err(|_| too_long())?.to_be_bytes().to_vec();
+    let mut blob = Vec::with_capacity(2 + integrity.len() + enc_identity.len());
+    blob.extend_from_slice(&u16::try_from(integrity.len()).map_err(|_| too_long())?.to_be_bytes());
     blob.extend_from_slice(&integrity);
     blob.extend_from_slice(&enc_identity);
     Ok(blob)
@@ -135,9 +144,9 @@ fn wrap(seed: &[u8], name: &[u8], secret: &[u8]) -> Result<Vec<u8>> {
 
 /// `KDFa` with SHA-256 (Part 1 §11.4.10.2, SP 800-108 counter mode). Returns `bits` bits of
 /// `HMAC(key, i ‖ label ‖ contextU ‖ contextV ‖ bits)` for i = 1, 2, and so on.
-fn kdfa(key: &[u8], label: &[u8], context_u: &[u8], context_v: &[u8], bits: u32) -> Vec<u8> {
+fn kdfa(key: &[u8], label: &[u8], context_u: &[u8], context_v: &[u8], bits: u32) -> Zeroizing<Vec<u8>> {
     let bytes = (bits / 8) as usize;
-    let mut out = Vec::with_capacity(bytes + 32);
+    let mut out = Zeroizing::new(Vec::with_capacity(bytes + 32));
     let mut counter = 1u32;
     while out.len() < bytes {
         // HMAC accepts a key of any length, so this cannot fail.
@@ -154,12 +163,12 @@ fn kdfa(key: &[u8], label: &[u8], context_u: &[u8], context_v: &[u8], bits: u32)
 
 /// `KDFe` with SHA-256 for 256 bits (Part 1 §11.4.10.3, the one-step KDF of SP 800-56A):
 /// `SHA-256(1 ‖ Z ‖ label ‖ partyU ‖ partyV)`.
-fn kdfe(z: &[u8], label: &[u8], party_u: &[u8], party_v: &[u8]) -> Vec<u8> {
+fn kdfe(z: &[u8], label: &[u8], party_u: &[u8], party_v: &[u8]) -> Zeroizing<Vec<u8>> {
     let mut h = Sha256::new();
     for part in [&1u32.to_be_bytes()[..], z, label, party_u, party_v] {
         h.update(part);
     }
-    h.finalize().to_vec()
+    Zeroizing::new(h.finalize().to_vec())
 }
 
 /// Encrypts with AES-128 in CFB mode (full-block feedback) from a zero IV, as the TPM's
@@ -197,7 +206,7 @@ mod tests {
             }
             mac.finalize().into_bytes().to_vec()
         };
-        assert_eq!(kdfa(b"key", STORAGE, b"u", b"v", 128), block(1, 128)[..16]);
+        assert_eq!(kdfa(b"key", STORAGE, b"u", b"v", 128).as_slice(), &block(1, 128)[..16]);
         let long = kdfa(b"key", STORAGE, b"u", b"v", 384);
         assert_eq!(long[..32], block(1, 384)[..]);
         assert_eq!(long[32..], block(2, 384)[..16]);

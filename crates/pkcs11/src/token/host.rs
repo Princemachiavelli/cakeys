@@ -71,9 +71,10 @@ impl Token {
     pub fn create_private(
         &self,
         object: Object<'_>,
-        mut base: Vec<Attribute>,
+        base: Vec<Attribute>,
         parts: &PrivateParts,
     ) -> Result<ObjectHandle> {
+        let mut base = Secret(base);
         match parts {
             PrivateParts::Ec(scalar) | PrivateParts::Edwards(scalar) => {
                 let curve = object.curve().ok_or_else(|| {
@@ -82,10 +83,10 @@ impl Token {
                         format!("an EC private key's parts for {}", object.cfg()),
                     ))
                 })?;
-                base.push(Attribute::EcParams(curve.params().to_vec()));
-                base.push(Attribute::Value(scalar.to_vec()));
+                base.0.push(Attribute::EcParams(curve.params().to_vec()));
+                base.0.push(Attribute::Value(scalar.to_vec()));
             }
-            PrivateParts::Rsa(p) => base.extend([
+            PrivateParts::Rsa(p) => base.0.extend([
                 Attribute::Modulus(p.modulus.clone()),
                 Attribute::PublicExponent(p.public_exponent.clone()),
                 Attribute::PrivateExponent(p.private_exponent.to_vec()),
@@ -96,7 +97,7 @@ impl Token {
                 Attribute::Coefficient(p.coefficient.to_vec()),
             ]),
         }
-        self.create_secret_template(&Secret(base))
+        self.create_secret_template(&base)
     }
 
     /// Creates a secret key with the value `value` under the template `base`, which the provider
@@ -105,9 +106,10 @@ impl Token {
     /// # Errors
     ///
     /// `Unsupported` when the module will not create the key.
-    pub fn create_secret(&self, mut base: Vec<Attribute>, value: &[u8]) -> Result<ObjectHandle> {
-        base.push(Attribute::Value(value.to_vec()));
-        self.create_secret_template(&Secret(base))
+    pub fn create_secret(&self, base: Vec<Attribute>, value: &[u8]) -> Result<ObjectHandle> {
+        let mut base = Secret(base);
+        base.0.push(Attribute::Value(value.to_vec()));
+        self.create_secret_template(&base)
     }
 
     /// Imports a key from the host's plaintext in the provider's own way (`PlaintextVia::Tool`,

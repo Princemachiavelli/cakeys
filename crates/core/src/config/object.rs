@@ -74,11 +74,16 @@ impl ObjectCfg {
     /// later describes the same key. Two different declared sizes are different material.
     #[must_use]
     pub fn same_type(&self, other: &ObjectCfg) -> bool {
-        let bits = match (self.modulus_bits, other.modulus_bits) {
+        let ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits } = self;
+        let bits = match (*modulus_bits, other.modulus_bits) {
             (Some(a), Some(b)) => a == b,
             _ => true,
         };
-        bits && ObjectCfg { modulus_bits: None, ..self.clone() } == ObjectCfg { modulus_bits: None, ..other.clone() }
+        bits && *class == other.class
+            && *key_type == other.key_type
+            && *certificate_type == other.certificate_type
+            && *curve == other.curve
+            && *value_len == other.value_len
     }
 
     /// Replaces a curve alias with its canonical name (an unknown name is left for the

@@ -151,7 +151,6 @@ pub fn host_commit(c: Commit, key: &[u8], input: &[u8]) -> Option<Vec<u8>> {
     }
     macro_rules! aes_of {
         ($aes:ty, $kw:ty) => {{
-            let cipher = <$aes as aes::cipher::KeyInit>::new_from_slice(key).ok()?;
             match c {
                 Commit::Cmac => {
                     let mut m = <cmac::Cmac<$aes> as aes::cipher::KeyInit>::new_from_slice(key).ok()?;
@@ -159,6 +158,7 @@ pub fn host_commit(c: Commit, key: &[u8], input: &[u8]) -> Option<Vec<u8>> {
                     cmac::Mac::finalize(m).into_bytes().to_vec()
                 }
                 Commit::KcvEcb(_) | Commit::KcvEcbDecrypt(_) => {
+                    let cipher = <$aes as aes::cipher::KeyInit>::new_from_slice(key).ok()?;
                     let mut block = aes::Block::default();
                     (input.len() == block.len()).then_some(())?;
                     block.copy_from_slice(input);

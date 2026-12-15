@@ -10,7 +10,7 @@
 
 use super::{
     Class, KeyOrigin, KmError, Lock, MechanismType, Mode, Needs, Provider, Reason, Result, Target, Token, Topic,
-    check_attestation, check_capabilities, check_imported_attestation, creates, declared_commits, ecdh_seals, needs,
+    check_attestation, check_capabilities, check_imported_attestation, creates, ecdh_seals, needs,
     own_generation, pinned, plan_mode, plan_templates,
 };
 use crate::resolution::Resolved as Profiles;
@@ -240,15 +240,7 @@ pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<V
     // Whatever the object's class is, an object of another class under the locator may be
     // private, and a session without login cannot see it.
     if !tok.logged_in {
-        let e = KmError::Unavailable(
-            format!(
-                "{t}: a session without login cannot see private objects, so it cannot tell {free}; configure \
-                 pinFile or pinEnv for token '{}'",
-                t.token_name
-            )
-            .into(),
-        );
-        return Ok(vec![Refusal::new(Rule::NeedsLogin, e)]);
+        return Ok(vec![needs_login_refusal(t, free)]);
     }
     // Objects of every class count here, unlike for an import (`Token::occupied`). A certificate
     // that is already under the locator certifies some other key, and never the key that is
@@ -267,6 +259,18 @@ pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<V
     Ok(Vec::new())
 }
 
+fn needs_login_refusal(t: &Target, cannot: &str) -> Refusal {
+    let e = KmError::Unavailable(
+        format!(
+            "{t}: a session without login cannot see private objects, so it cannot tell {cannot}; configure \
+             pinFile or pinEnv for token '{}'",
+            t.token_name
+        )
+        .into(),
+    );
+    Refusal::new(Rule::NeedsLogin, e)
+}
+
 /// Refuses with exit 16 when the session has no login and the object of `t` needs a login to be
 /// seen ([`Target::needs_login`]). Callers call this function when the object was not found,
 /// because such a session must never report the object as absent or the locator as free.
@@ -279,15 +283,7 @@ pub(crate) fn needs_login(t: &Target, tok: &Token, lock: &Lock, cannot: &str) ->
     if tok.logged_in || !t.needs_login(lock) {
         return Ok(());
     }
-    let e = KmError::Unavailable(
-        format!(
-            "{t}: a session without login cannot see private objects, so it cannot tell {cannot}; configure \
-             pinFile or pinEnv for token '{}'",
-            t.token_name
-        )
-        .into(),
-    );
-    Err(Refusal::new(Rule::NeedsLogin, e).into())
+    Err(needs_login_refusal(t, cannot).into())
 }
 
 /// Checks whether a key may be created under `loc` on the module of `provider`
@@ -435,21 +431,45 @@ fn profile_rules(
 ) -> Result<()> {
     let token = t.token_name;
     let unsupported = |m: String| KmError::Unsupported(m.into());
-    // The proof of possession that will bind the spec's key. A recorded *no* (from a profile or
-    // from this token's recorded answers) refuses the pair, because a key made there could not be
-    // identified. An *unknown* answer means that the run tries the proof.
-    if let Some(cap) = proof(t)
-        && let Some(m) = profiles.module.as_ref()
-        && m.answer(&cap) == Some(false)
-    {
-        let why = m.evidence(&cap, "").map_or_else(String::new, |e| format!(": {e}"));
-        let refusal = format!("{t}: token '{token}' cannot prove possession by {cap} ({}{why})", m.profile);
-        out.refusals.push(Refusal::new(Rule::Capability, unsupported(refusal)));
-    }
     let set = Set::active().map_err(|e| KmError::Validation(e.into()))?;
     let baseline = set.baseline();
     let layers: Vec<&cakeys_profile::Profile> = profiles.layers.iter().collect();
     let eff = Effective::new(baseline, profiles.module.as_ref(), &layers);
+    // The proof of possession that will bind the spec's key: check the profile's recorded proof
+    // answer, `Profile::unwraps()` for `pop-unwrap`, and the mechanisms the proof needs against
+    // the full effective stack (including delta layers).
+    if let Some(binding) = cakeys_core::plan::expected_binding(t) {
+        if let Some(cap) = proof_capability(t.object.cfg(), binding)
+            && let Some(m) = profiles.module.as_ref()
+            && m.answer(&cap) == Some(false)
+        {
+            let why = m.evidence(&cap, "").map_or_else(String::new, |e| format!(": {e}"));
+            let refusal = format!("{t}: token '{token}' cannot prove possession by {cap} ({}{why})", m.profile);
+            out.refusals.push(Refusal::new(Rule::Capability, unsupported(refusal)));
+        }
+        if binding == cakeys_core::config::Binding::PopUnwrap
+            && profiles.module.as_ref().and_then(cakeys_profile::Profile::unwraps) == Some(false)
+        {
+            let m = profiles.module.as_ref().map_or("(none)", |m| m.profile.as_str());
+            let refusal = format!("{t}: token '{token}' cannot unwrap keys for {binding} ({m})");
+            out.refusals.push(Refusal::new(Rule::Capability, unsupported(refusal)));
+        }
+        if let Ok(groups) = crate::token::proof_mechanisms(t.object, binding) {
+            for group in groups {
+                let verdicts: Vec<(String, Verdict)> =
+                    group.iter().map(|m| (m.to_string(), eff.mechanism(&m.to_string()))).collect();
+                if verdicts.iter().any(|(_, v)| matches!(v, Verdict::Yes { .. })) {
+                    continue;
+                }
+                if verdicts.iter().all(|(_, v)| matches!(v, Verdict::No { .. })) {
+                    let lines: Vec<String> = verdicts.iter().map(|(m, v)| format!("{m}: {v}")).collect();
+                    let refusal =
+                        format!("{t}: token '{token}' cannot prove possession by {binding} ({})", lines.join("; "));
+                    out.refusals.push(Refusal::new(Rule::Capability, unsupported(refusal)));
+                }
+            }
+        }
+    }
     // The templates that the verb will send, after the provider adjusts them. When the provider
     // refuses a template, the run refuses the pair before anything is created (`plan_templates`).
     // For a mechanism whose verdict is unknown, `has` returns `None`.
@@ -490,19 +510,13 @@ fn profile_rules(
     // decides a commitment that the profile did not measure. The commitments are deferred when
     // none of them is a yes and some are undecided, as for a generation.
     let generated = needs.generation.and_then(|_| generating(t, &eff, token));
-    for said in generated.into_iter().chain(commitments(t, &eff, token)) {
+    for said in generated.into_iter().chain(commitments(t, mode, &eff, token)) {
         match said {
             Ok(refusal) => out.refusals.push(Refusal::new(Rule::Capability, unsupported(refusal))),
             Err(undecided) => out.defer(Rule::Capability, undecided),
         }
     }
     Ok(())
-}
-
-/// Returns the capability of proving possession of the private key of `t` in the way that its
-/// spec binds the key (`plan::expected_binding`). Returns `None` when that binding is not a proof.
-fn proof(t: &Target) -> Option<Capability> {
-    proof_capability(t.object.cfg(), cakeys_core::plan::expected_binding(t)?)
 }
 
 /// Returns what a capability row of `object` is about: the object's curve, or else its modulus
@@ -559,10 +573,10 @@ fn generating(t: &Target, eff: &Effective, token: &str) -> Option<std::result::R
 /// and a commitment that the profile measured is not decided at this key length. `None` means
 /// that a commitment is a yes, that there are no commitments, or that the undecided commitments
 /// were never measured, so that the advertised mechanism list decides them.
-fn commitments(t: &Target, eff: &Effective, token: &str) -> Option<std::result::Result<String, String>> {
+fn commitments(t: &Target, mode: Mode, eff: &Effective, token: &str) -> Option<std::result::Result<String, String>> {
     let kt = t.object.key_type().filter(|_| t.object.class() == Class::SecretKey)?;
     let bytes = t.object.cfg().value_len.or_else(|| kt.fixed_value_len()).and_then(|b| u32::try_from(b).ok());
-    let verdicts: Vec<(&str, Verdict)> = declared_commits(t)
+    let verdicts: Vec<(&str, Verdict)> = super::wanted_commits(t, mode)
         .iter()
         .map(|c| {
             let kind = c.profile_kind();

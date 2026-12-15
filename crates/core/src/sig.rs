@@ -84,7 +84,7 @@ pub enum Encoding {
 /// the low `s`, so the signature is normalized first.
 #[must_use]
 pub fn ecdsa(spki: &[u8], msg: &[u8], sig: &[u8], encoding: Encoding, hash: Option<HashAlg>) -> Verdict {
-    ecdsa_over(spki, sig, encoding, |own| digest(hash.unwrap_or(own), msg))
+    ecdsa_over(spki, sig, encoding, |own| std::borrow::Cow::Owned(digest(hash.unwrap_or(own), msg)))
 }
 
 /// Verifies an ECDSA signature over `digest`, which the caller computed with a hash that
@@ -92,16 +92,21 @@ pub fn ecdsa(spki: &[u8], msg: &[u8], sig: &[u8], encoding: Encoding, hash: Opti
 /// a mechanism that is not listed is added only after a signature that verified.
 #[must_use]
 pub fn ecdsa_prehash(spki: &[u8], digest: &[u8], sig: &[u8], encoding: Encoding) -> Verdict {
-    ecdsa_over(spki, sig, encoding, |_| digest.to_vec())
+    ecdsa_over(spki, sig, encoding, |_| std::borrow::Cow::Borrowed(digest))
 }
 
 /// Works as [`ecdsa()`], with the digest that the closure `digest` computes from the curve's own
 /// hash. [`HashAlg::for_curve`] names that hash, which is the hash that the token was asked to sign
 /// with. Only the `RustCrypto` type differs between the curves here.
-fn ecdsa_over(spki: &[u8], sig: &[u8], encoding: Encoding, digest: impl FnOnce(HashAlg) -> Vec<u8>) -> Verdict {
+fn ecdsa_over<'a>(
+    spki: &[u8],
+    sig: &[u8],
+    encoding: Encoding,
+    digest: impl FnOnce(HashAlg) -> std::borrow::Cow<'a, [u8]>,
+) -> Verdict {
     macro_rules! curve {
         ($curve:ty, $own:expr, $info:expr) => {{
-            let k = match p256::elliptic_curve::PublicKey::<$curve>::try_from($info) {
+            let k = match elliptic_curve::PublicKey::<$curve>::try_from($info) {
                 Ok(k) => k,
                 Err(e) => return Some(Err(Refused::Key(e.to_string()))),
             };

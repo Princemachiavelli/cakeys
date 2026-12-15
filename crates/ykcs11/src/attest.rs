@@ -72,11 +72,17 @@ pub(crate) fn verify_piv_attestation(
     // extension that cakeys does not process, both are valid at `at`, and the device's key
     // signed the slot's certificate.
     let anchor = chain_to_anchor(&device, Start::Intermediate, anchors, pool, at, 3)?;
-    link(&slot, Start::EndEntity, &device, at).map_err(|e| {
-        KmError::Conflict(Reason::check(
+    link(&slot, Start::EndEntity, &device, at).map_err(|e| match e {
+        KmError::Unsupported(_) => e,
+        KmError::Conflict(ref m)
+            if matches!(m.check(), Some(Check::ChainValidity | Check::ChainCa | Check::ChainCriticalExtension)) =>
+        {
+            e
+        }
+        e => KmError::Conflict(Reason::check(
             Check::AttestPivSlotByDevice,
             format!("the slot attestation certificate does not link to the device attestation certificate: {e}"),
-        ))
+        )),
     })?;
     // The attested key is the certificate's subject key. It must be the material that the
     // identity is for. Otherwise the attestation attests a different key, which is a conflict

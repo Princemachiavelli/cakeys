@@ -5,10 +5,10 @@ use crate::config::ObjectCfg;
 use crate::error::{KmError, Reason, Result};
 use crate::types::KeyType;
 use der::{Decode, Encode, asn1::OctetStringRef};
-use pkcs8::{DecodePublicKey, EncodePublicKey};
+use pkcs8::EncodePublicKey;
 
-type Bp256 = p256::elliptic_curve::PublicKey<bp256::BrainpoolP256r1>;
-type Bp384 = p256::elliptic_curve::PublicKey<bp384::BrainpoolP384r1>;
+type Bp256 = elliptic_curve::PublicKey<bp256::BrainpoolP256r1>;
+type Bp384 = elliptic_curve::PublicKey<bp384::BrainpoolP384r1>;
 
 /// The named curves for `CKK_EC` and `CKK_EC_EDWARDS`: the curves of `cakeys_names::Curve` for
 /// which core has a key type (`in_core`). The table of `cakeys_names::Curve` gives each curve its
@@ -193,25 +193,24 @@ impl KeyAlg {
 
     fn of(alg: &pkcs8::AlgorithmIdentifierRef<'_>) -> Result<KeyAlg> {
         let unread = |what: String| KmError::Unsupported(format!("{what}, which cakeys does not read").into());
+        let curve_of_oid = |oid: pkcs8::ObjectIdentifier| {
+            Curve::ALL.iter().copied().find(|c| c.params().get(2..) == Some(oid.as_bytes()))
+        };
         if alg.oid == RSA_ENCRYPTION {
             return Ok(KeyAlg::Rsa);
         }
         if alg.oid == EC_PUBLIC_KEY {
-            let params = alg.parameters.and_then(|p| p.to_der().ok());
-            return params
-                .as_deref()
-                .and_then(Curve::from_params)
+            return alg
+                .parameters_oid()
+                .ok()
+                .and_then(curve_of_oid)
                 .filter(|c| !c.edwards())
                 .map(KeyAlg::Ec)
                 .ok_or_else(|| unread("an EC key on another curve".into()));
         }
         // The algorithm OID of an Edwards key is the OID of its curve (RFC 8410), which is the
         // value that `Curve::params` holds.
-        alg.oid
-            .to_der()
-            .ok()
-            .as_deref()
-            .and_then(Curve::from_params)
+        curve_of_oid(alg.oid)
             .filter(|c| c.edwards())
             .map(KeyAlg::Ec)
             .ok_or_else(|| unread(format!("a key of algorithm {}", alg.oid)))
@@ -238,7 +237,10 @@ impl Curve {
 
     fn spki_from_raw(self, point: &[u8]) -> Result<Vec<u8>> {
         let bad = |e: &dyn std::fmt::Display| {
-            KmError::Conflict(Reason::check(Check::PublicKeyType, format!("CKA_EC_POINT is not a {self:?} point: {e}")))
+            KmError::Conflict(Reason::check(
+                Check::PublicKeyType,
+                format!("CKA_EC_POINT is not a {} point: {e}", self.display()),
+            ))
         };
         match self {
             Curve::P256 => encode(&p256::PublicKey::from_sec1_bytes(point).map_err(|e| bad(&e))?),
@@ -265,7 +267,7 @@ impl Curve {
 /// does not hash ([`KeyAlg::of_spki`]), or for an SPKI that the parser of its algorithm refuses.
 /// The error names the parser's reason.
 pub fn spki_canonical(spki: &[u8]) -> Result<Vec<u8>> {
-    let alg = KeyAlg::of_spki(spki)?;
+    let (alg, info) = KeyAlg::read_spki(spki)?;
     let bad = |e: &dyn std::fmt::Display| {
         let what = match alg {
             KeyAlg::Ec(c) => c.display(),
@@ -274,19 +276,15 @@ pub fn spki_canonical(spki: &[u8]) -> Result<Vec<u8>> {
         KmError::Unsupported(format!("SPKI of a {what} key: {e}").into())
     };
     match alg {
-        KeyAlg::Ec(Curve::P256) => encode(&p256::PublicKey::from_public_key_der(spki).map_err(|e| bad(&e))?),
-        KeyAlg::Ec(Curve::P384) => encode(&p384::PublicKey::from_public_key_der(spki).map_err(|e| bad(&e))?),
-        KeyAlg::Ec(Curve::P521) => encode(&p521::PublicKey::from_public_key_der(spki).map_err(|e| bad(&e))?),
-        KeyAlg::Ec(Curve::Secp256k1) => encode(&k256::PublicKey::from_public_key_der(spki).map_err(|e| bad(&e))?),
-        KeyAlg::Ec(Curve::BrainpoolP256r1) => encode(&Bp256::from_public_key_der(spki).map_err(|e| bad(&e))?),
-        KeyAlg::Ec(Curve::BrainpoolP384r1) => encode(&Bp384::from_public_key_der(spki).map_err(|e| bad(&e))?),
-        KeyAlg::Ec(Curve::Ed25519) => {
-            encode(&ed25519_dalek::VerifyingKey::from_public_key_der(spki).map_err(|e| bad(&e))?)
-        }
-        KeyAlg::Ec(Curve::Ed448) => {
-            encode(&ed448::pkcs8::PublicKeyBytes::from_public_key_der(spki).map_err(|e| bad(&e))?)
-        }
-        KeyAlg::Rsa => encode(&rsa_of_spki(spki).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::P256) => encode(&p256::PublicKey::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::P384) => encode(&p384::PublicKey::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::P521) => encode(&p521::PublicKey::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::Secp256k1) => encode(&k256::PublicKey::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::BrainpoolP256r1) => encode(&Bp256::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::BrainpoolP384r1) => encode(&Bp384::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::Ed25519) => encode(&ed25519_dalek::VerifyingKey::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Ec(Curve::Ed448) => encode(&ed448::pkcs8::PublicKeyBytes::try_from(info).map_err(|e| bad(&e))?),
+        KeyAlg::Rsa => encode(&rsa_of_spki_ref(&info).map_err(|e| bad(&e))?),
     }
 }
 
@@ -299,6 +297,13 @@ pub fn spki_canonical(spki: &[u8]) -> Result<Vec<u8>> {
 /// Returns the reason when the bytes are not an SPKI that holds an RSA key.
 pub fn rsa_of_spki(spki: &[u8]) -> std::result::Result<rsa::PublicKey, String> {
     let info = pkcs8::spki::SubjectPublicKeyInfoRef::from_der(spki).map_err(|e| e.to_string())?;
+    rsa_of_spki_ref(&info)
+}
+
+fn rsa_of_spki_ref(info: &pkcs8::SubjectPublicKeyInfoRef<'_>) -> std::result::Result<rsa::PublicKey, String> {
+    if info.algorithm.oid != RSA_ENCRYPTION {
+        return Err(format!("not an RSA SPKI ({})", info.algorithm.oid));
+    }
     let bits = info.subject_public_key.as_bytes().ok_or("the key's bits are not whole bytes")?;
     let key = rsa::pkcs1::RsaPublicKeyRef::from_der(bits).map_err(|e| e.to_string())?;
     rsa_key(key.modulus.as_bytes(), key.public_exponent.as_bytes()).map_err(str::to_owned)
@@ -326,11 +331,14 @@ fn rsa_key(modulus: &[u8], exponent: &[u8]) -> std::result::Result<rsa::PublicKe
     // The values are big-endian, so the last byte is the lowest byte. An empty value is zero,
     // which is even.
     let odd = |v: &[u8]| v.last().is_some_and(|b| b & 1 == 1);
-    let (n, e) = (rsa::BoxedUint::from_be_slice_vartime(modulus), rsa::BoxedUint::from_be_slice_vartime(exponent));
     if !odd(modulus) {
         return Err("the modulus is even");
     }
-    if !odd(exponent) || e < rsa::BoxedUint::from(3u64) {
+    if !odd(exponent) {
+        return Err("the exponent is even or below 3");
+    }
+    let (n, e) = (rsa::BoxedUint::from_be_slice_vartime(modulus), rsa::BoxedUint::from_be_slice_vartime(exponent));
+    if e < rsa::BoxedUint::from(3u64) {
         return Err("the exponent is even or below 3");
     }
     if e >= n {

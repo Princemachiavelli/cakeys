@@ -30,7 +30,12 @@ pub fn scheme_locked(t: &Target, lock: &Lock, s: Scheme, r: &Resolved) -> Result
             .realisation(t.spec_name, t.token_name)
             .and_then(|r| r.attestation.as_ref())
             .is_some_and(|a| Some(a.kind.as_str()) == s.attestation_kind());
-        (locked, r.attestation.as_ref().map(|a| a.id.to_string()))
+        let got = r
+            .attestation
+            .as_ref()
+            .filter(|a| Some(a.kind.as_str()) == s.attestation_kind())
+            .map(|a| a.id.to_string());
+        (locked, got)
     } else {
         (
             lock.objects.get(t.object_name).is_some_and(|o| o.ids.contains_key(s.name())),
@@ -60,7 +65,10 @@ pub fn scheme_locked(t: &Target, lock: &Lock, s: Scheme, r: &Resolved) -> Result
 pub fn requested_scheme(t: &Target, name: &str, on_token: Option<&[Scheme]>) -> Result<Scheme> {
     let scheme = Scheme::from_input(name);
     let attests = t.on_token.attestation && on_token.is_none();
-    let computes = on_token.map_or_else(|| t.schemes(), <[Scheme]>::to_vec);
+    let computes = match on_token {
+        Some(s) => std::borrow::Cow::Borrowed(s),
+        None => std::borrow::Cow::Owned(t.schemes()),
+    };
     match scheme {
         Some(s) if computes.contains(&s) || (attests && s.is_attestation()) => Ok(s),
         _ => Err(KmError::Unsupported(

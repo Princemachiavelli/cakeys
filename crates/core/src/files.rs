@@ -20,8 +20,6 @@ pub const PROVIDER: &str = "file";
 
 /// A file token with its directory resolved.
 pub struct FileToken {
-    /// The token's name in keys.toml.
-    pub name: String,
     /// The directory that holds the token's files.
     pub directory: PathBuf,
 }
@@ -39,7 +37,7 @@ impl FileToken {
         let directory = t.directory_path(name, &|var| std::env::var(var).ok())?.ok_or_else(|| {
             KmError::Unsupported(format!("token '{name}' is a PKCS#11 token, not a file token").into())
         })?;
-        Ok(FileToken { name: name.to_owned(), directory })
+        Ok(FileToken { directory })
     }
 
     /// The file of `t`'s pair on this token: its locator's file under the directory.
@@ -83,7 +81,7 @@ pub fn resolve(cfg: &Config, t: &Target, ft: &FileToken) -> Result<Option<Found>
     let path = ft.path(t);
     let what = format!("{t}: {}", path.display());
     let bytes = if private(cfg, t) {
-        crate::secret::read_file(&what, &path)?
+        crate::secret::read_file(&t.to_string(), &path)?
     } else {
         match std::fs::read(&path) {
             Ok(b) => Some(Zeroizing::new(b)),
@@ -130,6 +128,9 @@ fn material(t: &Target, bytes: &[u8]) -> Result<(Ids, Option<Zeroizing<Vec<u8>>>
         ids.insert(Scheme::Valuehash.into(), id::sri(bytes));
         return Ok((ids, Some(Zeroizing::new(bytes.to_vec()))));
     }
+    if !matches!(class, Class::Certificate | Class::PublicKey | Class::PrivateKey) {
+        return Err(KmError::Unsupported(format!("a {class} object has no file form").into()));
+    }
     let der = one_block(class, bytes)?;
     match class {
         Class::Certificate => {
@@ -145,7 +146,7 @@ fn material(t: &Target, bytes: &[u8]) -> Result<(Ids, Option<Zeroizing<Vec<u8>>>
             ids.insert(Scheme::Rfc7093m4.into(), id::sri(&spki));
             Ok((ids, None))
         }
-        _ => Err(KmError::Unsupported(format!("a {class} object has no file form").into())),
+        Class::Data | Class::SecretKey => Err(KmError::Unsupported(format!("a {class} object has no file form").into())),
     }
 }
 
@@ -154,7 +155,7 @@ fn label_of(class: Class) -> &'static str {
     match class {
         Class::Certificate => "CERTIFICATE",
         Class::PublicKey => "PUBLIC KEY",
-        _ => "PRIVATE KEY",
+        Class::PrivateKey | Class::SecretKey | Class::Data => "PRIVATE KEY",
     }
 }
 
@@ -166,9 +167,10 @@ fn one_block(class: Class, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let Some(text) = std::str::from_utf8(bytes).ok().filter(|t| t.contains("-----BEGIN ")) else {
         return Ok(Zeroizing::new(bytes.to_vec()));
     };
+    let bad = |e: String| KmError::Conflict(Reason::check(Check::ObjectType, format!("its PEM does not read: {e}")));
     let mut found = Vec::new();
-    for (got, der) in pem_blocks(text)? {
-        if let Some(how) = converted(&got) {
+    for (got, block) in crate::pem::blocks(text).map_err(bad)? {
+        if let Some(how) = converted(got) {
             return Err(KmError::Unsupported(
                 format!("it holds a {got} block, which cakeys does not read; {how}").into(),
             ));
@@ -180,7 +182,8 @@ fn one_block(class: Class, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
             )));
         }
         if got == label {
-            found.push(der);
+            let (_, der) = der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
+            found.push(Zeroizing::new(der));
         }
     }
     match found.len() {
@@ -202,17 +205,6 @@ fn converted(label: &str) -> Option<&'static str> {
         "OPENSSH PRIVATE KEY" => "write it as PKCS#8: ssh-keygen -p -m PKCS8 -f <file>",
         _ => return None,
     })
-}
-
-/// Splits PEM text into its blocks, each as its label and its DER.
-fn pem_blocks(text: &str) -> Result<Vec<(String, Zeroizing<Vec<u8>>)>> {
-    let bad = |e: String| KmError::Conflict(Reason::check(Check::ObjectType, format!("its PEM does not read: {e}")));
-    let mut out = Vec::new();
-    for (_, block) in crate::pem::blocks(text).map_err(bad)? {
-        let (got, der) = der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
-        out.push((got.to_owned(), Zeroizing::new(der)));
-    }
-    Ok(out)
 }
 
 /// What a run of a file token records about it: the locator's file as the URI, no session, and
@@ -370,7 +362,6 @@ mod tests {
         assert!(matches!(FileToken::open(&cfg, "missing"), Err(KmError::NotFound(_))));
         assert!(matches!(FileToken::open(&cfg, "p11"), Err(KmError::Unsupported(_))));
         let ft = FileToken::open(&cfg, "f").unwrap();
-        assert_eq!(ft.name, "f");
         assert_eq!(ft.directory, dir.path());
 
         let (pkcs8, spki) = p256_pair();
@@ -450,7 +441,7 @@ mod tests {
         assert_fires(&resolve(&cfg, &t_pubk, &ft).map(|_| ()), Check::PublicKeyType);
 
         // Private material is refused in /nix/store, while public material is allowed to be absent there.
-        let nix_ft = FileToken { name: "f".into(), directory: PathBuf::from("/nix/store/cakeys-test-absent") };
+        let nix_ft = FileToken { directory: PathBuf::from("/nix/store/cakeys-test-absent") };
         let t_sec = Target::new(&cfg, "secdata", "f").unwrap();
         assert!(matches!(resolve(&cfg, &t_sec, &nix_ft), Err(KmError::Validation(_))));
         assert!(resolve(&cfg, &t_pub, &nix_ft).unwrap().is_none());

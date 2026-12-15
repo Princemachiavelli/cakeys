@@ -27,15 +27,16 @@ pub fn read(what: &str, var: Option<&str>, path: Option<&Path>) -> Result<Option
     if let Some(why) = crate::config::secret_in_store(&format_args!("{what} file"), path) {
         return Err(KmError::Validation(why.into()));
     }
-    let text = Zeroizing::new(
+    let mut text = Zeroizing::new(
         std::fs::read_to_string(path)
             .map_err(|e| KmError::Unavailable(format!("{what} file {}: {e}", path.display()).into()))?,
     );
-    let line = text.trim_end_matches(['\n', '\r']);
-    if line.contains(['\n', '\r']) {
+    let len = text.trim_end_matches(['\n', '\r']).len();
+    text.truncate(len);
+    if text.contains(['\n', '\r']) {
         return Err(KmError::Validation(format!("{what} file {} holds more than one line", path.display()).into()));
     }
-    Ok(Some(Zeroizing::new(line.to_owned())))
+    Ok(Some(text))
 }
 
 /// Reads the file `path` that holds the private material `what` as it is (a file token's private

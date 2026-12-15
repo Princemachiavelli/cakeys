@@ -57,7 +57,7 @@ pub(crate) struct Parent {
     /// The parent's persistent TPM handle.
     pub(crate) handle: u32,
     /// The parent's auth value (`pobjects.objauth`).
-    pub(crate) auth: Vec<u8>,
+    pub(crate) auth: zeroize::Zeroizing<Vec<u8>>,
 }
 
 /// The token's user seal object (`sealobjects`).
@@ -126,6 +126,7 @@ impl Store {
         // new empty store that the module might use later.
         let db = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e| KmError::Unavailable(format!("opening tpm2-pkcs11 store {}: {e}", path.display()).into()))?;
+        let _ = db.busy_timeout(std::time::Duration::from_secs(5));
         // `sealobjects.tokid` and `tobjects.tokid` reference `tokens.id` (db.c schema), not the
         // primary `tokens.pid` that several tokens may share.
         // The query selects every token with the label. The module tells two tokens with the
@@ -223,7 +224,7 @@ impl Store {
                 t.class == class
                     && t.priv_blob.is_some()
                     && t.cka_id.as_deref() == Some(cka_id)
-                    && label.is_none_or(|l| t.cka_label.as_deref() == Some(l))
+                    && label.is_none_or(|l| t.cka_label.as_deref().unwrap_or_default() == l)
             })
             .collect();
         match (matches.len(), self.refused.first()) {
@@ -299,9 +300,9 @@ pub(crate) fn parse_parent(config: &str, objauth: &str) -> Result<Parent> {
         _ => return Err(bad("esys-tr is not a key resource")),
     }
     if !(0x8100_0000..=0x81FF_FFFF).contains(&handle) {
-        return Err(bad(&format!("esys-tr names handle {handle:#10x}, not a persistent object")));
+        return Err(bad(&format!("esys-tr names handle {handle:#010x}, not a persistent object")));
     }
-    Ok(Parent { handle, auth: objauth.as_bytes().to_vec() })
+    Ok(Parent { handle, auth: zeroize::Zeroizing::new(objauth.as_bytes().to_vec()) })
 }
 
 /// The attribute map of a row. The module can write an attribute twice (observed for
@@ -438,7 +439,7 @@ mod tests {
     fn one_unreadable_row_refuses_no_other() {
         let bad = parse_tobject("!!map {").err().unwrap();
         let store = |rows: Vec<TObject>| Store {
-            parent: Parent { handle: 0x8100_0001, auth: Vec::new() },
+            parent: Parent { handle: 0x8100_0001, auth: Vec::new().into() },
             seal: Seal { pub_blob: Vec::new(), priv_blob: Vec::new(), auth_salt: String::new() },
             tobjects: rows,
             refused: vec![KmError::Unavailable(bad.to_string().into())],
@@ -483,7 +484,7 @@ mod tests {
     #[test]
     fn the_row_to_certify_is_found_or_named() {
         let store = Store {
-            parent: Parent { handle: 0x8100_0001, auth: Vec::new() },
+            parent: Parent { handle: 0x8100_0001, auth: Vec::new().into() },
             seal: Seal { pub_blob: Vec::new(), priv_blob: Vec::new(), auth_salt: String::new() },
             tobjects: vec![private_row(b"k1"), private_row(b"k2")],
             refused: Vec::new(),

@@ -400,16 +400,16 @@ fn seen(x: Option<&String>) -> String {
 ///
 /// An error when `pinned` names a profile that the set does not have.
 fn module_candidates<'a>(set: &'a Set, family: &str, pinned: Option<&str>) -> Result<Vec<&'a Profile>, String> {
-    if let Some(p) = pinned
-        && !set.all().iter().any(|q| q.mode == Mode::Observed && q.profile == p)
-    {
-        return Err(format!("moduleProfile '{p}' is not a loaded module profile"));
+    if let Some(p) = pinned {
+        match set.all().iter().find(|q| q.mode == Mode::Observed && q.profile == p) {
+            None => return Err(format!("moduleProfile '{p}' is not a loaded module profile")),
+            Some(q) if q.family() != family => {
+                return Err(format!("moduleProfile '{p}' does not belong to provider family '{family}'"));
+            }
+            Some(q) => return Ok(vec![q]),
+        }
     }
-    Ok(set
-        .all()
-        .iter()
-        .filter(|p| p.mode == Mode::Observed && p.family() == family && pinned.is_none_or(|n| p.profile == n))
-        .collect())
+    Ok(set.all().iter().filter(|p| p.mode == Mode::Observed && p.family() == family).collect())
 }
 
 /// Chooses the module profile among a family's `candidates`. Returns the chosen profile, the
@@ -427,7 +427,9 @@ fn choose<'a>(
     token: Option<&TokenInfo>,
 ) -> Option<(&'a Profile, Vec<&'a Profile>, bool)> {
     let fit = |p: &Profile| Fit::of(p, module, token);
-    let named_hardware = |p: &Profile| layers.iter().any(|l| p.profile.ends_with(&format!("+{}", l.profile)));
+    let named_hardware = |p: &Profile| {
+        p.profile.rsplit_once('+').is_some_and(|(_, hw)| layers.iter().any(|l| l.profile == hw))
+    };
     match candidates {
         [] => None,
         [p] => Some((*p, vec![*p], false)),

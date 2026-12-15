@@ -3,6 +3,7 @@
 
 mod plan;
 
+pub(crate) use plan::proof_mechanisms;
 pub use plan::{
     Derived, Fallback, OAEP, ProofSide, derive_any, digest_info, is_policy_default, oaep_of, oaep_params,
     proof_refusal, show, template_refusal,
@@ -153,7 +154,9 @@ impl Token {
             )
         })?;
         self.session.sign_init(mech, h).map_err(&refused)?;
-        if let Err(e) = self.session.login(UserType::ContextSpecific, Some(&AuthPin::new(pin.to_owned().into()))) {
+        if let Err(e) =
+            self.session.login(UserType::ContextSpecific, Some(&AuthPin::new(Box::<str>::from(pin.as_str()))))
+        {
             // `C_SignFinal` always ends the operation, so the session stays usable for the next
             // proof.
             let _ = self.session.sign_final();
@@ -207,8 +210,9 @@ impl Token {
         let tag = match session.sign(&Mechanism::Sha256Hmac, derived.handle(), msg) {
             Ok(tag) => tag,
             // The module does not compute a MAC with a sealed secret (tpm2-pkcs11 [run]). No
-            // operation began, so the extractable form is tried, as for a refused derivation.
-            Err(e @ CkError::Pkcs11(_, cryptoki::context::Function::SignInit)) => {
+            // operation began, so the extractable form is tried, as for a refused derivation,
+            // unless the device or session itself failed.
+            Err(e @ CkError::Pkcs11(_, cryptoki::context::Function::SignInit)) if !super::device_failed(&e) => {
                 drop(derived);
                 return extractable_after(format!("C_SignInit with the sealed secret: {e}"));
             }

@@ -94,12 +94,15 @@ impl Token {
         if self.logged_in {
             self.session.logout().map_err(ck("C_Logout"))?;
         }
-        let out = match self.session.login(UserType::So, Some(&AuthPin::new(so.as_str().to_owned().into()))) {
+        let mut so_logout_failed = false;
+        let out = match self.session.login(UserType::So, Some(&AuthPin::new(Box::<str>::from(so.as_str())))) {
             Ok(()) => {
                 self.in_so.store(true, Ordering::Relaxed);
+                let guard = InSoGuard(&self.in_so);
                 let out = logged_in_as(&self.session, UserType::So, &self.name).and_then(|()| step());
-                self.in_so.store(false, Ordering::Relaxed);
+                drop(guard);
                 let logout = self.session.logout().map_err(ck("C_Logout (SO)"));
+                so_logout_failed = logout.is_err();
                 so_outcome(what, &self.name, out, logout)
             }
             Err(e) => Err({
@@ -117,12 +120,12 @@ impl Token {
             }),
         };
         drop(so);
-        if !self.logged_in {
+        if !self.logged_in || so_logout_failed {
             return out;
         }
         let back = match self.pin.as_deref() {
             None => Err(KmError::Unavailable("no user PIN to log back in with".into())),
-            Some(pin) => match self.session.login(UserType::User, Some(&AuthPin::new(pin.to_owned().into()))) {
+            Some(pin) => match self.session.login(UserType::User, Some(&AuthPin::new(Box::<str>::from(pin.as_str())))) {
                 Ok(()) | Err(CkError::Pkcs11(RvError::UserAlreadyLoggedIn, _)) => {
                     logged_in_as(&self.session, UserType::User, &self.name)
                 }
@@ -131,6 +134,14 @@ impl Token {
             },
         };
         so_outcome(what, &self.name, out, back)
+    }
+}
+
+struct InSoGuard<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl Drop for InSoGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -249,7 +260,7 @@ pub(super) fn session(
     if let Some(pin) = pin.as_deref() {
         pins.user.guard(name, "user")?;
         let mut logins = logins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        match session.login(UserType::User, Some(&AuthPin::new(pin.to_owned().into()))) {
+        match session.login(UserType::User, Some(&AuthPin::new(Box::<str>::from(pin.as_str())))) {
             Ok(()) => {
                 logins.insert(slot.id(), Zeroizing::new(pin.to_owned()));
             }

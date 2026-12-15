@@ -153,7 +153,7 @@ pub fn generation_public(
             t.extend([Attribute::ModulusBits(bits.into()), Attribute::PublicExponent(vec![1, 0, 1])]);
         }
         KeyType::EC | KeyType::EC_EDWARDS => {
-            let Some(curve) = on.object.curve() else { return Ok(None) };
+            let curve = on.object.curve().ok_or_else(|| KmError::Validation("EC keys need curve".into()))?;
             t.push(Attribute::EcParams(ec_params.unwrap_or(curve.params()).to_vec()));
         }
         _ => return Ok(None),

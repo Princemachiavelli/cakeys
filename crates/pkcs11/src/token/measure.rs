@@ -55,10 +55,11 @@ impl Token {
     /// claim of the module, and it is never treated as evidence.
     #[must_use]
     pub fn mechanism_infos(&self) -> BTreeMap<String, MechanismInfo> {
+        let namer = super::policy::mechanism_namer();
         let mut seen = std::collections::BTreeSet::new();
         let mut infos = BTreeMap::new();
         for m in &self.listed {
-            let name = m.to_string();
+            let name = namer(*m);
             if !seen.insert(name.clone()) {
                 continue;
             }

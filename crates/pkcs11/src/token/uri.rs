@@ -1,8 +1,6 @@
 //! RFC 7512 URIs, and the locator attributes from which they are built.
 
-use super::{
-    Attribute, KmError, Locator, ObjectCfg, ObjectClass, Result, Token, TokenCfg, Zeroizing, class_of, read_pin,
-};
+use super::{Attribute, KmError, Locator, ObjectCfg, Result, Token, TokenCfg, Zeroizing, read_pin};
 
 impl Token {
     /// Returns the RFC 7512 URI of the object that consumers use. For a key that was adopted
@@ -10,12 +8,13 @@ impl Token {
     /// through the public half.
     #[must_use]
     pub fn uri(&self, object: &ObjectCfg, loc: &Locator) -> String {
-        let kind = match class_of(object) {
-            c if c == ObjectClass::PRIVATE_KEY => "private",
-            c if c == ObjectClass::PUBLIC_KEY => "public",
-            c if c == ObjectClass::CERTIFICATE => "cert",
-            c if c == ObjectClass::DATA => "data",
-            _ => "secret-key",
+        use cakeys_core::types::ObjectClass as Class;
+        let kind = match object.class {
+            Class::PrivateKey => "private",
+            Class::PublicKey => "public",
+            Class::Certificate => "cert",
+            Class::Data => "data",
+            Class::SecretKey => "secret-key",
         };
         locator_uri(
             self.label.as_bytes(),
@@ -182,29 +181,15 @@ pub fn locator_attrs(loc: &Locator) -> Vec<Attribute> {
 }
 
 /// Percent-encodes the value of a path attribute (`token=`, `serial=`, `object=`). Unreserved
-/// characters stay as they are, and every other byte is escaped. `/` is escaped too, because
-/// RFC 7512 §2.3 leaves it out of `pk11-pchar`.
-fn pct(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|&b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
-/// Percent-encodes the value of a query attribute and appends it to `out` without making its own
-/// copy, because a PIN goes through this function. It works as [`pct`], but it also keeps `/`
-/// and `:` (RFC 7512 `pk11-qchar`), so that a path or `file:` stays readable as written. `&`,
-/// `;` and `?` are always escaped.
-fn qpct_into(out: &mut String, bytes: &[u8]) {
+/// Percent-encodes `bytes` into `out` (RFC 7512). With `query == true`, also keeps `/` and `:`
+/// (`pk11-qchar`) so paths and `file:` stay readable; otherwise escapes everything outside
+/// `pk11-pchar` unreserved characters.
+fn pct_into(out: &mut String, bytes: &[u8], query: bool) {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     for &b in bytes {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' | b':' => {
-                out.push(char::from(b));
-            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(char::from(b)),
+            b'/' | b':' if query => out.push(char::from(b)),
             _ => {
                 out.push('%');
                 out.push(char::from(HEX[usize::from(b >> 4)]));
@@ -212,6 +197,19 @@ fn qpct_into(out: &mut String, bytes: &[u8]) {
             }
         }
     }
+}
+
+/// Percent-encodes a PKCS#11 URI path value.
+fn pct(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    pct_into(&mut out, bytes, false);
+    out
+}
+
+/// Percent-encodes the value of a query attribute and appends it to `out` without making its own
+/// copy, because a PIN goes through this function.
+fn qpct_into(out: &mut String, bytes: &[u8]) {
+    pct_into(out, bytes, true);
 }
 
 #[expect(clippy::format_collect, reason = "the hex builder reads best as map-format-collect")]

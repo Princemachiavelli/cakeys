@@ -134,7 +134,9 @@ impl Registry {
         // A code family resolves only to its code. When the code is absent, the selection is
         // refused. When the code is present but declines the module, the module does not belong
         // to that family, whatever its manufacturer.
-        if let Some(family) = families.iter().find(|f| CODE_FAMILIES.contains(f) && !self.names().contains(f)) {
+        if let Some(family) =
+            families.iter().find(|f| CODE_FAMILIES.contains(f) && !self.providers.iter().any(|p| p.name() == **f))
+        {
             return Err(unlinked(family));
         }
         families.retain(|f| !CODE_FAMILIES.contains(f));
