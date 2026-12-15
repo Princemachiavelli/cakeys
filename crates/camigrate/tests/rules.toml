@@ -20,7 +20,7 @@ not-met = "camigrate generates nothing: a move creates what it imports"
 tests = ["crates/camigrate/src/tokens.rs a_plan_asks_the_providers_what_the_move_sends"]
 
 [capability]
-tests = ["crates/camigrate/tests/dry_run.rs export_plans_follow_each_sides_capabilities"]
+tests = ["crates/camigrate/tests/moves.rs export_plans_follow_each_sides_capabilities"]
 
 [locator-free]
 tests = [

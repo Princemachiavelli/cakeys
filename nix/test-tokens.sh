@@ -104,7 +104,7 @@ esac
 # p11-kit forwards the SoftHSM token, so only with the token templates. ($tokens is an absolute
 # path, so the pattern tests whether it is set, not its text.)
 case ${tokens:+tokens}/$suite/$test in
-tokens/p11kit/* | tokens/reference/* | tokens/references/* | tokens/dry_run/export_plans_follow_each_sides_capabilities | tokens/dry_run/public_moves_do_what_the_plan_says | tokens/dry_run/sealed_moves_do_what_the_plan_says | tokens/dry_run/host_moves_do_what_the_plan_says | tokens/dry_run/unnamed)
+tokens/p11kit/* | tokens/reference/* | tokens/references/* | tokens/moves/*)
   SOFTHSM_MODULE=$CAKEYS_TEST_MODULE bash "$CAKEYS_P11KIT_ENV_SH" up "$D/p11"
   # shellcheck source=/dev/null
   . "$D/p11/env"
@@ -115,7 +115,7 @@ esac
 # nix/crane-mutants.nix). Under cargo test, which passes no test name, the library's tests share
 # one, one at a time.
 case $suite/$test in
-tpm2/* | references/* | dry_run/export_plans_follow_each_sides_capabilities | dry_run/public_moves_do_what_the_plan_says | dry_run/sealed_moves_do_what_the_plan_says | dry_run/host_moves_do_what_the_plan_says | dry_run/unnamed | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
+tpm2/* | references/* | moves/* | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)
   if [ -n "${CAKEYS_TPM_MODULE:-}" ]; then
     case $suite/$test in
     tpm2/tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire | tpm2/unnamed)
