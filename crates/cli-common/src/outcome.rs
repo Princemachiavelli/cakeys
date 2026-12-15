@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The row of one pair, with the verb's own fields `X` after the row's fields. The process exit
-/// code follows from the rows. It is 22 if the lock was written, even if a pair failed after the
-/// write, and in that case the failed pair's row holds the failure's code. Otherwise, it is 0, the
-/// code of the one failure, or 20 for several failures ([`refused`]).
+/// code follows from the rows. It is 22 (`LOCK_WRITTEN`) if the lock was written and all pairs
+/// passed, or 24 (`LOCK_PARTIAL`) if a later pair failed after a write (in that case the failed
+/// pair's row holds the failure's code). A passing `--dry-run` exits 23 (`DRY_RUN_PASSED`).
+/// Otherwise, it is 0, the code of the one failure, or 20 for several failures ([`refused`]).
 ///
 /// A verb whose rows have no fields of their own uses [`NoFields`], the default. A verb whose
 /// failed rows lack the fields that its passing rows hold uses an `Option`, which adds nothing to

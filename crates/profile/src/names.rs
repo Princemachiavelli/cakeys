@@ -55,7 +55,10 @@ macro_rules! named {
 
         impl From<String> for $ty {
             fn from(name: String) -> Self {
-                Self::from(name.as_str())
+                match name.as_str() {
+                    $($name => $ty::$variant,)*
+                    _ => $ty::Other(Unknown(name)),
+                }
             }
         }
 
@@ -153,6 +156,24 @@ named! {
         PopEcdh = "pop-ecdh",
         PopDecrypt = "pop-decrypt",
         PopUnwrap = "pop-unwrap",
+    }
+}
+
+impl KeyKind {
+    /// Returns whether keys of this kind have a free (caller-chosen) byte length rather than a
+    /// small fixed set of standard sizes (such as AES or Triple DES).
+    #[must_use]
+    pub(crate) fn has_free_length(&self) -> bool {
+        matches!(
+            self,
+            KeyKind::GenericSecret
+                | KeyKind::Hkdf
+                | KeyKind::Sha1Hmac
+                | KeyKind::Sha224Hmac
+                | KeyKind::Sha256Hmac
+                | KeyKind::Sha384Hmac
+                | KeyKind::Sha512Hmac
+        )
     }
 }
 

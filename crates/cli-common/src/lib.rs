@@ -46,17 +46,34 @@ pub fn default_registry() -> Registry {
 /// Returns `Validation` (17) for a directory that cannot be read, or for a file that the
 /// directory may not add.
 pub fn activate_profiles(cfg: &Config, replacing: Option<&Path>, notes: &mut Notes) -> Result<(), KmError> {
+    let env_dir = std::env::var_os("CAKEYS_PROFILE_DIR").filter(|v| !v.is_empty());
     let set = cakeys_profile::Set::activate_replacing(cfg.profile_dirs(), replacing).map_err(|e| {
-        let from = replacing.map(|d| format!(" (or --profiles {})", d.display())).unwrap_or_default();
-        KmError::Validation(format!("profileDirs{from}: {e}").into())
+        let mut sources = Vec::new();
+        if env_dir.is_some() {
+            sources.push("CAKEYS_PROFILE_DIR".to_owned());
+        }
+        if !cfg.profile_dirs().is_empty() {
+            sources.push("profileDirs".to_owned());
+        }
+        if let Some(d) = replacing {
+            sources.push(format!("--profiles {}", d.display()));
+        }
+        let label = if sources.is_empty() { "profiles".to_owned() } else { sources.join(" / ") };
+        KmError::Validation(format!("{label}: {e}").into())
     })?;
-    if cfg.profile_dirs().is_empty() {
+    if cfg.profile_dirs().is_empty() && env_dir.is_none() {
         return Ok(());
     }
     let added: Vec<&str> = set.added().iter().map(|p| p.profile.as_str()).collect();
+    let dirs: Vec<String> = env_dir
+        .iter()
+        .map(|d| Path::new(d).display().to_string())
+        .chain(cfg.profile_dirs().iter().map(|d| d.display().to_string()))
+        .collect();
     notes.say(format!(
-        "profiles added from profileDirs ({}): {}",
-        cfg.profile_dirs().iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", "),
+        "profiles added from {} ({}): {}",
+        if cfg.profile_dirs().is_empty() { "CAKEYS_PROFILE_DIR" } else { "profileDirs" },
+        dirs.join(", "),
         if added.is_empty() { "none".to_owned() } else { added.join(", ") }
     ));
     Ok(())
@@ -335,7 +352,7 @@ pub fn read_lock(
     writes: bool,
     instead: &str,
 ) -> anyhow::Result<(Lock, Option<UpdateGuard>)> {
-    if !new_lock && !path.exists() {
+    if !new_lock && matches!(path.try_exists(), Ok(false)) {
         return Err(KmError::Validation(
             format!("no lock at {}: check --lock, or pass --new-lock to start one there", path.display()).into(),
         )
@@ -357,7 +374,7 @@ pub fn read_lock(
 /// that a row says which rule ended the pair ([`Outcome::rule`]).
 #[must_use]
 pub fn lock_rule(e: KmError) -> KmError {
-    if e.exit_code() == 21 { e.with_rule(cakeys_pkcs11::ops::Rule::LockWritable) } else { e }
+    if matches!(e, KmError::LockUnwritable(_)) { e.with_rule(cakeys_pkcs11::ops::Rule::LockWritable) } else { e }
 }
 
 /// Saves `lock` to `path` if the verb `changed` it. Returns whether it wrote the lock, which the

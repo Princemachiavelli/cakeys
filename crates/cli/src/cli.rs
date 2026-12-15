@@ -71,8 +71,8 @@ pub(crate) enum Cmd {
         at: Addresses,
         /// Print what would be done and why, as JSON, and write nothing.
         ///
-        /// Each pair would be created, verified, skipped or refused. The tokens are opened
-        /// read-only. Exit 15 when a pair is refused (0 with --skip-unsupported).
+        /// Each pair would be created, verified, skipped or refused. Exit 23 when the dry run
+        /// passes, or the refusal's exit code (15, 20, etc.) when a pair is refused.
         #[arg(long)]
         dry_run: bool,
         /// Create the pairs that the profiles allow, and warn about the pairs that they refuse,
@@ -243,8 +243,9 @@ impl Addresses {
         // error that `Config::address` gives for it, as the pair of that spec alone would.
         if let Some(s) = self.spec.iter().find(|s| !units.iter().any(|(_, u)| *u == Some(s.as_str()))) {
             let Some(c) = cfg.specs().get(s.as_str()) else {
-                cfg.address(None, Some(s), self.token.as_deref())?;
-                return Err(KmError::Validation(format!("unknown spec '{s}'").into()));
+                return Err(cfg
+                    .address(None, Some(s), self.token.as_deref())
+                    .expect_err("unknown spec must fail address resolution"));
             };
             let named: Vec<String> = self.objects.iter().map(|o| format!("'{o}'")).collect();
             return Err(KmError::Validation(

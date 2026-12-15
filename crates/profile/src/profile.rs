@@ -509,11 +509,12 @@ impl Profile {
                 out.push(format!("[untested] {c}: also a row"));
             }
         }
+        let advertised: std::collections::BTreeSet<&str> = self.advertise.iter().map(String::as_str).collect();
         for (name, u) in &self.untested.mechanisms {
             if u.why.undecided() {
                 out.push(format!("[untested] {name}: {} names a capability, and this is none", u.why.name()));
             }
-            if !self.advertise.contains(name) {
+            if !advertised.contains(name.as_str()) {
                 out.push(format!("[untested] {name}: the module does not advertise it"));
             }
             if self.subtract.mechanisms.contains(name) {
@@ -676,12 +677,17 @@ impl Profile {
         self.any_of(|c| matches!(c, Capability::Create { class, .. } if class == "CKO_PUBLIC_KEY"))
     }
 
-    /// Returns whether any row that `matching` selects answers yes, or `None` when `matching`
-    /// selects no row.
+    /// Returns whether any row that `matching` selects answers yes, or `Some(false)` when every
+    /// matching entry is no or `[untested]` (undecided), or `None` when nothing matches.
     fn any_of(&self, matching: impl Fn(&Capability) -> bool) -> Option<bool> {
-        let mut rows = self.capabilities.iter().filter(|(c, _)| matching(c)).peekable();
-        rows.peek()?;
-        Some(rows.any(|(_, r)| r.answer.yes()))
+        let mut saw = false;
+        for (c, r) in self.capabilities.iter().filter(|(c, _)| matching(c)) {
+            saw = true;
+            if self.unknown(c).is_none() && r.answer.yes() {
+                return Some(true);
+            }
+        }
+        if saw || self.untested.capabilities.keys().any(&matching) { Some(false) } else { None }
     }
 
     /// Returns the key types for which the profile records anything about generation. These are
@@ -754,8 +760,7 @@ impl Profile {
 
     /// Records what the probe saw `key_type` generate. Each curve or size becomes a row, with
     /// `via = "by-name"` for the curves that generate only by name, and the reported range is
-    /// stored separately. `notes` gives a row its evidence, keyed by the curve or by
-    /// `"<key type> at <bits>"`. A size or curve that generated gets `by = "host"`, because the
+    /// stored separately. A size or curve that generated gets `by = "host"`, because the
     /// host found the key pair under the locator that it asked for. A refused size or curve gets
     /// `by = "module"`. The probe puts nothing else in `row`.
     pub fn set_generation(&mut self, key_type: &str, row: &GenerateRow) {

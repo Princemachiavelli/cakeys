@@ -122,9 +122,10 @@ impl Run<'_> {
                 print(&r)
             }
             Cmd::Lock { at, dry_run } => {
+                let pairs = at.pairs(&self.opener.cfg)?;
                 let write = if *dry_run { LockWrite::Compare } else { LockWrite::Record };
                 let mut locked = Vec::new();
-                let result = self.each(at, &mut locked, notes, |opener, lock, t, notes| {
+                let result = self.each(&pairs, &mut locked, notes, |opener, lock, t, notes| {
                     // `lock` never creates an object. It opens the token read-write where the
                     // token allows it, because a wrap-rebind copy or a proof creates session
                     // objects, and read-only on a write-protected token. A file token's file is
@@ -149,7 +150,8 @@ impl Run<'_> {
                 self.create(at, how, notes)
             }
             Cmd::Delete { at, if_match, dry_run } => {
-                if if_match.is_some() && at.pairs(&self.opener.cfg)?.len() > 1 {
+                let pairs = at.pairs(&self.opener.cfg)?;
+                if if_match.is_some() && pairs.len() > 1 {
                     return Err(KmError::Validation(
                         "--if-match is one object's identity: name one object, or leave it out to expect each \
                          one's locked identity"
@@ -159,7 +161,7 @@ impl Run<'_> {
                 }
                 let access = if *dry_run { Access::DryWrite } else { Access::Write };
                 let mut deleted = Vec::new();
-                let result = self.each(at, &mut deleted, notes, |opener, lock, t, notes| {
+                let result = self.each(&pairs, &mut deleted, notes, |opener, lock, t, notes| {
                     let tok = opener.open(t.token_name, access, notes)?;
                     let (outcome, changed) = ops::delete(t, &tok, lock, if_match.as_deref(), *dry_run, notes)?;
                     Ok((Outcome::passed(t.object_name, t.spec_name, t.token_name, outcome.name()), changed))
@@ -253,8 +255,7 @@ impl Run<'_> {
             }
         }
         if is_files(cfg, &token_name) {
-            let (spec, token) = (Some(spec_name.as_str()), Some(token_name.as_str()));
-            return self.check_file(reference, spec, token, format, uri_module || uri_pin.is_some(), notes);
+            return self.check_file(reference, &spec_name, &token_name, format, uri_module || uri_pin.is_some(), notes);
         }
         let pin = match uri_pin {
             None => None,
@@ -264,7 +265,6 @@ impl Run<'_> {
         // Pass the pair that was resolved above, so that `check_open` cannot choose another pair.
         let (spec, token) = (Some(spec_name.as_str()), Some(token_name.as_str()));
         let (r, tok) = ops::check_open(cfg, reference, spec, token, open, &self.lock, notes)?;
-        let uri = with_query(&r.uri, uri_module.then_some(tok.module.path.as_str()), pin.as_ref());
         if let Some((_, scheme)) = value_of {
             let t = Target::new(cfg, &r.spec, &r.token)?;
             let value = tok.value(t.object.cfg(), &t.on_token.locator)?;
@@ -281,6 +281,7 @@ impl Run<'_> {
             }
             return print_value(format, &value);
         }
+        let uri = with_query(&r.uri, uri_module.then_some(tok.module.path.as_str()), pin.as_ref());
         if !key_file {
             println!("{uri}");
             return Ok(());
@@ -306,17 +307,16 @@ impl Run<'_> {
     fn check_file(
         &self,
         reference: Option<&str>,
-        spec: Option<&str>,
-        token: Option<&str>,
+        spec: &str,
+        token: &str,
         format: Format,
         uri_query: bool,
         notes: &mut Notes,
     ) -> anyhow::Result<()> {
-        let name = token.unwrap_or_default();
         if format == Format::Pkcs11ProviderPem {
             return Err(KmError::Unsupported(
                 format!(
-                    "--format pkcs11-provider-pem names a PKCS#11 key, and '{name}' is a file token: check prints \
+                    "--format pkcs11-provider-pem names a PKCS#11 key, and '{token}' is a file token: check prints \
                      the key's file"
                 )
                 .into(),
@@ -326,15 +326,20 @@ impl Run<'_> {
         if uri_query {
             return Err(KmError::Validation(
                 format!(
-                    "'{name}' is a file token, and check prints its file, not a URI: --uri-module and --uri-pin \
+                    "'{token}' is a file token, and check prints its file, not a URI: --uri-module and --uri-pin \
                      do not apply"
                 )
                 .into(),
             )
             .into());
         }
-        let found = files::check(&self.opener.cfg, reference, spec, token, &self.lock, notes)?;
-        if let (Some(_), Some(value)) = (format.value_of(), &found.value) {
+        let found = files::check(&self.opener.cfg, reference, Some(spec), Some(token), &self.lock, notes)?;
+        if format.value_of().is_some() {
+            let value = found.value.as_deref().ok_or_else(|| {
+                KmError::Unsupported(
+                    format!("--format {}: file token object has no value bytes", format.name()).into(),
+                )
+            })?;
             return print_value(format, value);
         }
         println!("{}", found.path.display());
@@ -378,23 +383,24 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Runs `verb` on each pair that `at` names, in order. For each pair, it pushes the pair's row
-    /// to `out`, and it saves the lock if the verb changed it, before it moves to the next pair.
-    /// The first failure ends the run, after the work on the earlier pairs, and the failed pair's
-    /// row is pushed too ([`Outcome::failed`]). The caller therefore prints every pair's outcome in
-    /// the same form, whatever ended the run. If an earlier pair wrote the lock and a later pair
-    /// fails, the run exits 22, and the failed pair's row holds the failure's code
-    /// (`cakeys_cli_common::main`). A failed row holds the default of the verb's own fields `X`.
+    /// Runs `verb` on each `(spec, token)` pair in `pairs`, in order. For each pair, it pushes the
+    /// pair's row to `out`, and it saves the lock if the verb changed it, before it moves to the
+    /// next pair. The first failure ends the run, after the work on the earlier pairs, and the
+    /// failed pair's row is pushed too ([`Outcome::failed`]). The caller therefore prints every
+    /// pair's outcome in the same form, whatever ended the run. If an earlier pair wrote the lock
+    /// and a later pair fails, the run exits 24 (`LOCK_PARTIAL`), and the failed pair's row holds
+    /// the failure's code (`cakeys_cli_common::main`). A failed row holds the default of the verb's
+    /// own fields `X`.
     fn each<X: Default>(
         &mut self,
-        at: &Addresses,
+        pairs: &[(String, String)],
         out: &mut Vec<Outcome<X>>,
         notes: &mut Notes,
         mut verb: impl FnMut(&Opener<'_>, &mut Lock, &Target, &mut Notes) -> anyhow::Result<(Outcome<X>, bool)>,
     ) -> anyhow::Result<()> {
         let Run { opener, lock, lock_path, wrote_lock, .. } = self;
-        for (spec, token) in at.pairs(&opener.cfg)? {
-            let t = Target::new(&opener.cfg, &spec, &token)?;
+        for (spec, token) in pairs {
+            let t = Target::new(&opener.cfg, spec, token)?;
             let done = verb(opener, lock, &t, notes).and_then(|(v, changed)| {
                 *wrote_lock |= save_changed(lock_path, lock, changed, notes)?;
                 Ok(v)
@@ -402,7 +408,7 @@ impl Run<'_> {
             match done {
                 Ok(v) => out.push(v),
                 Err(e) => {
-                    out.push(Outcome::failed(t.object_name, &spec, &token, &e).with(X::default()));
+                    out.push(Outcome::failed(t.object_name, spec, token, &e).with(X::default()));
                     return Err(e);
                 }
             }
@@ -570,7 +576,7 @@ impl Run<'_> {
         // One row for each pair that the run reached, including the pair that failed.
         let (mut rows, mut failure) = (Vec::new(), None);
         for r in done.reached {
-            let object = Target::new(cfg, r.spec, r.token)?.object_name;
+            let object = cfg.specs()[r.spec].object.as_str();
             let (word, made) = match r.made {
                 Some(ops::Made::Created(res, _)) => ("created", Some(Realisation::from(res))),
                 Some(ops::Made::Verified(res)) => ("verified", Some(Realisation::from(res))),

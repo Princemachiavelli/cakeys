@@ -180,7 +180,7 @@ impl Set {
     /// Returns the error of a file that loading refuses, or an error if a set is already active.
     pub fn activate_replacing(dirs: &[std::path::PathBuf], replacing: Option<&Path>) -> Result<&'static Set, String> {
         let mut set = Set::embedded()?;
-        let override_dir = std::env::var_os("CAKEYS_PROFILE_DIR");
+        let override_dir = std::env::var_os("CAKEYS_PROFILE_DIR").filter(|v| !v.is_empty());
         let dir = if let Some(ref dir) = override_dir {
             Some(std::path::PathBuf::from(dir))
         } else {
@@ -281,14 +281,14 @@ impl Set {
     /// Returns an error when some of them declare it and others do not: a family is one provider,
     /// and a provider has one session policy.
     pub fn family_read_write_reads(&self, family: &str) -> Result<bool, String> {
-        let declared: Vec<bool> = self
+        let mut declared = self
             .profiles
             .iter()
             .filter(|p| p.mode == Mode::Observed && p.family() == family)
-            .map(|p| p.read_write_reads)
-            .collect();
-        if declared.iter().all(|d| *d) == declared.iter().any(|d| *d) {
-            Ok(declared.first().copied().unwrap_or(false))
+            .map(|p| p.read_write_reads);
+        let Some(first) = declared.next() else { return Ok(false) };
+        if declared.all(|d| d == first) {
+            Ok(first)
         } else {
             Err(format!(
                 "the profiles of family '{family}' disagree on read-write-reads: declare it in every one of them or in none"
