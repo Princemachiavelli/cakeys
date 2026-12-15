@@ -18,9 +18,7 @@ deduplication, and refactoring items are tracked in git history.
 - **Fault pass-through runs:** Identical reference-suite snapshots have been deduplicated via
   `assert_shared_said!`, but the `fault` binary still runs the full reference suite rather than a
   targeted smoke subset.
-- **Remaining minor test & shell cleanup:** `alive()` is duplicated in `nix/tpm2-test-env.sh` and
-  `nix/p11kit-test-env.sh`; `crates/p11-fault/src/lib.rs` still builds a temporary path from the
-  process ID instead of `tempfile`; and token-free `every_committed_table_keeps_the_properties`
+- **Remaining minor test cleanup:** token-free `every_committed_table_keeps_the_properties`
   still lives in `crates/cli/tests/reference/matrix.rs`.
 - **Further Nix organization:** `nix/package-common.nix` remains unsplit (its only consumer is
   `nix/package-crane.nix`, whose mutants and reports modules are now split out).

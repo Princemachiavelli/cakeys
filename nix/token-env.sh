@@ -11,6 +11,18 @@
 # keyring's tokenSetup (nix/keyring.nix), which copies its built token into a writable directory
 # and sources nothing, so shellcheck reads it.
 
+# Whether process $1 still runs: a zombie (exited, not yet reaped by whoever inherited it) does
+# not. /proc is Linux's; elsewhere `kill -0` alone answers. Shared by nix/tpm2-test-env.sh and
+# nix/p11kit-test-env.sh.
+alive() {
+  kill -0 "$1" 2>/dev/null || return 1
+  local stat
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 0
+  case ${stat##*) } in
+  Z*) return 1 ;;
+  esac
+}
+
 # softhsm_conf DIR: SoftHSM keeps its tokens in DIR/softhsm-tokens (SOFTHSM2_CONF, exported).
 softhsm_conf() {
   mkdir -p "$1/softhsm-tokens"

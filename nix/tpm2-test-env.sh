@@ -15,16 +15,8 @@ set -euo pipefail
 
 cmd=${1:-} D=${2:-}
 
-# Whether process $1 still runs: a zombie (exited, not yet reaped by whoever inherited it) does
-# not. /proc is Linux's; elsewhere `kill -0` alone answers.
-alive() {
-  kill -0 "$1" 2>/dev/null || return 1
-  local stat
-  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 0
-  case ${stat##*) } in
-  Z*) return 1 ;;
-  esac
-}
+# shellcheck source=nix/token-env.sh
+. "${CAKEYS_TOKEN_ENV_SH:-$(dirname "$0")/token-env.sh}"
 
 # Stop the daemons <dir>'s PID files name, each gone before the next: swtpm writes its state on
 # the way out, and the caller (nix/test-tokens.sh) removes the directory next ("Directory not

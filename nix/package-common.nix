@@ -121,6 +121,7 @@ in
   # preCheck's test_env sets the same variables for the whole check phase.
   inherit tpmCheckInputs;
   tpmEnv = lib.optionalAttrs (tpm2 && canCheck) {
+    CAKEYS_TOKEN_ENV_SH = "${./token-env.sh}";
     CAKEYS_TPM_ENV_SH = "${./tpm2-test-env.sh}";
     CAKEYS_TPM_MODULE = "${lib.getLib tpm2-pkcs11}/lib/libtpm2_pkcs11.so";
     CAKEYS_TPM_REQUIRE = "1";
