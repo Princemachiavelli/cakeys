@@ -199,6 +199,17 @@ impl Bundle {
                 Method::RsaOaepAesKwp(_) | Method::RsaOaep(_) | Method::Public => {}
                 _ => return Err(invalid(format!("method {} does not travel in a bundle", e.method))),
             }
+            let class_fits = matches!(
+                (&method, class),
+                (Method::Public, ObjectClass::Certificate | ObjectClass::PublicKey | ObjectClass::Data)
+                    | (
+                        Method::RsaOaep(_) | Method::RsaOaepAesKwp(_),
+                        ObjectClass::PrivateKey | ObjectClass::SecretKey,
+                    )
+            );
+            if !class_fits {
+                return Err(invalid(format!("method {} does not carry a {class}", e.method)));
+            }
             // The entry's exposure must be one that its method can have, because an import
             // records the exposure. Whether a key is `sealed` or `enforced` is the source's claim,
             // because only the source knows what its token would have refused. The exception is an
@@ -242,6 +253,9 @@ impl Bundle {
         let wraps = b.keys.iter().any(|e| e.wrapped.is_some());
         if wraps && b.transport.is_none() {
             return Err(invalid("wrapped keys, but no transport key they are wrapped to".into()));
+        }
+        if !wraps && b.transport.is_some() {
+            return Err(invalid("a transport key, but no wrapped keys".into()));
         }
         Ok(b)
     }
@@ -458,18 +472,37 @@ pub(crate) mod tests {
         let cert = Entry {
             method: "public".into(),
             exposure: Exposure::Public,
+            commitment_label: None,
             wrapped: None,
             value: Some(encode(b"der")),
+            object_type: ObjectCfg::new(ObjectClass::Certificate, None),
             ..aes("c", "public")
         };
+        refused(
+            Bundle {
+                keys: vec![Entry { object_type: aes("c", "public").object_type, ..cert.clone() }],
+                kek: None,
+                transport: None,
+                ..sample()
+            },
+            "does not carry a CKO_SECRET_KEY",
+        );
         Bundle::read(
             &Bundle { keys: vec![aes("k", "rsa-oaep-sha1+aes-kwp"), cert.clone()], ..sample() }.to_toml().unwrap(),
             path,
         )
         .unwrap();
-        refused(Bundle { keys: vec![Entry { value: None, ..cert.clone() }], kek: None, ..sample() }, "needs a value");
         refused(
-            Bundle { keys: vec![Entry { wrapped: Some(encode(b"k")), ..cert.clone() }], kek: None, ..sample() },
+            Bundle { keys: vec![Entry { value: None, ..cert.clone() }], kek: None, transport: None, ..sample() },
+            "needs a value",
+        );
+        refused(
+            Bundle {
+                keys: vec![Entry { wrapped: Some(encode(b"k")), ..cert.clone() }],
+                kek: None,
+                transport: None,
+                ..sample()
+            },
             "needs a value",
         );
         refused(
@@ -484,6 +517,7 @@ pub(crate) mod tests {
             path,
         )
         .unwrap();
+        refused(Bundle { keys: vec![cert.clone()], kek: None, ..sample() }, "no wrapped keys");
         refused(Bundle { transport: None, ..sample() }, "no transport key");
         // An exposure that its method cannot have is refused, because an import would record it.
         let claims = |e: Entry, exposure| Bundle { keys: vec![Entry { exposure, ..e }], ..sample() };

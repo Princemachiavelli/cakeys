@@ -159,12 +159,17 @@ pub(crate) fn already_there(dst: &Target, to: &Token, lock: &Lock, notes: &mut N
 /// because other objects may share the locator. It reports what happened, and it returns the
 /// failure `err`.
 pub(crate) fn roll_back(dst: &Target, to: &Token, made: &[ObjectHandle], err: KmError, notes: &mut Notes) -> KmError {
-    match to.destroy_handles(dst.object.cfg(), &dst.on_token.locator, made) {
+    report_rollback(dst, to.destroy_handles(dst.object.cfg(), &dst.on_token.locator, made), &err, notes);
+    err
+}
+
+/// Reports the result of removing objects that a failed import just created on the target.
+pub(crate) fn report_rollback(dst: &Target, destroyed: Result<usize>, err: &KmError, notes: &mut Notes) {
+    match destroyed {
         Ok(0) => {}
         Ok(n) => notes.say(format!("removed {n} object(s) just imported for {dst}: {err}")),
         Err(d) => notes.say(format!("what was just imported for {dst} is still on the token ({d})")),
     }
-    err
 }
 
 /// Runs the If-None-Match check before [`create`] (docs/CAMIGRATE.md D6): [`free_locator`] for a

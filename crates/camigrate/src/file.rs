@@ -9,7 +9,7 @@
 
 use cakeys_core::{KmError, Result};
 use der::asn1::{ContextSpecific, ObjectIdentifier, OctetString};
-use der::{Any, Decode as _, Encode as _};
+use der::{Any, AnyRef, Decode as _, Encode as _};
 use hmac::{KeyInit as _, Mac as _};
 use pkcs8::EncryptedPrivateKeyInfoRef;
 use pkcs8::pkcs5::pbes2;
@@ -44,6 +44,9 @@ const ID_KEY_BAG: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.11354
 /// re-export the file.
 const LEGACY_P12: &str = "a PKCS#12 from before OpenSSL 3 or `-legacy`; re-export it: \
                           openssl pkcs12 -in old.p12 -legacy -nodes | openssl pkcs12 -export -out new.p12";
+/// The message that refuses an encrypted PKCS#8 key written with PBES1 instead of PBES2.
+const LEGACY_PKCS8: &str = "an encrypted PKCS#8 key with a legacy scheme (PBES1), not PBES2; re-encrypt it: \
+                            openssl pkcs8 -topk8 -v2 aes-256-cbc -in old.pem -out new.pem";
 
 /// The content of a key file: the private key (PKCS#8), and the certificates that a PKCS#12
 /// carried. The first certificate is the key's, because exporters write it first. `keyfile`
@@ -161,35 +164,18 @@ fn mac(pass: &str, salt: &[u8], iterations: i32, data: &[u8]) -> Result<Vec<u8>>
     Ok(m.finalize().into_bytes().to_vec())
 }
 
-/// Reads a key file and decrypts it under `pass`. The file is a PEM `ENCRYPTED PRIVATE KEY`
-/// (`pkcs8-pbes2`) or a DER PKCS#12 (`pkcs12`), whose MAC is checked first.
+/// Reads a DER PKCS#12 (`pkcs12`) key file, checks its MAC first, and decrypts it under `pass`.
 ///
 /// # Errors
 ///
-/// `Validation` (17) in these cases: a file that is neither format (including a PEM file that
-/// holds anything other than one `ENCRYPTED PRIVATE KEY` block); a PKCS#12 without a MAC, with a
+/// `Validation` (17) in these cases: a file that is not PKCS#12; a PKCS#12 without a MAC, with a
 /// MAC digest other than SHA-256, without exactly one key, with more than
 /// [`MAX_ENCRYPTED_CONTAINERS`] encrypted containers or with a legacy-encrypted container, or
 /// with a certificate bag that is not X.509; an iteration count out of range; or a wrong
 /// passphrase (detected by the MAC or by the padding check). These errors are bad input, and
 /// never the "other material than the lock pins" that exit code 10 means.
-pub(crate) fn read(bytes: &[u8], pass: &str) -> Result<Read> {
-    // The file is read as PEM wherever its block starts, in the same way as an object's own file
-    // (`keyfile::pem_blocks`), including after a byte-order mark, a blank line or OpenSSL's
-    // `Bag Attributes` text.
-    if let Some(text) = crate::keyfile::pem_text(bytes) {
-        let blocks = crate::keyfile::pem_blocks(text)
-            .map_err(|e| bad(e.into_msg().map_or_else(String::new, cakeys_core::Msg::into_text)))?;
-        let block = match blocks.as_slice() {
-            [("ENCRYPTED PRIVATE KEY", block)] => *block,
-            [(label, _)] => return Err(bad(format!("a PEM {label}, not an ENCRYPTED PRIVATE KEY"))),
-            _ => return Err(bad(format!("{} PEM blocks, where one ENCRYPTED PRIVATE KEY is meant", blocks.len()))),
-        };
-        let (_, der) = der::pem::decode_vec(block.as_bytes()).map_err(bad)?;
-        let pkcs8 = decrypt_pkcs8(&der, pass)?;
-        return Ok(Read { pkcs8, certificates: Vec::new() });
-    }
-    let pfx = Pfx::from_der(bytes).map_err(|e| bad(format!("neither an encrypted PKCS#8 PEM nor PKCS#12: {e}")))?;
+pub(crate) fn read_pkcs12(bytes: &[u8], pass: &str) -> Result<Read> {
+    let pfx = Pfx::from_der(bytes).map_err(|e| bad(format!("not a PKCS#12 file: {e}")))?;
     let auth_safe = octets(&pfx.auth_safe)?;
     let mac_data = pfx.mac_data.ok_or_else(|| bad("a PKCS#12 without a MAC"))?;
     if mac_data.mac.algorithm.oid != ID_SHA256 {
@@ -217,9 +203,7 @@ pub(crate) fn read(bytes: &[u8], pass: &str) -> Result<Read> {
         let bags = if info.content_type == ID_ENCRYPTED_DATA { encrypted_octets(&info, pass)? } else { octets(&info)? };
         for bag in Vec::<SafeBag>::from_der(&bags).map_err(bad)? {
             // A key bag's value is the key itself, so it is zeroized like the containers.
-            let value = Zeroizing::new(
-                ContextSpecific::<Any>::from_der(&bag.bag_value).map_err(bad)?.value.to_der().map_err(bad)?,
-            );
+            let bag_value = Zeroizing::new(bag.bag_value);
             if bag.bag_id == ID_KEY_BAG {
                 // The message names the unencrypted key bag, instead of reporting a file without a
                 // key.
@@ -232,8 +216,12 @@ pub(crate) fn read(bytes: &[u8], pass: &str) -> Result<Read> {
                 if pkcs8.is_some() {
                     return Err(bad("a PKCS#12 with more than one key"));
                 }
-                pkcs8 = Some(decrypt_pkcs8(&value, pass)?);
+                let inner = ContextSpecific::<AnyRef>::from_der(&bag_value).map_err(bad)?;
+                let value = Zeroizing::new(inner.value.to_der().map_err(bad)?);
+                pkcs8 = Some(decrypt_with(&value, pass, LEGACY_P12)?);
             } else if bag.bag_id == pkcs12::PKCS_12_CERT_BAG_OID {
+                let inner = ContextSpecific::<AnyRef>::from_der(&bag_value).map_err(bad)?;
+                let value = inner.value.to_der().map_err(bad)?;
                 let cert = CertBag::from_der(&value).map_err(bad)?;
                 if cert.cert_id != pkcs12::PKCS_12_X509_CERT_OID {
                     return Err(bad(format!("a certificate bag of type {}, not an X.509 certificate", cert.cert_id)));
@@ -251,10 +239,14 @@ fn wrong() -> KmError {
     bad("it does not open under this passphrase (a wrong passphrase, or a damaged file)")
 }
 
-/// Returns the PKCS#8 that an `EncryptedPrivateKeyInfo` holds under `pass`, or the reason why it
-/// cannot (17).
+/// Returns the PKCS#8 that a standalone `EncryptedPrivateKeyInfo` holds under `pass`, or the
+/// reason why it cannot (17).
 pub(crate) fn decrypt_pkcs8(der: &[u8], pass: &str) -> Result<Zeroizing<Vec<u8>>> {
-    decrypt(der, pass).map_err(|e| match e {
+    decrypt_with(der, pass, LEGACY_PKCS8)
+}
+
+fn decrypt_with(der: &[u8], pass: &str, legacy: &str) -> Result<Zeroizing<Vec<u8>>> {
+    decrypt(der, pass, legacy).map_err(|e| match e {
         Unopened::Wrong => wrong(),
         Unopened::Refused(e) => e,
     })
@@ -307,26 +299,27 @@ fn kdf_refused(params: &pbes2::Parameters) -> Option<String> {
     None
 }
 
-/// Returns whether a key file's KDF iteration count is more than this process will run.
+/// Returns whether a key file's KDF iteration count is invalid (zero) or more than this process
+/// will run.
 fn too_many(iterations: u32) -> bool {
-    iterations > MAX_ITERATIONS
+    iterations == 0 || iterations > MAX_ITERATIONS
 }
 
-/// Returns whether a key file's scrypt parameters ask for more than this process will spend.
-/// scrypt holds 128 × N × r bytes, so N × r is capped at 2²³ (1 GiB; OpenSSL's default is 2¹⁷).
-/// p multiplies the time, so it is capped at 16.
+/// Returns whether a key file's scrypt parameters ask for more than this process will spend, or
+/// contain a zero parameter. scrypt holds `128 × r × (N + p)` bytes, so `N × r` is capped at 2²³
+/// (1 GiB; OpenSSL's default is 2¹⁷), `r × p` is capped at 2¹⁸ (32 MiB), and `p` is capped at 16.
 fn too_much_scrypt(n: u64, r: u64, p: u64) -> bool {
-    n.saturating_mul(r) > 1 << 23 || p > 16
+    n == 0 || r == 0 || p == 0 || p > 16 || n.saturating_mul(r) > 1 << 23 || r.saturating_mul(p) > 1 << 18
 }
 
 /// Returns the PKCS#8 in an `EncryptedPrivateKeyInfo`, decrypted under `pass`. The error is
 /// `Wrong` when the structure does not decrypt (a wrong passphrase fails the padding check) or is
-/// not an `EncryptedPrivateKeyInfo`. The error is `Refused` for a scheme other than PBES2 (as in a
-/// key bag of a legacy PKCS#12) or for more KDF work than this process does.
-fn decrypt(der: &[u8], pass: &str) -> std::result::Result<Zeroizing<Vec<u8>>, Unopened> {
+/// not an `EncryptedPrivateKeyInfo`. The error is `Refused` for a scheme other than PBES2 (using
+/// `legacy` as the refusal message) or for more KDF work than this process does.
+fn decrypt(der: &[u8], pass: &str, legacy: &str) -> std::result::Result<Zeroizing<Vec<u8>>, Unopened> {
     let info = EncryptedPrivateKeyInfoRef::try_from(der).map_err(|_| Unopened::Wrong)?;
     // The file names its own KDF cost, so the cost is bounded, like the cost of the PKCS#12 MAC.
-    let Some(params) = info.encryption_algorithm.pbes2() else { return Err(Unopened::Refused(bad(LEGACY_P12))) };
+    let Some(params) = info.encryption_algorithm.pbes2() else { return Err(Unopened::Refused(bad(legacy))) };
     if let Some(why) = kdf_refused(params) {
         return Err(Unopened::Refused(bad(why)));
     }
@@ -349,15 +342,15 @@ mod tests {
         let key = p256_pkcs8();
         let pem = write_pkcs8(&key, "pass phrase").unwrap();
         assert!(pem.starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----"));
-        let r = read(pem.as_bytes(), "pass phrase").unwrap();
+        let r = crate::keyfile::private_key(pem.as_bytes(), Some("pass phrase")).unwrap();
         assert_eq!((r.pkcs8.as_slice(), r.certificates.is_empty()), (key.as_slice(), true));
-        assert!(matches!(read(pem.as_bytes(), "other"), Err(KmError::Validation(_))));
+        assert!(matches!(crate::keyfile::private_key(pem.as_bytes(), Some("other")), Err(KmError::Validation(_))));
         let cert = include_bytes!("../../cli/tests/fixtures/adopt-cert.der");
         let p12 = write_pkcs12(&key, cert, "pass phrase", b"id").unwrap();
-        let r = read(&p12, "pass phrase").unwrap();
+        let r = read_pkcs12(&p12, "pass phrase").unwrap();
         assert_eq!((r.pkcs8.as_slice(), r.certificates.as_slice()), (key.as_slice(), [cert.to_vec()].as_slice()));
-        assert!(matches!(read(&p12, "other"), Err(KmError::Validation(_))));
-        assert!(matches!(read(b"not a key file", "x"), Err(KmError::Validation(_))));
+        assert!(matches!(read_pkcs12(&p12, "other"), Err(KmError::Validation(_))));
+        assert!(matches!(read_pkcs12(b"not a key file", "x"), Err(KmError::Validation(_))));
     }
 
     /// Checks that each file is encrypted under its own salt and IV, and that a PKCS#12 that was
@@ -372,8 +365,8 @@ mod tests {
         let at = p12.windows(cert.len()).position(|w| w == cert).unwrap() + cert.len() / 2;
         let mut tampered = p12.clone();
         tampered[at] ^= 1;
-        assert!(read(&p12, "pass phrase").is_ok());
-        assert!(matches!(read(&tampered, "pass phrase"), Err(KmError::Validation(_))));
+        assert!(read_pkcs12(&p12, "pass phrase").is_ok());
+        assert!(matches!(read_pkcs12(&tampered, "pass phrase"), Err(KmError::Validation(_))));
     }
 
     fn data(bytes: Vec<u8>) -> ContentInfo {
@@ -404,7 +397,7 @@ mod tests {
     }
 
     fn refusal(bytes: &[u8]) -> String {
-        match read(bytes, "pass") {
+        match read_pkcs12(bytes, "pass") {
             Err(KmError::Validation(m)) => m.into_text(),
             Err(e) => panic!("not a validation error: {e}"),
             Ok(_) => panic!("the file was read"),
@@ -440,17 +433,20 @@ mod tests {
             let got = refusal(&file);
             assert!(got.contains(want), "{want}: {got}");
         }
-        assert!(read(&pfx(safe(vec![key_bag.clone()]), sha256), "pass").is_ok());
-        assert!(refusal(b"-----BEGIN ENCRYPTED PRIVATE KEY-----\nnot base64\n").starts_with("the key file: "));
+        assert!(read_pkcs12(&pfx(safe(vec![key_bag.clone()]), sha256), "pass").is_ok());
 
-        // A key file that names more KDF iterations than this process will run is not opened. It
-        // is refused on the count alone, because running the iterations would take this test
-        // minutes. The bound is checked first, so that a wrong bound fails here instead of running
-        // the iterations.
-        assert!(too_many(MAX_ITERATIONS + 1) && !too_many(MAX_ITERATIONS) && !too_many(PBKDF2_ITERATIONS));
-        // scrypt's memory is bounded in the same way: OpenSSL's default passes, and 16 GiB or a p
-        // of thousands does not.
+        // A key file that names zero or more KDF iterations than this process will run is not
+        // opened. It is refused on the count alone, because running the iterations would take this
+        // test minutes. The bound is checked first, so that a wrong bound fails here instead of
+        // running the iterations.
+        assert!(
+            too_many(0) && too_many(MAX_ITERATIONS + 1) && !too_many(MAX_ITERATIONS) && !too_many(PBKDF2_ITERATIONS)
+        );
+        // scrypt's memory is bounded in the same way: OpenSSL's default passes, and zero
+        // parameters, 16 GiB, or a large `r * p` or `p` do not.
         assert!(!too_much_scrypt(1 << 14, 8, 1) && !too_much_scrypt(1 << 20, 8, 1));
+        assert!(too_much_scrypt(0, 8, 1) && too_much_scrypt(1 << 14, 0, 1) && too_much_scrypt(1 << 14, 8, 0));
+        assert!(too_much_scrypt(1, 1 << 23, 16));
         // The caps themselves pass: N × r of 2²³, and a p of 16.
         assert!(!too_much_scrypt(1 << 20, 8, 16) && too_much_scrypt(1 << 20, 9, 1) && too_much_scrypt(1 << 14, 8, 17));
         assert!(too_much_scrypt(1 << 24, 8, 1) && too_much_scrypt(1 << 14, 8, 4096) && too_much_scrypt(u64::MAX, 8, 1));
@@ -459,7 +455,7 @@ mod tests {
             encryption_algorithm: params.unwrap().into(),
             encrypted_data: OctetString::new(vec![0; 32]).unwrap(),
         };
-        assert!(matches!(decrypt(&slow.to_der().unwrap(), "pass"), Err(Unopened::Refused(_))));
+        assert!(matches!(decrypt(&slow.to_der().unwrap(), "pass", LEGACY_PKCS8), Err(Unopened::Refused(_))));
 
         // Every certificate is read in the file's order, with the key's certificate first, as
         // exporters write it.
@@ -471,7 +467,7 @@ mod tests {
             bag_attributes: None,
         };
         let chain = pfx(safe(vec![cert_bag(b"leaf"), cert_bag(b"issuer"), key_bag.clone()]), sha256);
-        assert_eq!(read(&chain, "pass").unwrap().certificates, [b"leaf".to_vec(), b"issuer".to_vec()]);
+        assert_eq!(read_pkcs12(&chain, "pass").unwrap().certificates, [b"leaf".to_vec(), b"issuer".to_vec()]);
 
         // A certificate bag of a type other than X.509 (an SDSI certificate) is refused with a
         // message that names the type, and it is not read as DER.
@@ -513,7 +509,7 @@ mod tests {
         };
         let both = vec![sealed(vec![cert_bag(b"leaf")]), sealed(vec![key_bag])];
         assert_eq!(both.len(), MAX_ENCRYPTED_CONTAINERS);
-        let r = read(&pfx(data(both.to_der().unwrap()), sha256), "pass").unwrap();
+        let r = read_pkcs12(&pfx(data(both.to_der().unwrap()), sha256), "pass").unwrap();
         assert_eq!(
             (r.pkcs8.as_slice(), r.certificates.as_slice()),
             (p256_pkcs8().as_slice(), [b"leaf".to_vec()].as_slice())
@@ -521,18 +517,15 @@ mod tests {
     }
 
     /// Checks that an encrypted PKCS#8 PEM is read wherever its block starts: after a byte-order
-    /// mark, a blank line or OpenSSL's `Bag Attributes` text. Another kind of PEM, or several
-    /// blocks, is refused with a message that names it.
+    /// mark, a blank line or OpenSSL's `Bag Attributes` text.
     #[test]
     fn an_encrypted_pem_reads_wherever_its_block_starts() {
         let key = p256_pkcs8();
         let pem = write_pkcs8(&key, "pass").unwrap();
         for lead in ["\u{feff}", "\n", "Bag Attributes\n    localKeyId: 01 02\nKey Attributes: <No Attributes>\n"] {
-            let read = read(format!("{lead}{pem}").as_bytes(), "pass").unwrap_or_else(|e| panic!("{lead:?}: {e}"));
+            let read = crate::keyfile::private_key(format!("{lead}{pem}").as_bytes(), Some("pass"))
+                .unwrap_or_else(|e| panic!("{lead:?}: {e}"));
             assert_eq!(*read.pkcs8, key, "{lead:?}");
         }
-        let cert = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
-        assert!(refusal(cert.as_bytes()).contains("a PEM CERTIFICATE, not an ENCRYPTED PRIVATE KEY"));
-        assert!(refusal(format!("{cert}{pem}").as_bytes()).contains("2 PEM blocks"));
     }
 }

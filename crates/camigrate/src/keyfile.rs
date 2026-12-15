@@ -158,7 +158,7 @@ fn is_private(label: &str) -> bool {
 
 /// Returns the file as PEM text when it is UTF-8 that contains a BEGIN line, and `None` otherwise
 /// (for DER).
-pub(crate) fn pem_text(bytes: &[u8]) -> Option<&str> {
+fn pem_text(bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(bytes).ok().filter(|t| t.contains("-----BEGIN "))
 }
 
@@ -215,9 +215,12 @@ fn secret(bytes: &[u8], object: &ObjectCfg, encoding: Option<Encoding>) -> Resul
 /// removed first, because hex dumps and base64 tools wrap their lines. Returns `None` when `bytes`
 /// is not valid text in that encoding.
 fn decode(bytes: &[u8], encoding: Encoding) -> Option<Zeroizing<Vec<u8>>> {
+    if encoding == Encoding::Raw {
+        return Some(Zeroizing::new(bytes.to_vec()));
+    }
     let text: Zeroizing<Vec<u8>> = Zeroizing::new(bytes.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect());
     let value = match encoding {
-        Encoding::Raw => bytes.to_vec(),
+        Encoding::Raw => unreachable!(),
         Encoding::Hex => cakeys_core::hex::decode(std::str::from_utf8(&text).ok()?)?,
         Encoding::Base64 => base64::engine::general_purpose::STANDARD.decode(&*text).ok()?,
     };
@@ -307,7 +310,8 @@ fn public_key(entries: Vec<Entry>) -> Result<Vec<u8>> {
         ([spki], _) => Ok(spki.clone()),
         ([], [key]) => cakeys_core::plaintext::spki_of_pkcs8(key),
         ([], []) => Err(bad("it holds no public key, nor a private key to take one from")),
-        _ => Err(bad("it holds more than one public key")),
+        ([], [_, _, ..]) => Err(bad("it holds more than one private key; one public key is meant")),
+        ([_, _, ..], _) => Err(bad("it holds more than one public key")),
     }
 }
 
@@ -328,7 +332,7 @@ fn entries(bytes: &[u8], pass: Option<&str>, curve: Option<Curve>) -> Result<Vec
 /// Returns the blocks of a PEM file, each with its label. A block is found wherever its BEGIN
 /// marker starts on a line, and the text between blocks (such as OpenSSL's `Bag Attributes`) is
 /// skipped. Both [`holds_private_key`] and [`pem_entries`] read the file through this function.
-pub(crate) fn pem_blocks(text: &str) -> Result<Vec<(&str, &str)>> {
+fn pem_blocks(text: &str) -> Result<Vec<(&str, &str)>> {
     cakeys_core::pem::blocks(text).map_err(bad)
 }
 
@@ -376,7 +380,7 @@ fn der_entry(der: &[u8], pass: Option<&str>, curve: Option<Curve>) -> Result<Vec
         Some(DerKind::EncryptedPkcs8) => Ok(vec![Entry::Key(encrypted(der, pass)?, Method::Pkcs8Pbes2)]),
         Some(DerKind::Pkcs12) => {
             let pass = pass.ok_or_else(|| bad("a PKCS#12, and no passphrase is given for it"))?;
-            let read = file::read(der, pass)?;
+            let read = file::read_pkcs12(der, pass)?;
             let mut out = vec![Entry::Key(read.pkcs8, Method::Pkcs12)];
             out.extend(read.certificates.into_iter().map(Entry::Certificate));
             Ok(out)

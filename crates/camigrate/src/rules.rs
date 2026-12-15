@@ -342,6 +342,7 @@ pub(crate) fn specs_select<'a>(
     landing: &[KeyOrigin],
 ) -> cakeys_core::Result<()> {
     let objects: Vec<&str> = objects.collect();
+    let mut chosen = std::collections::BTreeMap::<&str, &str>::new();
     for name in specs {
         let Some(spec) = cfg.specs().get(name) else {
             return Err(KmError::Validation(format!("--spec '{name}': keys.toml has no such spec").into()));
@@ -350,6 +351,15 @@ pub(crate) fn specs_select<'a>(
             return Err(KmError::Validation(
                 format!(
                     "--spec '{name}' selects nothing: it realises '{}', which is not being moved to '{token}' under it",
+                    spec.object
+                )
+                .into(),
+            ));
+        }
+        if let Some(first) = chosen.insert(spec.object.as_str(), name.as_str()) {
+            return Err(KmError::Validation(
+                format!(
+                    "--spec '{name}' selects '{}', which --spec '{first}' already selects on '{token}'",
                     spec.object
                 )
                 .into(),

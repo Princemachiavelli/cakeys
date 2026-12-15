@@ -19,11 +19,10 @@ mod tokens;
 mod transport;
 mod trust;
 
-use anyhow::Context as _;
 use bundle::Bundle;
 use cakeys_cli_common::{Opener, Ran, print, read_lock};
 use cakeys_core::config::{
-    ALLOW_NIX_STORE_KEYS, Config, KeyOrigin, Lock, Origin, in_nix_build, save_lock, write_whole,
+    ALLOW_NIX_STORE_KEYS, Config, KeyOrigin, Lock, in_nix_build, save_lock, write_whole,
 };
 use cakeys_core::migrate::{Exposure, Method};
 use cakeys_core::types::ObjectClass as Class;
@@ -31,9 +30,8 @@ use cakeys_core::{Check, KmError};
 use cakeys_pkcs11::ops::{Notes, Target};
 use cakeys_pkcs11::token::Access;
 use cakeys_pkcs11::{Registry, Token};
-use cli::{Cli, Cmd, ExportArgs, ExportDest, FileArg, MoveArgs};
+use cli::{Cli, Cmd, ExportArgs, ExportDest, MoveArgs};
 use file_verbs::FileImport;
-use plan::FileFormat;
 use rules::{
     FROM_FILE, KEY_FILE, MOVE, import_checks, import_target, source_target, spec_for, specs_import, specs_select,
 };
@@ -161,15 +159,18 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, dry_run: &mut bool, note
     }
     let opener = Opener::load(&cli.common.config, &cli.common.modules, registry, notes)?;
     let lock_path = cli.common.lock_path();
-    // The file given to `import --in` is read first, to tell a key file from a bundle by its
-    // content. The decisions below depend on which kind of file it is.
-    let key_file = match &cli.cmd {
+    // The file given to `import --in` is read once into a zeroized buffer, to tell a key file
+    // from a bundle by its content without re-reading the path later.
+    let input_bytes = match &cli.cmd {
         Cmd::Import { input: Some(path), .. } => {
-            let bytes = std::fs::read(path).map_err(KmError::io(format_args!("reading {}", path.display())))?;
-            (!Bundle::is_bundle(&bytes)).then_some(path.as_path())
+            let bytes =
+                Zeroizing::new(std::fs::read(path).map_err(KmError::io(format_args!("reading {}", path.display())))?);
+            let is_bundle = Bundle::is_bundle(&bytes);
+            Some((bytes, is_bundle))
         }
         _ => None,
     };
+    let is_key_file = input_bytes.as_ref().is_some_and(|(_, is_bundle)| !*is_bundle);
     // A real `migrate` or `import` writes the lock. Such a run holds the advisory sidecar lock
     // from the load to the save, as cakeys' writing verbs do. A real `export` does not write the
     // lock, but it is also an admin operation (D8).
@@ -178,7 +179,7 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, dry_run: &mut bool, note
     let exports = matches!(&cli.cmd, Cmd::Export(ExportArgs { dry_run: false, .. }));
     // A key file is decrypted into this process's memory, even when the run only checks it
     // (--dry-run). An `import` without --in also decrypts each object's own file.
-    let reads_key_file = key_file.is_some() || matches!(&cli.cmd, Cmd::Import { input: None, .. });
+    let reads_key_file = is_key_file || matches!(&cli.cmd, Cmd::Import { input: None, .. });
     let trusts = matches!(&cli.cmd, Cmd::Transport { trust_on: Some(_), .. });
     refuse_admin_in_nix_build(exports, reads_key_file, trusts)?;
     if let Cmd::Migrate { to: target, .. } | Cmd::Import { to: target, .. } = &cli.cmd {
@@ -203,9 +204,10 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, dry_run: &mut bool, note
             allow_host_plaintext,
             transport_spec,
             ..
-        } if key_file.is_some() => {
+        } if is_key_file => {
             key_file_flags(input, *allow_host_plaintext, transport_spec.as_deref())?;
-            run.import_file(to, spec, input, passphrase_file.as_deref(), *dry_run, notes)
+            let (bytes, _) = input_bytes.expect("input_bytes populated when input is Some");
+            run.import_file(to, spec, input, bytes, passphrase_file.as_deref(), *dry_run, notes)
         }
         Cmd::Import { to, spec, input: Some(input), dry_run, passphrase_file, transport_spec, .. } => {
             if passphrase_file.is_some() {
@@ -214,7 +216,10 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, dry_run: &mut bool, note
                 )
                 .into());
             }
-            run.import(to, spec, input, transport_spec.as_deref(), *dry_run, notes)
+            let (bytes, _) = input_bytes.expect("input_bytes populated when input is Some");
+            let text = std::str::from_utf8(&bytes)
+                .map_err(|e| KmError::Validation(format!("{}: {e}", input.display()).into()))?;
+            run.import(to, spec, input, text, transport_spec.as_deref(), *dry_run, notes)
         }
         Cmd::Migrate { objects, from, to, spec, how } if how.dry_run => {
             specs_import(&run.opener.cfg, spec, to, MOVE)?;
@@ -261,23 +266,30 @@ impl Run<'_> {
             allow_host_plaintext: args.allow_host_plaintext,
         };
         let objects: Vec<&str> = args.objects.iter().map(String::as_str).collect();
-        let ctx = |dest| MoveCtx { objects: &objects, from: &args.from, dest, specs: &[], how: &how };
+        let bundle = match args.dest.dest()? {
+            ExportDest::KeyFile(format) => Ok(format),
+            ExportDest::Bundle { to, transport_file } => Err(match transport_file {
+                Some(path) => tokens::BundleFor::transport(path, to)?,
+                None => tokens::BundleFor::Token(to),
+            }),
+        };
+        let dest = match &bundle {
+            Ok(format) => tokens::Dest::File(*format),
+            Err(bundle) => tokens::Dest::Bundle(bundle),
+        };
+        let ctx = MoveCtx { objects: &objects, from: &args.from, dest: &dest, specs: &[], how: &how };
+        if how.dry_run {
+            return self.plan_moves(&ctx, notes);
+        }
         // A real export prints no plan, so it refuses --json.
-        let json_refused =
-            || KmError::Validation("--json is the plan's form: a real export writes the bundle or the key file".into());
-        match args.dest.dest()? {
-            ExportDest::KeyFile(format) => {
-                let dest = tokens::Dest::File(match format {
-                    FileArg::Pkcs8 => FileFormat::Pkcs8,
-                    FileArg::Pkcs12 => FileFormat::Pkcs12,
-                });
-                let ctx = ctx(&dest);
-                if how.dry_run {
-                    return self.plan_moves(&ctx, notes);
-                }
-                if json {
-                    return Err(json_refused().into());
-                }
+        if json {
+            return Err(
+                KmError::Validation("--json is the plan's form: a real export writes the bundle or the key file".into())
+                    .into(),
+            );
+        }
+        match &bundle {
+            Ok(_) => {
                 let (Some(out), Some(pass)) = (&args.out, &args.passphrase_file) else {
                     return Err(
                         KmError::Validation("writing a key file needs --out and --passphrase-file".into()).into()
@@ -285,21 +297,7 @@ impl Run<'_> {
                 };
                 self.export_file(&ctx, out, pass, notes)
             }
-            ExportDest::Bundle { to, transport_file } => {
-                let bundle = match transport_file {
-                    Some(path) => tokens::BundleFor::transport(path, to)?,
-                    None => tokens::BundleFor::Token(to),
-                };
-                let dest = tokens::Dest::Bundle(&bundle);
-                let ctx = ctx(&dest);
-                if how.dry_run {
-                    return self.plan_moves(&ctx, notes);
-                }
-                if json {
-                    return Err(json_refused().into());
-                }
-                self.export((&objects, &args.from), &bundle, &how, args.out.as_deref(), notes)
-            }
+            Err(bundle) => self.export((&objects, &args.from), bundle, &how, args.out.as_deref(), notes),
         }
     }
 }
@@ -536,6 +534,40 @@ impl Tally {
         }
     }
 
+    /// Records the result of creating or finding one object (`verb` is `"imported"` or `"moved"`).
+    /// Returns `false` when saving the lock failed and the caller should stop processing further
+    /// objects.
+    fn finish_move(
+        &mut self,
+        run: &Run<'_>,
+        of: Of<'_>,
+        res: cakeys_core::Result<public::Moved>,
+        (verb, method, hint): (&str, Option<&str>, &str),
+        (say_done, say_already, fail_what): (impl FnOnce() -> String, Option<String>, impl std::fmt::Display),
+        notes: &mut Notes,
+    ) -> bool {
+        match res {
+            Ok(public::Moved::Imported) => {
+                if !self.record(run, of, (verb, method), hint, notes) {
+                    return false;
+                }
+                notes.say(say_done());
+                true
+            }
+            Ok(public::Moved::AlreadyThere) => {
+                if let Some(msg) = say_already {
+                    notes.note(format_args!("{msg}"));
+                }
+                self.done(of, "already-there", None);
+                true
+            }
+            Err(err) => {
+                self.fail(of, fail_what, err, notes);
+                true
+            }
+        }
+    }
+
     /// Prints the outcome of each object, says that the lock was written if any object moved, and
     /// then returns the first failure. `cakeys_cli_common::main` turns that failure into exit 22 if
     /// any object moved, because the lock was then written. Each move has already saved the lock
@@ -699,18 +731,19 @@ impl Run<'_> {
     /// key that fails leaves nothing behind and is reported, and the other keys still import and
     /// are recorded. The run exits with the code of the first failure, or with 22 if it recorded
     /// any key in the lock.
+    #[expect(clippy::too_many_arguments, reason = "import --in parameters plus the pre-read bundle text")]
     fn import(
         &mut self,
         token: &str,
         specs: &[String],
         input: &Path,
+        text: &str,
         transport_spec: Option<&str>,
         dry_run: bool,
         notes: &mut Notes,
     ) -> anyhow::Result<()> {
-        let text = std::fs::read_to_string(input).with_context(|| format!("reading {}", input.display()))?;
         let (cfg, opener) = (&self.opener.cfg, &self.opener);
-        let parsed = Bundle::parse(&text, input)?;
+        let parsed = Bundle::parse(text, input)?;
         // An import that ends before its first key still prints a row for each key of the bundle,
         // with the exit code and the reason. The rows use the object names that the file contains.
         // These names are not verified yet, and the rows use them only as names.
@@ -744,20 +777,19 @@ impl Run<'_> {
                     continue;
                 }
             };
-            let lock = &mut self.lock;
             // The dry run checks a key as the import does. A key that is already realised on the
             // token is verified, and it is not refused because it occupies its own locator. A key
             // that the import would create must be a key that a bundle file can carry under the
             // key's binding.
-            let outcome = public::already_there(&dst, &target, lock, notes).and_then(|there| {
+            let outcome = public::already_there(&dst, &target, &self.lock, notes).and_then(|there| {
                 if there {
                     return Ok(Some(public::Moved::AlreadyThere));
                 }
                 sealed::check_carried(e, &dst)?;
                 if !dry_run {
-                    return sealed::import(&bound, e, &dst, &target, lock, notes).map(Some);
+                    return sealed::import(&bound, e, &dst, &target, &mut self.lock, notes).map(Some);
                 }
-                sealed::preflight(&bound, e, &dst, &target, lock, notes)?;
+                sealed::preflight(&bound, e, &dst, &target, &self.lock, notes)?;
                 let method = e.method().map_err(|e| KmError::Validation(e.into()))?;
                 import_checks(&dst, &target, &method, opener.registry, notes).map(|()| None)
             });
@@ -774,19 +806,27 @@ impl Run<'_> {
                     ];
                     tally.ready(Of::pair(&dst), &e.method, if e.method == public { &[] } else { sealed });
                 }
-                Ok(Some(public::Moved::Imported)) => {
+                Ok(Some(moved)) => {
                     let hint = public::unrecorded_hint(&dst);
-                    if !tally.record(self, Of::pair(&dst), ("imported", Some(&e.method)), &hint, notes) {
+                    if !tally.finish_move(
+                        self,
+                        Of::pair(&dst),
+                        Ok(moved),
+                        ("imported", Some(&e.method), &hint),
+                        (
+                            || {
+                                format!(
+                                    "imported {} from {} ({}) into {dst}",
+                                    e.object, bundle.source.token, bundle.source.provider
+                                )
+                            },
+                            Some(format!("{dst} is already realised and verifies; nothing to import")),
+                            format_args!("{dst}: not imported"),
+                        ),
+                        notes,
+                    ) {
                         break;
                     }
-                    notes.say(format!(
-                        "imported {} from {} ({}) into {dst}",
-                        e.object, bundle.source.token, bundle.source.provider
-                    ));
-                }
-                Ok(Some(public::Moved::AlreadyThere)) => {
-                    notes.note(format_args!("{dst} is already realised and verifies; nothing to import"));
-                    tally.done(Of::pair(&dst), "already-there", None);
                 }
                 Err(err) => tally.fail(Of::pair(&dst), format_args!("{dst}: not imported"), err, notes),
             }
@@ -865,7 +905,14 @@ impl Run<'_> {
         // possession). When the check fails, `sealing` stays empty, so the next sealed move checks
         // the key again and fails on its own.
         let mut sealing: Option<BoundTransport> = None;
-        for p in &moves.plans {
+        // Keys are moved before public objects, so that a public key object finds the public half
+        // that the move of its private key created.
+        let ordered = moves
+            .plans
+            .iter()
+            .filter(|p| p.method() != Some(&Method::Public))
+            .chain(moves.plans.iter().filter(|p| p.method() == Some(&Method::Public)));
+        for p in ordered {
             let pair = source_target(cfg, &self.lock, &p.object, from)
                 .and_then(|src| Ok((src, import_target(cfg, &p.object, to, spec_for(cfg, specs, &p.object), MOVE)?)));
             let hint = pair.as_ref().map(|(_, dst)| public::unrecorded_hint(dst)).unwrap_or_default();
@@ -899,53 +946,43 @@ impl Run<'_> {
                     Some((method @ (Method::HostPkcs8 | Method::HostRaw | Method::PivImport), _)) => {
                         host::import(&src, &source, &dst, target, lock, method, notes)
                     }
-                    _ => public::import(&src, &source, &dst, target, lock, notes),
+                    Some((Method::Public, _)) => public::import(&src, &source, &dst, target, lock, notes),
+                    other => Err(KmError::Unsupported(
+                        format!("{}: cannot move by {:?}", p.object, other.map(|(m, _)| m.name())).into(),
+                    )),
                 }
             });
             let method = p.method().map(Method::name);
-            match outcome {
-                Ok(public::Moved::Imported) => {
-                    if !tally.record(self, of, ("moved", method.as_deref()), &hint, notes) {
-                        break;
-                    }
-                    let how = method.unwrap_or_default();
-                    notes.say(format!("moved {} from {from} to {to} ({how})", p.object));
-                }
-                Ok(public::Moved::AlreadyThere) => {
-                    notes.note(format_args!("{} is already on {to} and verifies; nothing to move", p.object));
-                    tally.done(of, "already-there", None);
-                }
-                Err(e) => tally.fail(of, format_args!("{}: not moved", p.object), e, notes),
+            let how_name = method.as_deref().unwrap_or_default();
+            if !tally.finish_move(
+                self,
+                of,
+                outcome,
+                ("moved", method.as_deref(), &hint),
+                (
+                    || format!("moved {} from {from} to {to} ({how_name})", p.object),
+                    Some(format!("{} is already on {to} and verifies; nothing to move", p.object)),
+                    format_args!("{}: not moved", p.object),
+                ),
+                notes,
+            ) {
+                break;
             }
         }
         tally.finish(self, notes)
     }
 
-    /// Returns whether the source's SO made a trusted copy (`transport --trust-on`) of the
-    /// transport key to which `dest` seals. A source that did not open is planned from the lock,
-    /// which records no trusted copy, so the result is then `false`. A lookup that fails on an
-    /// open source is returned as an error, and it is never treated as "no copy".
-    fn trusted_transport(
+    /// Binds `dest`'s transport key once for planning, returning `None` for a key file.
+    fn plan_transport(
         &self,
         dest: &tokens::Dest<'_>,
         transport_spec: Option<&str>,
-        source: &cakeys_core::Result<Token>,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<Option<std::result::Result<BoundTransport, String>>> {
         let (cfg, lock) = (&self.opener.cfg, &self.lock);
-        // When no transport key is bound, the plan gives that as its own reason (`plan_moves`),
-        // and the result here is `false`. A malformed transport key (a recorded key that does not
-        // decode, or that is too small) is an error.
-        let bound = match dest {
-            tokens::Dest::Token(name) => {
-                trust::planned(BoundTransport::from_lock(cfg, lock, name, transport_spec))?.ok()
-            }
-            tokens::Dest::Bundle(bundle) => trust::planned(bundle.bound(cfg, lock, transport_spec))?.ok(),
+        Ok(match dest {
+            tokens::Dest::Token(name) => Some(trust::planned(BoundTransport::from_lock(cfg, lock, name, transport_spec))?),
+            tokens::Dest::Bundle(bundle) => Some(trust::planned(bundle.bound(cfg, lock, transport_spec))?),
             tokens::Dest::File(_) => None,
-        };
-        let spki = bound.as_ref().and_then(BoundTransport::spki);
-        Ok(match (spki, source) {
-            (Some(spki), Ok(tok)) => tok.trusted(spki)?.0.is_some(),
-            _ => false,
         })
     }
 
@@ -1009,20 +1046,22 @@ impl Run<'_> {
         target: Access,
         notes: &mut Notes,
     ) -> anyhow::Result<(tokens::Moves, Option<Token>, Option<Token>)> {
-        let (cfg, opener) = (&self.opener.cfg, &self.opener);
+        let opener = &self.opener;
         let open = |name: &str, notes: &mut Notes| opener.open(name, target, notes);
-        // The transport key is the key that the lock binds to the token that the operator named
-        // with `--to`, also when the key comes from a transport file. It is the key that
-        // --transport-spec names, or else that token's transportWith.
-        let transport_spec = ctx.how.transport_spec.as_deref();
-        let trusted_transport = self.trusted_transport(ctx.dest, transport_spec, &source)?;
+        // The transport key is bound once against the lock for the named target (`--to`, also
+        // when the key comes from a transport file), using `--transport-spec` or `transportWith`.
+        let bound = self.plan_transport(ctx.dest, ctx.how.transport_spec.as_deref())?;
+        let spki = bound.as_ref().and_then(|r| r.as_ref().ok()).and_then(BoundTransport::spki);
+        let trusted_transport = match (spki, &source) {
+            (Some(spki), Ok(tok)) => tok.trusted(spki)?.0.is_some(),
+            _ => false,
+        };
         let req = tokens::Request {
             objects: ctx.objects,
             from: ctx.from,
             dest: ctx.dest,
             host_plaintext: ctx.how.allow_host_plaintext,
-            cfg,
-            transport_spec,
+            bound: bound.as_ref(),
             trusted_transport,
         };
         let (mut moves, source, target) = tokens::plan_moves(&self.lock, opener.registry, &req, source, &open, notes)?;
@@ -1140,12 +1179,7 @@ impl Run<'_> {
             tok.create_trusted_copy(n, e, &format!("cakeys-transport-{token}-{spec}"))?;
             notes.say(format!("'{source}' trusts transport key '{spec}' of '{token}' (CKA_TRUSTED, by its SO)"));
         }
-        if others > 0 {
-            notes.warn(format_args!(
-                "{others} other object(s) on '{source}' are CKA_TRUSTED: a CKA_WRAP_WITH_TRUSTED key there wraps \
-                 under any of them, so `enforced` is only as narrow as that set"
-            ));
-        }
+        sealed::warn_other_trusted(others, source, notes);
         Ok(())
     }
 }
