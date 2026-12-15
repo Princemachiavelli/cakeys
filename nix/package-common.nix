@@ -128,7 +128,7 @@ in
     CAKEYS_TPM_VENDOR_REQUIRE = "1";
   };
 
-  # The derivation attributes both builders take as they are.
+  # The derivation attributes the crane build takes as they are.
   args = {
     pname = "cakeys";
     version = "0.1.0";
