@@ -195,7 +195,7 @@ fn policy_drift_and_replaced_objects_are_refused() {
     .unwrap();
     let o = e.run(&verify);
     assert_eq!(code(&o), 14);
-    assert_said!(stderr(&o));
+    assert_shared_said!("policy-drift-reimported", stderr(&o));
     assert_eq!(e.code(&r), 14, "also when updating");
 }
 

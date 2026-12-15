@@ -1,10 +1,10 @@
 //! Properties that every object matrix table must have, whatever the code under test makes of the
 //! grid (the code under test writes the tables, so a comparison with them detects a change, but
 //! never an error). Each property is derived from DESIGN.md, cakeys' spec, or PKCS #11, and never
-//! from a table. [`check`](super::check) checks a token's new table against the properties before
-//! it compares or regenerates the table. `reference/matrix.rs` checks every committed table against
-//! them on every build, and it checks that each property fails when its row is flipped in a copy.
-#![allow(dead_code, reason = "tests/tpm2.rs holds its fresh table to them, reference/matrix.rs every committed one")]
+//! from a table. `object_matrix::check` checks a token's new table against the properties before
+//! it compares or regenerates the table. `offline.rs` checks every committed table against them on
+//! every build, and `reference/matrix.rs` checks that each property fails when its row is flipped.
+#![allow(dead_code, reason = "tests/tpm2.rs holds its fresh table to them, offline.rs every committed one")]
 
 use std::collections::BTreeMap;
 
@@ -342,7 +342,7 @@ const ROWS: &[(&str, &str, Rule)] = &[
 /// Returns how `table` violates the properties: one line per row and property, or no lines when
 /// the table has all of them.
 #[must_use]
-pub fn violations(table: &str) -> Vec<String> {
+pub(crate) fn violations(table: &str) -> Vec<String> {
     let parsed: toml::Table = match toml::from_str(table) {
         Ok(t) => t,
         Err(e) => return vec![format!("the table does not parse: {e}")],
@@ -405,7 +405,7 @@ pub fn violations(table: &str) -> Vec<String> {
 /// # Panics
 ///
 /// Panics when the table violates a property.
-pub fn assert_kept(name: &str, table: &str, report: &std::path::Path) {
+pub(crate) fn assert_kept(name: &str, table: &str, report: &std::path::Path) {
     let broken = violations(table);
     assert!(
         broken.is_empty(),
@@ -417,7 +417,7 @@ pub fn assert_kept(name: &str, table: &str, report: &std::path::Path) {
 }
 
 /// Each property, with a row of the grid and an outcome that the property forbids for that row.
-pub const FLIPS: &[(&str, &str, &str)] = &[
+pub(crate) const FLIPS: &[(&str, &str, &str)] = &[
     ("mode-by-class", "data 32B public", "commitment valuehash"),
     ("schemes-by-class", "ec-p256 generated usage=SIGN non-extractable sensitive", "direct certhash pop-sign"),
     ("schemes-by-class", "certificate ec-p256 public", "direct certhash"),
@@ -467,7 +467,7 @@ pub const FLIPS: &[(&str, &str, &str)] = &[
 ///
 /// Panics when `table` has no such row.
 #[must_use]
-pub fn flipped(table: &str, row: &str, outcome: &str) -> String {
+pub(crate) fn flipped(table: &str, row: &str, outcome: &str) -> String {
     let prefix = format!("{row:?} = ");
     let line = table.lines().find(|l| l.starts_with(&prefix)).unwrap_or_else(|| panic!("no row {row:?}"));
     table.replacen(line, &format!("{prefix}{outcome:?}"), 1)
@@ -475,7 +475,7 @@ pub fn flipped(table: &str, row: &str, outcome: &str) -> String {
 
 /// Returns the committed tables, by file name.
 #[must_use]
-pub fn committed() -> Vec<(String, String)> {
+pub(crate) fn committed() -> Vec<(String, String)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec-coverage/objects");
     let mut tables: Vec<(String, String)> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))

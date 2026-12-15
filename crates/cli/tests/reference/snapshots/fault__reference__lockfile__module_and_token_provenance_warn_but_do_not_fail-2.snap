@@ -2,4 +2,4 @@
 source: crates/cli/tests/reference/lockfile.rs
 expression: stderr(&o)
 ---
-warning: 'signing' (spec 'signing-soft') on token 'ref' was realised with module Implementation of PKCS11 99.99 (SoftHSM), now Implementation of PKCS11 2.7 (SoftHSM)
+note: 'signing' (spec 'signing-soft') on token 'ref' was realised with module file /nix/store/old-softhsm/lib/libsofthsm2.so, now [BINS]/libp11_fault.so

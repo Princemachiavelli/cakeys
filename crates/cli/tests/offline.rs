@@ -3,6 +3,8 @@
 //! `validate`, and the lines of `gc`.
 
 mod common;
+#[path = "object_matrix/properties.rs"]
+mod object_matrix_properties;
 
 use common::*;
 use std::fmt::Write as _;
@@ -145,4 +147,17 @@ fn delete_if_match_refuses_multiple_objects() {
     let o = w.run(&["delete", "a", "b", "--if-match", "sha256-AAAA"]);
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert_said!(stderr(&o), @"error: invalid: --if-match is one object's identity: name one object, or leave it out to expect each one's locked identity");
+}
+
+/// Every committed object-matrix table keeps the properties (`object_matrix/properties.rs`). This
+/// test needs no token, so it runs once offline across every committed table instead of repeating
+/// inside each reference-token binary.
+#[test]
+fn every_committed_table_keeps_the_properties() {
+    let tables = object_matrix_properties::committed();
+    assert!(tables.len() >= 3, "{:?}", tables.iter().map(|(n, _)| n).collect::<Vec<_>>());
+    for (name, table) in tables {
+        let broken = object_matrix_properties::violations(&table);
+        assert!(broken.is_empty(), "spec-coverage/objects/{name}:\n{}", broken.join("\n"));
+    }
 }
