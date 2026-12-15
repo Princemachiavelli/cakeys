@@ -159,12 +159,15 @@ pub trait Provider: Send + Sync {
     }
 
     /// Chooses the session mode for an operation. The core rejects writes on write-protected
-    /// tokens and refuses a read-write session there, regardless of this choice.
+    /// tokens and refuses a read-write session there, regardless of this choice. The dry run of a
+    /// write gets the mode that this method chooses for it, as every other operation does: by
+    /// default the write's own, read-write, so that the dry run asks the token its questions in
+    /// the session that the write would ask them in.
     fn session_mode(&self, access: Access, write_protected: bool) -> SessionMode {
         match access {
-            Access::Read | Access::DryWrite => SessionMode::ReadOnly,
+            Access::Read => SessionMode::ReadOnly,
             Access::Scratch if write_protected => SessionMode::ReadOnly,
-            Access::Write | Access::Scratch => SessionMode::ReadWrite,
+            Access::Write | Access::DryWrite | Access::Scratch => SessionMode::ReadWrite,
         }
     }
 
