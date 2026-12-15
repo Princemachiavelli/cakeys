@@ -18,7 +18,7 @@ use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
 
 /// The TPM algorithm ID of SHA-256, which is the nameAlg that the AK and EK templates name.
-const SHA256_ALG: u16 = 0x000B;
+const SHA256_ALG: u16 = tss_esapi::constants::tss::TPM2_ALG_SHA256;
 const IDENTITY: &[u8] = b"IDENTITY\0";
 const STORAGE: &[u8] = b"STORAGE\0";
 const INTEGRITY: &[u8] = b"INTEGRITY\0";
@@ -39,7 +39,7 @@ pub(crate) struct Credential {
 /// Returns `Conflict` when the bytes are too short to name an algorithm, and `Unsupported` for a
 /// nameAlg other than SHA-256.
 pub(crate) fn name_of(tpmt_public: &[u8]) -> Result<Vec<u8>> {
-    let name = super::esys::tpmt_name(tpmt_public)?;
+    let name = super::verify::tpmt_name(tpmt_public)?;
     let alg = u16::from_be_bytes([name[0], name[1]]);
     if alg != SHA256_ALG {
         return Err(KmError::Unsupported(format!("nameAlg 0x{alg:04x} (the credential takes SHA-256)").into()));
