@@ -24,6 +24,7 @@ exclude_globs = [
   "crates/caprobe/src/supports.rs",
   # The command line's parsing and dispatch; its decisions moved into the plan and execute steps.
   "crates/cli/src/lib.rs",
+  "crates/camigrate/src/cli.rs",
   # The command line's parsing and dispatch, as in crates/cli/src/lib.rs; the probe files hold the
   # decisions.
   "crates/caprobe/src/lib.rs",
