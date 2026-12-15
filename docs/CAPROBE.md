@@ -259,13 +259,6 @@ otherwise the module profile decides. The binary embeds the profiles that this r
   user add a new vendor and its provider without a rebuild. They also only add profiles and may
   not replace an embedded profile, a layer or the baseline.
 
-The `cakeys-crane` Nix package accepts `plugins = [ { src = hsmSource; package =
-"cakeys-marvell-ls2"; } ... ]` through `.override`; use its `unchecked` output for the packaged
-tools. Each entry is a provider-only Cargo crate whose `package` is its Cargo package name; its
-`profiles/` directory is optional. The build links every provider and installs its profiles
-beside the three binaries. Workspace dependencies are redirected to this checkout; other
-registry dependencies must already be in the vendored lockfile.
-
 ## What the probe measures
 
 This section lists what the probe measures. The work that is still open is in

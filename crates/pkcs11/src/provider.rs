@@ -16,7 +16,6 @@ use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectHandle};
 use cryptoki::session::Session;
 use std::borrow::Cow;
-use std::sync::Arc;
 
 /// A key that is bound to one purpose when it is created ([`Provider::bound_keys`]).
 pub struct BoundKey {
@@ -46,15 +45,6 @@ pub struct Generation {
     /// The complete template of the private or secret key.
     pub template: Vec<Attribute>,
 }
-
-/// A provider registered by a linked external crate.
-pub struct Registration {
-    /// Creates the provider for this process.
-    pub build: fn() -> Arc<dyn Provider>,
-}
-
-pub use inventory;
-inventory::collect!(Registration);
 
 /// Returns the parameterless generation mechanism that `keygen` names, and whether it makes a
 /// key pair. A generation that the module chooses ([`Generation`], [`BoundKey`]) runs this

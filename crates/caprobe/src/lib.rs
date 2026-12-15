@@ -551,11 +551,15 @@ mod tests {
         let ask = ["supports", "--profile", "softhsm/2.7", "CKM_AES_KEY_WRAP"];
         assert_eq!(run(&ask), ExitCode::SUCCESS);
         assert_eq!(run(&ask), ExitCode::SUCCESS, "a second run in the process");
-        let dir = std::env::temp_dir().join(format!("caprobe-main-from-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let other =
-            run(&["supports", "--profiles", dir.to_str().unwrap(), "--profile", "softhsm/2.7", "CKM_AES_KEY_WRAP"]);
-        std::fs::remove_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let other = run(&[
+            "supports",
+            "--profiles",
+            dir.path().to_str().unwrap(),
+            "--profile",
+            "softhsm/2.7",
+            "CKM_AES_KEY_WRAP",
+        ]);
         assert_eq!(other, ExitCode::from(17), "other directories than the set was built from");
     }
 

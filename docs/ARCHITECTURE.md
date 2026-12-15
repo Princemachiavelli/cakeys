@@ -252,9 +252,9 @@ PKCS#11:
   module (a YubiHSM also reports Yubico as its manufacturer), the module gets `generic`. The
   registry's unit tests are `selection_explicit_then_detected_then_generic`,
   `profiles_name_the_modules_code_does_not_claim` and
-  `a_code_family_never_resolves_to_its_data`. External crates can register a constructor with
-  `cakeys_pkcs11::provider::inventory::submit!` and `Registration`; the final binary must link
-  each crate, and duplicate provider names are refused.
+  `a_code_family_never_resolves_to_its_data`. Downstream binaries add custom providers via
+  `Registry::with` (see `crates/cli/examples/custom-provider.rs`), and duplicate provider names are
+  refused.
 - **The fix-up rule:** a hook must return exactly what a spec-compliant module would return, so
   that identities are portable between modules. For the same reason, the provider is never part
   of an identity. The lock records the provider only as an observation
