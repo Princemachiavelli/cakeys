@@ -26,7 +26,7 @@ const SCOPES: &str = "nix/mutants-scopes.toml";
 /// cargo-mutants' configuration, from the root.
 const CONFIG: &str = ".cargo/mutants.toml";
 
-/// One scope of a tier: what nix/package-crane.nix hands cargo-mutants.
+/// One scope of a tier: what nix/crane-mutants.nix hands cargo-mutants.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 struct Scope {
