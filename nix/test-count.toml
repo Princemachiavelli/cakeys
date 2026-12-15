@@ -1,8 +1,9 @@
 # The fewest tests each test binary may have, by cargo-nextest's name for the binary
 # (`cargo xtask test-count`, checks.test-count; docs/DEVELOPMENT.md, "Testing"), counted from the
-# crane build's cargo-nextest list. A binary with fewer fails the check: a test that goes is
-# brought back, or this file is lowered in the same diff, and the commit says why. A new test
-# needs no edit here; `--write` records the list as it is.
+# crane build's cargo-nextest list. A binary with fewer (or an unlisted binary with tests) fails
+# the check: a test that goes is brought back, or this file is lowered in the same diff, and the
+# commit says why. A new test in an existing binary needs no edit here; a new test binary is
+# recorded with `--list <list> --write`.
 
 cakeys-aws-cloudhsm = 5
 cakeys-cli-common = 11

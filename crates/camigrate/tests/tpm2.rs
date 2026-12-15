@@ -49,7 +49,7 @@ fn tpm2_ptool_imports_under_the_locator_id() {
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     softhsm -> tpm2 (capabilities: softhsm from the token, tpm2 from the token)
       pid                      tpm2-ptool                 host      ready

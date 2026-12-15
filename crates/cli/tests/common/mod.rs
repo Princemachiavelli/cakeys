@@ -15,6 +15,13 @@ pub mod xref;
 
 pub(crate) use test_skip::{REQUIRE_ALL, TPM_BUILT, required, required_here, skip};
 
+#[allow(unused_imports, reason = "each test binary uses a subset")]
+pub use fault_matrix::fired;
+
+/// The time limit of each CLI run against a real `YubiKey`, so that a touch or PIN prompt turns
+/// into a test failure instead of hanging.
+pub const YUBIKEY_RUN_LIMIT: Duration = Duration::from_secs(60);
+
 use cryptoki::context::{CInitializeArgs, CInitializeFlags, Pkcs11};
 use cryptoki::mechanism::Mechanism;
 use cryptoki::object::{Attribute, AttributeType, ObjectClass};
@@ -719,11 +726,13 @@ pub fn snapshot_settings() -> insta::Settings {
     // A token as the tools name it, `<model> #<serial>`: a software token's serial is new for
     // each token set.
     s.add_filter(r"#[0-9a-f]{16}\b", "#[SERIAL]");
-    // tpm2-pkcs11's FAPI says why a store it cannot open failed in words that depend on the host.
+    // tpm2-pkcs11's FAPI says why a store it cannot open failed in words that depend on the host,
+    // and its FAPI notice embeds its own version in the GitHub URL.
     s.add_filter(
         r#"Listing FAPI token objects failed: "fapi:[^"]*""#,
         r#"Listing FAPI token objects failed: "fapi:[..]""#,
     );
+    s.add_filter(r"tpm2-pkcs11/blob/[^/]+/docs/FAPI\.md", "tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md");
     s
 }
 

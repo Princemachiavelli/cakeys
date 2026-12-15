@@ -121,7 +121,7 @@ tokens.tpm = { locator = { CKA_LABEL = "refusal-des3" }, origin = "create" }
     assert_said!(stderr(&o), @r#"
     note: create: 'des3' (spec 'des3') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: unsupported: token 'tpm' lacks CKM_DES3_ECB needed for mode 'commitment' of 'des3' (spec 'des3') on token 'tpm'
     "#);
@@ -138,12 +138,12 @@ tokens.tpm = { locator = { CKA_LABEL = "refusal-des3" }, origin = "create" }
     assert_said!(said, @r#"
     aes-gen: note: create: 'aes-gen' (spec 'aes-gen') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: unsupported: token 'tpm' lacks CKM_AES_KEY_GEN needed for mode 'commitment' of 'aes-gen' (spec 'aes-gen') on token 'tpm' (hint for tpm2-pkcs11: secret keys cannot be generated through tpm2-pkcs11; create them with `tpm2_ptool addkey` or `tpm2_ptool import` and adopt them (`lock`, never `cakeys create`))
     hmac-gen: note: create: 'hmac-gen' (spec 'hmac-gen') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: unsupported: token 'tpm' lacks CKM_SHA256_KEY_GEN needed for mode 'commitment' of 'hmac-gen' (spec 'hmac-gen') on token 'tpm' (hint for tpm2-pkcs11: secret keys cannot be generated through tpm2-pkcs11; create them with `tpm2_ptool addkey` or `tpm2_ptool import` and adopt them (`lock`, never `cakeys create`))
     "#);
@@ -220,7 +220,7 @@ fn tpm2_identity_failure_after_create_leaves_nothing() {
     assert_said!(stderr(&o), @r#"
     note: create: 'p' (spec 'p') on token 'tpm': token 'tpm': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     created 'p' (spec 'p') on token 'tpm'
     removed 2 object(s) just created for 'p' (spec 'p') on token 'tpm': its identity could not be established
@@ -256,11 +256,11 @@ fn tpm2_delete_is_refused_where_the_module_keeps_keys() {
     }
     assert_said!(said, @r#"
     dry run true: WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: unsupported: 'p' (spec 'p') on token 'tpm': token 'tpm' does not remove a CKO_PRIVATE_KEY when asked (tpm2-pkcs11/1.10+swtpm says delete.CKO_PRIVATE_KEY = no: C_DestroyObject leaves 4 of 6 behind); remove it with the module's own tools, then `cakeys delete` finds it absent
     dry run false: WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: unsupported: 'p' (spec 'p') on token 'tpm': token 'tpm' does not remove a CKO_PRIVATE_KEY when asked (tpm2-pkcs11/1.10+swtpm says delete.CKO_PRIVATE_KEY = no: C_DestroyObject leaves 4 of 6 behind); remove it with the module's own tools, then `cakeys delete` finds it absent
     "#);
@@ -436,7 +436,7 @@ fn tpm2_private_data_object_is_identified_by_its_value() {
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: unsupported: data object is CKA_PRIVATE (Some(Private(true))): its value hash would let anyone with the lock guess the value offline; declare CKA_PRIVATE = true in the spec to identify it anyway, for a value nobody can guess (a random secret, never a password or PIN)
     "#);
@@ -531,7 +531,7 @@ fn tpm2_keys_attest_their_tpm_residence() {
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: conflict: the object at akHandle 0x81000018 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.akHandle to another
@@ -952,7 +952,7 @@ fn unwrap_only_keys_are_refused_before_generation() {
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: unsupported: token 'tpm' never unwraps (C_UnwrapKey; profile tpm2-pkcs11/1.10+swtpm), so binding = "pop-unwrap" cannot prove possession there: use pop-decrypt or pop-sign, or opt in with binding = "token-asserted"
     "#);
@@ -1084,7 +1084,7 @@ fn tpm2_attestation_refuses_a_store_that_disagrees() {
     assert_eq!(code(&o), 16, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: unavailable: tpm2-pkcs11 store: primary object: the token's primary is transient; attestation needs a persistent one (tpm2_ptool init default)
@@ -1158,7 +1158,7 @@ fn tpm2_a_secret_keys_attestation_is_bound_to_its_material() {
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: conflict: the TPM object certified is another key: its HMAC commitment is not the one the key computes through PKCS#11
@@ -1169,7 +1169,7 @@ fn tpm2_a_secret_keys_attestation_is_bound_to_its_material() {
     assert_eq!(code(&o), 15, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: unsupported: tpm-certify binds a secret key to the TPM object it certifies through the key's HMAC commitment (the commitment scheme: an HMAC or generic secret key with CKA_SIGN), which the TPM computes again with that object; this key computes none, so its attestation could name an object that is not it
@@ -1272,10 +1272,10 @@ fn tpm2_vendor_module_attests_as_the_store_path_does() {
     // for akLabel.
     assert_said!(said_tpm + &said_store, @r#"
     tpm: WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     store: WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     "#);
@@ -1325,11 +1325,11 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     }
     assert_said!(said, @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     warning: 'p256' (spec 'p256') on token 'tpm': its tpm-certify signer (akLabel) is a key only the module vouches for: the attestation is as trustworthy as the module, not the TPM; akHandle reads the Attestation Key from the TPM
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     warning: 'p256' (spec 'p256') on token 'tpm': its tpm-certify signer (akLabel) is a key only the module vouches for: the attestation is as trustworthy as the module, not the TPM; akHandle reads the Attestation Key from the TPM
     "#);
@@ -1353,11 +1353,11 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     }
     assert_said!(said, @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unavailable: no Attestation Key labelled "other-ak" on this token; `lock` makes it
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unavailable: no Attestation Key labelled "other-ak" on this token; `lock` makes it
     "#);
@@ -1367,7 +1367,7 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     assert_eq!(code(&o), 13, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     error: conflict: the key labelled "vendor-ak-p256" is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM and fixedParent): an unrestricted key could sign forged attestations; rename it or set tokens.<t>.options.akLabel to another
     "#);
@@ -1388,7 +1388,7 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     assert_eq!(code(&o), 14, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000002
     error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unsupported: tokens.tpm.options.akLabel needs a tpm2-pkcs11 that lists CKM_TPM2_AK_PAIR_GEN and CKM_TPM2_CERTIFY_OBJECT; this module (1.10) does not
@@ -1486,7 +1486,7 @@ fn tpm2_attestation_finds_its_store_and_tpm_as_configured() {
     assert_eq!(code(&o), 11, "{}", stderr(&o));
     assert_said!(stderr(&o), @r#"
     WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: not found: token 'kmtest' in the tpm2-pkcs11 store [TESTS]/cakeys-tpm2-tpm2-attest-find/other-store/tpm2_pkcs11.sqlite3
@@ -1623,12 +1623,12 @@ fn tpm2_attestation_says_what_it_lacks() {
     assert_eq!(code(&o), 18, "{}", stderr(&o));
     assert_said!(said.take(), @r#"
     opening tpm2-pkcs11 store ~/no-store: WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: unavailable: opening tpm2-pkcs11 store ~/no-store/tpm2_pkcs11.sqlite3: unable to open database file: ~/no-store/tpm2_pkcs11.sqlite3
     the key object exposes no CKA_ID to find its store row by: WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: unsupported: the key object exposes no CKA_ID to find its store row by
@@ -1651,12 +1651,12 @@ fn tpm2_attestation_says_what_it_lacks() {
     refused(&e.run(&r), 16, "creating the Attestation Key in the owner hierarchy (is owner auth empty?)");
     assert_said!(said.take(), @r#"
     the object at akHandle 0x81000017 is not a cakeys Attestation Key: WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: conflict: the object at akHandle 0x81000017 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.akHandle to another
     creating the Attestation Key in the owner hierarchy (is owner auth empty?): WARNING: Listing FAPI token objects failed: "fapi:[..]"
-    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/1.10.1/docs/FAPI.md for more details
+    Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
     error: unavailable: creating the Attestation Key in the owner hierarchy (is owner auth empty?): authorization failure without DA implications (associated with session number 1)

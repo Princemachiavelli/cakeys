@@ -5,8 +5,9 @@
 //! make, a test that a macro makes included, under nextest's name for the binary.
 //!
 //! - With the manifest (nix/test-count.toml): each binary has at least the tests the manifest
-//!   gives it. A test that disappears fails here unless the same diff lowers the manifest, where
-//!   a reviewer sees it; a new test needs no edit. `--write` records the list as it is.
+//!   gives it, and every test binary with tests is listed. A test that disappears fails here
+//!   unless the same diff lowers the manifest, where a reviewer sees it; a new test in an existing
+//!   binary needs no edit, while a new test binary must be recorded with `--list <list> --write`.
 //!   `--report-only` prints the counts and compares nothing: a build without every feature (the
 //!   `tpm2` feature off, as on darwin) lists fewer tests than the manifest, which holds the full
 //!   build's.
@@ -114,20 +115,32 @@ fn write_manifest(old: &str, list: &BTreeMap<String, Binary>) -> String {
     out
 }
 
-/// Each binary's count against its minimum: the table, and the binaries below theirs.
+/// Each binary's count against its minimum: the table, and the binaries below theirs or missing
+/// from the manifest.
 fn compare(list: &BTreeMap<String, Binary>, minimum: &BTreeMap<String, usize>) -> (String, Findings) {
     let (mut table, mut found) = (String::new(), Vec::new());
     let ids: BTreeSet<&String> = list.keys().chain(minimum.keys()).collect();
     for id in ids {
         let has = list.get(id).map_or(0, |b| b.tests.len());
-        let want = minimum.get(id).copied().unwrap_or(0);
-        let floor = if want > 0 { format!("(at least {want})") } else { String::new() };
+        let want = minimum.get(id).copied();
+        let floor = match want {
+            Some(n) if n > 0 => format!("(at least {n})"),
+            _ => String::new(),
+        };
         let _ = writeln!(table, "{id:<40} {has:>5} {floor}");
-        if has < want {
-            found.push(format!(
-                "{id}: {has} tests, {MANIFEST} says at least {want}: a test went; bring it back, or lower \
-                 {MANIFEST} in this diff (--write) and say why"
-            ));
+        match want {
+            Some(n) if has < n => {
+                found.push(format!(
+                    "{id}: {has} tests, {MANIFEST} says at least {n}: a test went; bring it back, or lower \
+                     {MANIFEST} in this diff (--write) and say why"
+                ));
+            }
+            None if has > 0 => {
+                found.push(format!(
+                    "{id}: {has} tests, but not listed in {MANIFEST}: record it with `cargo xtask test-count --list <list> --write`"
+                ));
+            }
+            _ => {}
         }
     }
     let total: usize = list.values().map(|b| b.tests.len()).sum();
@@ -259,7 +272,7 @@ mod tests {
 
     #[test]
     fn each_binary_has_at_least_its_minimum_an_ignored_test_counting() {
-        let (table, found) = compare(&inventory(), &minimum(&[("a", 3), ("a::flat", 1)]));
+        let (table, found) = compare(&inventory(), &minimum(&[("a", 3), ("a::flat", 1), ("b-lib::it", 1)]));
         assert!(found.is_empty(), "{found:?}");
         assert!(table.contains("test-count: 5 tests in 4 binaries of 2 packages"), "{table}");
     }
@@ -267,9 +280,10 @@ mod tests {
     #[test]
     fn a_test_gone_or_a_binary_gone_fails() {
         let (_, found) = compare(&inventory(), &minimum(&[("a", 4), ("a::gone", 1), ("b-lib::it", 1)]));
-        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found.len(), 3, "{found:?}");
         assert!(found[0].starts_with("a: 3 tests"), "{found:?}");
-        assert!(found[1].starts_with("a::gone: 0 tests"), "{found:?}");
+        assert!(found[1].starts_with("a::flat: 1 tests, but not listed"), "{found:?}");
+        assert!(found[2].starts_with("a::gone: 0 tests"), "{found:?}");
     }
 
     #[test]

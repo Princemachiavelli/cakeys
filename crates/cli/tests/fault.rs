@@ -33,16 +33,6 @@ const EC_SPEC: &str = "[objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK
                        [specs.k]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
                        tokens.ref = { locator = { CKA_LABEL = \"NAME\" }, origin = \"create\" }\n";
 
-/// Returns the lines of the trace whose rule fired. A test checks them, because a plan that
-/// matched nothing would let the test pass for the wrong reason.
-fn fired(trace: &std::path::Path) -> Vec<serde_json::Value> {
-    let text = std::fs::read_to_string(trace).unwrap_or_default();
-    text.lines()
-        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
-        .filter(|l| !l["rule"].is_null())
-        .collect()
-}
-
 /// Any client can load the shim: `pkcs11-tool` lists the token through it, and under a plan that
 /// fails `C_GetSlotList`, `pkcs11-tool` reports that return value.
 #[test]

@@ -16,11 +16,6 @@ mod common;
 use common::*;
 use std::path::Path;
 use std::process::Output;
-use std::time::Duration;
-
-/// The time limit of each CLI run, so that a touch prompt or a PIN prompt fails the test instead of
-/// hanging it.
-const RUN_LIMIT: Duration = Duration::from_secs(60);
 
 #[test]
 fn a_key_moves_into_a_piv_slot_through_the_host() {
@@ -32,7 +27,8 @@ fn a_key_moves_into_a_piv_slot_through_the_host() {
     let w = Workdir::new("yubikey-import");
     let config = w.dir.join("keys.toml");
     // Runs either binary on the test's keys.toml, with a time limit, and checks its login.
-    let run = |bin: &Path, args: &[&str]| -> Output { turn.checked(Run::new(bin, &config).within(args, RUN_LIMIT)) };
+    let run =
+        |bin: &Path, args: &[&str]| -> Output { turn.checked(Run::new(bin, &config).within(args, YUBIKEY_RUN_LIMIT)) };
     let s = open_session(&soft, "kmtest", "1234");
     s.clear(&["piv-import"]);
     drop(s);
