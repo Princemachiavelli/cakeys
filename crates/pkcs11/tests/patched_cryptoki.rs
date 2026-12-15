@@ -17,6 +17,19 @@ fn every_tool_turns_on_what_the_patched_binding_makes_possible() {
         let names: Vec<&str> = features.iter().filter_map(toml::Value::as_str).collect();
         for part in own {
             assert!(names.contains(part), "{}: `patched-cryptoki` lacks `{part}`: {names:?}", path.display());
+            if *part == "kwp" {
+                let kwp: Vec<&str> = manifest["features"]["kwp"]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("{} has no `kwp` feature", path.display()))
+                    .iter()
+                    .filter_map(toml::Value::as_str)
+                    .collect();
+                assert!(
+                    kwp.contains(&"cakeys-pkcs11/kwp"),
+                    "{}: `kwp` does not enable `cakeys-pkcs11/kwp`: {kwp:?}",
+                    path.display()
+                );
+            }
         }
     }
 }

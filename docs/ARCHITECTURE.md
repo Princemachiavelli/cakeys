@@ -287,8 +287,8 @@ described below). `nix/package-common.nix` lists them, and the crane build
 
 The code that compiles only against the patched cryptoki sits behind features. The Nix build
 turns them on together through each tool's single `patched-cryptoki` feature. Today these are
-camigrate's and caprobe's `kwp` features, for the two wrap mechanisms `CKM_AES_KEY_WRAP_KWP` and
-`CKM_RSA_AES_KEY_WRAP`. A plain cargo build plans without the two wraps. A failure's value and
+camigrate's and caprobe's `kwp` features (which forward to `cakeys-pkcs11/kwp`), for the two wrap
+mechanisms `CKM_AES_KEY_WRAP_KWP` and `CKM_RSA_AES_KEY_WRAP`. A plain cargo build plans without the two wraps. A failure's value and
 name come from `p11-names` in every build. caprobe refuses to write or diff a profile without the
 patched binding and `kwp`, because each of them changes rows. The tests of camigrate and caprobe
 fail when the patched binding is linked without `kwp`, and

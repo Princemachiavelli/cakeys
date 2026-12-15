@@ -318,31 +318,19 @@ fn wrap(
 
 /// Wraps `h` with `CKM_RSA_AES_KEY_WRAP` under the RSA public key `rsa`, with a fresh AES-256 key.
 /// Only the patched cryptoki names this mechanism (the `kwp` feature).
-#[cfg(feature = "kwp")]
 fn rsa_aes_wrap(
     from: &Token,
     rsa: ObjectHandle,
     h: ObjectHandle,
     hash: OaepHash,
 ) -> std::result::Result<Vec<u8>, cryptoki::error::Error> {
-    use cryptoki::mechanism::rsa::RsaAesKeyWrapParams;
     let params = oaep_params(hash);
-    from.raw().wrap_key(&Mechanism::RsaAesKeyWrap(RsaAesKeyWrapParams::new(256.into(), &params)), rsa, h)
-}
-
-#[cfg(not(feature = "kwp"))]
-fn rsa_aes_wrap(
-    _: &Token,
-    _: ObjectHandle,
-    _: ObjectHandle,
-    _: OaepHash,
-) -> std::result::Result<Vec<u8>, cryptoki::error::Error> {
-    Err(cryptoki::error::Error::NotSupported)
+    let mech = cakeys_pkcs11::binding::rsa_aes_key_wrap(&params).ok_or(cryptoki::error::Error::NotSupported)?;
+    from.raw().wrap_key(&mech, rsa, h)
 }
 
 /// Unwraps `blob` with `CKM_RSA_AES_KEY_WRAP` and the RSA private key `rsa`. The blob holds the
 /// AES-256 KEK wrapped with OAEP, followed by the key wrapped under that KEK with RFC 5649.
-#[cfg(feature = "kwp")]
 fn rsa_aes_unwrap(
     to: &Token,
     rsa: ObjectHandle,
@@ -350,20 +338,9 @@ fn rsa_aes_unwrap(
     hash: OaepHash,
     template: &[Attribute],
 ) -> std::result::Result<ObjectHandle, cryptoki::error::Error> {
-    use cryptoki::mechanism::rsa::RsaAesKeyWrapParams;
     let params = oaep_params(hash);
-    to.raw().unwrap_key(&Mechanism::RsaAesKeyWrap(RsaAesKeyWrapParams::new(256.into(), &params)), rsa, blob, template)
-}
-
-#[cfg(not(feature = "kwp"))]
-fn rsa_aes_unwrap(
-    _: &Token,
-    _: ObjectHandle,
-    _: &[u8],
-    _: OaepHash,
-    _: &[Attribute],
-) -> std::result::Result<ObjectHandle, cryptoki::error::Error> {
-    Err(cryptoki::error::Error::NotSupported)
+    let mech = cakeys_pkcs11::binding::rsa_aes_key_wrap(&params).ok_or(cryptoki::error::Error::NotSupported)?;
+    to.raw().unwrap_key(&mech, rsa, blob, template)
 }
 
 /// Imports the key `e` of `bound` under `dst` on `to`, and records it. The key is unwrapped with
@@ -786,11 +763,7 @@ pub(crate) fn unwrap_declared(
 /// plan, which knows a side only by its capabilities.
 pub(crate) fn side_rfc5649(side: &Side) -> bool {
     let has = |m: MechanismType| side.mechanisms.contains(&m.to_string());
-    #[cfg(feature = "kwp")]
-    if has(MechanismType::AES_KEY_WRAP_KWP) {
-        return true;
-    }
-    has(MechanismType::AES_KEY_WRAP_PAD)
+    cakeys_pkcs11::binding::aes_key_wrap_kwp().is_some_and(|(_, mt)| has(mt)) || has(MechanismType::AES_KEY_WRAP_PAD)
 }
 
 /// Returns the RFC 5649 key wrap that a token offers, under the name that the token uses. Phase 0
@@ -801,23 +774,13 @@ pub(crate) fn rfc5649(tok: &Token) -> Option<Mechanism<'static>> {
     if tok.has(MechanismType::AES_KEY_WRAP_PAD) {
         return Some(Mechanism::AesKeyWrapPad);
     }
-    #[cfg(feature = "kwp")]
-    if tok.has(MechanismType::AES_KEY_WRAP_KWP) {
-        return Some(Mechanism::AesKeyWrapKwp);
-    }
-    None
+    cakeys_pkcs11::binding::aes_key_wrap_kwp().and_then(|(m, mt)| tok.has(mt).then_some(m))
 }
 
 /// Returns whether a token offers `CKM_RSA_AES_KEY_WRAP` and this build can name it (the `kwp`
 /// feature). It asks the token as [`rfc5649`] does.
 fn rsa_aes_key_wrap(tok: &Token) -> bool {
-    #[cfg(feature = "kwp")]
-    return tok.has(MechanismType::RSA_AES_KEY_WRAP);
-    #[cfg(not(feature = "kwp"))]
-    {
-        let _ = tok;
-        false
-    }
+    cakeys_pkcs11::binding::rsa_aes_key_wrap_type().is_some_and(|mt| tok.has(mt))
 }
 
 /// The smallest size of an RSA transport key, in bits. A key that the transport key protects is

@@ -6,6 +6,8 @@
 //! and it needs no change when upstream releases the fix.
 
 use cakeys_profile::Profile;
+use cryptoki::mechanism::rsa::PkcsOaepParams;
+use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::KeyType;
 use std::os::raw::c_ulong;
 
@@ -44,6 +46,46 @@ pub fn patched() -> bool {
     c_ulong::from(KeyType::SHA224_HMAC) == 0x2e
         && c_ulong::from(KeyType::SHA384_HMAC) == 0x2c
         && c_ulong::from(KeyType::SHA512_HMAC) == 0x2d
+}
+
+/// Whether this build was compiled with the `kwp` feature (the Nix patches'
+/// `CKM_AES_KEY_WRAP_KWP` and `CKM_RSA_AES_KEY_WRAP` mechanisms).
+pub const HAS_KWP: bool = cfg!(feature = "kwp");
+
+/// Returns `(Mechanism::AesKeyWrapKwp, MechanismType::AES_KEY_WRAP_KWP)` when this build has the
+/// `kwp` feature, and `None` otherwise.
+#[must_use]
+#[allow(clippy::unnecessary_wraps, reason = "returns None when built without the kwp feature")]
+pub fn aes_key_wrap_kwp() -> Option<(Mechanism<'static>, MechanismType)> {
+    #[cfg(feature = "kwp")]
+    return Some((Mechanism::AesKeyWrapKwp, MechanismType::AES_KEY_WRAP_KWP));
+    #[cfg(not(feature = "kwp"))]
+    None
+}
+
+/// Returns `MechanismType::RSA_AES_KEY_WRAP` when this build has the `kwp` feature, and `None`
+/// otherwise.
+#[must_use]
+#[allow(clippy::unnecessary_wraps, reason = "returns None when built without the kwp feature")]
+pub fn rsa_aes_key_wrap_type() -> Option<MechanismType> {
+    #[cfg(feature = "kwp")]
+    return Some(MechanismType::RSA_AES_KEY_WRAP);
+    #[cfg(not(feature = "kwp"))]
+    None
+}
+
+/// Returns `CKM_RSA_AES_KEY_WRAP` with a 256-bit AES key and the OAEP parameters `oaep` when this
+/// build has the `kwp` feature, and `None` otherwise.
+#[must_use]
+#[allow(clippy::unnecessary_wraps, reason = "returns None when built without the kwp feature")]
+pub fn rsa_aes_key_wrap<'a>(oaep: &'a PkcsOaepParams<'a>) -> Option<Mechanism<'a>> {
+    #[cfg(feature = "kwp")]
+    return Some(Mechanism::RsaAesKeyWrap(cryptoki::mechanism::rsa::RsaAesKeyWrapParams::new(256.into(), oaep)));
+    #[cfg(not(feature = "kwp"))]
+    {
+        let _ = oaep;
+        None
+    }
 }
 
 /// Returns the cryptoki binding layer. For an unpatched binding, this is the committed list of

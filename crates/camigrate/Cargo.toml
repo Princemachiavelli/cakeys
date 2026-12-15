@@ -28,7 +28,7 @@ ykcs11 = ["cakeys-cli-common/ykcs11"]
 # which every build has). Needs the patched cryptoki of the Nix build (nix/patches), which names
 # the mechanism: a plain cargo build has no such constant, and plans without it (the unpatched
 # binding layer subtracts it).
-kwp = []
+kwp = ["cakeys-pkcs11/kwp"]
 # Everything the patched cryptoki of the Nix build (nix/patches) makes possible, together: the build
 # that links it names this one feature, never the parts by hand.
 patched-cryptoki = ["kwp"]

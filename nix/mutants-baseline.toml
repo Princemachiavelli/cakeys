@@ -16,7 +16,7 @@
 enforce = true
 # The most entries this file may have. Only a hand edit raises it, so each raise is a visible diff
 # with the new entry's reason.
-max = 45
+max = 41
 
 ["crates/core/src/id.rs"]
 # The debug forms print a digest and a scheme name as plain quoted text, for readable assertion
@@ -35,9 +35,6 @@ max = 45
 ["crates/camigrate/src/sealed.rs"]
 "replace && with || in export" = "defence in depth: both callers pass a transport bound to `to`, and none when nothing wraps (lib.rs `wraps`), so || takes the same branch"
 "replace match guard rfc5649(to).is_some() with true in create" = "the ImportKek template built without RFC 5649 is never used, and no provider this build ships refuses a session template, so building it cannot fail"
-"replace rsa_aes_unwrap -> std::result::Result<ObjectHandle, cryptoki::error::Error> with Ok(Default::default()) #2" = "the twin built without kwp: the gate builds with patched-cryptoki, which turns kwp on, so this body is never compiled"
-"replace rsa_aes_wrap -> std::result::Result<Vec<u8>, cryptoki::error::Error> with Ok(vec![0]) #2" = "the twin built without kwp: the gate builds with patched-cryptoki, which turns kwp on, so this body is never compiled"
-"replace rsa_aes_wrap -> std::result::Result<Vec<u8>, cryptoki::error::Error> with Ok(vec![1]) #2" = "the twin built without kwp: the gate builds with patched-cryptoki, which turns kwp on, so this body is never compiled"
 
 ["crates/camigrate/src/tokens.rs"]
 'replace refusals_of -> Vec<String> with vec!["xyzzy".into()]' = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
@@ -68,9 +65,6 @@ max = 45
 ["crates/caprobe/src/probe/secrets.rs"]
 "replace ^ with & in probe_kdfs" = "other_v feeds both the key that the module derives from and the value the host expects, so any mask agrees with itself"
 "replace ^ with | in probe_kdfs" = "other_v feeds both the key that the module derives from and the value the host expects, so any mask agrees with itself"
-
-["crates/caprobe/src/probe/wraps.rs"]
-"replace rsa_aes_key_wrap -> Option<Mechanism<'a>> with Some(Default::default()) #2" = "the twin built without kwp: the gate builds with patched-cryptoki, which turns kwp on, so this body is never compiled"
 
 ["crates/core/src/fuzzing.rs"]
 "replace attest_encoding_reads_back with ()" = "a fuzz oracle: only a wrong id::attest_encoding, which the proptest and fuzz target drive, makes it fire"
