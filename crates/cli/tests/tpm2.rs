@@ -1391,7 +1391,7 @@ fn tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store() {
     Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000002
-    error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unsupported: tokens.tpm.options.akLabel needs a tpm2-pkcs11 that lists CKM_TPM2_AK_PAIR_GEN and CKM_TPM2_CERTIFY_OBJECT; this module (1.10) does not
+    error: precondition failed: identity downgrade for 'p256' (spec 'p256') on token 'tpm': it was realised with a tpm-certify attestation, which it cannot compute now: unsupported: tokens.tpm.options.akLabel needs a tpm2-pkcs11 that lists CKM_TPM2_AK_PAIR_GEN and CKM_TPM2_CERTIFY_OBJECT; this module ([TPM2_VER]) does not
     "#);
 }
 

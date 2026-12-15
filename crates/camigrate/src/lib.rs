@@ -127,7 +127,14 @@ pub mod fuzzing {
 /// uses every flag (`tests/common/surface.rs`).
 #[must_use]
 pub fn command() -> clap::Command {
-    cakeys_cli_common::with_exit_codes(<Cli as clap::CommandFactory>::command())
+    cakeys_cli_common::with_exit_codes(
+        <Cli as clap::CommandFactory>::command()
+            .mut_arg("lock", |a| a.help_heading(None))
+            .mut_arg("new_lock", |a| a.help_heading(None))
+            .mut_arg("json", |a| {
+                a.help_heading(None).help("Print the reports (the --dry-run plans of `export` and `migrate`) as JSON.")
+            }),
+    )
 }
 
 /// Runs the command line with the given providers, and maps errors to the documented exit codes.

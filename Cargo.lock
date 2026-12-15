@@ -234,7 +234,6 @@ name = "cakeys"
 version = "0.1.0"
 dependencies = [
  "aes",
- "aes-kw",
  "anyhow",
  "base64",
  "cakeys-cli-common",

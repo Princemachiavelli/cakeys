@@ -283,7 +283,7 @@ impl Cert {
 pub fn pem_certs(pem: &str) -> Result<Vec<Cert>> {
     let bad = |e: String| KmError::Validation(format!("pem certificates: {e}").into());
     let mut certs = Vec::new();
-    for (_, block) in crate::pem::blocks(pem).map_err(|e| bad(e.to_string()))? {
+    for (_, block) in crate::pem::blocks(pem).map_err(bad)? {
         let (label, der) = x509_cert::der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
         if label != "CERTIFICATE" {
             return Err(bad(format!("a {label} block, not a CERTIFICATE")));

@@ -329,7 +329,7 @@ fn entries(bytes: &[u8], pass: Option<&str>, curve: Option<Curve>) -> Result<Vec
 /// marker starts on a line, and the text between blocks (such as OpenSSL's `Bag Attributes`) is
 /// skipped. Both [`holds_private_key`] and [`pem_entries`] read the file through this function.
 pub(crate) fn pem_blocks(text: &str) -> Result<Vec<(&str, &str)>> {
-    cakeys_core::pem::blocks(text).map_err(|e| bad(e.to_string()))
+    cakeys_core::pem::blocks(text).map_err(bad)
 }
 
 /// Decodes the blocks of a PEM file ([`pem_blocks`]) by their labels.

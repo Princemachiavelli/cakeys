@@ -208,7 +208,7 @@ fn converted(label: &str) -> Option<&'static str> {
 fn pem_blocks(text: &str) -> Result<Vec<(String, Zeroizing<Vec<u8>>)>> {
     let bad = |e: String| KmError::Conflict(Reason::check(Check::ObjectType, format!("its PEM does not read: {e}")));
     let mut out = Vec::new();
-    for (_, block) in crate::pem::blocks(text).map_err(|e| bad(e.to_string()))? {
+    for (_, block) in crate::pem::blocks(text).map_err(bad)? {
         let (got, der) = der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
         out.push((got.to_owned(), Zeroizing::new(der)));
     }

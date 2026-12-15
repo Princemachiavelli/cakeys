@@ -76,19 +76,19 @@ pub fn secret_key_gen(kt: Kt) -> Mechanism<'static> {
 }
 
 /// Returns `kt` when it has the correct value `raw`, and refuses the key type otherwise. cryptoki
-/// 0.12.1 (and its main branch) gives `SHA224/384/512_HMAC` the value of `CKK_SHA256_HMAC`
-/// (0x2b), so such keys could be neither created nor told apart. The Nix build patches this
-/// (nix/patches/cryptoki-hmac-key-types.patch). Without the patch, the function refuses the key
-/// type instead of misidentifying it. The error names the core crate's key type `name`, because
-/// cryptoki's own name would be the name of the type that it collides with.
+/// 0.12.1 gives `SHA224/384/512_HMAC` the value of `CKK_SHA256_HMAC` (0x2b), so such keys could
+/// be neither created nor told apart. Upstream `rust-cryptoki` main fixes this (PR #373). Without
+/// that fix, the function refuses the key type instead of misidentifying it. The error names the
+/// core crate's key type `name`, because cryptoki's own name would be the name of the type that
+/// it collides with.
 pub(super) fn hmac_key_type(name: Kt, kt: KeyType, raw: std::os::raw::c_ulong) -> Result<KeyType> {
     if std::os::raw::c_ulong::from(kt) == raw {
         Ok(kt)
     } else {
         Err(KmError::Unsupported(
             format!(
-                "{name}: this build's cryptoki maps it to CKK_SHA256_HMAC; build with \
-             nix/patches/cryptoki-hmac-key-types.patch applied"
+                "{name}: this build's cryptoki maps it to CKK_SHA256_HMAC; build with a rust-cryptoki revision that \
+                 includes distinct HMAC key types (PR #373)"
             )
             .into(),
         ))
