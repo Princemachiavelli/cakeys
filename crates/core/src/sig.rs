@@ -1,7 +1,7 @@
 //! The signature verification that every proof that cakeys checks on the host uses: the proof
 //! of possession (`pop`), the `YubiKey` PIV attestation chain and the `TPM2_Certify` signature of
 //! the TPM Attestation Key. A caller selects the function by the algorithm of the key or of the
-//! signature (ISSUES.md Q20). Each function returns `None` only when the SPKI's OIDs name a
+//! signature. Each function returns `None` only when the SPKI's OIDs name a
 //! different kind of key (or when the bytes are not an SPKI). For a key of the function's own
 //! kind, it always returns `Some`: `Ok` when the signature verifies, and otherwise the reason
 //! ([`Refused`]), which is that the key's own parser refused the key, or that the signature is
@@ -117,7 +117,7 @@ fn ecdsa_over(spki: &[u8], sig: &[u8], encoding: Encoding, digest: impl FnOnce(H
             Some(checked(ecdsa::VerifyingKey::<$curve>::from(k).verify_prehash(&digest, &sig)))
         }};
     }
-    // The curve is the one that the key's OIDs name (ISSUES.md Q20), and the SPKI is decoded
+    // The curve is the one that the key's OIDs name, and the SPKI is decoded
     // once. Any other key, including an Edwards key (which has no ECDSA hash), is not an ECDSA
     // key.
     let (KeyAlg::Ec(c), info) = KeyAlg::read_spki(spki).ok()? else { return None };

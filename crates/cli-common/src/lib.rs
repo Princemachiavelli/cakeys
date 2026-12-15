@@ -37,7 +37,7 @@ pub fn default_registry() -> Registry {
 /// Activates the profile set against which every token open resolves
 /// (`cakeys_profile::Set::activate`): the embedded profiles plus keys.toml's `profileDirs`. The
 /// caller calls this right after the config is read and before any code asks for a profile, and
-/// no other code activates the set (ISSUES.md Q24). It reports in a note which profiles the
+/// no other code activates the set. It reports in a note which profiles the
 /// directories added, so that a profile from outside the build is named as such. `replacing`
 /// (caprobe's `--profiles`) is loaded over the other profiles, and it may replace them.
 ///
@@ -206,8 +206,7 @@ pub fn open_quiet(
 }
 
 /// What a verb needs to open tokens: keys.toml, the `--module` overrides and the providers. It is
-/// kept separate from the lock, so that a verb can open tokens while it changes the lock
-/// (ISSUES.md Q14).
+/// kept separate from the lock, so that a verb can open tokens while it changes the lock.
 pub struct Opener<'a> {
     /// keys.toml.
     pub cfg: Config,
@@ -241,7 +240,7 @@ impl<'a> Opener<'a> {
 
     /// From now on, opens every token with what `lock` recorded about it
     /// ([`Token::with_answers`]), so that a verb decides by the answers that the token's own runs
-    /// demonstrated, as `validate` does (ISSUES.md B18). It is only for a verb whose verdicts may
+    /// demonstrated, as `validate` does. It is only for a verb whose verdicts may
     /// use an observation (`create`, but not `check` or `lock`: docs/LOCK.md). caprobe never calls
     /// it, because caprobe measures the module.
     pub fn recall(&mut self, lock: &Lock) {

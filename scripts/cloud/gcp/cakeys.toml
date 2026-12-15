@@ -78,7 +78,7 @@ tokens.gcp = { locator = { CKA_LABEL = "cakeys-rsa-sign-2048" }, origin = "creat
 
 # RSA_DECRYPT_OAEP_3072_SHA256: decrypt-only. Still token-asserted here: pop-decrypt now proves
 # with the key's own OAEP hash and the provider no longer refuses it, but that has not been run
-# against Cloud KMS yet (ISSUES.md B11). Switch this pair to binding = "pop-decrypt" to test it.
+# against Cloud KMS yet. Switch this pair to binding = "pop-decrypt" to test it.
 [specs.rsa-decrypt]
 object = "rsa-decrypt"
 attributes = { CKA_DECRYPT = true }

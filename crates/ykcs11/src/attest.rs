@@ -50,8 +50,8 @@ pub(crate) struct PivAttested {
 /// subject, still links the material.
 ///
 /// `at` is a time in seconds since the Unix epoch, or `None` when the dates are not checked.
-/// Every certificate, from the slot certificate to the pinned root, must be valid at that time
-/// (ISSUES.md B8). Only `check` makes this failure fatal; the other verbs turn it into a warning
+/// Every certificate, from the slot certificate to the pinned root, must be valid at that time.
+/// Only `check` makes this failure fatal; the other verbs turn it into a warning
 /// (`ChainTime::Warn`).
 pub(crate) fn verify_piv_attestation(
     slot: &[u8],
@@ -337,8 +337,8 @@ mod tests {
         assert!(fuzz_piv_attestation(&input[..40], &[], &[]).is_err());
     }
 
-    /// Under `check`, every certificate of the chain must be within its validity period
-    /// (ISSUES.md B8). The fixture chain is valid from 2026-11-12 to 2036-11-09, so it verifies in
+    /// Under `check`, every certificate of the chain must be within its validity period.
+    /// The fixture chain is valid from 2026-11-12 to 2036-11-09, so it verifies in
     /// 2030 and is a conflict before and after that period, and the error names the time and the
     /// period. Without a time (`--ignore-validity`), the dates are not read. Every other verb only
     /// warns: outside its dates, the chain verifies, and the failure about the dates becomes the

@@ -246,8 +246,8 @@ pub struct Occupied {
 impl Token {
     /// Places what the lock recorded about this token (`observed`) above its module profile, as
     /// the static gate does ([`crate::gate::stack`]). The answers that this token's own runs
-    /// demonstrated take precedence over what a shipped profile says about this kind of module
-    /// (ISSUES.md B18). The function applies only an observation of the same module and token
+    /// demonstrated take precedence over what a shipped profile says about this kind of module.
+    /// The function applies only an observation of the same module and token
     /// that this open found, because answers recorded on another module or token say nothing
     /// about this one.
     pub fn with_answers(&mut self, observed: &cakeys_core::config::Observation) {
@@ -704,7 +704,7 @@ impl Token {
 }
 
 /// Returns the message for the refusal `e` of `token` to create the trusted copy of a transport
-/// key. The message keeps the return value of `e`, so that code can match on it (ISSUES.md Q3).
+/// key. The message keeps the return value of `e`, so that code can match on it.
 fn trusted_copy_refused(token: &str, e: &CkError) -> Msg {
     Msg::from(format!("token '{token}' will not create a CKA_TRUSTED RSA public key: {e}")).with_rv(rv_of(e))
 }

@@ -728,7 +728,7 @@ impl Curve {
 /// bits, not the number of bytes times eight.
 pub use cakeys_names::modulus_bits;
 
-/// The algorithm of a key, according to its `AlgorithmIdentifier` (ISSUES.md Q20): a key on a
+/// The algorithm of a key, according to its `AlgorithmIdentifier`: a key on a
 /// curve (including an Edwards curve) or an RSA key. These OIDs select the one parser that reads
 /// the key, instead of a trial of each parser in turn, so the parser of the key's own type
 /// reports a malformed key.
@@ -997,7 +997,7 @@ mod tests {
     use super::*;
     use crate::config::AttrValue;
 
-    /// The OIDs of a key determine its type (ISSUES.md Q20). The P-256 parser refuses a P-256 key
+    /// The OIDs of a key determine its type. The P-256 parser refuses a P-256 key
     /// whose point is not on the curve, and the error names P-256; such a key never reaches the
     /// RSA parser. The error for an algorithm that cakeys does not read names its OID.
     /// The key of every curve is read as a key of that curve.

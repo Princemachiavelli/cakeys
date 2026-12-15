@@ -239,7 +239,7 @@ impl Token {
         let derived = SessionObject::new(session, derived);
         let value = session.get_attributes(derived.handle(), &[AttributeType::Value]);
         drop(derived);
-        // The value is zeroized, as the host's copy of the same secret is (ISSUES.md B16),
+        // The value is zeroized, as the host's copy of the same secret is,
         // although it reveals nothing.
         let value = match value.map(|v| v.into_iter().next()) {
             Ok(Some(Attribute::Value(v))) => Zeroizing::new(v),
@@ -883,7 +883,7 @@ fn permitted(allowed: Option<&[MechanismType]>, m: MechanismType) -> bool {
 
 /// Adds `why`, the reason why the sealed `pop-ecdh` proof failed, to the failure `e` of the
 /// extractable proof that ran after it. An `Unavailable` or `Unsupported` error then names both
-/// failures and keeps the return value of the module call that failed (ISSUES.md Q3). Every
+/// failures and keeps the return value of the module call that failed. Every
 /// other error is returned unchanged.
 fn after_sealed(e: KmError, why: &str) -> KmError {
     match e {

@@ -86,7 +86,7 @@ impl Registry {
     /// # Errors
     ///
     /// `Validation` (exit 17) when no profile set is active, which is never treated as "no such
-    /// provider" (ISSUES.md Q24). `Validation` also when `name` is a family in [`CODE_FAMILIES`]
+    /// provider". `Validation` also when `name` is a family in [`CODE_FAMILIES`]
     /// for which this registry has no code.
     pub fn named(&self, name: &str) -> Result<Option<Arc<dyn Provider>>> {
         let set = Set::active().map_err(|e| KmError::Validation(e.into()))?;

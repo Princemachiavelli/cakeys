@@ -157,7 +157,7 @@ mod tests {
     use cakeys_profile::{KeyKind, Proof};
     use std::sync::{Arc, Mutex};
 
-    /// The profile crate has its own names for key types and proofs (ISSUES.md Q28). Every key
+    /// The profile crate has its own names for key types and proofs. Every key
     /// type that keys.toml accepts, and every proof that a binding gives, must be one of its known
     /// names, and never a name that it keeps as read, so that a row that the gate asks about is
     /// the row that a probe wrote. (Both sides take curve names from the names table; see the

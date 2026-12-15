@@ -179,7 +179,7 @@ a token database.
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Building, testing, the hardware rules |
 | [docs/REVIEWING.md](docs/REVIEWING.md) | How a finding is fixed (by class) and how a review is run |
 | [docs/OPEN.md](docs/OPEN.md) | Open and parked items |
-| `reports/`, `research_notes/` | The lock-format research |
+| [docs/AUDIT.md](docs/AUDIT.md) | Deferred refactoring and cleanup audit notes |
 
 ## Development
 

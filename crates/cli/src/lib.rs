@@ -164,7 +164,7 @@ enum Cmd {
     },
 }
 
-/// The time at which a key's attestation chain must be valid under `check` (ISSUES.md B8).
+/// The time at which a key's attestation chain must be valid under `check`.
 /// Every certificate of the chain, from the slot's certificate to the pinned root, must be
 /// within its validity period at that time.
 #[derive(clap::Args)]

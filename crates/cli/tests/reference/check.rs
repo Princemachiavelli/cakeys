@@ -321,7 +321,7 @@ fn check_token_checks_every_object_on_it() {
 }
 
 /// `check --at` checks a key's attestation chain against its validity period at another time, and
-/// `--ignore-validity` (ISSUES.md B8) does not check the validity period at all. (`attest.rs`'s
+/// `--ignore-validity` does not check the validity period at all. (`attest.rs`'s
 /// `check_holds_the_chain_to_its_dates` tests the chain itself.) A key with no attestation is
 /// checked as before. A time that is not RFC 3339 in UTC is invalid (17), and the two flags
 /// together are refused.

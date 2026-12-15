@@ -1,4 +1,4 @@
-//! The names that a profile row holds, represented as types (ISSUES.md Q28). Each name that this
+//! The names that a profile row holds, represented as types. Each name that this
 //! version of cakeys knows is an enum variant. Any other name, such as a name from a newer
 //! cakeys, is kept as it was read, so the profile still loads and is written back unchanged. Each
 //! type compares, hashes and orders by its name, as the strings that it replaced did. As a

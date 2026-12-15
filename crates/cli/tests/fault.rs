@@ -534,7 +534,7 @@ fn a_creation_that_fails_after_the_write_is_undone() {
 
 /// A curve that is refused by OID is generated once more by name only when the token's profile
 /// says that only its name generates it (ykcs11's edwards25519), or when nothing is known about
-/// it (ISSUES.md B18). `SoftHSM`'s profile says that it generates edwards25519 by OID, so its
+/// it. `SoftHSM`'s profile says that it generates edwards25519 by OID, so its
 /// refusal is reported as it was given, with no second generation on the token.
 #[test]
 fn a_refused_curve_is_tried_by_name_only_where_the_profile_says_so() {
@@ -560,8 +560,8 @@ fn a_refused_curve_is_tried_by_name_only_where_the_profile_says_so() {
     assert_eq!(generations, 1, "{text}");
 }
 
-/// What the lock recorded about a token decides when the token is opened, as in `validate`
-/// (ISSUES.md B18). A curve that an earlier run generated only by name is tried by name again,
+/// What the lock recorded about a token decides when the token is opened, as in `validate`.
+/// A curve that an earlier run generated only by name is tried by name again,
 /// whatever the shipped profile says, and `create` records `via = "by-name"` for the key that it
 /// made in this way. The `SoftHSM` profile has a plain yes for edwards25519, and the shim refuses
 /// the first generation, by OID.

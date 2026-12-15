@@ -69,7 +69,7 @@ pub fn verify(spki: &[u8], msg: &[u8], sig: &[u8], rsa: RsaSignature) -> Result<
     let of_key = |what: &dyn std::fmt::Display| {
         KmError::Unsupported(format!("proof of possession for the public key {}: {what}", crate::id::sri(spki)).into())
     };
-    // The key's own algorithm selects the verifier (ISSUES.md Q20). The code never tries each
+    // The key's own algorithm selects the verifier. The code never tries each
     // verifier and takes the first one that parses the key.
     let verdict = match KeyAlg::of_spki(spki).map_err(|e| of_key(&e))? {
         KeyAlg::Ec(Curve::Ed25519) => sig::ed25519(spki, msg, sig),
@@ -155,7 +155,7 @@ pub fn ecdh_challenge(spki: &[u8], msg: &[u8]) -> Result<EcdhChallenge> {
             })
         }};
     }
-    // The key's OIDs select the arithmetic of its curve (ISSUES.md Q20).
+    // The key's OIDs select the arithmetic of its curve.
     match KeyAlg::of_spki(spki).map_err(|e| none(&e))? {
         KeyAlg::Ec(Curve::P256) => ecdh!(p256::NistP256),
         KeyAlg::Ec(Curve::P384) => ecdh!(p384::NistP384),

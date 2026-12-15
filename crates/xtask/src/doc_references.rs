@@ -71,10 +71,7 @@ const FOREIGN_NAMES: &[(&str, &str)] = &[
     ("yubihsm_pkcs11", "the YubiHSM 2 PKCS#11 module"),
 ];
 /// (citing file, name): a name a history cites as gone.
-const GONE_NAMES: &[(&str, &str, &str)] = &[
-    ("ISSUES.md", "names_agree", "the 2026-11-17 test; the entry says every_variant_has_its_value replaced it"),
-    ("ISSUES.md", "spki_curve", "the dispatcher the entry says KeyAlg::of_spki replaced"),
-];
+const GONE_NAMES: &[(&str, &str, &str)] = &[];
 /// (citing file, cited path): files that are not this repository's, or are cited as gone.
 const FOREIGN_PATHS: &[(&str, &str, &str)] = &[
     ("docs/OPEN.md", "docs/PROVIDERS.md", "a plan named as kept only in git history"),
@@ -94,8 +91,8 @@ static SNAKE: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z][a-z0-9]*(?:_[a-z0-9
 /// A backticked name or path.
 static NAME: LazyLock<Regex> = LazyLock::new(|| re(r"`((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)(?:\(\)|!)?`"));
 static DOC_TEST: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+){3,}$"));
-/// A docs/*.md path, not part of a URL or of another path.
-static DOC_PATH: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[^\w/.-])(docs/[A-Za-z0-9_./-]+?\.md)\b"));
+/// A docs/*.md path or the retired root `ISSUES.md`, not part of a URL or of another path.
+static DOC_PATH: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[^\w/.-])((?:docs/[A-Za-z0-9_./-]+?\.md)|ISSUES\.md)\b"));
 static LINK: LazyLock<Regex> = LazyLock::new(|| re(r"\]\(([^)#\s]+)(?:#[^)]*)?\)"));
 /// A shell array entry keyed by a failure's exit code: a copy of the exit-code table, which
 /// drifted from the tools' when the codes grew.
@@ -487,7 +484,7 @@ fn check(
     let mut docs: Vec<String> = walk(root, "docs", |p| {
         p.extension().is_some_and(|x| x == "md") && p.parent().and_then(Path::file_name).is_some_and(|d| d == "docs")
     });
-    docs.extend(["ISSUES.md", "README.md"].into_iter().filter(|d| root.join(d).is_file()).map(str::to_owned));
+    docs.extend(["README.md"].into_iter().filter(|d| root.join(d).is_file()).map(str::to_owned));
     docs.sort();
     for rel in &docs {
         let text = rust::read(root, rel)?;
@@ -522,7 +519,7 @@ fn check(
     citing.extend(ours.iter().map(|s| s.rel.clone()));
     let script = |p: &Path| {
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        matches!(p.extension().and_then(|x| x.to_str()), Some("nix" | "sh" | "py") | None)
+        matches!(p.extension().and_then(|x| x.to_str()), Some("nix" | "sh" | "py" | "toml") | None)
             && !name.ends_with("-test.py")
             && !name.ends_with("-tests.py")
     };
@@ -769,5 +766,12 @@ fn a_test_of_four_words() {}
         let got = misses_with(&tree(), "", "", (&[], &[], &paths));
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].contains("FOREIGN_PATHS lists"), "{got:?}");
+    }
+
+    #[test]
+    fn retired_issues_md_citation_is_refused() {
+        let got = misses_with(&tree(), "/// See ISSUES.md Q3.\nfn z() {}\n", "", (&[], &[], &[]));
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains("cites ISSUES.md, which does not exist"), "{got:?}");
     }
 }

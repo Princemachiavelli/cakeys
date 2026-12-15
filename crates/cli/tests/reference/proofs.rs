@@ -461,7 +461,7 @@ fn piv_attestations_are_found_by_slot_and_chain_to_yubico() {
     s.destroy_object(device_cert).unwrap();
     refused(15, "no-device-certificate");
 
-    // `check --at` reaches the chain (ISSUES.md B8). At a time before the device certificate's
+    // `check --at` reaches the chain. At a time before the device certificate's
     // notBefore (2026-11-12), the dates are refused first. With `--ignore-validity`, the check of
     // the chain continues to its root, which no pinned root signed. At the current time, the result
     // is the same.

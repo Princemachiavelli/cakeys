@@ -121,7 +121,7 @@ impl Cert {
     }
 
     /// Checks whether `at` (seconds since the Unix epoch) is within the validity period,
-    /// including both ends (RFC 5280 §4.1.2.5). Only `check` asks this (ISSUES.md B8).
+    /// including both ends (RFC 5280 §4.1.2.5). Only `check` asks this.
     ///
     /// # Errors
     ///
