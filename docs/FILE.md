@@ -447,7 +447,7 @@ directory and its PIN file holds the key. But the ownership of that directory an
 for the token, as for any other token, and cakeys adds no code for it. `hostPlaintext` files are
 for a consumer that takes only a key file.
 
-**Verbs.** `check`, `lock` and `resolve` read file tokens (`crate::files` in cakeys-pkcs11).
+**Verbs.** `check`, `lock` and `resolve` read file tokens (`cakeys_core::files`).
 Nothing writes them:
 
 - `check <address>` prints the file's path where it prints a URI. `--format value-hex` and

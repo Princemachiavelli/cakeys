@@ -657,15 +657,8 @@ pub fn delete(
     Ok((outcome, changed))
 }
 
-/// Splits a `check` reference into the object name and, for a reference of the form
-/// `<object>.id.<scheme>`, the scheme name.
-#[must_use]
-pub fn split_reference(reference: &str) -> (&str, Option<&str>) {
-    match reference.split_once(".id.") {
-        Some((object, scheme)) => (object, Some(scheme)),
-        None => (reference, None),
-    }
-}
+pub use cakeys_core::ops::{PairCheck, split_reference};
+pub(crate) use cakeys_core::ops::{requested_scheme, scheme_locked};
 
 /// The pseudo-FOD check before use. `reference` has the form `<object>` or
 /// `<object>.id.<scheme>`, and it is `None` when `spec` selects the pair. The function selects the
@@ -740,77 +733,6 @@ pub fn check_open(
     Ok((r, tok))
 }
 
-/// Checks that the lock records the scheme `s` that a reference requested of `t`, which `r`
-/// verified. It is not enough that `s` was computed while another scheme matched. The lock
-/// records an attestation on the realisation (docs/DESIGN.md §3.7), not on the object, so an
-/// attestation scheme is looked up in the realisation.
-///
-/// # Errors
-///
-/// `FirstUse` (18) when the lock does not record `s`. Its `got:` shows the computed ID.
-pub(crate) fn scheme_locked(t: &Target, lock: &Lock, s: Scheme, r: &Resolved) -> Result<()> {
-    let (locked, got) = if s.is_attestation() {
-        let locked = lock
-            .realisation(t.spec_name, t.token_name)
-            .and_then(|r| r.attestation.as_ref())
-            .is_some_and(|a| Some(a.kind.as_str()) == s.attestation_kind());
-        (locked, r.attestation.as_ref().map(|a| a.id.to_string()))
-    } else {
-        (
-            lock.objects.get(t.object_name).is_some_and(|o| o.ids.contains_key(s.name())),
-            r.ids.get(s.name()).map(ToString::to_string),
-        )
-    };
-    if !locked {
-        return Err(KmError::FirstUse {
-            what: format!("'{}' (scheme {s})", t.object_name),
-            got: got.unwrap_or_default(),
-        });
-    }
-    Ok(())
-}
-
-/// Returns the scheme `name` that a reference of the form `<object>.id.<scheme>` requests of `t`.
-/// Before the token is opened, `on_token` is `None`, and the allowed schemes are the spec's own
-/// schemes and, when the spec opts in, any attestation scheme, because only the provider decides
-/// which attestation scheme applies. After the token is opened, `on_token` holds the schemes that
-/// the token computes ([`schemes_on`]). A refusal (exit 15) has the same wording in both cases,
-/// so that the same mistake always gives the same message.
-///
-/// # Errors
-///
-/// `Unsupported` for a scheme that the spec does not compute there, or for a name that is not a
-/// scheme.
-pub(crate) fn requested_scheme(t: &Target, name: &str, on_token: Option<&[Scheme]>) -> Result<Scheme> {
-    let scheme = Scheme::from_input(name);
-    let attests = t.on_token.attestation && on_token.is_none();
-    let computes = on_token.map_or_else(|| t.schemes(), <[Scheme]>::to_vec);
-    match scheme {
-        Some(s) if computes.contains(&s) || (attests && s.is_attestation()) => Ok(s),
-        _ => Err(KmError::Unsupported(
-            format!(
-                "scheme '{}' for spec '{}' on '{}'; it computes {:?}{}",
-                scheme.map_or(name, |s| s.name()),
-                t.spec_name,
-                t.token_name,
-                computes.iter().map(|s| s.name()).collect::<Vec<_>>(),
-                if attests { " plus its token's attestation scheme" } else { "" }
-            )
-            .into(),
-        )),
-    }
-}
-
-/// One (spec, token) pair that [`check_token`] verified, and the result.
-pub struct PairCheck {
-    /// The spec that realises the object.
-    pub spec: String,
-    /// The object that the spec realises.
-    pub object: String,
-    /// The result of [`verify`] for this pair.
-    pub result: Result<Resolved>,
-}
-
 /// Runs [`check`] on every (spec, token) pair that keys.toml places on `token`, in one read-only
 /// session. A pair that fails does not stop the checks of the other pairs, and the function
 /// returns the result of each pair. It never writes. `open` opens the token.
@@ -827,10 +749,7 @@ pub fn check_token(
     lock: &Lock,
     notes: &mut Notes,
 ) -> Result<(Vec<PairCheck>, Token)> {
-    let pairs = cfg.select(None, None, Some(token))?;
-    if pairs.is_empty() {
-        return Err(KmError::Validation(format!("no spec places an object on token '{token}'").into()));
-    }
+    let pairs = cakeys_core::ops::token_pairs(cfg, token)?;
     let tok = open(token, hal::Access::Read)?;
     if let Some(w) = tok.pin_warning() {
         notes.warn(w);
@@ -844,38 +763,4 @@ pub fn check_token(
         })
         .collect();
     Ok((checked, tok))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A scheme that a reference requests is refused with the same wording before the token is
-    /// opened and after it is opened. Before the open, the allowed schemes are the spec's schemes
-    /// and, when the spec opts in, any attestation scheme. After the open, the allowed schemes are
-    /// those that the token computes.
-    #[test]
-    fn a_requested_scheme_is_refused_alike_before_and_after_the_open() {
-        let cfg = cakeys_core::testing::config(
-            "[tokens.t]\ntokenLabel = \"t\"\n\n\
-             [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
-             [specs.s]\nobject = \"k\"\nattributes = { CKA_SIGN = true }\n\
-             tokens.t = { locator = { CKA_LABEL = \"k\" }, origin = \"adopt\", attestation = true }\n",
-        );
-        let t = Target::new(&cfg, "s", "t").unwrap();
-        let refused = |name: &str, on_token: Option<&[Scheme]>| match requested_scheme(&t, name, on_token) {
-            Err(KmError::Unsupported(m)) => m.into_text(),
-            other => panic!("{name}: {other:?}"),
-        };
-        assert_eq!(requested_scheme(&t, "rfc7093m4", None).unwrap(), Scheme::Rfc7093m4);
-        assert_eq!(requested_scheme(&t, "piv-attestation", None).unwrap(), Scheme::PivAttestation);
-        let before = refused("cmac", None);
-        assert!(before.starts_with("scheme 'cmac' for spec 's' on 't'; it computes [\"rfc7093m4\""), "{before}");
-        assert!(before.ends_with(" plus its token's attestation scheme"), "{before}");
-        assert!(refused("nope", None).starts_with("scheme 'nope' for spec 's' on 't'; it computes"));
-        let on_token = [Scheme::Rfc7093m4];
-        assert_eq!(requested_scheme(&t, "rfc7093m4", Some(&on_token)).unwrap(), Scheme::Rfc7093m4);
-        let after = refused("piv-attestation", Some(&on_token));
-        assert_eq!(after, "scheme 'piv-attestation' for spec 's' on 't'; it computes [\"rfc7093m4\"]");
-    }
 }

@@ -5,13 +5,13 @@
 //! a file. The verbs `resolve`, `check` and `lock` read file tokens. Every other verb refuses
 //! them where it would open the token (`Token::open`, 15).
 
-use crate::ops::{PairCheck, requested_scheme, scheme_locked, split_reference};
-use cakeys_core::config::{Binding, Config, Lock, Observation, Observed, Session};
-use cakeys_core::id::{self, Scheme};
-use cakeys_core::plan::{Target, plan_mode};
-use cakeys_core::reconcile::{self, Facts, LockWrite, Notes, Resolved};
-use cakeys_core::types::ObjectClass as Class;
-use cakeys_core::{Check, KmError, Reason, Result};
+use crate::config::{Binding, Config, Lock, Observation, Observed, Session};
+use crate::id::{self, Scheme};
+use crate::ops::{PairCheck, requested_scheme, scheme_locked, split_reference, token_pairs};
+use crate::plan::{Target, plan_mode};
+use crate::reconcile::{self, Facts, LockWrite, Notes, Resolved};
+use crate::types::ObjectClass as Class;
+use crate::{Check, KmError, Reason, Result};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
 
@@ -83,7 +83,7 @@ pub fn resolve(cfg: &Config, t: &Target, ft: &FileToken) -> Result<Option<Found>
     let path = ft.path(t);
     let what = format!("{t}: {}", path.display());
     let bytes = if private(cfg, t) {
-        cakeys_core::secret::read_file(&what, &path)?
+        crate::secret::read_file(&what, &path)?
     } else {
         match std::fs::read(&path) {
             Ok(b) => Some(Zeroizing::new(b)),
@@ -107,9 +107,9 @@ pub fn resolve(cfg: &Config, t: &Target, ft: &FileToken) -> Result<Option<Found>
             spec_digest: id::spec_digest(t.object.cfg(), t.spec),
             ids,
             binding,
-            assurance: cakeys_core::plan::assurance(t.object.class(), binding, None),
+            assurance: crate::plan::assurance(t.object.class(), binding, None),
             policy: std::collections::BTreeMap::new(),
-            immutables: cakeys_core::config::Immutables::default(),
+            immutables: crate::config::Immutables::default(),
             commitment_label: None,
             attestation: None,
             public_key: None,
@@ -138,8 +138,7 @@ fn material(t: &Target, bytes: &[u8]) -> Result<(Ids, Option<Zeroizing<Vec<u8>>>
             Ok((ids, Some(der)))
         }
         Class::PublicKey | Class::PrivateKey => {
-            let spki =
-                if class == Class::PublicKey { der.to_vec() } else { cakeys_core::plaintext::spki_of_pkcs8(&der)? };
+            let spki = if class == Class::PublicKey { der.to_vec() } else { crate::plaintext::spki_of_pkcs8(&der)? };
             let spki = id::spki_canonical(&spki)?;
             id::spki_fits(&spki, t.object.cfg())
                 .map_err(|e| KmError::Conflict(Reason::check(Check::PublicKeyType, e)))?;
@@ -209,7 +208,7 @@ fn converted(label: &str) -> Option<&'static str> {
 fn pem_blocks(text: &str) -> Result<Vec<(String, Zeroizing<Vec<u8>>)>> {
     let bad = |e: String| KmError::Conflict(Reason::check(Check::ObjectType, format!("its PEM does not read: {e}")));
     let mut out = Vec::new();
-    for (_, block) in cakeys_core::pem::blocks(text).map_err(|e| bad(e.to_string()))? {
+    for (_, block) in crate::pem::blocks(text).map_err(|e| bad(e.to_string()))? {
         let (got, der) = der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
         out.push((got.to_owned(), Zeroizing::new(der)));
     }
@@ -306,17 +305,14 @@ pub fn check(
 }
 
 /// `ops::check_token` for a file token: [`verify`] of every pair that keys.toml places on it. A
-/// pair that fails does not stop the others.
+/// pair that fails does not stop the checks of the other pairs.
 ///
 /// # Errors
 ///
 /// `Validation` (17) for a token on which no spec places an object, and the errors of
 /// [`FileToken::open`].
 pub fn check_token(cfg: &Config, token: &str, lock: &Lock, notes: &mut Notes) -> Result<(Vec<PairCheck>, FileToken)> {
-    let pairs = cfg.select(None, None, Some(token))?;
-    if pairs.is_empty() {
-        return Err(KmError::Validation(format!("no spec places an object on token '{token}'").into()));
-    }
+    let pairs = token_pairs(cfg, token)?;
     let ft = FileToken::open(cfg, token)?;
     let checked = pairs
         .into_iter()
@@ -328,4 +324,171 @@ pub fn check_token(cfg: &Config, token: &str, lock: &Lock, notes: &mut Notes) ->
         })
         .collect();
     Ok((checked, ft))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::assert_fires;
+    use der::pem::{LineEnding, encode_string};
+    use pkcs8::{EncodePrivateKey, EncodePublicKey};
+    use std::path::Path;
+
+    const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+    fn p256_pair() -> (Vec<u8>, Vec<u8>) {
+        let sk = p256::SecretKey::from_slice(&[7; 32]).unwrap();
+        let pkcs8 = sk.to_pkcs8_der().unwrap().as_bytes().to_vec();
+        let spki = sk.public_key().to_public_key_der().unwrap().as_bytes().to_vec();
+        (pkcs8, spki)
+    }
+
+    fn file_cfg(dir: &Path) -> Config {
+        crate::testing::config(&format!(
+            "[tokens.f]\ndirectory = \"{}\"\nhostPlaintext = true\n\n\
+             [tokens.p11]\ntokenLabel = \"p11\"\n\n\
+             [tokens.empty]\ndirectory = \"{}\"\n\n\
+             [objects.cert]\nclass = \"CKO_CERTIFICATE\"\ncertificateType = \"CKC_X_509\"\n\n\
+             [objects.pubk]\nclass = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [objects.privk]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [objects.pubdata]\nclass = \"CKO_DATA\"\n\n\
+             [objects.secdata]\nclass = \"CKO_DATA\"\n\n\
+             [specs.cert]\nobject = \"cert\"\ntokens.f = {{ locator = {{ fromFile = \"cert.pem\" }}, origin = \"adopt\" }}\n\n\
+             [specs.pubk]\nobject = \"pubk\"\ntokens.f = {{ locator = {{ fromFile = \"pub.pem\" }}, origin = \"adopt\" }}\n\n\
+             [specs.privk]\nobject = \"privk\"\nattributes = {{ CKA_SIGN = true }}\ntokens.f = {{ locator = {{ fromFile = \"priv.pem\" }}, origin = \"adopt\" }}\n\n\
+             [specs.pubdata]\nobject = \"pubdata\"\nattributes = {{ CKA_PRIVATE = false }}\ntokens.f = {{ locator = {{ fromFile = \"pub.dat\" }}, origin = \"adopt\" }}\n\n\
+             [specs.secdata]\nobject = \"secdata\"\ntokens.f = {{ locator = {{ fromFile = \"sec.dat\" }}, origin = \"adopt\" }}\n",
+            dir.display(),
+            dir.display(),
+        ))
+    }
+
+    #[test]
+    fn open_and_resolve_cover_each_object_class_and_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = file_cfg(dir.path());
+        assert!(matches!(FileToken::open(&cfg, "missing"), Err(KmError::NotFound(_))));
+        assert!(matches!(FileToken::open(&cfg, "p11"), Err(KmError::Unsupported(_))));
+        let ft = FileToken::open(&cfg, "f").unwrap();
+        assert_eq!(ft.name, "f");
+        assert_eq!(ft.directory, dir.path());
+
+        let (pkcs8, spki) = p256_pair();
+        let cert_pem = std::fs::read(format!("{FIXTURES}/slot.pem")).unwrap();
+        let cert_der = der::pem::decode_vec(&cert_pem).unwrap().1;
+        std::fs::write(dir.path().join("cert.pem"), &cert_pem).unwrap();
+        std::fs::write(dir.path().join("pub.pem"), encode_string("PUBLIC KEY", LineEnding::LF, &spki).unwrap())
+            .unwrap();
+        std::fs::write(dir.path().join("priv.pem"), encode_string("PRIVATE KEY", LineEnding::LF, &pkcs8).unwrap())
+            .unwrap();
+        std::fs::write(dir.path().join("pub.dat"), b"public-bytes").unwrap();
+        std::fs::write(dir.path().join("sec.dat"), b"secret-bytes").unwrap();
+
+        // Missing file -> Ok(None); directory at file path -> Unavailable.
+        let t_pub = Target::new(&cfg, "pubdata", "f").unwrap();
+        std::fs::remove_file(dir.path().join("pub.dat")).unwrap();
+        assert!(resolve(&cfg, &t_pub, &ft).unwrap().is_none());
+        std::fs::create_dir(dir.path().join("pub.dat")).unwrap();
+        assert!(matches!(resolve(&cfg, &t_pub, &ft), Err(KmError::Unavailable(_))));
+        std::fs::remove_dir(dir.path().join("pub.dat")).unwrap();
+        std::fs::write(dir.path().join("pub.dat"), b"public-bytes").unwrap();
+
+        // Resolve each class and verify IDs, value, binding, URI, and lock/check/check_token.
+        let mut lck = Lock::default();
+        let mut notes = Notes::default();
+        for (spec, expected_binding, has_value) in [
+            ("cert", None, true),
+            ("pubk", None, false),
+            ("privk", Some(Binding::HostPlaintext), false),
+            ("pubdata", None, true),
+            ("secdata", None, true),
+        ] {
+            let t = Target::new(&cfg, spec, "f").unwrap();
+            let found = resolve(&cfg, &t, &ft).unwrap().unwrap();
+            assert_eq!(found.resolved.binding, expected_binding, "{spec}");
+            assert_eq!(found.value.is_some(), has_value, "{spec}");
+            assert_eq!(found.path, ft.path(&t));
+            let (r, changed) = lock(&cfg, &t, &ft, &mut lck, LockWrite::Record, &mut notes).unwrap();
+            assert!(changed, "{spec}");
+            assert_eq!(r.uri, t.on_token.locator.file().unwrap());
+            let (_, changed_again) = lock(&cfg, &t, &ft, &mut lck, LockWrite::Record, &mut notes).unwrap();
+            assert!(!changed_again, "{spec}");
+        }
+        // Verify certificate & data IDs match exact hashes.
+        let cert_found = check(&cfg, Some("cert.id.certhash"), None, Some("f"), &lck, &mut notes).unwrap();
+        assert_eq!(cert_found.resolved.ids[Scheme::Certhash.name()], id::sri(&cert_der));
+        assert_eq!(cert_found.resolved.ids[Scheme::Rfc7093m4.name()], id::sri(&id::cert_spki(&cert_der).unwrap()));
+        let pub_found = check(&cfg, Some("pubdata.id.valuehash"), None, Some("f"), &lck, &mut notes).unwrap();
+        assert_eq!(pub_found.value.as_deref().map(Vec::as_slice), Some(&b"public-bytes"[..]));
+        // Also works without reference (spec + token).
+        let _ = check(&cfg, None, Some("privk"), Some("f"), &lck, &mut notes).unwrap();
+        // Unsupported scheme is refused.
+        assert!(matches!(
+            check(&cfg, Some("cert.id.cmac"), None, Some("f"), &lck, &mut notes),
+            Err(KmError::Unsupported(_))
+        ));
+
+        // check_token verifies all 5 pairs and records observation provider = "file".
+        let obs = lck.observations.values().next().unwrap();
+        assert_eq!(obs.provider.as_deref(), Some(PROVIDER));
+        let (pairs, _) = check_token(&cfg, "f", &lck, &mut notes).unwrap();
+        assert_eq!(pairs.len(), 5);
+        assert!(pairs.iter().all(|p| p.result.is_ok()));
+        assert!(matches!(check_token(&cfg, "empty", &lck, &mut notes), Err(KmError::Validation(_))));
+
+        // Missing file fails verify/lock with NotFound.
+        std::fs::remove_file(dir.path().join("pub.dat")).unwrap();
+        let t_pub = Target::new(&cfg, "pubdata", "f").unwrap();
+        assert!(matches!(verify(&cfg, &t_pub, &ft, &lck, &mut notes), Err(KmError::NotFound(_))));
+        assert!(matches!(lock(&cfg, &t_pub, &ft, &mut lck, LockWrite::Record, &mut notes), Err(KmError::NotFound(_))));
+
+        // Wrong key type in public key file fires PublicKeyType.
+        let p384 = p384::SecretKey::from_slice(&[9; 32]).unwrap();
+        let p384_spki = p384.public_key().to_public_key_der().unwrap().as_bytes().to_vec();
+        std::fs::write(dir.path().join("pub.pem"), &p384_spki).unwrap();
+        let t_pubk = Target::new(&cfg, "pubk", "f").unwrap();
+        assert_fires(&resolve(&cfg, &t_pubk, &ft).map(|_| ()), Check::PublicKeyType);
+
+        // Private material is refused in /nix/store, while public material is allowed to be absent there.
+        let nix_ft = FileToken { name: "f".into(), directory: PathBuf::from("/nix/store/cakeys-test-absent") };
+        let t_sec = Target::new(&cfg, "secdata", "f").unwrap();
+        assert!(matches!(resolve(&cfg, &t_sec, &nix_ft), Err(KmError::Validation(_))));
+        assert!(resolve(&cfg, &t_pub, &nix_ft).unwrap().is_none());
+    }
+
+    #[test]
+    fn pem_block_rules_and_format_hints_are_enforced() {
+        let (_, spki) = p256_pair();
+        let pem = |label: &str, der: &[u8]| encode_string(label, LineEnding::LF, der).unwrap();
+        // Raw DER passes through unchanged.
+        assert_eq!(&*one_block(Class::PublicKey, &spki).unwrap(), spki.as_slice());
+        // Single matching block extracts its DER; unrelated non-private blocks are ignored.
+        let combined = format!("{}\n{}", pem("OTHER", &[0x05, 0x00]), pem("PUBLIC KEY", &spki));
+        assert_eq!(&*one_block(Class::PublicKey, combined.as_bytes()).unwrap(), spki.as_slice());
+        // Zero or multiple matching blocks fire ObjectType.
+        assert_fires(&one_block(Class::Certificate, pem("PUBLIC KEY", &spki).as_bytes()), Check::ObjectType);
+        let two = format!("{}\n{}", pem("PUBLIC KEY", &spki), pem("PUBLIC KEY", &spki));
+        assert_fires(&one_block(Class::PublicKey, two.as_bytes()), Check::ObjectType);
+        // Private key beside a non-private object fires ObjectType.
+        let with_priv = format!("{}\n{}", pem("PUBLIC KEY", &spki), pem("PRIVATE KEY", &[0x05, 0x00]));
+        assert_fires(&one_block(Class::PublicKey, with_priv.as_bytes()), Check::ObjectType);
+        assert_fires(&one_block(Class::Certificate, with_priv.as_bytes()), Check::ObjectType);
+        // Malformed PEM fires ObjectType.
+        assert_fires(
+            &one_block(Class::PublicKey, b"-----BEGIN PUBLIC KEY-----\n!!!\n-----END PUBLIC KEY-----\n"),
+            Check::ObjectType,
+        );
+        assert_fires(&one_block(Class::PublicKey, b"-----BEGIN PUBLIC KEY-----\n"), Check::ObjectType);
+        // Unsupported private key formats return Unsupported with conversion guidance.
+        for (label, needle) in [
+            ("RSA PRIVATE KEY", "openssl pkcs8 -topk8"),
+            ("EC PRIVATE KEY", "openssl pkcs8 -topk8"),
+            ("ENCRYPTED PRIVATE KEY", "a file token reads no passphrase"),
+            ("OPENSSH PRIVATE KEY", "ssh-keygen"),
+        ] {
+            let err = one_block(Class::PrivateKey, pem(label, &[0x05, 0x00]).as_bytes()).unwrap_err();
+            assert!(matches!(err, KmError::Unsupported(_)), "{label}: {err:?}");
+            assert!(err.to_string().contains(needle), "{label}: {err}");
+        }
+    }
 }
