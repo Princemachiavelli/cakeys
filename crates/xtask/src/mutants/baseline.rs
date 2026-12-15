@@ -1,7 +1,7 @@
 //! The mutation gate (docs/DEVELOPMENT.md, "Mutation testing"): the mutants no test caught,
 //! held to nix/mutants-baseline.toml, the survivors that may stay, each with why.
 //!
-//! Each REPORT is an output of cakeys-crane's `mutants` (nix/package-crane.nix): a directory per
+//! Each REPORT is an output of cakeys-crane's `mutants` (nix/crane-mutants.nix): a directory per
 //! scope, holding cargo-mutants' outcomes.json and its lists, and all-mutants.json, the scope's
 //! every mutant (`cargo mutants --list --json`). The reports together are one run (the shards of
 //! a tier, the token tier's first pass and the pass on what it left): a mutant any of them caught
@@ -209,7 +209,7 @@ fn load_reports(reports: &[PathBuf]) -> Result<Run, Unreadable> {
             if !scope.join("missed.txt").is_file() {
                 return Err(bad(format!("{at}: no missed.txt")));
             }
-            // A scope's `re` (re.txt, nix/package-crane.nix), applied again: cargo-mutants 27.1
+            // A scope's `re` (re.txt, nix/crane-mutants.nix), applied again: cargo-mutants 27.1
             // adds its "delete field" mutants without `--re`, so a scope of one function would
             // gate the struct expressions of every other function in its files.
             let re = match std::fs::read_to_string(scope.join("re.txt")) {

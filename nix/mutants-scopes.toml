@@ -1,6 +1,6 @@
 # The source files that the mutation gate mutates, in two tiers (docs/DEVELOPMENT.md, "Mutation
 # testing"). Every other source file is excluded, with the reason, in cargo-mutants' own
-# configuration, .cargo/mutants.toml. nix/package-crane.nix reads this file as `mutantsScopes`.
+# configuration, .cargo/mutants.toml. nix/crane-mutants.nix reads this file as `mutantsScopes`.
 # checks.mutants-scopes (`cargo xtask mutants-scopes`) reads cargo-mutants' own listings and fails
 # when a file cargo-mutants would mutate is in no scope here and not excluded there, when a pattern
 # here matches no file, and when a part of a `re` matches no mutant of its scope's files. So a new
@@ -54,7 +54,7 @@ re = "refuse_admin_in_nix_build"
 
 # The attestation verifiers, and fix_ec_point, which repairs a malformed P-521 point and which a
 # proptest of the crate tests. The crate's swtpm_* tests run the attestation against a software
-# TPM, which nix/test-tokens.sh starts for them here too (`tpmTested`, nix/package-crane.nix).
+# TPM, which nix/test-tokens.sh starts for them here too (`tpmTested`, nix/crane-mutants.nix).
 # Linux only, because darwin does not build this crate.
 [[unit]]
 package = "cakeys-tpm2-pkcs11"

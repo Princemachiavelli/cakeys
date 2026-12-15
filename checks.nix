@@ -200,7 +200,7 @@
   # Every source file that cargo-mutants mutates is in a scope of the mutation gate's tiers
   # (nix/mutants-scopes.toml) or excluded with its reason (.cargo/mutants.toml), every pattern
   # matches a file, and every part of a scope's `re` matches a mutant (`cargo xtask
-  # mutants-scopes`, from cargo-mutants' own listing; nix/package-crane.nix). So a new crate or
+  # mutants-scopes`, from cargo-mutants' own listing; nix/crane-mutants.nix). So a new crate or
   # file, and a renamed file or function, fail here until the scopes decide them.
   inherit (crane) mutants-scopes;
   # CI builds the parts flake.nix splits the checks into, each once (.github/workflows/checks.yml),

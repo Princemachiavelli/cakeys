@@ -175,8 +175,8 @@
           # The newer modules (pkgs.nix), for what reaches them outside the flake's own builds
           # (scripts/local-tests.sh).
           inherit (local) kryoptic swtpm libtpms;
-          # What the tests reach, and what they would not notice changing (nix/package-crane.nix):
-          # reports, not checks.
+          # What the tests reach, and what they would not notice changing (nix/crane-reports.nix,
+          # nix/crane-mutants.nix): reports, not checks.
           inherit (local.cakeys-crane) coverage mutants spec-coverage;
           # The mutation gate over reports of cakeys-crane.mutantsTier (`cargo xtask
           # mutants-baseline`, .github/workflows/mutants.yml), run in the checkout the reports were

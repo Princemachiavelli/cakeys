@@ -165,7 +165,7 @@ pedantic = { level = "warn", priority = -1 }
 [profile.dev.package."*"]
 opt-level = 2
 
-# The mutation gate's builds (.cargo/mutants.toml `profile`, nix/package-crane.nix): the debug
+# The mutation gate's builds (.cargo/mutants.toml `profile`, nix/crane-mutants.nix): the debug
 # build without debuginfo, which no mutant's test run reads, so each mutant compiles and links
 # less. Its dependencies are built once per Cargo.lock in this profile (`mutantsDeps`).
 [profile.mutants]

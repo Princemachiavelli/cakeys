@@ -1,8 +1,8 @@
 # Deferred Audit & Refactoring Notes
 
-This document records the remaining findings from the workspace audit that were intentionally
-deferred (either because they trade off verification coverage or involve larger structural
-decisions). Completed cleanup, deduplication, and refactoring items are tracked in git history.
+This document records the remaining findings from the workspace audit that were deferred (either
+because they trade off verification coverage or remain open for follow-up). Completed cleanup,
+deduplication, and refactoring items are tracked in git history.
 
 ## 1. Remaining Optional Rust Refactors
 
@@ -22,9 +22,10 @@ decisions). Completed cleanup, deduplication, and refactoring items are tracked 
   `nix/p11kit-test-env.sh`; `crates/p11-fault/src/lib.rs` still builds a temporary path from the
   process ID instead of `tempfile`; and token-free `every_committed_table_keeps_the_properties`
   still lives in `crates/cli/tests/reference/matrix.rs`.
-- **Further Nix organization:** `nix/package-common.nix` and `nix/package-crane.nix` can be split
-  by concern (package build, test slices, mutants harness, reports); `.github/workflows/mutants.yml`
-  daily diff could track the last swept commit instead of `--before='1 day ago'`.
+- **Further Nix organization:** `nix/package-common.nix` remains unsplit (its only consumer is
+  `nix/package-crane.nix`, whose mutants and reports modules are now split out);
+  `.github/workflows/mutants.yml` daily diff could track the last swept commit instead of
+  `--before='1 day ago'`.
 
 ## 3. Verification & Meta-Checks to Re-evaluate
 

@@ -176,7 +176,7 @@ jobs:
         with:
           name: diff
           path: ${{ runner.temp }}/diff
-      # cakeys-crane.mutantsTier (nix/package-crane.nix), the diff and the earlier reports handed
+      # cakeys-crane.mutantsTier (nix/crane-mutants.nix), the diff and the earlier reports handed
       # in as paths; then the report, less each mutant's log and diff, for the jobs after.
       - &build
         name: Build the report

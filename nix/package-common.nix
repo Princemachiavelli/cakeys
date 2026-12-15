@@ -116,7 +116,7 @@ in
   ];
 
   # The software TPM without the tokens, for a run of one package's own tests (the mutation gate's
-  # unit tier, nix/package-crane.nix): the tools with which nix/test-tokens.sh starts a swtpm for
+  # unit tier, nix/crane-mutants.nix): the tools with which nix/test-tokens.sh starts a swtpm for
   # each test it routes to one, and the variables that name the modules and require the suites.
   # preCheck's test_env sets the same variables for the whole check phase.
   inherit tpmCheckInputs;

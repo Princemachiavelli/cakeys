@@ -22,7 +22,7 @@ unset CAKEYS_CONFIG CAKEYS_LOCK
 
 case " $* " in *" --list "*) exec "$@" ;; esac
 # Without the token templates, the software TPM alone ($CAKEYS_TPM_MODULE: the unit tier of the
-# mutation gate, nix/package-crane.nix), or nothing.
+# mutation gate, nix/crane-mutants.nix), or nothing.
 tokens=${CAKEYS_TOKEN_TEMPLATE:-}
 [ -n "$tokens${CAKEYS_TPM_MODULE:-}" ] || exec "$@"
 
@@ -112,7 +112,7 @@ tokens/p11kit/* | tokens/reference/* | tokens/references/* | tokens/dry_run/expo
 esac
 # cakeys-tpm2-pkcs11's own tests that open the TPM are named swtpm_* (src/attest/swtpm.rs): each
 # has a TPM of its own under nextest (the check phase, and the mutation gate's unit tier,
-# nix/package-crane.nix). Under cargo test, which passes no test name, the library's tests share
+# nix/crane-mutants.nix). Under cargo test, which passes no test name, the library's tests share
 # one, one at a time.
 case $suite/$test in
 tpm2/* | references/* | dry_run/export_plans_follow_each_sides_capabilities | dry_run/public_moves_do_what_the_plan_says | dry_run/sealed_moves_do_what_the_plan_says | dry_run/host_moves_do_what_the_plan_says | dry_run/unnamed | cakeys_tpm2_pkcs11/*::swtpm_* | cakeys_tpm2_pkcs11/unnamed)

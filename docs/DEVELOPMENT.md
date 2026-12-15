@@ -306,7 +306,7 @@ that no test checks. The mutation gate compares the survivors with a list of the
 may stay, so that a change cannot add an unchecked decision without a reason.
 
 **What is mutated.** `nix/mutants-scopes.toml` lists the source files in two tiers, and
-`nix/package-crane.nix` reads it.
+`nix/crane-mutants.nix` reads it.
 
 - The unit tier holds code whose own package's tests can catch its mutants: `cakeys-core`,
   `cakeys-names`, `cakeys-profile`, camigrate's plan, bundle, file, transport, side and trust files
@@ -316,7 +316,7 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   seconds. The tests of cakeys-tpm2-pkcs11 named `swtpm_*` open a software TPM with tpm2-pkcs11's
   token on it: in this tier too, `nix/test-tokens.sh` starts a swtpm for each of them, from the
   TPM variables alone (`tpmEnv` in `nix/package-common.nix`;
-  `tpmTested` in `nix/package-crane.nix` names the packages that get them). The tier has
+  `tpmTested` in `nix/crane-mutants.nix` names the packages that get them). The tier has
   about 2,400 mutants.
 - The token tier holds code that only the token suites reach: pkcs11's token operations and
   rules, camigrate's verbs, caprobe's probes, cli-common, and tpm2-pkcs11's plaintext import
@@ -328,7 +328,7 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   (`exclude_globs`), each with its reason, and names the profile the mutants build in
   (`mutants`: no debuginfo).
 - **What a mutant costs.** Each run starts from the dependencies built once per `Cargo.lock` in
-  that profile (`mutantsDeps` in `nix/package-crane.nix`), and each of a unit run's parallel jobs
+  that profile (`mutantsDeps` in `nix/crane-mutants.nix`), and each of a unit run's parallel jobs
   copies them (`--copy-target`), so only the workspace's crates are built per mutant. Tests run
   under cargo-nextest: the test binaries in parallel, stopping at the first failure. A mutant
   that no test catches costs the package's slowest test: in `cakeys-core` that is
@@ -390,7 +390,7 @@ may stay, so that a change cannot add an unchecked decision without a reason.
 - On darwin, the unit tier also runs outside Nix, for every crate except cakeys-tpm2-pkcs11, which
   darwin does not build: `nix develop -c cargo mutants -p <crate> --in-diff <(git diff origin/main)`.
 - `cakeys-crane.mutantsOf { package; files; re ? null; }` runs one scope with the token suites
-  (`nix/package-crane.nix` shows the command).
+  (`nix/crane-mutants.nix` shows the command).
 
 **When the gate fails on a survivor,** write a test that fails on the mutant, and see it fail by
 applying the mutant by hand. If the mutant changes nothing that a test can observe, add its entry
