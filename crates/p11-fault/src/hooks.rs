@@ -411,8 +411,8 @@ pub(crate) unsafe fn wrap_key(
     };
     let rule = shim.plan.matching(call).find_map(|(i, r)| (r.action == Action::ModuleIv).then_some(i));
     // SAFETY: the caller's mechanism, as `C_WrapKey` requires it.
-    let gcm = rule.and_then(|i| unsafe { gcm_params(mechanism) }.map(|p| (i, p)));
-    let Some((i, params)) = gcm else {
+    let gcm = rule.and_then(|i| unsafe { gcm_params(mechanism) }.map(|(m, p)| (i, m, p)));
+    let Some((i, mut own_mechanism, params)) = gcm else {
         // SAFETY: the caller's arguments, with the handles the rules name in place of the
         // caller's; then the blob it returned, as `corrupt_output` reads it.
         return unsafe {
@@ -428,8 +428,6 @@ pub(crate) unsafe fn wrap_key(
     }
     let mut own = module_iv(caller.len(), call.n);
     let mut own_params = CK_GCM_PARAMS { pIv: own.as_mut_ptr(), ..params };
-    // SAFETY: not null, as `gcm_params` found it.
-    let mut own_mechanism = unsafe { *mechanism };
     own_mechanism.pParameter = (&raw mut own_params).cast();
     // SAFETY: the caller's arguments, with the module's IV in place of the caller's, which lives
     // past the call.
@@ -440,13 +438,13 @@ pub(crate) unsafe fn wrap_key(
     Ok((rv, Some(i)))
 }
 
-/// Returns the `CK_GCM_PARAMS` of `mechanism` when it is `CKM_AES_GCM` with parameters of that
-/// size and an IV.
+/// Returns a copy of `mechanism` and its `CK_GCM_PARAMS` when it is `CKM_AES_GCM` with parameters
+/// of that size and an IV.
 ///
 /// # Safety
 ///
 /// `mechanism` is null or a mechanism whose parameters are `ulParameterLen` readable bytes.
-unsafe fn gcm_params(mechanism: *const CK_MECHANISM) -> Option<CK_GCM_PARAMS> {
+unsafe fn gcm_params(mechanism: *const CK_MECHANISM) -> Option<(CK_MECHANISM, CK_GCM_PARAMS)> {
     // SAFETY: read only when not null, as the caller's contract allows.
     let m = unsafe { mechanism.as_ref() }?;
     let sized = usize::try_from(m.ulParameterLen).ok() == Some(std::mem::size_of::<CK_GCM_PARAMS>());
@@ -455,7 +453,7 @@ unsafe fn gcm_params(mechanism: *const CK_MECHANISM) -> Option<CK_GCM_PARAMS> {
     }
     // SAFETY: parameters of the size of `CK_GCM_PARAMS`, as the mechanism says.
     let p = unsafe { m.pParameter.cast::<CK_GCM_PARAMS>().read_unaligned() };
-    (!p.pIv.is_null() && p.ulIvLen > 0).then_some(p)
+    (!p.pIv.is_null() && p.ulIvLen > 0).then_some((*m, p))
 }
 
 /// The IV of `len` bytes that a `module_iv` rule's module makes for the `n`-th `C_WrapKey`: never
@@ -854,6 +852,11 @@ mod tests {
         rv
     }
 
+    /// A `CKM_AES_KEY_WRAP` mechanism, without parameters, for the wraps of the fake module.
+    fn key_wrap() -> CK_MECHANISM {
+        CK_MECHANISM { mechanism: cryptoki_sys::CKM_AES_KEY_WRAP, pParameter: std::ptr::null_mut(), ulParameterLen: 0 }
+    }
+
     unsafe extern "C" fn wrap(
         _: CK_SESSION_HANDLE,
         mechanism: *mut CK_MECHANISM,
@@ -865,8 +868,9 @@ mod tests {
         WRAPPED.set((key, wrapped));
         // SAFETY: the caller's mechanism, null or with parameters of the size it says.
         WRAP_IV.set(
-            unsafe { gcm_params(mechanism) }
-                .map(|p| unsafe { std::slice::from_raw_parts(p.pIv, usize::try_from(p.ulIvLen).unwrap()).to_vec() }),
+            unsafe { gcm_params(mechanism) }.map(|(_, p)| unsafe {
+                std::slice::from_raw_parts(p.pIv, usize::try_from(p.ulIvLen).unwrap()).to_vec()
+            }),
         );
         // SAFETY: the caller's length, and its buffer of that many bytes where it gave one.
         unsafe {
@@ -1024,10 +1028,10 @@ mod tests {
             about.object(wrapped);
             let (call, chosen) = shim.select(Fn::C_WrapKey, &about);
             chosen?;
-            let mut len = 0;
-            // SAFETY: the fake module's function, which reads no pointer.
+            let (mut len, mut mechanism) = (0, key_wrap());
+            // SAFETY: the fake module's function, with a mechanism of ours.
             let out = unsafe {
-                wrap_key(shim, &call, CALLER, std::ptr::null_mut(), key, wrapped, std::ptr::null_mut(), &raw mut len)
+                wrap_key(shim, &call, CALLER, &raw mut mechanism, key, wrapped, std::ptr::null_mut(), &raw mut len)
             };
             out.map(|(rv, fired)| (rv, fired, WRAPPED.get()))
         };
@@ -1052,14 +1056,15 @@ mod tests {
         m.C_UnwrapKey = Some(unwrap);
         for (plan, fired) in [("[[rule]]\nfn = \"C_WrapKey\"\ntranscode = true\n", Some(1)), ("", None)] {
             let shim = fake(&m, plan, None);
-            let (mut blob, mut len) = ([0u8; 8], 0);
+            let (mut blob, mut len, mut mechanism) = ([0u8; 8], 0, key_wrap());
             // SAFETY: the fake module's functions, into buffers of ours.
             unsafe {
                 let call = shim.plan.count(Fn::C_WrapKey);
-                let asked = wrap_key(&shim, &call, CALLER, null(), 5, 6, null(), &raw mut len).unwrap();
+                let asked = wrap_key(&shim, &call, CALLER, &raw mut mechanism, 5, 6, null(), &raw mut len).unwrap();
                 assert_eq!((asked, len), ((CKR_OK, None), 4), "{plan}: the length query");
                 len = 8;
-                let wrapped = wrap_key(&shim, &call, CALLER, null(), 5, 6, blob.as_mut_ptr(), &raw mut len).unwrap();
+                let wrapped =
+                    wrap_key(&shim, &call, CALLER, &raw mut mechanism, 5, 6, blob.as_mut_ptr(), &raw mut len).unwrap();
                 let pad = if fired.is_some() { PAD } else { 0 };
                 assert_eq!((wrapped, &blob[..4]), ((CKR_OK, fired), &[1 ^ pad, 2 ^ pad, 3 ^ pad, 4 ^ pad][..]));
                 let call = shim.plan.count(Fn::C_UnwrapKey);
