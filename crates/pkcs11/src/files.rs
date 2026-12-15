@@ -209,15 +209,9 @@ fn converted(label: &str) -> Option<&'static str> {
 fn pem_blocks(text: &str) -> Result<Vec<(String, Zeroizing<Vec<u8>>)>> {
     let bad = |e: String| KmError::Conflict(Reason::check(Check::ObjectType, format!("its PEM does not read: {e}")));
     let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("-----BEGIN ") {
-        let block = &rest[start..];
-        let label = block["-----BEGIN ".len()..].split("-----").next().unwrap_or_default();
-        let end_line = format!("-----END {label}-----");
-        let end = block.find(&end_line).ok_or_else(|| bad(format!("no {end_line}")))? + end_line.len();
-        let (got, der) = der::pem::decode_vec(&block.as_bytes()[..end]).map_err(|e| bad(e.to_string()))?;
+    for (_, block) in cakeys_core::pem::blocks(text).map_err(|e| bad(e.to_string()))? {
+        let (got, der) = der::pem::decode_vec(block.as_bytes()).map_err(|e| bad(e.to_string()))?;
         out.push((got.to_owned(), Zeroizing::new(der)));
-        rest = &block[end..];
     }
     Ok(out)
 }
