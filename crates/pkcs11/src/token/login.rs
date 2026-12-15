@@ -203,8 +203,7 @@ pub(super) fn session_mode(
             .into(),
         ));
     }
-    let mode =
-        if access == Access::DryWrite { SessionMode::ReadOnly } else { provider.session_mode(access, write_protected) };
+    let mode = provider.session_mode(access, write_protected);
     if access == Access::Write && mode != SessionMode::ReadWrite {
         return Err(KmError::Unsupported(
             format!("token '{name}': provider {} selected a read-only session for a write operation", provider.name())
@@ -323,11 +322,34 @@ mod tests {
         }
     }
 
+    /// A provider that keeps the dry run of a write read-only, and opens every other session as the
+    /// default does.
+    struct ReadOnlyDryRuns;
+
+    impl Provider for ReadOnlyDryRuns {
+        fn name(&self) -> &'static str {
+            "read-only-dry-runs"
+        }
+
+        fn matches(&self, _: &ModuleInfo) -> bool {
+            false
+        }
+
+        fn session_mode(&self, access: Access, write_protected: bool) -> SessionMode {
+            if access == Access::DryWrite {
+                SessionMode::ReadOnly
+            } else {
+                crate::provider::Generic.session_mode(access, write_protected)
+            }
+        }
+    }
+
     /// Tests every access on a write-protected token and on a token that is not. A dry run of a
-    /// write refuses exactly what the write refuses (exit 15), and it never opens a read-write
-    /// session. Only a write and scratch work open read-write sessions, and scratch work never
-    /// does so on a write-protected token. A read refuses nothing, and neither does
-    /// `create --dry-run` or `delete --dry-run` on a token that is not write-protected.
+    /// write refuses exactly what the write refuses (exit 15), and it opens the session that the
+    /// write opens (read-write). A write, its dry run and scratch work open read-write sessions,
+    /// and scratch work never does so on a write-protected token. A read refuses nothing, and
+    /// neither does `create --dry-run` or `delete --dry-run` on a token that is not
+    /// write-protected.
     #[test]
     fn a_dry_run_refuses_the_token_its_write_refuses() {
         // (access, write-protected) => read-write session, or the exit code of the refusal.
@@ -338,7 +360,7 @@ mod tests {
             (Access::Write, true, Err(15)),
             (Access::Scratch, false, Ok(true)),
             (Access::Scratch, true, Ok(false)),
-            (Access::DryWrite, false, Ok(false)),
+            (Access::DryWrite, false, Ok(true)),
             (Access::DryWrite, true, Err(15)),
         ];
         for (access, protected, want) in table {
@@ -349,13 +371,17 @@ mod tests {
         }
     }
 
-    /// A provider may ask for read-write sessions for reads, but never on a write-protected token,
-    /// and a dry run stays read-only whatever the provider asks.
+    /// A provider chooses the session of every operation, the dry run of a write included, but
+    /// never a read-write session on a write-protected token. A provider that asks for read-write
+    /// sessions for reads gets one for a dry run too, and one that keeps dry runs read-only gets
+    /// that.
     #[test]
     fn a_provider_chooses_the_session_within_the_write_protection() {
         assert_eq!(session_mode(&RwReads, "t", Access::Read, false).unwrap(), SessionMode::ReadWrite);
         assert!(session_mode(&RwReads, "t", Access::Read, true).is_err());
-        assert_eq!(session_mode(&RwReads, "t", Access::DryWrite, false).unwrap(), SessionMode::ReadOnly);
+        assert_eq!(session_mode(&RwReads, "t", Access::DryWrite, false).unwrap(), SessionMode::ReadWrite);
+        assert_eq!(session_mode(&ReadOnlyDryRuns, "t", Access::DryWrite, false).unwrap(), SessionMode::ReadOnly);
+        assert!(session_mode(&ReadOnlyDryRuns, "t", Access::DryWrite, true).is_err());
     }
 
     /// `as_so` reports the step's result first. When a step succeeded and the logout or the login

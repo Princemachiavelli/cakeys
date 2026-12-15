@@ -161,9 +161,10 @@ impl Verdicts {
 }
 
 /// Checks the rules of `t` that need the open token, in the order in which the write checks them.
-/// The plan checks them (`create --dry-run`, on the token opened read-only, [`plan_on_tokens`]),
-/// and the write checks them again just before it writes ([`create`]). Both use this function,
-/// so a change on the token between the plan and the write is caught in the same way.
+/// The plan checks them (`create --dry-run`, on the token opened for its dry run,
+/// [`plan_on_tokens`]), and the write checks them again just before it writes ([`create`]). Both
+/// use this function, so a change on the token between the plan and the write is caught in the
+/// same way.
 ///
 /// For a creation (`verb` is [`Verb::Create`]), the rules are, in this order:
 ///

@@ -210,9 +210,11 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   `create` is the one that makes keys (2026-11-15; `lock` may provision a TPM Attestation Key,
   §3.7). What the lock lacks is recorded (including on first use), but a locked ID, anchor,
   binding, type or immutable is never overwritten. Such changes fail even when the lock is
-  written. `lock --dry-run`, `delete --dry-run` and `create --dry-run` open the token read-only,
-  ask what the run asks before it writes, and write nothing (the create dry
-  run once planned without the token and passed where the run refused).
+  written. `lock --dry-run`, `delete --dry-run` and `create --dry-run` open the token in the
+  session that its provider chooses for the run (read-write where the token allows it, so that
+  a module that refuses reads or session objects in a read-only session answers the dry run as
+  it answers the run), ask what the run asks before it writes, and write nothing (the create
+  dry run once planned without the token and passed where the run refused).
   `create --no-update-lock` creates without recording. First use is trust on first use, so the review is
   the diff of `keys.lock`. A run that wrote the lock exits 22, never 0, so that a caller handles
   that review deliberately. A lock that does not exist is refused (17) unless `--new-lock` is

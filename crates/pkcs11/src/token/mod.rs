@@ -69,7 +69,8 @@ pub use uri::{PinRef, certificate_pem, locator_attrs, pin_ref, provider_pem, wit
 /// The kind of session that a verb opens. The verbs that only read open a read-only session,
 /// because a write-protected token (`CKF_WRITE_PROTECTED`) refuses read-write sessions, and
 /// because the session objects that a read needs (a key-wrap copy, an ECDH secret) are allowed in
-/// a read-only session. A verb opens a read-write session only to create or destroy objects.
+/// a read-only session. A verb opens a read-write session to create or destroy objects, for the
+/// dry run of such a write, and for scratch work where the token allows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     /// A read-only session, for the verbs that only read.
@@ -82,9 +83,13 @@ pub enum Access {
     /// write-protected token.
     Scratch,
     /// The dry run of a write (`create --dry-run`, `delete --dry-run`, and camigrate's dry run
-    /// into a token). The session is read-only, so the dry run writes nothing. The dry run opens
-    /// only a token that [`Access::Write`] would open, so it refuses a write-protected token as
-    /// the real run does (exit 15), where [`Access::Read`] would pass such a token.
+    /// into a token). The session is the one that the provider chooses for it, by default the
+    /// write's own (read-write), so that the dry run meets the token as the write would: a module
+    /// that refuses object reads in a read-only session, or session objects there (AWS
+    /// `CloudHSM`), answers the dry run as it answers the write. The dry run creates and destroys
+    /// no token object, whatever the session allows. It opens only a token that [`Access::Write`]
+    /// would open, so it refuses a write-protected token as the real run does (exit 15), where
+    /// [`Access::Read`] would pass such a token.
     DryWrite,
 }
 
