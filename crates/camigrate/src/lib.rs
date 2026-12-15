@@ -20,7 +20,7 @@ mod trust;
 
 use anyhow::Context as _;
 use bundle::Bundle;
-use cakeys_cli_common::{Opener, Ran, print, read_lock};
+use cakeys_cli_common::{CommonArgs, Opener, Ran, print, read_lock};
 use cakeys_core::config::{
     ALLOW_NIX_STORE_KEYS, Config, KeyOrigin, Lock, Origin, in_nix_build, save_lock, write_whole,
 };
@@ -127,23 +127,8 @@ pub mod fuzzing {
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
-    /// Declarative input (keys.toml).
-    #[arg(short, long, env = "CAKEYS_CONFIG")]
-    config: PathBuf,
-    /// The lock file (keys.lock). It defaults to the config path with a `.lock` extension. It must
-    /// exist, unless --new-lock is given.
-    #[arg(short, long, env = "CAKEYS_LOCK", global = true)]
-    lock: Option<PathBuf>,
-    /// Override a token's PKCS#11 module: `<token>=<path>` (repeatable).
-    #[arg(long = "module", value_name = "TOKEN=PATH")]
-    modules: Vec<String>,
-    /// Start a new lock file when none exists. Without this flag, a missing lock file is refused
-    /// (exit 17), so a mistyped --lock path never creates a second lock.
-    #[arg(long, global = true)]
-    new_lock: bool,
-    /// Print the reports (the --dry-run plans of `export` and `migrate`) as JSON.
-    #[arg(long, global = true)]
-    json: bool,
+    #[command(flatten)]
+    common: CommonArgs,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -257,7 +242,7 @@ struct ExportArgs {
     #[arg(long)]
     from: String,
     #[command(flatten)]
-    dest: ExportDest,
+    dest: ExportDestArgs,
     /// The file to write the bundle to (the default is stdout), or the key file to write.
     #[arg(long)]
     out: Option<PathBuf>,
@@ -277,11 +262,12 @@ struct ExportArgs {
 }
 
 /// Where `export` sends the objects: a bundle for a token, or one key file. Clap requires one of
-/// `--to` and `--to-key-file` ([`ExportDestArgs`]), and this type holds the one that was given.
-enum ExportDest {
+/// `--to` and `--to-key-file` ([`ExportDestArgs`]), and [`ExportDestArgs::dest`] turns the parsed
+/// flags into this enum.
+enum ExportDest<'a> {
     /// A bundle for the token `to`, sealed to the transport key in `transport_file` when one is
     /// given.
-    Bundle { to: String, transport_file: Option<PathBuf> },
+    Bundle { to: &'a str, transport_file: Option<&'a Path> },
     /// One key in a key file of this format.
     KeyFile(FileArg),
 }
@@ -307,32 +293,16 @@ struct ExportDestArgs {
     to_key_file: Option<FileArg>,
 }
 
-impl clap::FromArgMatches for ExportDest {
-    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
-        let ExportDestArgs { to, to_transport_file, to_key_file } = ExportDestArgs::from_arg_matches(matches)?;
-        match (to_key_file, to) {
+impl ExportDestArgs {
+    /// Resolves the mutually exclusive destination flags into [`ExportDest`].
+    fn dest(&self) -> cakeys_core::Result<ExportDest<'_>> {
+        match (self.to_key_file, self.to.as_deref()) {
             (Some(format), _) => Ok(ExportDest::KeyFile(format)),
-            (None, Some(to)) => Ok(ExportDest::Bundle { to, transport_file: to_transport_file }),
-            (None, None) => Err(clap::Error::raw(
-                clap::error::ErrorKind::MissingRequiredArgument,
-                "export needs --to or --to-key-file\n",
-            )),
+            (None, Some(to)) => Ok(ExportDest::Bundle { to, transport_file: self.to_transport_file.as_deref() }),
+            // Unreachable through clap (the required `destination` ArgGroup enforces one of
+            // `--to` or `--to-key-file`), kept as a defensive fallback for programmatic callers.
+            (None, None) => Err(KmError::Validation("export needs --to or --to-key-file".into())),
         }
-    }
-
-    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
-        *self = Self::from_arg_matches(matches)?;
-        Ok(())
-    }
-}
-
-impl clap::Args for ExportDest {
-    fn augment_args(cmd: clap::Command) -> clap::Command {
-        ExportDestArgs::augment_args(cmd)
-    }
-
-    fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
-        ExportDestArgs::augment_args_for_update(cmd)
     }
 }
 
@@ -387,10 +357,10 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, dry_run: &mut bool, note
     *dry_run = matches!(&cli.cmd, Cmd::Export(ExportArgs { dry_run: true, .. }) | Cmd::Import { dry_run: true, .. })
         || matches!(&cli.cmd, Cmd::Migrate { how, .. } if how.dry_run);
     if let Cmd::Migrate { how, .. } = &mut cli.cmd {
-        how.json = cli.json;
+        how.json = cli.common.json;
     }
-    let opener = Opener::load(&cli.config, &cli.modules, registry, notes)?;
-    let lock_path = cli.lock.clone().unwrap_or_else(|| cli.config.with_extension("lock"));
+    let opener = Opener::load(&cli.common.config, &cli.common.modules, registry, notes)?;
+    let lock_path = cli.common.lock_path();
     // The file given to `import --in` is read first, to tell a key file from a bundle by its
     // content. The decisions below depend on which kind of file it is.
     let key_file = match &cli.cmd {
@@ -415,10 +385,10 @@ fn dispatch(registry: &Registry, wrote_lock: &mut bool, dry_run: &mut bool, note
         needs_login(&opener.cfg, target)?;
     }
     let instead = "run it outside a Nix build sandbox, or pass --dry-run";
-    let (lock, _update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
+    let (lock, _update_guard) = read_lock(&lock_path, cli.common.new_lock, writes, instead)?;
     let mut run = Run { opener, lock, lock_path, wrote_lock };
     match &cli.cmd {
-        Cmd::Export(args) => run.export_verb(args, cli.json, notes),
+        Cmd::Export(args) => run.export_verb(args, cli.common.json, notes),
         Cmd::Import { objects, to, spec, input: None, dry_run, passphrase_file, allow_host_plaintext, .. } => {
             let how =
                 FileImport { pass: passphrase_file.as_deref(), plaintext: *allow_host_plaintext, dry_run: *dry_run };
@@ -495,7 +465,7 @@ impl Run<'_> {
         // A real export prints no plan, so it refuses --json.
         let json_refused =
             || KmError::Validation("--json is the plan's form: a real export writes the bundle or the key file".into());
-        match &args.dest {
+        match args.dest.dest()? {
             ExportDest::KeyFile(format) => {
                 let dest = tokens::Dest::File(match format {
                     FileArg::Pkcs8 => FileFormat::Pkcs8,
