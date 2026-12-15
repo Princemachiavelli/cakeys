@@ -1,10 +1,6 @@
 //! `CK_RV`: its names, its values, and the errors into which a failed call is turned.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{Attribute, CkError, KmError, Msg, Result, Rv, RvError};
 
 /// Returns the `CKR_*` name of a module's failure, or `CKR 0x…` for a value that has no
 /// constant. cryptoki's `Display` prints the specification's prose, which changes with the

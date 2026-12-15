@@ -1,11 +1,7 @@
 //! The mapping of the core crate's object classes and key types to the classes and key types of
 //! `cryptoki`.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{Class, KeyType, KmError, Kt, Mechanism, Object, ObjectCfg, ObjectClass, Result};
 
 /// Returns the `cryptoki` class of a configured object.
 #[must_use]

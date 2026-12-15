@@ -1,11 +1,10 @@
 //! The planner of `create`. It decides which pairs `create` makes, in what order, and why it
 //! skips the other pairs. It then makes the selected pairs.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the ops/ split files work on the parent module's imports, as token/'s; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Config, Deferred, KeyOrigin, KmError, Lock, LockWrite, Made, Notes, Refusal, Registry, Result, Target, Token, Verb,
+    create, deferred_lines, plan_mode, token_rules,
+};
 
 /// Returns the reason why `create` never makes the object of `t`, which is that the pair's origin
 /// is not `create`. Returns `None` when the origin is `create`.

@@ -2,11 +2,7 @@
 //! advertises and their limits, the claims of `C_GetTokenInfo`, and a token opened without its
 //! profiles.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{BTreeMap, MechanismType, Result, Token, sorted_names, usable_mechanisms};
 use cakeys_profile::MechanismInfo;
 
 impl Token {

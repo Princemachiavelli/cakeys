@@ -1,10 +1,8 @@
 //! RFC 7512 URIs, and the locator attributes from which they are built.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Attribute, KmError, Locator, ObjectCfg, ObjectClass, Result, Token, TokenCfg, Zeroizing, class_of, read_pin,
+};
 
 impl Token {
     /// Returns the RFC 7512 URI of the object that consumers use. For a key that was adopted

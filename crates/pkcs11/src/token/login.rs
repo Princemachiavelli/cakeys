@@ -1,10 +1,9 @@
 //! The login code: the PIN guard, the session that a token opens, and the SO steps.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Access, AuthPin, CkError, KmError, Logins, Pkcs11, Provider, Result, RvError, SO_LOGIN, Session, SessionMode,
+    Token, TokenCfg, UserType, Zeroizing, ck, rv_name, rv_of,
+};
 
 /// The PIN counters that `C_GetTokenInfo` reports. A login on the final try, or with a
 /// locked PIN, is refused before it is attempted, so that a wrong PIN file never uses up the last
@@ -304,6 +303,7 @@ pub(super) fn read_so_credential(name: &str, cfg: &TokenCfg) -> Result<Option<Ze
 
 #[cfg(test)]
 mod tests {
+    use super::super::ModuleInfo;
     use super::*;
 
     struct RwReads;

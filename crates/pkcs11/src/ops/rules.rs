@@ -5,14 +5,14 @@
 //!
 //! [`static_rules`] holds the rules that are decided without a token. Every entry path calls this
 //! one function: the static gate (`validate`, the plan of `create`, and [`crate::gate::check`])
-//! and the live checks before a write ([`check_capabilities`], [`check_import`], and
+//! and the live checks before a write ([`check_capabilities`], [`super::check_import`], and
 //! `Token::create` for placement). As a result, no path can skip a rule.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the ops/ split files work on the parent module's imports, as token/'s; `expect` is not fulfilled on a `use` item"
-)]
-use super::*;
+use super::{
+    Class, KeyOrigin, KmError, Lock, MechanismType, Mode, Needs, Provider, Reason, Result, Target, Token, Topic,
+    check_attestation, check_capabilities, check_imported_attestation, creates, declared_commits, ecdh_seals, needs,
+    own_generation, pinned, plan_mode, plan_templates,
+};
 use crate::resolution::Resolved as Profiles;
 use cakeys_core::config::ObjectCfg;
 use cakeys_profile::{Capability, Effective, On, Set, Verdict};
@@ -162,7 +162,7 @@ impl Verdicts {
 
 /// Checks the rules of `t` that need the open token, in the order in which the write checks them.
 /// The plan checks them (`create --dry-run`, on the token opened for its dry run,
-/// [`plan_on_tokens`]), and the write checks them again just before it writes ([`create`]). Both
+/// [`super::plan_on_tokens`]), and the write checks them again just before it writes ([`super::create`]). Both
 /// use this function, so a change on the token between the plan and the write is caught in the
 /// same way.
 ///
