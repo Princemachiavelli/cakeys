@@ -36,7 +36,7 @@ max = 27
 "replace && with || in export" = "defence in depth: both callers pass a transport bound to `to`, and none when nothing wraps (lib.rs `wraps`), so || takes the same branch"
 "replace match guard rfc5649(to).is_some() with true in create" = "the ImportKek template built without RFC 5649 is never used, and no provider this build ships refuses a session template, so building it cannot fail"
 
-["crates/caprobe/src/probe.rs"]
+["crates/caprobe/src/probe/draft.rs"]
 "replace match guard matches!(key_type, KeyKind::Rsa) with true in Draft::generation_refused" = "only RSA rows pass On::Bits; the other key types record their refusals by curve or length"
 
 ["crates/caprobe/src/probe/moves.rs"]
