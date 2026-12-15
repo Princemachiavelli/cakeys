@@ -512,30 +512,11 @@ fn wrap(algorithm: &[&[u8]], key: &[u8]) -> Zeroizing<Vec<u8>> {
     let alg: Vec<u8> = algorithm.concat();
     let mut body = Zeroizing::new(Vec::with_capacity(key.len() + alg.len() + 32));
     body.extend_from_slice(&[0x02, 0x01, 0x00]);
-    tlv(0x30, &alg, &mut body);
-    tlv(0x04, key, &mut body);
+    cakeys_core::der::tlv_into(0x30, &alg, &mut body);
+    cakeys_core::der::tlv_into(0x04, key, &mut body);
     let mut out = Zeroizing::new(Vec::with_capacity(body.len() + 8));
-    tlv(0x30, &body, &mut out);
+    cakeys_core::der::tlv_into(0x30, &body, &mut out);
     out
-}
-
-/// Appends one DER tag-length-value to `out`.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a short length is below 0x80, and a long one's count of bytes is at most a usize's 8"
-)]
-fn tlv(tag: u8, content: &[u8], out: &mut Vec<u8>) {
-    out.push(tag);
-    let len = content.len();
-    if len < 0x80 {
-        out.push(len as u8);
-    } else {
-        let bytes = len.to_be_bytes();
-        let skip = bytes.iter().take_while(|b| **b == 0).count();
-        out.push(0x80 | (bytes.len() - skip) as u8);
-        out.extend_from_slice(&bytes[skip..]);
-    }
-    out.extend_from_slice(content);
 }
 
 #[cfg(test)]
