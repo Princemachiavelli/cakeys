@@ -6,7 +6,6 @@
   cargo-mutants,
   cargo-nextest,
   python3,
-  quint,
   common,
   base,
   testEnv,
@@ -218,11 +217,9 @@ let
         doInstallCargoArtifacts = false;
         nativeBuildInputs =
           base.nativeBuildInputs
-          # core's own tests include tests/lock_mbt.rs, which runs quint.
           ++ [
             cargo-mutants'
             cargo-nextest
-            quint
           ]
           ++ (if tokens then common.args.nativeCheckInputs else common.tpmCheckInputs);
         # A token set per test, as the check phase and the coverage report run them; a swtpm for

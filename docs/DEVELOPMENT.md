@@ -219,9 +219,8 @@ depends on. These rules have no exceptions. If a task cannot be done within them
 |---|---|---|
 | unit | `cargo test --workspace` | The unit tests cover the digests (pinned), the curves and OIDs, SPKI round trips, the registry, the P-521 fix-up, hex parsing, the host's computation for proof of possession (both sides of the ECDH MAC), the signature verifiers, the scheme names, the order of AES strengths, the observed policy vectors, the attestation scheme definitions and the lock invariants, the lock rules (first use, what a write may override, changes of attestation, provenance warnings), and the PIV chain verifier (with a fixture chain, and with Yubico's own roots and intermediates) |
 | `crates/core/tests/properties.rs` | `cargo test --workspace` | Properties checked with proptest. Recording and then comparing passes, and a second write changes nothing. After a realisation is recorded, other material exits 10, and a weaker binding or a replaced object exits 14, both for a compare and for a write; a drift fails only a compare; and a write that succeeds never overwrites a locked ID. Material links only through a shared scheme: disjoint schemes exit 14, other material exits 10, and otherwise the write fills the gaps. The attestation and commitment-label encodings are injective. An `Sri` reads exactly what `sri` writes. The key and certificate parsers and the loaders never panic. A mutation check by hand (2026-11-14) showed that the test fails when the binding-downgrade rule or the shared-scheme rule is disabled |
-| `crates/core/tests/lock_mbt.rs` | the package build; `cargo test` with `quint` on `PATH` (`nix develop` provides it) | A model-based test (quint-connect). `quint run` simulates `crates/core/spec/lock.qnt`: 500 traces of 12 runs each, from a fixed seed. The test replays each trace against `reconcile`. After every run, the lock (projected onto the model's lock), the verdict (the exit code, or whether the lock changed) and the rule that decided the run must equal the model's, and the lock must load. The replay must reach every rule that the model's `decidedBy` witnesses name. A second test requires that every lock check by which `reconcile.rs` refuses is either a rule of the model or in the list of checks that the model leaves out. A mutation check by hand (2026-11-18) showed that the model without its binding-downgrade rule makes the test fail, and that with this test alone, 9 of the 113 viable mutants of `reconcile.rs` survive, all in behavior that the model leaves out. See "The lock model and the Rust" below |
+| `crates/core/tests/lock_mbt.rs` | `cargo test --workspace` | A pure-Rust stateful model-based test (`proptest`). A reference model of `reconcile`, `compare`, and `record` runs 1,000 deterministic 12-step traces from a fixed seed against both the model and the real `reconcile`. After every step, all 7 model safety invariants must hold, the projected lock, verdict (the exit code, or whether the lock changed), and deciding rule must equal the model's, and the lock must load. Across the run, every one of the 18 rules in `MODEL_RULES` must be witnessed. A second test requires that every lock check by which `reconcile.rs` refuses is either in `MODEL_RULES` or in `LEFT_OUT`. See "The lock model and the Rust" below |
 | shared properties | `cargo test --workspace` | Each property is written once, as a function (`cakeys_core::fuzzing`, `cakeys_tpm2_pkcs11::fuzzing`, `camigrate::fuzzing`; OPEN.md, "Fuzzing"), and runs as a proptest under `cargo test` and as a cargo-fuzz target (`checks.fuzz`). `hex::decode` accepts exactly hex of whole bytes, and `encode` round-trips (`fuzzing::tests::only_hex_decodes`, `hex_round_trips`, and the exhaustive small-input test `hex_properties_hold_exhaustively`; fuzz target `hex`). The attestation encoding reads back to its fields (`attest_encoding_reads_back`; target `attest_encoding`). A lock that loads, and a bundle that reads, reads back unchanged from its own output (`lock_round_trips`, `bundle_round_trips`, seeded with the repository's locks and the sample bundle; targets `lock` and `bundle`). A key file is read or refused, and a private key is read only from a file that the shape scan says holds one (`key_file`, seeded with the key-file fixtures; target `key_file`). tpm2-pkcs11's `fix_ec_point` repairs exactly the malformed short form (`ec_point_fix_holds_on_any_bytes`; target `p521_point`). This property found that `fix_ec_point` changed a valid DER point of 128 bytes |
-| `checks.quint` | sandbox | `lock.qnt` typechecks. A simulation from a fixed seed (2000 traces of 12 runs) holds every invariant and reaches every rule that can decide a run. Apalache proves the invariants for every run of up to two steps, which takes about two minutes |
 | `checks.fuzz`, `apps.fuzz` | package build / host | The cargo-fuzz targets in `fuzz/` cover the key, key-file and certificate parsers, the lock and config loaders, the bundle, tpm2-pkcs11's store rows, `TPMS_ATTEST` and the P-521 point fix-up, the PIV attestation chain with its dates, a profile's round trip through emit and parse, and the shared hex and attestation-encoding properties. They build with the stable rustc (`RUSTC_BOOTSTRAP=1`, no sanitizer, debug assertions on). The check runs 100 000 inputs per target, from a fixed seed and the fixtures. `nix run .#fuzz -- <target> [libFuzzer flags]` runs one target for as long as wanted |
 | `tests/softhsm.rs`, `tests/kryoptic.rs` | package build | One shared suite (`tests/reference/`) runs against each software reference token. It covers the lifecycle, and it checks every type and scheme against independent oracles: a hand-written DER encoder, fixtures hashed by openssl, and the RustCrypto crates `hmac`, `cmac`, `aes`, `aes-kw` and `des`. Both tokens must give the same verdicts. Each token's own facts are in its `Reference` descriptor (`tests/common/`) |
 | `tests/tpm2.rs` | package build, `nix/tpm2-test-env.sh` | swtpm, tpm2-abrmd and tpm2-pkcs11. It tests the native `tpm-certify` attestation (the provisioning and validation of the Attestation Key, reads that never provision, a lost attestation as a downgrade, and cross-checks), one material attested on two tokens with an attestation each, and the move of attested material to SoftHSM through the shared portable scheme. It also runs with `CAKEYS_TPM_VENDOR_MODULE`: nixpkgs' module with the vendor-mechanism patches of `upstream/tpm2-pkcs11/` (`nix/tpm2-pkcs11-vendor.nix`, built from upstream master). With that module, `CKM_TPM2_CERTIFY` must give the same attestation ID and root as the store; an Attestation Key that is a token object (`akLabel`) must attest with no TCTI and no store; and the module's attestation statements, falsified behind p11-fault (`tests/fault_matrix/tpm2.toml`: another signature, another run's nonce, another public area, another object certified), must each be refused by the check that the falsification targets |
@@ -331,11 +330,10 @@ may stay, so that a change cannot add an unchecked decision without a reason.
   that profile (`mutantsDeps` in `nix/crane-mutants.nix`), and each of a unit run's parallel jobs
   copies them (`--copy-target`), so only the workspace's crates are built per mutant. Tests run
   under cargo-nextest: the test binaries in parallel, stopping at the first failure. A mutant
-  that no test catches costs the package's slowest test: in `cakeys-core` that is
-  `lock_mbt`'s `reconcile_refines_the_lock_model` (500 Quint traces, about 20 s), against well
-  under a second for every other test that runs in debug/mutants builds
-  (`hex_properties_hold_exhaustively` is `#[cfg_attr(debug_assertions, ignore)]` and runs in
-  release checks). On 2026-12-03 (x86_64, 16 cores), this
+  that no test catches costs the package's slowest test (`cakeys-core`'s tests that run in
+  debug/mutants builds all finish in well under a second; `hex_properties_hold_exhaustively` is
+  `#[cfg_attr(debug_assertions, ignore)]` and runs in release checks). On 2026-12-03 (x86_64, 16
+  cores), this
   setup took a caught mutant of `crates/core/src/config/io.rs` from 36 s to 14 s of build, and a
   scope's wall time from 322 s to 136 s (`crates/camigrate/src/file.rs`: 798 s to 274 s;
   `crates/tpm2-pkcs11/src/attest/esys.rs`: 265 s to 124 s), with the same mutants caught. Building
@@ -519,10 +517,11 @@ separated from the rest, after a model states what that part must satisfy.
 
 ### The lock model and the Rust
 
-`crates/core/spec/lock.qnt` states what `reconcile`, `compare` and `record` do to an abstract lock.
-The abstract lock holds objects with their type, IDs and label, and realisations with their mode,
-binding, attestation, schemes, policy, immutables and spec digest. The model has one `realise`
-step per cakeys run. It also states the properties that the rules exist for:
+`crates/core/tests/lock_mbt.rs` states what `reconcile`, `compare` and `record` do to an abstract
+lock. The abstract lock holds objects with their type, IDs and label, and realisations with their
+mode, binding, attestation, schemes, policy, immutables and spec digest. The model has one
+`realise` step per cakeys run. It also states the properties (`assert_invariants`) that the rules
+exist for:
 
 - a failed run or a compare writes nothing;
 - no run overwrites a locked ID or type;
@@ -532,24 +531,16 @@ step per cakeys run. It also states the properties that the rules exist for:
 - a successful run never lowers a recorded mode, binding, attestation, scheme set or immutable;
 - what a write recorded compares without a difference and records again unchanged.
 
-The model's header lists what the model leaves out, among them imports and provenance,
-observations, pairs, locators, and labels other than the default.
+The file's header lists what the model leaves out, among them imports and provenance, observations,
+pairs, locators, and labels other than the default.
 
-The model supports two different claims, and this section keeps them apart:
+`reconcile_refines_the_lock_model` replays 1,000 deterministic 12-step `proptest` traces through
+both the reference model and the real `reconcile`, asserting all 7 invariants, comparing the
+projected lock, verdict and deciding rule after every step, and checking that the serialized lock
+reloads via `parse_lock`. It fails unless every one of the 18 rules in `MODEL_RULES` is witnessed
+at least once.
 
-- **The model satisfies its properties.** `checks.quint` simulates the model, and Apalache proves
-  the properties for every run of up to two steps from the empty lock. This is a proof about the
-  model, within that bound.
-- **The Rust behaves like the model.** This is tested, not proven. `lock_mbt.rs` replays
-  simulated traces through the real `reconcile` and compares the state, the verdict and the
-  deciding rule after every step. Three results show that the test can detect a difference.
-  First, every rule is reached: `checks.quint` fails when a `decidedBy` witness is never seen,
-  and the test itself fails when its own 500 traces never reach one. Second, a rule taken out of
-  the model makes the test fail. Third, cargo-mutants was run over `reconcile.rs` with this test
-  as the only test, and each surviving mutant was
-  either behavior that the model leaves out or a change to no observable behavior.
-
-The projection (`State::from_driver`) is the part of the test that nothing else checks, so the
+The projection (`Mbt::project`) is the part of the test that nothing else checks, so the
 test's result depends on it being right. It maps the lock, as serialised, onto the model's shape,
 field by field. It refuses anything that the model does not name, instead of dropping it: every
 field of the serialised lock is either read or named as one that the model leaves out (the
@@ -560,10 +551,10 @@ A refusal that names no check, or that names a check that the model leaves out, 
 
 A change to a lock rule that the model's traces reach fails `lock_mbt.rs` unless the model
 changes with it. A rule that depends on what the model leaves out or fixes is never reached, so a
-change to that rule passes. The model's header lists what it leaves out
-or fixes: imports, locators and `publicOnly`, pairs, and, in its fixed keys.toml, no RSA key and
-no object that two specs share. The test `every_lock_rule_is_modelled_or_left_out` lists the
-checks that the model leaves out (`LEFT_OUT`: `lock.import-ids` and `lock.same-object`). It
-requires that every lock check by which `reconcile.rs` refuses is either a rule of the model or
-one of those checks, and never both. It also requires that a second spec of one object on one
-token, which is one such case that the model leaves out, is refused by `lock.same-object`.
+change to that rule passes. The file's header lists what it leaves out or fixes: imports, locators
+and `publicOnly`, pairs, and, in its fixed keys.toml, no RSA key and no object that two specs
+share. The test `every_lock_rule_is_modelled_or_left_out` lists the checks that the model leaves
+out (`LEFT_OUT`: `lock.import-ids`, `lock.same-object`, and `lock.same-key`). It requires that
+every lock check by which `reconcile.rs` refuses is either a rule of the model or one of those
+checks, and never both. It also requires that a second spec of one object on one token, which is
+one such case that the model leaves out, is refused by `lock.same-object`.

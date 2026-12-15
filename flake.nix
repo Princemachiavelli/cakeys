@@ -341,8 +341,6 @@
                 pkg-config
                 local.mezura
                 local.pkcs11-check
-                # crates/core/spec/lock.qnt, and the model-based test that runs it.
-                quint
                 # The unit tier of the mutation gate, run here: `cargo mutants -p <crate> --in-diff
                 # <(git diff …)` (scripts/mutants-diff.sh runs both tiers on the Linux builder).
                 cargo-mutants

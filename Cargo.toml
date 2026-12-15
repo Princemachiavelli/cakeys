@@ -82,9 +82,6 @@ serde_json = "1"
 sha2 = { version = "0.11", features = ["oid"] }
 subtle = { version = "2", default-features = false }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
-# Model-based tests (crates/core/tests/lock_mbt.rs): it runs `quint` from PATH, and its `--mbt`
-# trace output is still marked experimental in Quint, hence the exact pin.
-quint-connect = "=0.1.2"
 thiserror = "2"
 toml = "1"
 # The profile writer (crates/caprobe/src/emit.rs): serde serializes the profile into a document,

@@ -409,17 +409,15 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   (`crates/cli/tests/reference/`, which every reference binary includes whole). On 2026-11-15,
   the crate had 4.5k lines and 16 unit tests. On 2026-11-26, it had about 10,100 lines and 66
   unit tests.
-- **Design models** ([DEVELOPMENT.md, "Verification beyond tests"](DEVELOPMENT.md#verification-beyond-tests)): a Quint model of the lock
-  rules is begun (2026-11-18: `crates/core/spec/lock.qnt`, `checks.quint`,
-  `crates/core/tests/lock_mbt.rs`). These are left for the model: imports and provenance;
+- **Design models** ([DEVELOPMENT.md, "Verification beyond tests"](DEVELOPMENT.md#verification-beyond-tests)): a stateful model-based test of the lock
+  rules (`crates/core/tests/lock_mbt.rs`) checks `reconcile` against a pure-Rust reference model
+  and its 7 safety invariants. These are left for the model: imports and provenance;
   certificates and public-key objects (pairs, and the certificate exception of the `lock.one-name`
   check); transport keys (`publicKey`); locators and `publicOnly`; recorded commitment labels;
   and a spec in keys.toml retargeted to another object (the reconcile rule
   that judges a retargeted spec as its new object, in `reconcile.rs`; the model's keys.toml never
-  retargets a spec). An inductive invariant is also left, so that
-  Apalache proves the properties for every reachable lock, not only within two steps. After the
-  Quint model come Alloy for the lock's structure and for concurrent lock updates, and Tamarin for proof of possession
-  and attestation.
+  retargets a spec). Formal models for concurrent lock updates (Alloy) and proof of possession
+  and attestation (Tamarin) remain open.
 - **Fuzzing**: a property is written once, as a function that panics when the property
   fails (`cakeys_core::fuzzing`, `cakeys_tpm2_pkcs11::fuzzing`, `camigrate::fuzzing`). A
   proptest checks it on random inputs (plus an exhaustive unit test for small hex inputs), and a

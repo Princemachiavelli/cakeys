@@ -31,7 +31,3 @@ proves in practice:
 - **`crates/xtask/src/tidy.rs` + `crates/xtask/src/rust.rs`:** `skip`, `reconcile`, and `fuzzing`
   are high-value low-cost guards; `harness`, `untraced`, `units`, `held`, and `exit-codes` carry
   higher AST/syntax coupling (`syn`/`quote`).
-- **Quint & MBT (`crates/core/spec/lock.qnt`, `crates/core/tests/lock_mbt.rs`):** Pins
-  `quint-connect = "=0.1.2"`, requires Node.js `quint` on `PATH` for plain `cargo test -p cakeys-core`,
-  and bounds Apalache to `--max-steps 2`. Options: either guard `lock_mbt.rs` with `test-skip.rs`
-  and raise `--max-steps`, or replace `quint-connect` with a pure-Rust stateful `proptest` model.
