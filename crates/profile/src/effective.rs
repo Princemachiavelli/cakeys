@@ -179,6 +179,40 @@ impl<'a> Effective<'a> {
         None
     }
 
+    /// Shared prelude of [`Self::generate_secret`] and [`Self::generate`]: checks the baseline
+    /// key type and optional item, checks layer refusals, and looks up the module's
+    /// [`GenerateRow`].
+    fn generation_row(
+        &self,
+        key_type: &str,
+        item: Option<&str>,
+        bits: Option<u32>,
+    ) -> Result<(&'a Profile, crate::profile::GenerateRow), Verdict> {
+        if !self.baseline.key_types.contains_key(key_type) {
+            return Err(Verdict::Unknown { why: format!("not a key type of baseline {}", self.baseline.baseline) });
+        }
+        if let Some(item) = item
+            && !self.baseline.curves.contains(item)
+            && !self.baseline.parameter_sets.contains_key(item)
+        {
+            return Err(Verdict::Unknown {
+                why: format!("not a curve or parameter set of baseline {}", self.baseline.baseline),
+            });
+        }
+        if let Some(refused) = self.layers_refuse(key_type, item, bits) {
+            return Err(refused);
+        }
+        let Some(m) = self.module else {
+            return Err(Verdict::Unknown { why: "no module profile selected".into() });
+        };
+        let Some(row) = m.generation(key_type) else {
+            return Err(Verdict::Unknown {
+                why: format!("module profile {} records no {key_type} generation", m.profile),
+            });
+        };
+        Ok((m, row))
+    }
+
     /// Returns whether a module generates a secret key of `key_type` that is `bytes` long, when
     /// the size is known (`CKA_VALUE_LEN`, from `valueLen` or from the length that the key type
     /// fixes). The order is the same as in [`Self::generate`]. First the layers subtract the key
@@ -190,17 +224,9 @@ impl<'a> Effective<'a> {
     /// function never guesses.
     #[must_use]
     pub fn generate_secret(&self, key_type: &str, bytes: Option<u32>) -> Verdict {
-        if !self.baseline.key_types.contains_key(key_type) {
-            return Verdict::Unknown { why: format!("not a key type of baseline {}", self.baseline.baseline) };
-        }
-        if let Some(refused) = self.layers_refuse(key_type, None, bytes.map(|b| b.saturating_mul(8))) {
-            return refused;
-        }
-        let Some(m) = self.module else {
-            return Verdict::Unknown { why: "no module profile selected".into() };
-        };
-        let Some(row) = m.generation(key_type) else {
-            return Verdict::Unknown { why: format!("module profile {} records no {key_type} generation", m.profile) };
+        let (m, row) = match self.generation_row(key_type, None, bytes.map(|b| b.saturating_mul(8))) {
+            Ok(found) => found,
+            Err(verdict) => return verdict,
         };
         if let Some(n) = bytes {
             let size_note = || m.evidence(&generate(key_type, On::Bytes(n)), &format!("{key_type} at {n} bytes"));
@@ -286,25 +312,9 @@ impl<'a> Effective<'a> {
     /// function never guesses.
     #[must_use]
     pub fn generate(&self, key_type: &str, item: Option<&str>, bits: Option<u32>) -> Verdict {
-        if !self.baseline.key_types.contains_key(key_type) {
-            return Verdict::Unknown { why: format!("not a key type of baseline {}", self.baseline.baseline) };
-        }
-        if let Some(item) = item
-            && !self.baseline.curves.contains(item)
-            && !self.baseline.parameter_sets.contains_key(item)
-        {
-            return Verdict::Unknown {
-                why: format!("not a curve or parameter set of baseline {}", self.baseline.baseline),
-            };
-        }
-        if let Some(refused) = self.layers_refuse(key_type, item, bits) {
-            return refused;
-        }
-        let Some(m) = self.module else {
-            return Verdict::Unknown { why: "no module profile selected".into() };
-        };
-        let Some(row) = m.generation(key_type) else {
-            return Verdict::Unknown { why: format!("module profile {} records no {key_type} generation", m.profile) };
+        let (m, row) = match self.generation_row(key_type, item, bits) {
+            Ok(found) => found,
+            Err(verdict) => return verdict,
         };
         if let Some(bits) = bits {
             // The sizes that the probe tried decide first, and then the range that the module

@@ -335,7 +335,7 @@ pub(crate) struct Draft {
     generate: BTreeMap<KeyKind, GenerateRow>,
     /// The OAEP hashes, of the ones tried, with which a wrap completed a round trip. `None` means
     /// that this was not probed.
-    wrap_oaep: Option<Vec<String>>,
+    wrap_oaep: Option<Vec<OaepHash>>,
     /// The OAEP hashes, of the ones tried, with which the private key decrypted. `None` means
     /// that this was not probed.
     decrypt_oaep: Option<Vec<String>>,

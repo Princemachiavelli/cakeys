@@ -603,19 +603,20 @@ impl Profile {
         self.capabilities.insert(c, row);
     }
 
-    /// Returns the members of `asked` whose row answers yes. Returns `None` when none of them has
-    /// a row (they were never probed), and `Some([])` when every row that exists answers no.
-    fn yes_of(&self, asked: &[&str], cap: impl Fn(String) -> Capability) -> Option<Vec<String>> {
+    /// Returns the members of `asked` whose row answers `want`. Returns `None` when none of them
+    /// has a row (they were never probed), and `Some([])` when every row that exists answers the
+    /// opposite.
+    fn matching_of(&self, asked: &[&str], want: bool, cap: impl Fn(String) -> Capability) -> Option<Vec<String>> {
         let rows: Vec<(&str, bool)> =
             asked.iter().filter_map(|a| self.answer(&cap((*a).to_owned())).map(|y| (*a, y))).collect();
-        (!rows.is_empty()).then(|| rows.into_iter().filter(|(_, y)| *y).map(|(a, _)| a.to_owned()).collect())
+        (!rows.is_empty()).then(|| rows.into_iter().filter(|(_, y)| *y == want).map(|(a, _)| a.to_owned()).collect())
     }
 
     /// Returns the OAEP hashes with which a wrap completes a round trip, or `None` if the wrap
     /// was never probed.
     #[must_use]
     pub fn wrap_oaep(&self) -> Option<Vec<String>> {
-        self.yes_of(&WRAP_OAEP, Capability::WrapOaep)
+        self.matching_of(&WRAP_OAEP, true, Capability::WrapOaep)
     }
 
     /// Returns why the wraps with the OAEP hashes that failed did not complete a round trip, as
@@ -642,18 +643,14 @@ impl Profile {
     /// `None` if decryption was never probed.
     #[must_use]
     pub fn decrypt_oaep(&self) -> Option<Vec<String>> {
-        self.yes_of(&DECRYPT_OAEP, Capability::DecryptOaep)
+        self.matching_of(&DECRYPT_OAEP, true, Capability::DecryptOaep)
     }
 
     /// Returns the attributes that the module refuses in an unwrap template, or `None` if this
     /// was never probed.
     #[must_use]
     pub fn unwrap_refuse(&self) -> Option<Vec<String>> {
-        let rows: Vec<(&str, bool)> = UNWRAP_TEMPLATE
-            .iter()
-            .filter_map(|a| self.answer(&Capability::UnwrapTemplate((*a).to_owned())).map(|y| (*a, y)))
-            .collect();
-        (!rows.is_empty()).then(|| rows.into_iter().filter(|(_, y)| !y).map(|(a, _)| a.to_owned()).collect())
+        self.matching_of(&UNWRAP_TEMPLATE, false, Capability::UnwrapTemplate)
     }
 
     /// Returns whether a way of moving keys works. `None` means that there is no claim, and the

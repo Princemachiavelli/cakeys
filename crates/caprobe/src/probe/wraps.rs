@@ -88,7 +88,7 @@ pub(super) fn probe_wrapping(
     }
     // An empty list means that the probe ran and no hash completed a round trip, which differs
     // from `None` (never probed).
-    profile.wrap_oaep = Some(round_trips.iter().map(|(name, ..)| (*name).to_owned()).collect());
+    profile.wrap_oaep = Some(round_trips.iter().map(|(_, hash)| *hash).collect());
     // The unwrap-template rule is probed with the first hash that completed a round trip, and it
     // stays unprobed when there is none.
     let Some((mech, _)) = round_trips.first().map(|(_, hash)| oaep_of(*hash)) else {

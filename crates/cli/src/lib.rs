@@ -3,8 +3,8 @@
 //! crates: `cakeys::main(&cakeys::default_registry().with(MyProvider))`.
 
 use cakeys_cli_common::{
-    DeferredRow, DryPlan, Opener, Outcome, Ran, Realisation, RefusalRow, print, read_lock, refused, save_changed,
-    token_cfg,
+    CommonArgs, DeferredRow, DryPlan, Opener, Outcome, Ran, Realisation, RefusalRow, print, read_lock, refused,
+    save_changed, token_cfg,
 };
 use cakeys_core::KmError;
 use cakeys_core::config::{Config, Lock, TokenCfg, gc, save_lock};
@@ -25,21 +25,8 @@ pub use cakeys_cli_common::default_registry;
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
-    /// Declarative input (keys.toml).
-    #[arg(short, long, env = "CAKEYS_CONFIG")]
-    config: PathBuf,
-    /// Lock file (default: the config path with `.lock`).
-    #[arg(short, long, env = "CAKEYS_LOCK", global = true, help_heading = "Global options")]
-    lock: Option<PathBuf>,
-    /// Override a token's PKCS#11 module (repeatable).
-    #[arg(long = "module", value_name = "TOKEN=PATH")]
-    modules: Vec<String>,
-    /// Start a new lock file when none exists, instead of exiting 17.
-    #[arg(long, global = true, help_heading = "Global options")]
-    new_lock: bool,
-    /// Print the `validate` and `gc` reports as JSON.
-    #[arg(long, global = true, help_heading = "Global options")]
-    json: bool,
+    #[command(flatten)]
+    common: CommonArgs,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -411,8 +398,8 @@ fn start<'a>(
     registry: &'a Registry,
     notes: &mut Notes,
 ) -> anyhow::Result<(Run<'a>, Option<cakeys_core::config::UpdateGuard>)> {
-    let mut opener = Opener::load(&cli.config, &cli.modules, registry, notes)?;
-    let lock_path = cli.lock.clone().unwrap_or_else(|| cli.config.with_extension("lock"));
+    let mut opener = Opener::load(&cli.common.config, &cli.common.modules, registry, notes)?;
+    let lock_path = cli.common.lock_path();
     let (writes, instead) = match &cli.cmd {
         Cmd::Create { dry_run, no_update_lock, .. } => {
             (!dry_run && !no_update_lock, "pass --no-update-lock to create without recording, or --dry-run")
@@ -422,14 +409,14 @@ fn start<'a>(
         }
         _ => (false, ""),
     };
-    let (lock, update_guard) = read_lock(&lock_path, cli.new_lock, writes, instead)?;
+    let (lock, update_guard) = read_lock(&lock_path, cli.common.new_lock, writes, instead)?;
     // `create`'s gate and its generation decide by what earlier runs on the token itself
     // demonstrated (the observations in the lock), as `validate` does. No other verb's verdict
     // uses an observation (docs/LOCK.md).
     if matches!(cli.cmd, Cmd::Create { .. }) {
         opener.recall(&lock);
     }
-    Ok((Run { opener, lock, lock_path, json: cli.json, wrote_lock: false }, update_guard))
+    Ok((Run { opener, lock, lock_path, json: cli.common.json, wrote_lock: false }, update_guard))
 }
 
 /// The state that a verb works with after the arguments are parsed: keys.toml, the lock, the path

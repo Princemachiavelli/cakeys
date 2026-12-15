@@ -112,6 +112,36 @@ pub fn main(dispatch: impl FnOnce(&mut Notes) -> Ran) -> ExitCode {
     }
 }
 
+/// Global flags shared by `cakeys` and `camigrate`: the config file, the lock file, per-token
+/// PKCS#11 module overrides, `--new-lock`, and `--json`.
+#[derive(clap::Args)]
+pub struct CommonArgs {
+    /// Declarative input (keys.toml).
+    #[arg(short, long, env = "CAKEYS_CONFIG")]
+    pub config: std::path::PathBuf,
+    /// Lock file (default: the config path with `.lock`). Must exist unless --new-lock is given.
+    #[arg(short, long, env = "CAKEYS_LOCK", global = true, help_heading = "Global options")]
+    pub lock: Option<std::path::PathBuf>,
+    /// Override a token's PKCS#11 module: `<token>=<path>` (repeatable).
+    #[arg(long = "module", value_name = "TOKEN=PATH")]
+    pub modules: Vec<String>,
+    /// Start a new lock file when none exists. Without this flag, a missing lock file is refused
+    /// (exit 17), so a mistyped --lock path never creates a second lock.
+    #[arg(long, global = true, help_heading = "Global options")]
+    pub new_lock: bool,
+    /// Print reports as JSON.
+    #[arg(long, global = true, help_heading = "Global options")]
+    pub json: bool,
+}
+
+impl CommonArgs {
+    /// Returns `--lock`, or the config path with a `.lock` extension.
+    #[must_use]
+    pub fn lock_path(&self) -> std::path::PathBuf {
+        self.lock.clone().unwrap_or_else(|| self.config.with_extension("lock"))
+    }
+}
+
 /// Returns `cmd` with the exit-code table ([`EXIT_CODES`]) after its help, which is the same in
 /// every tool. The help is wrapped at the terminal's width, but at no more than 100 columns, so
 /// that a paragraph stays readable on a wide terminal.

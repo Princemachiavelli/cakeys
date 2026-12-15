@@ -705,7 +705,7 @@ impl Sealed {
 fn sealed_ways(profile: &Draft, secret: bool) -> Vec<Sealed> {
     let oaep: Vec<OaepHash> = [OaepHash::Sha256, OaepHash::Sha1]
         .into_iter()
-        .filter(|h| profile.wrap_oaep.iter().flatten().any(|w| w == token::oaep_of(*h).1))
+        .filter(|h| profile.wrap_oaep.as_deref().is_some_and(|w| w.contains(h)))
         .collect();
     let direct = oaep.iter().filter(|_| secret).map(|h| Sealed::Direct(*h));
     let composed = oaep.iter().map(|h| Sealed::Composed(*h));
