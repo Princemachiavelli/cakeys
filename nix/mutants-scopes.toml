@@ -76,6 +76,7 @@ files = ["crates/ykcs11/src/attest.rs"]
 package = "cakeys-pkcs11"
 files = [
   "crates/pkcs11/src/token/possession.rs",
+  "crates/pkcs11/src/token/possession/plan.rs",
   "crates/pkcs11/src/ops/mod.rs",
   "crates/pkcs11/src/token/identity.rs",
   "crates/pkcs11/src/token/policy.rs",

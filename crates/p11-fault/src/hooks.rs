@@ -6,17 +6,21 @@
 //! Rules name objects by `CKA_LABEL`. The shim resolves a label through its own session on the
 //! caller's slot, so a search that the caller has open is never disturbed.
 
+mod state;
+
+pub(crate) use state::{Outputs, Searches};
+
 use crate::plan::{Action, AttributeChange, Call};
 use crate::{Fatal, Shim};
 use cryptoki_sys::{
     CK_ATTRIBUTE, CK_ATTRIBUTE_TYPE, CK_BYTE, CK_GCM_PARAMS, CK_MECHANISM, CK_MECHANISM_TYPE, CK_OBJECT_CLASS,
     CK_OBJECT_HANDLE, CK_RV, CK_SESSION_HANDLE, CK_SESSION_INFO, CK_SLOT_ID, CK_SLOT_INFO, CK_TOKEN_INFO, CK_ULONG,
-    CKA_CLASS, CKA_LABEL, CKF_RW_SESSION, CKF_SERIAL_SESSION, CKM_AES_GCM, CKR_ATTRIBUTE_TYPE_INVALID,
-    CKR_BUFFER_TOO_SMALL, CKR_MECHANISM_PARAM_INVALID, CKR_OK, CKR_SESSION_READ_WRITE_SO_EXISTS,
+    CKA_CLASS, CKA_LABEL, CKF_RW_SESSION, CKF_SERIAL_SESSION, CKR_ATTRIBUTE_TYPE_INVALID, CKR_BUFFER_TOO_SMALL,
+    CKR_MECHANISM_PARAM_INVALID, CKR_OK, CKR_SESSION_READ_WRITE_SO_EXISTS,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use state::{flags, gcm_params, module_iv, room};
+use std::collections::BTreeSet;
 use std::os::raw::c_void;
-use std::sync::{Mutex, PoisonError};
 
 /// What a hooked call returns: the value for the caller, and the rule that changed something.
 pub(crate) type Outcome = Result<(CK_RV, Option<usize>), Fatal>;
@@ -52,17 +56,6 @@ pub(crate) unsafe fn slot_info(shim: &Shim, call: &Call, slot: CK_SLOT_ID, info:
     }
     // SAFETY: not null, and the real module just filled it.
     Ok((rv, flags(shim, call, unsafe { &mut (*info).flags })))
-}
-
-fn flags(shim: &Shim, call: &Call, flags: &mut CK_ULONG) -> Option<usize> {
-    let mut fired = None;
-    for (i, rule) in shim.plan.matching(call) {
-        if let Action::Flags { set, clear } = rule.action {
-            *flags = (*flags | set) & !clear;
-            fired.get_or_insert(i);
-        }
-    }
-    fired
 }
 
 /// `C_FindObjects`: the objects of a `hide_label` rule are not found, and the objects of a
@@ -148,33 +141,6 @@ pub(crate) unsafe fn find_objects(
         shim.searches.add(session, &found);
     }
     Ok((rv, fired))
-}
-
-/// What the open search of each caller session has returned so far. This is kept while a plan
-/// adds objects to searches (`add_label`), so that an added object is found once per search: it
-/// is not found again in a later batch, and it is not added when an earlier batch already
-/// returned it. PKCS#11 lets a module return a search's matches over several batches, and a
-/// client that reads until a batch comes back empty would otherwise see the object twice. The
-/// record is cleared when the session starts or ends a search.
-#[derive(Default)]
-pub(crate) struct Searches(Mutex<BTreeMap<CK_SESSION_HANDLE, BTreeSet<CK_OBJECT_HANDLE>>>);
-
-impl Searches {
-    fn held(&self) -> std::sync::MutexGuard<'_, BTreeMap<CK_SESSION_HANDLE, BTreeSet<CK_OBJECT_HANDLE>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn returned(&self, session: CK_SESSION_HANDLE) -> BTreeSet<CK_OBJECT_HANDLE> {
-        self.held().get(&session).cloned().unwrap_or_default()
-    }
-
-    fn add(&self, session: CK_SESSION_HANDLE, handles: &[CK_OBJECT_HANDLE]) {
-        self.held().entry(session).or_default().extend(handles);
-    }
-
-    fn end(&self, session: CK_SESSION_HANDLE) {
-        self.held().remove(&session);
-    }
 }
 
 /// `C_FindObjectsInit`: starts a new search on the session, which has returned nothing yet.
@@ -265,17 +231,6 @@ pub(crate) unsafe fn corrupt_output(
     }
 }
 
-/// Returns the caller's room behind `len`. It must be read before the real module overwrites it
-/// with the length that the module wrote.
-///
-/// # Safety
-///
-/// `len` is null or readable.
-unsafe fn room(len: *const CK_ULONG) -> usize {
-    // SAFETY: `len` is read only when it is not null.
-    if len.is_null() { 0 } else { usize::try_from(unsafe { *len }).unwrap_or(0) }
-}
-
 /// Changes what a call that returned `rv` wrote into the caller's buffer `out` (of `room` bytes,
 /// with `*len` bytes written), by the rules that `call` meets, in plan order. `corrupt` changes
 /// the last byte. `replay_output` puts back what the function returned that many calls before,
@@ -346,29 +301,6 @@ unsafe fn change_output(
     fired
 }
 
-/// What the functions that a `replay_output` rule names have returned, in order, for each
-/// function.
-#[derive(Default)]
-pub(crate) struct Outputs(Mutex<BTreeMap<usize, Vec<Vec<u8>>>>);
-
-impl Outputs {
-    fn held(&self) -> std::sync::MutexGuard<'_, BTreeMap<usize, Vec<Vec<u8>>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Returns what `function` returned `k` calls ago (1 means the latest call), if it has
-    /// returned that many times.
-    fn earlier(&self, function: crate::Fn, k: usize) -> Option<Vec<u8>> {
-        let held = self.held();
-        let kept = held.get(&(function as usize))?;
-        kept.len().checked_sub(k).map(|at| kept[at].clone())
-    }
-
-    fn keep(&self, function: crate::Fn, output: Vec<u8>) {
-        self.held().entry(function as usize).or_default().push(output);
-    }
-}
-
 /// Returns the key that a function that takes a key uses: the caller's key, or the object that a
 /// `use_label` rule names (of the class of the caller's key).
 pub(crate) unsafe fn substitute_key(
@@ -436,31 +368,6 @@ pub(crate) unsafe fn wrap_key(
         caller.copy_from_slice(&own);
     }
     Ok((rv, Some(i)))
-}
-
-/// Returns a copy of `mechanism` and its `CK_GCM_PARAMS` when it is `CKM_AES_GCM` with parameters
-/// of that size and an IV.
-///
-/// # Safety
-///
-/// `mechanism` is null or a mechanism whose parameters are `ulParameterLen` readable bytes.
-unsafe fn gcm_params(mechanism: *const CK_MECHANISM) -> Option<(CK_MECHANISM, CK_GCM_PARAMS)> {
-    // SAFETY: read only when not null, as the caller's contract allows.
-    let m = unsafe { mechanism.as_ref() }?;
-    let sized = usize::try_from(m.ulParameterLen).ok() == Some(std::mem::size_of::<CK_GCM_PARAMS>());
-    if m.mechanism != CKM_AES_GCM || m.pParameter.is_null() || !sized {
-        return None;
-    }
-    // SAFETY: parameters of the size of `CK_GCM_PARAMS`, as the mechanism says.
-    let p = unsafe { m.pParameter.cast::<CK_GCM_PARAMS>().read_unaligned() };
-    (!p.pIv.is_null() && p.ulIvLen > 0).then_some((*m, p))
-}
-
-/// The IV of `len` bytes that a `module_iv` rule's module makes for the `n`-th `C_WrapKey`: never
-/// zeros, and another for each call, as an HSM's generated IV would be.
-#[must_use]
-fn module_iv(len: usize, n: u64) -> Vec<u8> {
-    (0u8..).take(len).map(|k| 0x3c ^ k ^ n.to_le_bytes()[0].rotate_left(4)).collect()
 }
 
 /// `C_UnwrapKey`: uses the key that a `use_label` rule names in place of the unwrapping key.
@@ -768,7 +675,7 @@ unsafe fn named(
 mod tests {
     use super::*;
     use crate::{Fn, fake};
-    use cryptoki_sys::{CK_FLAGS, CK_NOTIFY, CKR_DEVICE_ERROR};
+    use cryptoki_sys::{CK_FLAGS, CK_NOTIFY, CKM_AES_GCM, CKR_DEVICE_ERROR};
     use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
 
