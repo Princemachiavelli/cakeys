@@ -42,8 +42,7 @@ impl Resolved {
     /// themselves, which says nothing about mechanisms. A row that this version of cakeys cannot
     /// read is ignored. A recorded answer that agrees with the profile and does not say how
     /// (`via`) keeps the profile's `via`. So a lock that was written before cakeys recorded
-    /// `via = "by-name"` still lets a curve that is generated only by name retry by name
-    /// (ISSUES.md B18).
+    /// `via = "by-name"` still lets a curve that is generated only by name retry by name.
     pub fn with_answers(&mut self, token: &str, observed: &Observation) {
         let rows: Vec<(Capability, Row)> = observed
             .capabilities
@@ -596,7 +595,7 @@ mod tests {
 
     /// A lock that was written before cakeys recorded `via` holds a plain yes for a curve that,
     /// according to the profile, only its name generates. The answer keeps the profile's `via`,
-    /// so the retry by name still runs (ISSUES.md B18). A recorded `via` is the token's own
+    /// so the retry by name still runs. A recorded `via` is the token's own
     /// value, and a recorded no says nothing about how.
     #[test]
     fn a_recorded_answer_keeps_the_profiles_way_unless_it_names_one() {

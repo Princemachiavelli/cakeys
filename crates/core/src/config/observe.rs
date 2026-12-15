@@ -101,7 +101,7 @@ pub struct Observation {
     pub extra: BTreeMap<String, toml::Value>,
 }
 
-/// The answer in an [`Answered`] (ISSUES.md Q28): yes or no. Any other word comes from a newer
+/// The answer in an [`Answered`]: yes or no. Any other word comes from a newer
 /// cakeys. It is kept as it was read and answers nothing. The value is written as the word.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(from = "String", into = "String")]

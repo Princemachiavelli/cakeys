@@ -7,7 +7,7 @@
 //!
 //! Each test has its own token sets (nextest runs one process and one token set for each test:
 //! nix/test-tokens.sh), so no test here clears what another test left. Plain `cargo test` with
-//! tokens is not supported (ISSUES.md). A test clears only what it made itself (clearing labels
+//! tokens is not supported. A test clears only what it made itself (clearing labels
 //! that another test might have left would suggest shared tokens).
 
 #[path = "../../cli/tests/common/mod.rs"]

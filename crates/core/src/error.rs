@@ -8,7 +8,7 @@ use std::fmt;
 /// failed (`CK_RV`, a `CK_ULONG`: 64 bits on every platform for which this crate builds), the
 /// plan's rule that refused if one did ([`Rule`]), and the check that refused if one did
 /// ([`Check`]). It displays only its text. The return value, the rule and the check are for code
-/// to match on (ISSUES.md Q3), and they are never part of a message.
+/// to match on, and they are never part of a message.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Msg {
     text: String,

@@ -4,7 +4,7 @@
 
 use cakeys_core::{KmError, Result};
 
-/// The time at which the certificates of an attestation chain must be valid (ISSUES.md B8).
+/// The time at which the certificates of an attestation chain must be valid.
 /// `check` requires every certificate in the chain to be within its validity period at the
 /// system clock's time, unless an option gives another time (`--at`) or turns the check off
 /// (`--ignore-validity`). Every other verb (`lock`, `create`, `resolve`, camigrate) also checks

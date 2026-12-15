@@ -37,7 +37,7 @@ pub fn rv_value(rv: RvError) -> Option<cryptoki_sys::CK_RV> {
 }
 
 /// Returns the return value of a failed module call, for [`KmError::with_rv`]. Code matches on
-/// this value (ISSUES.md Q3), and the message names it for people.
+/// this value, and the message names it for people.
 #[must_use]
 pub fn rv_of(e: &CkError) -> Option<u64> {
     match e {

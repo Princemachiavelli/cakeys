@@ -6,7 +6,7 @@ which is the same) on 2026-12-06; they cite the specification's sections. The ot
 come from the 1.x API and Mbed TLS as known then, and are to verify before code depends on
 them.
 
-[docs/archive/PRIOR-ART.md](archive/PRIOR-ART.md) (Parsec) already decided, on 2026-11-11, to
+An earlier prior-art review of Parsec (in git history, 2026-11-11) already decided to
 borrow PSA's terms (usage flags, permitted algorithms, "can do crypto") and its Rust crates, but
 not to run cakeys through Parsec. This document asks a narrower question: could cakeys identify
 keys that a PSA implementation holds, and does PSA's own object identity help?

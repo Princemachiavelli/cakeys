@@ -56,7 +56,6 @@
         root = ./.;
         fileset = pkgs.lib.fileset.unions [
           ./docs
-          ./ISSUES.md
           ./README.md
           ./LICENSE
           ./Cargo.toml
@@ -437,7 +436,7 @@
         curve = "secp256r1";
       };
     # A curve's alias in keys.toml: the type is the lock's canonical one once the lock pins the
-    # object, keys.toml's as written before (ISSUES.md N2).
+    # object, keys.toml's as written before.
     assert
       let
         aliased =

@@ -1,5 +1,5 @@
 //! The write probes make their scratch secret keys through `Provider::template`, as the verbs
-//! make theirs (ISSUES.md, "The probe calls the verbs' operations"), so the probe measures what a
+//! make theirs, so the probe measures what a
 //! provider changes or refuses there. The test runs in-process on `SoftHSM` with a provider that
 //! refuses every secret-key generation template. The probe then has no AES key, and so no wrap
 //! rows. `SoftHSM`'s own provider leaves the template unchanged, and the module wraps

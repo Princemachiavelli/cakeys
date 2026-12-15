@@ -385,7 +385,7 @@ impl Capability {
                 Capability::Delete(class.to_owned())
             }
             // A hash, attribute or proof that this version of cakeys does not know is loaded as
-            // it was read, and it answers no query, as an unknown key type does (ISSUES.md Q28).
+            // it was read, and it answers no query, as an unknown key type does.
             // The parser checks only the form of the key, so a profile from a newer cakeys still
             // loads.
             ("wrap", rest) => Capability::WrapOaep(oaep_hash(rest).ok_or_else(bad)?),
@@ -807,7 +807,7 @@ mod tests {
             Capability::parse("import.CKK_RSA.2048"),
             Ok(Capability::Import { key_type: "CKK_RSA".into(), on: On::Bits(2048) })
         );
-        // The names of a newer cakeys load as they were read (ISSUES.md Q28).
+        // The names of a newer cakeys load as they were read.
         for (key, row) in [
             (
                 "prove.pop-later.CKK_EC.secp256r1",

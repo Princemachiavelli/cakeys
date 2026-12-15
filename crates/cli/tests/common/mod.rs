@@ -1127,7 +1127,7 @@ pub fn des3_commitment(key: &[u8; 24], scheme: &str) -> String {
 }
 
 /// The test process's one initialized context for a module file, which every current holder
-/// shares. (ISSUES.md: sessions on several test threads each initialized and finalized the
+/// shares. (Sessions on several test threads each initialized and finalized the
 /// module, and one thread finalized it under another thread's session, which caused a SIGSEGV
 /// under a plain parallel `cargo test`.) The last holder to drop it finalizes it, under the same
 /// lock that initializes it, so a later holder initializes the module again. This matters because

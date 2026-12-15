@@ -459,3 +459,11 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   example. `examples/tls/configuration.nix` and `examples/secure-boot/sign.nix` are evaluated but
   not deployed: no VM test boots the TLS unit pair or builds the signing derivation on a TPM
   host.
+- **Unverified manual checks**:
+  - *Key-file timing*: with the PKCS#12 MAC at 600,000 iterations, a debug build takes seconds per
+    file (with `pkcs12` optimised); release build timing was not recorded.
+  - *Cloud KMS PSS/SHA-512/OAEP proofs*: `create` of a PSS key, a SHA-512 key, and an OAEP decrypt
+    key with `pop-sign` and `pop-decrypt` bindings (`crates/cli/tests/cloud.rs`; see
+    `scripts/cloud/gcp/cakeys.toml`).
+  - *`create` and exit 19 in Nix tests*: `nix/test.nix`, `nix/module-test.nix`, and `nix/demo.sh`
+    call `create` once per key; multi-call exit-19 coverage there is untested.

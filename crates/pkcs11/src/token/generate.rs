@@ -81,7 +81,7 @@ impl Token {
     }
 
     /// Returns whether, and why, a curve that the module refused by OID is generated once more by
-    /// its name (ISSUES.md B18). It applies [`by_name_retry`] to the token's module profile.
+    /// its name. It applies [`by_name_retry`] to the token's module profile.
     fn retries_by_name(&self, key_type: &str, curve: &str) -> Option<ByName> {
         by_name_retry(self.profiles.module.as_ref(), key_type, curve)
     }
@@ -315,7 +315,7 @@ pub const BY_NAME: &str = "the module takes the curve only by name, as a Printab
 /// `CKA_PRIVATE = false` and the pair was generated without it (AWS `CloudHSM`).
 pub const PUBLIC_MADE_PRIVATE: &str = "the module refuses a public key with CKA_PRIVATE = false";
 
-/// How [`Token::create`] made a key differently from how it was asked (ISSUES.md Q3). The probe
+/// How [`Token::create`] made a key differently from how it was asked. The probe
 /// reads it as data, and the run prints it through its `Display` implementation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateNote {
@@ -406,7 +406,7 @@ enum ByName {
 }
 
 /// Returns whether, and why, a curve that the module refused by OID is generated once more by
-/// its name (ISSUES.md B18). That happens when the token's `module` profile says that only the
+/// its name. That happens when the token's `module` profile says that only the
 /// curve's name generates it, or when no profile answers for the curve. With any other row, the
 /// refusal is the module's answer, which is reported unchanged, and no second generation is
 /// tried on the token.

@@ -146,7 +146,7 @@ impl Set {
     }
 
     /// Returns the set against which every token open resolves. [`Set::activate`] or
-    /// [`Set::activate_embedded`] builds it once per process (ISSUES.md Q24). This function never
+    /// [`Set::activate_embedded`] builds it once per process. This function never
     /// builds the set itself. As a result, an activation that comes too late causes an error at
     /// the place that first asked for the set, instead of silently producing a different set.
     ///
@@ -358,7 +358,7 @@ fn collect_once(
 mod tests {
     use super::*;
 
-    /// No set is active until a caller activates one (ISSUES.md Q24). A request for the set
+    /// No set is active until a caller activates one. A request for the set
     /// before activation is an error. It does not silently return the embedded set, because a
     /// later activation would then fail. The embedded activation may repeat, but a second
     /// activation with directories is refused. This is the only test in this binary that
@@ -507,7 +507,7 @@ mod tests {
     }
 
     /// A profile from a newer cakeys that names a proof, hashes and a template attribute that
-    /// this version does not know still loads (ISSUES.md Q28). Those unknown rows answer nothing:
+    /// this version does not know still loads. Those unknown rows answer nothing:
     /// each query of this version gets the same answer as it would without them.
     #[test]
     fn a_newer_cakeys_names_load_and_answer_nothing() {

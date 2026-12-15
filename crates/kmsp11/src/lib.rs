@@ -349,7 +349,7 @@ fn algorithm_for(object: Object<'_>, spec: &SpecCfg, binding: Option<Binding>) -
     // (`pop-sign` uses whichever RSA signature the key allows, and `pop-decrypt` uses OAEP with
     // the key's hash, in cakeys-pkcs11's possession proofs). No key here unwraps or derives.
     // Still to be tested on Cloud KMS: `create` of a PSS key, a SHA-512 key and an OAEP key with
-    // their pop-* bindings (ISSUES.md B11). The proofs were written for these keys and replaced
+    // their pop-* bindings. The proofs were written for these keys and replaced
     // the refusal that was here before, but this change has never run against Cloud KMS.
     match binding {
         Some(Binding::PopUnwrap) => {

@@ -7,8 +7,6 @@ let
     global.disable = [
       "MD013" # line length: prose wraps near 100 columns, tables and URLs do not
       "MD014" # `$` before commands: console blocks mix commands and their output
-      "MD025" # several top-level headings: the archived prior-art excerpt is a set of documents in one file
-      "MD036" # bold paragraph labels: the research notes use them as run-in headings
       "MD076" # one spacing for every item of a list: a long item takes a blank line, a short one does not
     ];
   };

@@ -102,7 +102,7 @@ pub fn private_from_pkcs8(der: &[u8], key_type: KeyType, curve: Option<Curve>) -
 /// # Errors
 ///
 /// Returns `Unsupported` for a key that no parser here takes, or for a key that the parser of its
-/// algorithm refuses (ISSUES.md Q20: the key's OIDs select the parser). Returns `Conflict` (13)
+/// algorithm refuses (the key's OIDs select the parser). Returns `Conflict` (13)
 /// when the public half of a parsed key cannot be encoded.
 pub fn spki_of_pkcs8(der: &[u8]) -> Result<Vec<u8>> {
     use crate::id::{Curve, KeyAlg};

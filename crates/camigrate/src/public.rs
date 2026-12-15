@@ -266,7 +266,7 @@ fn value(tok: &Token, h: ObjectHandle) -> Result<Vec<u8>> {
 }
 
 /// Returns the error for a failed `C_GetAttributeValue`: `Unavailable` (16), with the module's
-/// return value attached, as on the error of every module call (ISSUES.md Q3).
+/// return value attached, as on the error of every module call.
 fn read_failed(e: &cryptoki::error::Error) -> KmError {
     KmError::Unavailable(format!("C_GetAttributeValue: {e}").into()).with_rv(rv_of(e))
 }

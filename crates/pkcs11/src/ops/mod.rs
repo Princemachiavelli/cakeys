@@ -299,7 +299,7 @@ enum Run<'a> {
 /// Returns what the run of `t` on its token demonstrated, as capability rows (docs/CAPROBE.md).
 /// The rows are the proof of possession that the run gave and, when the run created the key, the
 /// key generation. The generation row has `via = "by-name"` when the module accepted the curve
-/// only by its name (ISSUES.md B18). A run that failed records nothing, so every row here has the
+/// only by its name. A run that failed records nothing, so every row here has the
 /// answer yes.
 fn answers(t: &Target, r: &Resolved, run: Run<'_>) -> std::collections::BTreeMap<String, Answered> {
     let mut out = std::collections::BTreeMap::new();
