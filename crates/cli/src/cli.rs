@@ -334,5 +334,8 @@ pub(crate) enum UriPin {
 /// flag (`tests/common/surface.rs`).
 #[must_use]
 pub fn command() -> clap::Command {
-    cakeys_cli_common::with_exit_codes(<Cli as clap::CommandFactory>::command())
+    cakeys_cli_common::with_exit_codes(
+        <Cli as clap::CommandFactory>::command()
+            .mut_arg("json", |a| a.help("Print the `validate` and `gc` reports as JSON.")),
+    )
 }

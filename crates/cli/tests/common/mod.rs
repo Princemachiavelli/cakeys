@@ -729,6 +729,7 @@ pub fn snapshot_settings() -> insta::Settings {
         r#"Listing FAPI token objects failed: "fapi:[..]""#,
     );
     s.add_filter(r"tpm2-pkcs11/blob/[^/]+/docs/FAPI\.md", "tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md");
+    s.add_filter(r"; this module \([0-9]+\.[0-9]+\) does not", "; this module ([TPM2_VER]) does not");
     s
 }
 

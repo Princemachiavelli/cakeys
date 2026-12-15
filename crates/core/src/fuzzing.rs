@@ -202,7 +202,11 @@ mod tests {
     /// Exhaustive check of `hex_round_trips` for every 0..=2 byte slice (65,793 inputs) and
     /// `only_hex_decodes` for every valid UTF-8 text of 0..=4 bytes (385,939,457 inputs, matching
     /// the bound of the removed Kani proof).
+    ///
+    /// Ignored in debug builds (including the mutation gate's `mutants` profile, where parallel
+    /// jobs would otherwise oversubscribe cores and risk timeouts); release checks still run it.
     #[test]
+    #[cfg_attr(debug_assertions, ignore = "exhaustive 386M-input hex scan runs in release checks only")]
     fn hex_properties_hold_exhaustively() {
         super::hex_round_trips(&[]);
         for a in 0..=u8::MAX {

@@ -12,6 +12,7 @@ use cakeys_core::config::{AttrValue, Immutables, ObjectCfg};
 use cakeys_core::known::{Known, Permission, Restriction, Why};
 use cakeys_core::migrate::{Exposure, Method, OaepHash};
 use cakeys_core::types::ObjectClass;
+use cakeys_pkcs11::binding::HAS_KWP;
 use cakeys_pkcs11::ops::Rule;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -538,7 +539,7 @@ fn sealed(m: &Material, from: &Side, dst: &Side, trusted_only: bool, allow: Allo
     // performs both wraps under it. Its output has the same form as the output of the composed
     // method, so the target unwraps it in the same way. A side that has no RFC 5649 key wrap of
     // its own uses the same mechanism instead (see the module `sealed`).
-    let rsa_aes = |s: &Side| cfg!(feature = "kwp") && s.has("CKM_RSA_AES_KEY_WRAP");
+    let rsa_aes = |s: &Side| HAS_KWP && s.has("CKM_RSA_AES_KEY_WRAP");
     let unwraps_composed = dst.kwp() || rsa_aes(dst);
     let composed = if trusted_only {
         rsa_aes(from) && unwraps_composed
@@ -907,7 +908,7 @@ mod tests {
         assert_eq!(named.subcommand().map(|(_, a)| a.get_one::<String>("object").cloned()), Some(Some("tk".into())));
         let trusted = Allow { trusted_transport: true, ..allowed };
         let p = plan_of(&p256(), &flags, &softhsm(), &To::Token(&kryoptic()), trusted);
-        assert_eq!(p.is_ready(), cfg!(feature = "kwp"), "{p:?}");
+        assert_eq!(p.is_ready(), HAS_KWP, "{p:?}");
         if p.is_ready() {
             assert_eq!(p.exposure(), Some(Exposure::Enforced));
         } else {
@@ -918,8 +919,7 @@ mod tests {
         let p = plan_of(&aes, &flags, &softhsm(), &To::Token(&kryoptic()), trusted);
         // An AES key fits under OAEP alone. It moves by `CKM_RSA_AES_KEY_WRAP` when this build
         // names that mechanism, and directly under OAEP otherwise.
-        let method =
-            if cfg!(feature = "kwp") { Method::RsaOaepAesKwp(OaepHash::Sha1) } else { Method::RsaOaep(OaepHash::Sha1) };
+        let method = if HAS_KWP { Method::RsaOaepAesKwp(OaepHash::Sha1) } else { Method::RsaOaep(OaepHash::Sha1) };
         assert_eq!((p.method().cloned(), p.exposure(), p.is_ready()), (Some(method), Some(Exposure::Enforced), true));
         assert!(!plan_of(&p256(), &flags, &softhsm(), &To::File(FileFormat::Pkcs8), trusted).is_ready());
         // A source that cannot trust an RSA key (kryoptic) never moves the key, whatever is
@@ -939,7 +939,7 @@ mod tests {
         for (from, to) in [(softhsm(), cloudhsm()), (cloudhsm(), softhsm()), (cloudhsm(), kryoptic())] {
             let p = plan_of(&p256(), &ext, &from, &To::Token(&to), Allow::default());
             let pair = format!("{} -> {}", from.token, to.token);
-            assert_eq!(p.is_ready(), cfg!(feature = "kwp"), "{pair}: {p:?}");
+            assert_eq!(p.is_ready(), HAS_KWP, "{pair}: {p:?}");
             assert_eq!(matches!(p.method(), Some(Method::RsaOaepAesKwp(_))), p.is_ready(), "{pair}: {p:?}");
             if !p.is_ready() && from.kwp() {
                 assert_eq!(p.method().cloned(), Some(Method::HostPkcs8), "{pair}: {p:?}");
@@ -1074,7 +1074,7 @@ mod tests {
             assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("CKM_RSA_AES_KEY_WRAP")), "{p:?}");
         }
         let p = plan_of(&p256(), &flags, &side(&source), &To::Token(&side(&target)), trusted);
-        assert_eq!(p.is_ready(), cfg!(feature = "kwp"), "{p:?}");
+        assert_eq!(p.is_ready(), HAS_KWP, "{p:?}");
     }
 
     /// Checks that the plan of a key on the host path says why no sealed way would carry it,

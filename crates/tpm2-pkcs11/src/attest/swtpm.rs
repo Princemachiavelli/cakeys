@@ -22,9 +22,6 @@ use cryptoki::types::AuthPin;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-/// The DER of the curve OID of NIST P-256, as `CKA_EC_PARAMS`.
-const P256: &[u8] = &[0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07];
-
 /// The tests of one process take the TPM in turn.
 static TURN: Mutex<()> = Mutex::new(());
 
@@ -128,7 +125,7 @@ impl Tpm {
         let (public, private) = session
             .generate_key_pair(
                 &Mechanism::EccKeyPairGen,
-                &[common(Attribute::Verify(true)), vec![Attribute::EcParams(P256.to_vec())]].concat(),
+                &[common(Attribute::Verify(true)), vec![Attribute::EcParams(Curve::P256.params().to_vec())]].concat(),
                 &[common(Attribute::Sign(true)), vec![Attribute::Private(true)]].concat(),
             )
             .unwrap();
