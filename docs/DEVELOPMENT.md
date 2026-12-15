@@ -443,9 +443,10 @@ snapshot, never searched for a phrase. The tests use [insta](https://insta.rs): 
 (`crates/cli/tests/common/mod.rs`) is insta's `assert_snapshot!` with the redactions of what
 varies from run to run (the build's, the source's and the tests' directories, store paths, SRI
 digests, token serials). A snapshot is inline (`@"…"`) where one output is short, and a file
-under `tests/snapshots/` otherwise; the shared reference suite takes files, which insta names by
-the binary that ran them,
-because each token says it differently. A snapshot holds the whole output, so a change to any of
+under `tests/snapshots/` otherwise; in the shared reference suite, backend-specific output takes
+one file per binary (`assert_said!`), while output identical across `softhsm`, `kryoptic`, and
+`fault` shares a single `.snap` file via `assert_shared_said!` (`crates/cli/tests/reference/mod.rs`).
+A snapshot holds the whole output, so a change to any of
 it shows in review. What a refusal means is still asserted by its exit code, the rule that its row
 names and the state that it left (`Workdir::refused`, `crates/cli/tests/common/state.rs`).
 

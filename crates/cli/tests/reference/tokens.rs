@@ -103,7 +103,7 @@ fn pin_file_path_can_come_from_the_environment() {
     assert_eq!(code(&o), 0, "{}", stderr(&o));
     let o = e.run(&["create", "--spec", "signing-soft", "--token", "ref"]);
     assert_eq!(code(&o), 16, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     // Set: the pin file loads, the login works, and the private key is created and realised.
     let pin = e.dir.join("pin");
     let o = e.run_env(&["create", "--spec", "signing-soft", "--token", "ref"], &[("KM_E2E_PIN", &pin)]);
@@ -149,7 +149,7 @@ fn admin_credential_is_read_only_by_security_officer_steps() {
     std::fs::write(e.dir.join("keys.toml"), toml(&format!("soCredentialFile = \"{}\"", missing.display()))).unwrap();
     let o = e.run(&["validate"]);
     assert_eq!(code(&o), 17);
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
 }
 
 /// Resets the user PIN as the SO when it is dropped (`C_InitPIN` clears the counters and unlocks
@@ -232,7 +232,7 @@ fn pin_counters_stop_cakeys_before_it_spends_a_try() {
     assert!(fail_until(&|t| t.user_pin_count_low()));
     let o = e.run(&r);
     assert_eq!(code(&o), 18, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     if REF.provider != "kryoptic" {
         eprintln!("{}: reports only the first counter; kryoptic's suite checks the others", REF.provider);
         return;

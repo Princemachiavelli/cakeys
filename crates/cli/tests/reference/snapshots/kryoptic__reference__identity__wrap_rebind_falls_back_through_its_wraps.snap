@@ -1,9 +1,0 @@
----
-source: crates/cli/tests/reference/identity.rs
-assertion_line: 83
-expression: said
----
-without CKM_AES_KEY_WRAP_PAD: exit 0
-without CKM_AES_KEY_WRAP_PAD, CKM_AES_KEY_WRAP: exit 0
-without CKM_AES_KEY_WRAP_PAD, CKM_AES_KEY_WRAP, CKM_AES_GCM: exit 0
-without CKM_AES_KEY_WRAP_PAD, CKM_AES_KEY_WRAP, CKM_AES_GCM, CKM_AES_CBC_PAD: exit 15

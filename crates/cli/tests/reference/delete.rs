@@ -14,7 +14,7 @@ fn ec_lifecycle() {
     // `lock` names `cakeys create`.
     let absent = e.run(&r);
     assert_eq!(code(&absent), 11);
-    assert_said!(stderr(&absent));
+    assert_shared_said!(stderr(&absent));
     assert_eq!(e.code(&["check", "signing"]), 11);
     assert!(e.session().labelled("ec-lifecycle").is_empty(), "lock and check never create");
     // First use: `create` creates the key and then exits 18, because the lock pins no identity
@@ -217,7 +217,7 @@ tokens.ref = { locator = { CKA_LABEL = "del-other" }, origin = "create" }
         assert_eq!(code(&o), 13, "{verb}: {}", stderr(&o));
         writeln!(said, "{verb}:\n{}", stderr(&o)).unwrap();
     }
-    assert_said!(said);
+    assert_shared_said!(said);
     assert_eq!(e.code(&["check", "k", "--token", "ref"]), 13);
 
     let del = |token| e.run(&["delete", "--spec", "k", "--token", token]);
@@ -226,7 +226,7 @@ tokens.ref = { locator = { CKA_LABEL = "del-other" }, origin = "create" }
 
     let o = del("ref");
     assert_eq!(code(&o), 22, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert_eq!(of_class(ObjectClass::PRIVATE_KEY, "del-rsa").len(), 0, "the identified private key is gone");
     let left = of_class(ObjectClass::PUBLIC_KEY, "del-rsa");
     assert_eq!(left.len(), 1);

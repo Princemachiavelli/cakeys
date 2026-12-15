@@ -1,5 +1,0 @@
----
-source: crates/cli/tests/reference/identity.rs
-expression: stderr(&o)
----
-error: invalid: 'anchor' (spec 'anchor') on token 'ref': origin = "adopt": it is found there, never created

@@ -15,10 +15,9 @@ decisions). Completed cleanup, deduplication, and refactoring items are tracked 
 
 ## 2. Remaining Test & Nix Items
 
-- **Deduplicate reference suite snapshots & fault pass-through runs:** `crates/cli/tests/reference/`
-  runs identically in `softhsm`, `kryoptic`, and `fault` (no fault plan), producing ~180 duplicate
-  `.snap` files differing only by temp-dir prefix (`cakeys-(softhsm|kryoptic|fault)-`), and the
-  `fault` binary still runs the full reference suite rather than a targeted smoke subset.
+- **Fault pass-through runs:** Identical reference-suite snapshots have been deduplicated via
+  `assert_shared_said!`, but the `fault` binary still runs the full reference suite rather than a
+  targeted smoke subset.
 - **Remaining minor test & shell cleanup:** `alive()` is duplicated in `nix/tpm2-test-env.sh` and
   `nix/p11kit-test-env.sh`; `crates/p11-fault/src/lib.rs` still builds a temporary path from the
   process ID instead of `tempfile`; and token-free `every_committed_table_keeps_the_properties`

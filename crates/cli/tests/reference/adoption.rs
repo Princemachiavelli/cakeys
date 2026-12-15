@@ -31,7 +31,7 @@ fn a_certificates_declared_attributes_are_checked() {
     assert_eq!(e.code(&["lock", "--spec", "agrees", "--token", "ref"]), 22);
     let o = e.run(&["lock", "--spec", "differs", "--token", "ref"]);
     assert_eq!(code(&o), 13, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert_eq!(e.code(&["check", "--spec", "agrees", "--token", "ref"]), 0);
 }
 
@@ -82,7 +82,7 @@ fn a_certificate_stands_in_for_an_imported_keys_public_half() {
         assert_eq!(code(&o), 13, "{other}: {}", stderr(&o));
         writeln!(said, "{other}:\n{}", stderr(&o)).unwrap();
     }
-    assert_said!(said);
+    assert_shared_said!(said);
 }
 
 #[test]
@@ -187,7 +187,7 @@ tokens.ref-anon = { locator = { CKA_ID = "42" }, origin = "adopt" }
     write(&unlisted);
     let o = e.run(&["check", "--spec", "adopted-pub", "--token", "ref-anon"]);
     assert_eq!(code(&o), 0, "{}", stderr(&o));
-    assert_said!(stderr(&o));
+    assert_shared_said!(stderr(&o));
     assert_eq!(e.code(&["lock", "--spec", "adopted-pub", "--token", "ref-anon"]), 22);
     assert_eq!(e.lock(), full);
     // A listed partner that is present must also list this object, or the lock is invalid (17).
