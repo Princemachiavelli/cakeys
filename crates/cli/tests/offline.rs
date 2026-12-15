@@ -127,3 +127,22 @@ fn the_lock_option_follows_the_verb() {
     assert_eq!(code(&o), 17, "{}", stderr(&o));
     assert!(stderr(&o).contains(&format!("no lock at {}", other.display())), "{}", stderr(&o));
 }
+
+/// `delete --if-match` names one expected CA-ID, so passing it with more than one object is
+/// refused statically (exit 17) before any token opens.
+#[test]
+fn delete_if_match_refuses_multiple_objects() {
+    let w = Workdir::new("delete-if-match-multi");
+    w.write_config(
+        "[tokens.ref]\ntokenLabel = \"ref\"\nmodule = \"/nonexistent/libref.so\"\n\n\
+         [objects.a]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\
+         [objects.b]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+         [specs.a]\nobject = \"a\"\nattributes = { CKA_SIGN = true }\n\
+         tokens.ref = { locator = { CKA_LABEL = \"a\" }, origin = \"create\" }\n\
+         [specs.b]\nobject = \"b\"\nattributes = { CKA_SIGN = true }\n\
+         tokens.ref = { locator = { CKA_LABEL = \"b\" }, origin = \"create\" }\n",
+    );
+    let o = w.run(&["delete", "a", "b", "--if-match", "sha256-AAAA"]);
+    assert_eq!(code(&o), 17, "{}", stderr(&o));
+    assert_said!(stderr(&o), @"error: invalid: --if-match is one object's identity: name one object, or leave it out to expect each one's locked identity");
+}

@@ -51,7 +51,7 @@ pub(crate) struct Trusted {
 /// holds no certificate, and `Conflict` when `ekCertificate` does not verify. Also returns the
 /// error for a chain whose dates `time` refuses.
 pub(crate) fn trusted(token: &str, opts: &Tpm2Options, time: ChainTime, esys: &mut Context) -> Result<Option<Trusted>> {
-    let mut anchors: Vec<Cert> = ROOTS.iter().map(|c| Cert::from_der(c.der().to_vec())).collect::<Result<_>>()?;
+    let mut anchors: Vec<Cert> = ROOTS.clone();
     if let Some(path) = &opts.ek_roots {
         anchors.extend(read_certs(token, "ekRoots", path)?);
     }

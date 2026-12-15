@@ -180,18 +180,14 @@ impl ObjectCfg {
                 None => return invalid("certificates need certificateType = \"CKC_X_509\""),
             },
             (ObjectClass::Data, _) => ObjectKind::Data,
-            (c, Some(KeyType::Rsa)) if c.is_asymmetric() => {
+            (c, Some(KeyType::Rsa)) => {
                 ObjectKind::Asymmetric { class: c, key: AsymmetricKey::Rsa { modulus_bits: self.modulus_bits } }
             }
-            (c, Some(KeyType::Ec)) if c.is_asymmetric() => {
-                ObjectKind::Asymmetric { class: c, key: AsymmetricKey::Ec(self.curve()?) }
-            }
-            (c, Some(KeyType::EcEdwards)) if c.is_asymmetric() => {
+            (c, Some(KeyType::Ec)) => ObjectKind::Asymmetric { class: c, key: AsymmetricKey::Ec(self.curve()?) },
+            (c, Some(KeyType::EcEdwards)) => {
                 ObjectKind::Asymmetric { class: c, key: AsymmetricKey::Edwards(self.curve()?) }
             }
-            (ObjectClass::SecretKey, Some(k)) if !k.is_asymmetric() => {
-                ObjectKind::Secret { key_type: k, value_len: self.value_len }
-            }
+            (ObjectClass::SecretKey, Some(k)) => ObjectKind::Secret { key_type: k, value_len: self.value_len },
             (c, k) => return Err(KmError::Unsupported(format!("{c}/{}", k.map_or("", KeyType::name)).into())),
         })
     }

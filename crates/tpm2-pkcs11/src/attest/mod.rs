@@ -470,10 +470,11 @@ pub(crate) fn check_version(version: &str) -> Result<()> {
 /// Returns the `CKA_LOCAL` and `CKA_EXTRACTABLE` of the live object, as the module reports
 /// them.
 fn module_reports(ctx: &AttestCtx<'_>) -> Result<(bool, bool)> {
-    let attrs = ctx
-        .session
-        .get_attributes(ctx.key, &[AttributeType::Local, AttributeType::Extractable])
-        .map_err(|e| KmError::Unavailable(format!("C_GetAttributeValue (CKA_LOCAL/CKA_EXTRACTABLE): {e}").into()))?;
+    let attrs =
+        ctx.session.get_attributes(ctx.key, &[AttributeType::Local, AttributeType::Extractable]).map_err(|e| {
+            KmError::Unavailable(format!("C_GetAttributeValue (CKA_LOCAL/CKA_EXTRACTABLE): {e}").into())
+                .with_rv(cakeys_pkcs11::token::rv_of(&e))
+        })?;
     let mut local = None;
     let mut extractable = None;
     for a in attrs {

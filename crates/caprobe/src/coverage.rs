@@ -448,15 +448,14 @@ fn a_wildcard_rule_over_used_rows_only_fails() {
 #[test]
 fn traced_names_outside_the_baseline_are_unnamed() {
     let b = Baseline::from_toml(&read(&repo().join("profiles/baselines/pkcs11-3.2.toml"))).unwrap();
-    let dir = std::env::temp_dir().join(format!("caprobe-coverage-unnamed-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("suite")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("suite")).unwrap();
     let lines = [
         r#"{"exe":"cakeys","fn":"C_Login","rv":"CKR_OK"}"#,
         r#"{"exe":"cakeys","fn":"C_VendorThing","rv":"0x80000001","mechanism":2147483649}"#,
     ];
-    std::fs::write(dir.join("suite/test.jsonl"), lines.join("\n")).unwrap();
-    let seen = observe(&b, &dir);
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(dir.path().join("suite/test.jsonl"), lines.join("\n")).unwrap();
+    let seen = observe(&b, dir.path());
     let row = |t: &str, n: &str| (t.to_owned(), n.to_owned());
     assert!(
         seen.rows.contains_key(&row("functions", "C_Login")) && seen.rows.contains_key(&row("return-values", "CKR_OK"))

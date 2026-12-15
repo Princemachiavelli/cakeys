@@ -363,7 +363,6 @@ impl Capability {
                 let (key_type, on) = key_and_on(rest).ok_or_else(bad)?;
                 Capability::Import { key_type, on }
             }
-            ("create", "CKO_PUBLIC_KEY") => return Err(bad()),
             ("create", rest) if CREATE_CLASSES.contains(&rest) => {
                 Capability::Create { class: rest.to_owned(), key: None }
             }

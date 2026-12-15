@@ -586,7 +586,8 @@ mod tests {
     /// profile is refused with its name in the error.
     #[test]
     fn a_directory_adds_and_replaces() {
-        let dir = std::env::temp_dir().join(format!("cakeys-profile-dir-{}", std::process::id()));
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
         let nested = dir.join("modules");
         std::fs::create_dir_all(&nested).unwrap();
         std::fs::write(dir.join("baseline.toml"), embedded::BASELINE_FILE.1).unwrap();
@@ -594,29 +595,25 @@ mod tests {
             .unwrap();
         std::fs::write(nested.join("m.toml"), "profile = \"m/1\"\nmode = \"observed\"\n").unwrap();
         std::fs::write(nested.join("notes.txt"), "not toml at all").unwrap();
-        let set = Set::embedded().unwrap().with_dir(&dir).unwrap();
+        let set = Set::embedded().unwrap().with_dir(dir).unwrap();
         let added: Vec<&str> = set.added().iter().map(|p| p.profile.as_str()).collect();
         assert_eq!(added, ["m/1"], "a replaced profile stays in place, and a new one is added");
         assert!(set.find("softhsm/2.7").unwrap().partial);
         assert_eq!(set.all().iter().filter(|p| p.profile == "softhsm/2.7").count(), 1);
         assert!(set.find("m").is_ok());
         std::fs::write(nested.join("odd.toml"), "name = \"x\"\n").unwrap();
-        let e = Set::embedded().unwrap().with_dir(&dir).err().unwrap();
+        let e = Set::embedded().unwrap().with_dir(dir).err().unwrap();
         assert!(e.contains("odd.toml: neither a baseline nor a profile"), "{e}");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// keys.toml's `profileDirs` only add module profiles. A new family loads. A file that
     /// replaces an embedded profile, or that holds a layer or a baseline, is refused.
     #[test]
     fn a_runtime_directory_only_adds_module_profiles() {
-        let dir = std::env::temp_dir().join(format!("cakeys-profile-add-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
         let try_with = |name: &str, text: &str| {
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join(name), text).unwrap();
-            Set::embedded().unwrap().adding_dir(&dir)
+            let tmp = tempfile::tempdir().unwrap();
+            std::fs::write(tmp.path().join(name), text).unwrap();
+            Set::embedded().unwrap().adding_dir(tmp.path())
         };
         let set =
             try_with("acme.toml", "profile = \"acme/1\"\nmode = \"observed\"\n[match]\nmanufacturer = \"Acme HSM\"\n")
@@ -629,7 +626,6 @@ mod tests {
         assert!(e.contains("not a module profile"), "{e}");
         let e = try_with("b.toml", embedded::BASELINE_FILE.1).err().unwrap();
         assert!(e.contains("a baseline"), "{e}");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The verdict on a secret key's generation is decided by the lengths in bytes that the

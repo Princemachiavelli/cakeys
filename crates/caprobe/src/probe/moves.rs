@@ -923,7 +923,7 @@ fn sealed_rows(
 ) {
     // The export row is the host's yes, the host's no, or, when the host has no transport
     // private key, an unverified yes from the module's round trip.
-    let exported = ways.decoded.is_some() || (ways.back.is_some() && !host) || !ways.undecoded.is_empty();
+    let exported = ways.decoded.is_some() || !ways.undecoded.is_empty();
     match (&ways.decoded, &ways.back) {
         (Some((via, checked)), _) => profile.yes(export.clone(), *checked, Some(via.clone())),
         (None, Some((via, _))) if !host => {
@@ -954,10 +954,9 @@ fn sealed_rows(
                 made.undetermined.push(format!("no {export} row: it leaves, but never comes back in here"));
             }
         }
-        SealedRows::ExportNo(why) if !exported => {
+        SealedRows::ExportNo(why) => {
             profile.refused(&mut made.undetermined, export, rv, why);
         }
-        SealedRows::ExportNo(_) => {}
         SealedRows::Undetermined(why) => {
             made.undetermined
                 .push(format!("no {export} or {unwrap} row: the provider refuses the unwrap template: {why}"));

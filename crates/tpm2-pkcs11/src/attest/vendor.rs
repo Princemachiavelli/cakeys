@@ -13,14 +13,11 @@
 //! different root, and only the module reports its public area and attributes (`check_ak`
 //! detects a mislabeled key, but not a module that reports false values). Every run with such a
 //! key prints a warning about this: the module is trusted more than on the store path.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "a parser of CKM_TPM2_CERTIFY's output (a TPM2B_ATTEST and a TPMT_SIGNATURE): what does not unmarshal is malformed, not a failed check"
-)]
 
 use super::{Tpm2Options, esys};
 use cakeys_core::{Check, KmError, Reason, Result};
 use cakeys_pkcs11::provider::AttestCtx;
+use cakeys_pkcs11::token::rv_of;
 use cryptoki::mechanism::vendor_defined::VendorDefinedMechanism;
 use cryptoki::mechanism::{Mechanism, MechanismType};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
@@ -115,6 +112,10 @@ pub(crate) struct Output {
 ///
 /// Returns `Conflict` for any other input: truncated input, another magic value, a trailing
 /// byte, or a structure that does not marshal back to the bytes that it was read from.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "parser of CKM_TPM2_CERTIFY output: what does not unmarshal is malformed"
+)]
 pub(crate) fn parse_output(bytes: &[u8]) -> Result<Output> {
     let bad = |why: &str| KmError::Conflict(Reason::malformed(format!("the module's certify output {why}")));
     let size = usize::from(u16::from_be_bytes(*bytes.first_chunk::<2>().ok_or_else(|| bad("is empty"))?));
@@ -140,6 +141,7 @@ fn pub_blob(ctx: &AttestCtx<'_>, object: ObjectHandle) -> Result<Vec<u8>> {
         KmError::Unavailable(
             format!("C_GetAttributeValue (CKA_TPM2_PUB_BLOB): {e} (the module needs the user login)").into(),
         )
+        .with_rv(rv_of(&e))
     })?;
     match got.into_iter().next() {
         Some(Attribute::VendorDefined((_, blob))) if !blob.is_empty() => Ok(blob),
@@ -256,9 +258,10 @@ fn check_statement(
 /// statement and its signature.
 fn sign(ctx: &AttestCtx<'_>, mechanism: c_ulong, signer: &Signer, nonce: &[u8]) -> Result<Vec<u8>> {
     let mech = Mechanism::VendorDefined(VendorDefinedMechanism::new(mechanism_type(mechanism)?, Some(signer)));
-    ctx.session
-        .sign(&mech, ctx.key, nonce)
-        .map_err(|e| KmError::Unavailable(format!("C_Sign (CKM_TPM2_CERTIFY, mechanism {mechanism:#x}): {e}").into()))
+    ctx.session.sign(&mech, ctx.key, nonce).map_err(|e| {
+        KmError::Unavailable(format!("C_Sign (CKM_TPM2_CERTIFY, mechanism {mechanism:#x}): {e}").into())
+            .with_rv(rv_of(&e))
+    })
 }
 
 /// Returns the object handle and the public key of the token's Attestation Key with the label
@@ -272,7 +275,10 @@ fn token_ak(ctx: &AttestCtx<'_>, label: &str) -> Result<(ObjectHandle, Vec<u8>)>
                 Attribute::KeyType(KeyType::EC),
                 Attribute::Label(label.as_bytes().to_vec()),
             ])
-            .map_err(|e| KmError::Unavailable(format!("C_FindObjects (the Attestation Key {label:?}): {e}").into()))
+            .map_err(|e| {
+                KmError::Unavailable(format!("C_FindObjects (the Attestation Key {label:?}): {e}").into())
+                    .with_rv(rv_of(&e))
+            })
     };
     let ak = match find()?.as_slice() {
         [one] => *one,
@@ -290,6 +296,7 @@ fn token_ak(ctx: &AttestCtx<'_>, label: &str) -> Result<(ObjectHandle, Vec<u8>)>
                 [Attribute::Token(true), Attribute::Private(true), Attribute::Label(label.as_bytes().to_vec())];
             ctx.session.generate_key_pair(&mech, &public, &private).map_err(|e| {
                 KmError::Unavailable(format!("making the Attestation Key {label:?} (CKM_TPM2_AK_PAIR_GEN): {e}").into())
+                    .with_rv(rv_of(&e))
             })?;
             match find()?.as_slice() {
                 [one] => *one,

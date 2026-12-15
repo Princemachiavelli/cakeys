@@ -18,7 +18,7 @@ use cakeys_core::id::Scheme;
 use cakeys_core::types::ObjectClass as Class;
 use cakeys_core::{Check, KmError, Reason, Result};
 use cakeys_pkcs11::provider::{AttestCtx, AttestationCap, Attested, PlaintextKind, PlaintextVia, Provider};
-use cakeys_pkcs11::token::{ModuleInfo, read_attribute};
+use cakeys_pkcs11::token::{ModuleInfo, read_attribute, rv_of};
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass};
 use std::sync::LazyLock;
 
@@ -209,7 +209,7 @@ fn find_attestation_cert(ctx: &AttestCtx<'_>, id: &[u8]) -> Result<Vec<u8>> {
     let found = ctx
         .session
         .find_objects(&[Attribute::Class(ObjectClass::CERTIFICATE), Attribute::Id(id.to_vec())])
-        .map_err(|e| KmError::Unavailable(format!("C_FindObjects (attestation): {e}").into()))?;
+        .map_err(|e| KmError::Unavailable(format!("C_FindObjects (attestation): {e}").into()).with_rv(rv_of(&e)))?;
     let mut certs = Vec::new();
     for h in found {
         let label = read_attribute("CKA_LABEL", ctx.session.get_attributes(h, &[AttributeType::Label]))?;
@@ -255,7 +255,9 @@ fn find_device_cert(ctx: &AttestCtx<'_>) -> Result<Vec<u8>> {
             Attribute::Class(ObjectClass::CERTIFICATE),
             Attribute::Label(ATTESTATION_LABEL.as_bytes().to_vec()),
         ])
-        .map_err(|e| KmError::Unavailable(format!("C_FindObjects (device attestation): {e}").into()))?;
+        .map_err(|e| {
+            KmError::Unavailable(format!("C_FindObjects (device attestation): {e}").into()).with_rv(rv_of(&e))
+        })?;
     let mut certs =
         found.into_iter().map(|h| certificate_value(ctx, h, "device attestation")).collect::<Result<Vec<_>>>()?;
     match certs.len() {

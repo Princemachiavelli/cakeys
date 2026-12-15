@@ -8,7 +8,7 @@
 
 use cakeys_profile::Baseline;
 use cakeys_profile::baseline::{CURVES, ClassMembers, TABLES};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 /// The `CKP_*` names that are conformance profiles (from the PKCS #11 Profiles standard), not
@@ -85,27 +85,8 @@ fn value(text: &str, defined: &BTreeMap<String, u64>) -> Option<u64> {
 fn from_headers(name: &str, types: &str, functions: &str) -> Result<Baseline, Vec<String>> {
     let mut b = Baseline {
         baseline: name.to_owned(),
-        mechanisms: BTreeMap::new(),
-        key_types: BTreeMap::new(),
-        attributes: BTreeMap::new(),
-        objects: BTreeMap::new(),
-        functions: BTreeSet::new(),
-        parameter_sets: BTreeMap::new(),
-        conformance_profiles: BTreeMap::new(),
-        return_values: BTreeMap::new(),
-        flags: BTreeMap::new(),
-        user_types: BTreeMap::new(),
-        session_states: BTreeMap::new(),
-        certificate_types: BTreeMap::new(),
-        hardware_features: BTreeMap::new(),
-        generators: BTreeMap::new(),
-        kdfs: BTreeMap::new(),
-        sources: BTreeMap::new(),
-        notifications: BTreeMap::new(),
-        trust_values: BTreeMap::new(),
-        validation_types: BTreeMap::new(),
         curves: CURVES.iter().map(|s| (*s).to_owned()).collect(),
-        class: BTreeMap::new(),
+        ..Baseline::default()
     };
     // Every constant that has been read so far, for the or-expressions that name one.
     let mut defined = BTreeMap::new();
