@@ -6,12 +6,6 @@ decisions). Completed cleanup, deduplication, and refactoring items are tracked 
 
 ## 1. Remaining Optional Rust Refactors
 
-- **Shared test harness vs Cargo compile-time env vars:** `crates/cli/tests/common/mod.rs` and
-  `crates/test-skip.rs` are included via `#[path]` into integration test binaries because they read
-  per-binary Cargo env vars (`CARGO_BIN_EXE_*`, `CARGO_TARGET_TMPDIR`, `CARGO_CRATE_NAME`,
-  `cfg!(feature = "tpm2")`). Moving non-env-dependent helpers (like `fault_matrix` and DER oracles)
-  into a `publish = false` dev-dependency crate would reduce test recompile time while keeping the
-  thin per-binary macro/env wrapper.
 - **Remaining large source files:** `crates/caprobe/src/probe.rs` (~1,400 lines),
   `crates/p11-fault/src/hooks.rs` (~1,135 lines), and `crates/cli/tests/tpm2.rs` (~1,760 lines)
   remain unsplit.

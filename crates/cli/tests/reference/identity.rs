@@ -645,6 +645,23 @@ fn des3_key(text: &[u8; 24]) -> [u8; 24] {
     text.map(|b| (b & 0xfe) | u8::from((b & 0xfe).count_ones() % 2 == 0))
 }
 
+/// The host oracle of a DES3 check value (`kcv-ecb`, `kcv-ecb-dec`). It applies `RustCrypto`'s
+/// `des` (three-key EDE) to the first 8 bytes of the SHA-256 of the commitment label.
+fn des3_commitment(key: &[u8; 24], scheme: &str) -> String {
+    use des::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
+    let label = format!("key-management/v1/{scheme}/CKK_DES3/192");
+    let digest = <sha2::Sha256 as sha2::Digest>::digest(label.as_bytes());
+    let mut block = des::cipher::Block::<des::TdesEde3>::default();
+    block.copy_from_slice(&digest[..8]);
+    let cipher = des::TdesEde3::new_from_slice(key).unwrap();
+    match scheme {
+        "kcv-ecb" => cipher.encrypt_block(&mut block),
+        "kcv-ecb-dec" => cipher.decrypt_block(&mut block),
+        s => panic!("{s}"),
+    }
+    sri(&block)
+}
+
 /// Triple DES keys (`CKK_DES3`), as payment HSMs hold them. They are identified by the DES3 check
 /// values (`kcv-ecb`, `kcv-ecb-dec`), and each check value matches the host's `des` oracle. The
 /// test also covers a generated key without `valueLen` (the key type fixes 24 bytes, and the token
