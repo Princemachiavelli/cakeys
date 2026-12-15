@@ -513,6 +513,7 @@ pub(crate) fn verify_signed_by(cert: &Cert, signer: &Cert) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::der::tlv;
 
     /// The directory with the test chain (root → device f9 → slot attestation) and the slot 95
     /// attestation of a real `YubiKey`, copied from ykcs11's fixtures.
@@ -626,19 +627,6 @@ mod tests {
         assert!(certs_of(&der_of("slot.pem")[..100]).is_err());
         let key = x509_cert::der::pem::encode_string("PRIVATE KEY", x509_cert::der::pem::LineEnding::LF, &[0x05, 0x00]);
         assert!(certs_of(key.unwrap().as_bytes()).is_err());
-    }
-
-    /// Returns a DER TLV: `tag`, the definite length, and `body`.
-    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
-        let len = body.len();
-        let mut out = vec![tag];
-        match len {
-            0..0x80 => out.push(u8::try_from(len).unwrap()),
-            0x80..0x100 => out.extend([0x81, u8::try_from(len).unwrap()]),
-            _ => out.extend([&[0x82][..], &u16::try_from(len).unwrap().to_be_bytes()].concat()),
-        }
-        out.extend_from_slice(body);
-        out
     }
 
     /// Returns a certificate assembled from three parts: `tbs` and `signature_algorithm` as

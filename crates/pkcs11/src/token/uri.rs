@@ -149,17 +149,13 @@ pub fn provider_pem(uri: &str) -> Result<PinText> {
     // der 0.8 has no `VisibleString` type, so the encoding is written by hand. The description
     // is ASCII.
     const DESCRIPTION: &[u8] = b"PKCS#11 Provider URI v1.0";
-    let tlv = |len: usize| 1 + der_length(None, len) + len;
+    let tlv = |len: usize| 1 + cakeys_core::der::write_length(None, len) + len;
     let body = tlv(DESCRIPTION.len()) + tlv(uri.len());
     let mut der = Zeroizing::new(Vec::with_capacity(tlv(body)));
     der.push(0x30); // SEQUENCE
-    der_length(Some(&mut der), body);
-    der.push(0x1a); // VisibleString
-    der_length(Some(&mut der), DESCRIPTION.len());
-    der.extend_from_slice(DESCRIPTION);
-    der.push(0x0c); // UTF8String
-    der_length(Some(&mut der), uri.len());
-    der.extend_from_slice(uri.as_bytes());
+    let _ = cakeys_core::der::write_length(Some(&mut der), body);
+    cakeys_core::der::tlv_into(0x1a, DESCRIPTION, &mut der); // VisibleString
+    cakeys_core::der::tlv_into(0x0c, uri.as_bytes(), &mut der); // UTF8String
     der::pem::encode_string("PKCS#11 PROVIDER URI", der::pem::LineEnding::LF, &der)
         .map(|pem| PinText(Zeroizing::new(pem)))
         .map_err(|e| KmError::Validation(format!("PEM of a URI: {e}").into()))
@@ -174,23 +170,6 @@ pub fn provider_pem(uri: &str) -> Result<PinText> {
 pub fn certificate_pem(der: &[u8]) -> Result<String> {
     der::pem::encode_string("CERTIFICATE", der::pem::LineEnding::LF, der)
         .map_err(|e| KmError::Validation(format!("PEM of a certificate: {e}").into()))
-}
-
-/// Computes the DER length octets of `len` and appends them to `out` when `out` is given.
-/// Returns the number of octets in both cases.
-fn der_length(out: Option<&mut Vec<u8>>, len: usize) -> usize {
-    let bytes = len.to_be_bytes();
-    let used = &bytes[bytes.iter().take_while(|b| **b == 0).count()..];
-    let octets: Vec<u8> = match u8::try_from(len) {
-        Ok(short) if short < 0x80 => vec![short],
-        // The long form is 0x80 ORed with the number of length bytes, followed by those bytes.
-        // A `usize` needs at most eight bytes.
-        _ => [&[0x80 | u8::try_from(used.len()).unwrap_or(8)][..], used].concat(),
-    };
-    if let Some(out) = out {
-        out.extend_from_slice(&octets);
-    }
-    octets.len()
 }
 
 /// Returns the template attributes that put an object under `loc`: `CKA_LABEL`, `CKA_ID`, or
@@ -291,23 +270,6 @@ mod tests {
         let mut q = String::new();
         qpct_into(&mut q, b"file:/a b");
         assert_eq!(q, "file:/a%20b");
-    }
-
-    /// The DER length octets use the short form below 128, and otherwise the long form with as
-    /// few bytes as can hold the length.
-    #[test]
-    fn der_lengths_are_short_then_long() {
-        let octets = |n: usize| {
-            let mut out = Vec::new();
-            let count = der_length(Some(&mut out), n);
-            assert_eq!(count, der_length(None, n));
-            out
-        };
-        assert_eq!(octets(0), [0]);
-        assert_eq!(octets(0x7f), [0x7f]);
-        assert_eq!(octets(0x80), [0x81, 0x80]);
-        assert_eq!(octets(0xcb), [0x81, 0xcb]);
-        assert_eq!(octets(0x132), [0x82, 0x01, 0x32]);
     }
 
     #[test]

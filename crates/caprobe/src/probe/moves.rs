@@ -82,54 +82,20 @@ const P256_KEY: &[u8] = fixture!("ec-secp256r1.der");
 /// whole slot, and a key that is put into the slot later does not match it.
 /// Returns `None` when this function cannot encode a certificate that holds `spki`.
 pub(super) fn slot_mark(spki: &[u8]) -> Option<Vec<u8>> {
+    use cakeys_core::der::{contents, element, tlv};
     use p256::ecdsa::signature::Signer as _;
     use p256::pkcs8::DecodePrivateKey as _;
-    let (cert, _) = der_element(CERTIFICATE)?;
-    let (tbs, rest) = der_element(der_contents(cert)?)?;
-    let (algorithm, _) = der_element(rest)?;
+    let (cert, _) = element(CERTIFICATE)?;
+    let (tbs, rest) = element(contents(cert)?)?;
+    let (algorithm, _) = element(rest)?;
     let own = id::cert_spki(CERTIFICATE).ok()?;
-    let body = der_contents(tbs)?;
+    let body = contents(tbs)?;
     let at = body.windows(own.len()).position(|w| w == own.as_slice())?;
-    let tbs = der_tlv(0x30, &[&body[..at], spki, &body[at + own.len()..]].concat())?;
+    let tbs = tlv(0x30, &[&body[..at], spki, &body[at + own.len()..]].concat());
     let key = p256::ecdsa::SigningKey::from_pkcs8_der(P256_KEY).ok()?;
     let signature: p256::ecdsa::Signature = key.sign(&tbs);
-    let bits = der_tlv(0x03, &[&[0][..], &signature.to_der().to_bytes()].concat())?;
-    der_tlv(0x30, &[tbs, algorithm.to_vec(), bits].concat())
-}
-
-/// Splits `der` into its first complete DER element (with its tag and its length) and the bytes
-/// that follow that element.
-fn der_element(der: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (head, len) = match *der.get(1)? {
-        n @ 0..=0x7f => (2, usize::from(n)),
-        0x81 => (3, usize::from(*der.get(2)?)),
-        0x82 => (4, usize::from(u16::from_be_bytes([*der.get(2)?, *der.get(3)?]))),
-        _ => return None,
-    };
-    der.split_at_checked(head + len)
-}
-
-/// The contents of the DER element `tlv`.
-fn der_contents(tlv: &[u8]) -> Option<&[u8]> {
-    let head = match *tlv.get(1)? {
-        0..=0x7f => 2,
-        0x81 => 3,
-        0x82 => 4,
-        _ => return None,
-    };
-    tlv.get(head..)
-}
-
-/// Encodes a DER element with the tag `tag` and the contents `contents`. Returns `None` when
-/// `contents` is 64 KiB or longer.
-fn der_tlv(tag: u8, contents: &[u8]) -> Option<Vec<u8>> {
-    let n = contents.len();
-    let len = match u8::try_from(n) {
-        Ok(b) if b < 0x80 => vec![b],
-        Ok(b) => vec![0x81, b],
-        Err(_) => [&[0x82][..], &u16::try_from(n).ok()?.to_be_bytes()].concat(),
-    };
-    Some([&[tag][..], &len, contents].concat())
+    let bits = tlv(0x03, &[&[0][..], &signature.to_der().to_bytes()].concat());
+    Some(tlv(0x30, &[tbs, algorithm.to_vec(), bits].concat()))
 }
 
 /// The value of the data object that the create probe writes on a scratch token.
@@ -1297,10 +1263,10 @@ mod tests {
         assert_ne!(mark, CERTIFICATE);
         for (cert, spki) in [(&mark, &own), (&another, &other)] {
             assert_eq!(&id::cert_spki(cert).unwrap(), spki);
-            let (whole, _) = der_element(cert).unwrap();
-            let (tbs, rest) = der_element(der_contents(whole).unwrap()).unwrap();
-            let (bits, _) = der_element(der_element(rest).unwrap().1).unwrap();
-            let signature = &der_contents(bits).unwrap()[1..];
+            let (whole, _) = cakeys_core::der::element(cert).unwrap();
+            let (tbs, rest) = cakeys_core::der::element(cakeys_core::der::contents(whole).unwrap()).unwrap();
+            let (bits, _) = cakeys_core::der::element(cakeys_core::der::element(rest).unwrap().1).unwrap();
+            let signature = &cakeys_core::der::contents(bits).unwrap()[1..];
             assert_eq!(sig::ecdsa(&own, tbs, signature, Encoding::Der, None), Some(Ok(())));
         }
     }
@@ -1321,19 +1287,6 @@ mod tests {
         assert_eq!(ways(&["b: C_WrapKey"], &[], &[]).rows(), SealedRows::ExportNo("b: C_WrapKey".into()));
         let wrong = "b: not the key wrapped: another key";
         assert_eq!(ways(&[], &[wrong], &["a: refused"]).rows(), SealedRows::UnwrapNo(wrong.into()));
-    }
-
-    /// A DER element reads back as what was encoded, with each length form that the mark
-    /// certificate can need: short, one length byte (128 to 255) and two.
-    #[test]
-    fn a_der_element_reads_back_as_encoded() {
-        for n in [0, 127, 128, 200, 255, 256, 1000] {
-            let contents = vec![0x5a; n];
-            let tlv = der_tlv(0x04, &contents).unwrap();
-            let after = [&tlv[..], b"rest"].concat();
-            assert_eq!(der_element(&after), Some((&tlv[..], &b"rest"[..])), "{n}");
-            assert_eq!(der_contents(&tlv), Some(&contents[..]), "{n}");
-        }
     }
 
     /// The host decodes a blob in each sealed way, under a KEK of each AES size, when the blob is

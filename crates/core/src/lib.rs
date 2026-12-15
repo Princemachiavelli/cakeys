@@ -5,6 +5,7 @@ pub mod attrs;
 pub mod chain;
 pub mod check;
 pub mod config;
+pub mod der;
 pub mod error;
 #[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzzing;
