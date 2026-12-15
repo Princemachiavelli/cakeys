@@ -6,9 +6,6 @@ deduplication, and refactoring items are tracked in git history.
 
 ## 1. Remaining Optional Rust Refactors
 
-- **Remaining large source files:** `crates/caprobe/src/probe.rs` (~1,400 lines),
-  `crates/p11-fault/src/hooks.rs` (~1,135 lines), and `crates/cli/tests/tpm2.rs` (~1,760 lines)
-  remain unsplit.
 - **Inert D6 unwrap-refusal filter:** `refusals_of` in `crates/camigrate/src/tokens.rs` is now
   unit-tested (no longer baselined), but still matches no spec attribute in practice; decide
   whether to keep or retire D6 unwrap-template attribute filtering.

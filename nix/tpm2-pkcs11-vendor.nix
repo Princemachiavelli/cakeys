@@ -1,6 +1,6 @@
 # tpm2-pkcs11 master (a5156c5, after 1.10.1) with upstream/tpm2-pkcs11/'s vendor-mechanism patches
 # 0002 to 0004 (CKM_TPM2_CERTIFY, the attestation key as a token object, CKM_TPM2_ACTIVATE_CREDENTIAL):
-# the module the provider's vendor path is tested with (crates/cli/tests/tpm2.rs, CAKEYS_TPM_VENDOR_MODULE),
+# the module the provider's vendor path is tested with (crates/cli/tests/tpm2_vendor.rs, CAKEYS_TPM_VENDOR_MODULE),
 # beside nixpkgs' own, which the store path is tested with. The patches are written against master,
 # not the 1.10.1 tag nixpkgs builds (sign.c changed in between). Drop this when a release carries them.
 {

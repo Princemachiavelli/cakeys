@@ -1,5 +1,5 @@
 ---
-source: crates/cli/tests/tpm2.rs
+source: crates/cli/tests/tpm2_attest.rs
 expression: said.take()
 ---
 the module does not report what the TPM holds: WARNING: Listing FAPI token objects failed: "fapi:[..]"
