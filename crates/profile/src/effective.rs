@@ -109,14 +109,14 @@ impl<'a> Effective<'a> {
         }
         for l in self.layers {
             if l.subtract.mechanisms.contains(name) {
-                return Verdict::no(&l.profile, l.notes.get(name).cloned().or(l.subtract.note.clone()));
+                return Verdict::no(&l.profile, l.notes.get(name).cloned().or_else(|| l.subtract.note.clone()));
             }
         }
         let Some(m) = self.module else {
             return Verdict::Unknown { why: "no module profile selected".into() };
         };
         if m.subtract.mechanisms.contains(name) {
-            return Verdict::no(&m.profile, m.notes.get(name).cloned());
+            return Verdict::no(&m.profile, m.notes.get(name).cloned().or_else(|| m.subtract.note.clone()));
         }
         // A mechanism that the profile records as usable (`add`) is yes, whether or not the
         // module advertises it, and also in a profile that records no advertised list.
@@ -159,7 +159,10 @@ impl<'a> Effective<'a> {
     fn layers_refuse(&self, key_type: &str, item: Option<&str>, bits: Option<u32>) -> Option<Verdict> {
         for l in self.layers {
             if l.subtract.key_types.iter().any(|k| k == key_type) {
-                return Some(Verdict::no(&l.profile, l.notes.get(key_type).cloned().or(l.subtract.note.clone())));
+                return Some(Verdict::no(
+                    &l.profile,
+                    l.notes.get(key_type).cloned().or_else(|| l.subtract.note.clone()),
+                ));
             }
             if let Some(item) = item
                 && l.generation(key_type).is_some_and(|row| row.cannot.contains(item))
@@ -205,6 +208,9 @@ impl<'a> Effective<'a> {
         let Some(m) = self.module else {
             return Err(Verdict::Unknown { why: "no module profile selected".into() });
         };
+        if m.subtract.key_types.iter().any(|k| k == key_type) {
+            return Err(Verdict::no(&m.profile, m.notes.get(key_type).cloned().or_else(|| m.subtract.note.clone())));
+        }
         let Some(row) = m.generation(key_type) else {
             return Err(Verdict::Unknown {
                 why: format!("module profile {} records no {key_type} generation", m.profile),
@@ -229,12 +235,13 @@ impl<'a> Effective<'a> {
             Err(verdict) => return verdict,
         };
         if let Some(n) = bytes {
-            let size_note = || m.evidence(&generate(key_type, On::Bytes(n)), &format!("{key_type} at {n} bytes"));
-            let free = !matches!(KeyKind::from(key_type), KeyKind::Aes | KeyKind::Des3);
+            let cap = generate(key_type, On::Bytes(n));
+            let size_note = || m.evidence(&cap, &format!("{key_type} at {n} bytes"));
+            let free = KeyKind::from(key_type).has_free_length();
             let tried = tried(row.can_bytes.iter().copied(), row.cannot_bytes.iter().copied());
             match decide_size(&tried, n, free) {
                 Size::No => return Verdict::no(&m.profile, size_note()),
-                Size::Yes => return Verdict::yes(&m.profile, None),
+                Size::Yes => return Verdict::yes(&m.profile, m.provenance(&cap).map(str::to_owned).as_ref()),
                 Size::Unknown if !tried.is_empty() => {
                     return Verdict::Unknown {
                         why: format!("module profile {} probed {} bytes only", m.profile, sizes(&tried)),
@@ -265,6 +272,17 @@ impl<'a> Effective<'a> {
     /// answers unknown, because it knows only the advertised mechanism.
     #[must_use]
     pub fn commit(&self, kind: &str, key_type: &str, bytes: Option<u32>) -> Verdict {
+        let mech = crate::capability::commit_mechanism(kind, key_type);
+        for l in self.layers {
+            if l.subtract.key_types.iter().any(|k| k == key_type) {
+                return Verdict::no(&l.profile, l.notes.get(key_type).cloned().or_else(|| l.subtract.note.clone()));
+            }
+            if let Some(m) = mech
+                && l.subtract.mechanisms.contains(m)
+            {
+                return Verdict::no(&l.profile, l.notes.get(m).cloned().or_else(|| l.subtract.note.clone()));
+            }
+        }
         let Some(m) = self.module else {
             return Verdict::Unknown { why: "no module profile selected".into() };
         };
@@ -274,7 +292,7 @@ impl<'a> Effective<'a> {
             return Verdict::Unknown { why: format!("module profile {} records no {kind} commitment", m.profile) };
         }
         let row = |b: u32| Capability::Commit { kind: kind.to_owned(), key_type: kt.clone(), bytes: b };
-        let free = !matches!(kt, KeyKind::Aes | KeyKind::Des3);
+        let free = kt.has_free_length();
         let unknown = || Verdict::Unknown {
             why: format!("module profile {} probed {kind} at {} bytes only", m.profile, sizes(&rows)),
         };
@@ -320,14 +338,15 @@ impl<'a> Effective<'a> {
             // The sizes that the probe tried decide first, and then the range that the module
             // reports. For a probed row, an untried size is yes only when it lies between two
             // sizes that generated. Any other untried size is unknown.
-            let size_note = || m.evidence(&generate(key_type, On::Bits(bits)), &format!("{key_type} at {bits}"));
+            let cap = generate(key_type, On::Bits(bits));
+            let size_note = || m.evidence(&cap, &format!("{key_type} at {bits}"));
             let outside = row.max_bits.is_some_and(|max| bits > max) || row.min_bits.is_some_and(|min| bits < min);
             let tried = tried(row.can_bits.iter().copied(), row.cannot_bits.iter().copied());
             // Outside the reported range, no size is interpolated, and only a size that the probe
             // tried can override the range.
             match decide_size(&tried, bits, !outside) {
                 Size::No => return Verdict::no(&m.profile, size_note()),
-                Size::Yes => return Verdict::yes(&m.profile, None),
+                Size::Yes => return Verdict::yes(&m.profile, m.provenance(&cap).map(str::to_owned).as_ref()),
                 Size::Unknown if outside => return Verdict::no(&m.profile, m.notes.get(key_type).cloned()),
                 Size::Unknown if !tried.is_empty() => {
                     return Verdict::Unknown {
@@ -355,44 +374,46 @@ impl<'a> Effective<'a> {
         // generated, or when the module reports that it generates the key type. It is no when
         // every curve or size that was tried was refused. Rows that all answer no never make it
         // yes.
-        if !row.can.is_empty() || !row.can_bits.is_empty() || m.reported.contains_key(key_type) {
+        if !row.can.is_empty()
+            || !row.can_bits.is_empty()
+            || !row.can_bytes.is_empty()
+            || m.reported.contains_key(key_type)
+        {
             return Verdict::yes(&m.profile, m.notes.get(key_type));
         }
-        if !row.cannot.is_empty() || !row.cannot_bits.is_empty() {
-            let tried: Vec<String> =
-                row.cannot.iter().cloned().chain(row.cannot_bits.iter().map(u32::to_string)).collect();
+        if !row.cannot.is_empty() || !row.cannot_bits.is_empty() || !row.cannot_bytes.is_empty() {
+            let tried: Vec<String> = row
+                .cannot
+                .iter()
+                .cloned()
+                .chain(row.cannot_bits.iter().map(u32::to_string))
+                .chain(row.cannot_bytes.iter().map(|b| format!("{b} bytes")))
+                .collect();
             let why = m.notes.get(key_type).cloned().unwrap_or_else(|| format!("refused {}", tried.join(", ")));
             return Verdict::no(&m.profile, Some(why));
         }
         Verdict::Unknown { why: format!("module profile {} records no {key_type} generation it can judge", m.profile) }
     }
 
-    /// Returns whether a curve can be generated, over every key type that has a generation row in
-    /// the module's profile or in a layer. Any yes decides first, then any no. Otherwise the
-    /// answer is unknown, because no key type of this stack lists the curve. A layer's `cannot`
-    /// row decides no even without a module profile, as it does for [`Self::generate`].
+    /// Returns whether a curve can be generated, querying only the curve's own key type
+    /// (`CKK_EC_EDWARDS`, `CKK_EC_MONTGOMERY`, or `CKK_EC`) so unrelated key-type subtractions in
+    /// delta layers never poison curve verdicts.
     #[must_use]
     pub fn curve(&self, name: &str) -> Verdict {
         if !self.baseline.curves.contains(name) {
             return Verdict::Unknown { why: format!("not a curve of baseline {}", self.baseline.baseline) };
         }
-        let key_types: std::collections::BTreeSet<&str> = self
-            .module
-            .into_iter()
-            .chain(self.layers.iter().copied())
-            .flat_map(Profile::generation_key_types)
-            .collect();
-        let verdicts: Vec<Verdict> = key_types.into_iter().map(|kt| self.generate(kt, Some(name), None)).collect();
-        let unknown = match self.module {
-            None => "no module profile selected".to_owned(),
-            Some(m) => format!("no generate row of module profile {} lists the curve", m.profile),
-        };
-        verdicts
-            .iter()
-            .find(|v| matches!(v, Verdict::Yes { .. }))
-            .or_else(|| verdicts.iter().find(|v| matches!(v, Verdict::No { .. })))
-            .cloned()
-            .unwrap_or(Verdict::Unknown { why: unknown })
+        let kt = curve_key_type(name);
+        match self.generate(kt, Some(name), None) {
+            Verdict::Unknown { .. } => {
+                let why = match self.module {
+                    None => "no module profile selected".to_owned(),
+                    Some(m) => format!("no generate row of module profile {} lists the curve", m.profile),
+                };
+                Verdict::Unknown { why }
+            }
+            verdict => verdict,
+        }
     }
 
     /// Answers a query about a bare name. A `CKM_*` name is a mechanism, and a `CKK_*` name is a
@@ -465,14 +486,16 @@ enum Size {
 /// rows. An untried size is yes only when `free` is true and [`between_working`] holds, and it
 /// is unknown otherwise.
 fn decide_size(tried: &[(u32, bool)], n: u32, free: bool) -> Size {
-    let at: Vec<bool> = tried.iter().filter(|(s, _)| *s == n).map(|(_, ok)| *ok).collect();
-    if at.contains(&false) {
-        Size::No
-    } else if !at.is_empty() || (free && between_working(tried, n)) {
-        Size::Yes
-    } else {
-        Size::Unknown
+    let mut saw_yes = false;
+    for &(s, ok) in tried {
+        if s == n {
+            if !ok {
+                return Size::No;
+            }
+            saw_yes = true;
+        }
     }
+    if saw_yes || (free && between_working(tried, n)) { Size::Yes } else { Size::Unknown }
 }
 
 /// Returns whether `n`, a size that the probe did not try, lies between the nearest tried sizes
@@ -490,15 +513,20 @@ fn between_working(tried: &[(u32, bool)], n: u32) -> bool {
 }
 
 /// Returns the lengths at which `m` measured the commitment `kind` on `kt`, each with whether it
-/// worked.
+/// worked. Undecided `[untested]` entries count as refused (`false`) so interpolation never
+/// bridges across them and `measured_commit` recognizes them.
 fn commit_rows(m: &Profile, kind: &str, kt: &KeyKind) -> Vec<(u32, bool)> {
-    m.capabilities
-        .iter()
-        .filter_map(|(c, r)| match c {
-            Capability::Commit { kind: k, key_type: t, bytes: b } if k == kind && t == kt => Some((*b, r.answer.yes())),
-            _ => None,
-        })
-        .collect()
+    let decided = m.capabilities.iter().filter_map(|(c, r)| match c {
+        Capability::Commit { kind: k, key_type: t, bytes: b } if k == kind && t == kt => {
+            Some((*b, m.unknown(c).is_none() && r.answer.yes()))
+        }
+        _ => None,
+    });
+    let undecided = m.untested.capabilities.keys().filter_map(|c| match c {
+        Capability::Commit { kind: k, key_type: t, bytes: b } if k == kind && t == kt => Some((*b, false)),
+        _ => None,
+    });
+    decided.chain(undecided).collect()
 }
 
 /// Merges `can` and `cannot` into one list of tried sizes, each with whether it worked.
@@ -506,11 +534,24 @@ fn tried(can: impl IntoIterator<Item = u32>, cannot: impl IntoIterator<Item = u3
     can.into_iter().map(|s| (s, true)).chain(cannot.into_iter().map(|s| (s, false))).collect()
 }
 
-/// Returns the tried sizes, sorted, as the message of an unknown verdict lists them.
+/// Returns the tried sizes, sorted and deduplicated, as the message of an unknown verdict lists
+/// them.
 fn sizes(tried: &[(u32, bool)]) -> String {
     let mut sizes: Vec<u32> = tried.iter().map(|(s, _)| *s).collect();
     sizes.sort_unstable();
+    sizes.dedup();
     sizes.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
+}
+
+/// Returns the PKCS#11 key type that generates a named curve.
+fn curve_key_type(name: &str) -> &'static str {
+    if name.starts_with("edwards") {
+        "CKK_EC_EDWARDS"
+    } else if name.starts_with("curve") {
+        "CKK_EC_MONTGOMERY"
+    } else {
+        "CKK_EC"
+    }
 }
 
 /// Returns the PQ key type to which a `CKP_*` parameter set belongs ([`Effective::query`]). The

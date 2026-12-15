@@ -278,11 +278,17 @@ pub enum Capability {
     },
 }
 
+/// Returns whether `s` starts with `prefix`, has at least one character after it, and holds no
+/// further `.` separators.
+fn prefixed(s: &str, prefix: &str) -> bool {
+    s.len() > prefix.len() && s.starts_with(prefix) && !s.contains('.')
+}
+
 /// Parses `<CKK_*>.<curve or size>`, which is the end of a `generate.*` key and of the keys with
 /// the same form. A size must be written as its plain number. `02048` or `+2048` would be read
 /// as 2048 and written back as `2048`, so two different keys could name the same row.
 fn key_and_on(rest: &str) -> Option<(KeyKind, On)> {
-    let (kt, text) = rest.split_once('.').filter(|(k, o)| k.starts_with("CKK_") && !o.is_empty())?;
+    let (kt, text) = rest.split_once('.').filter(|(k, o)| prefixed(k, "CKK_") && !o.is_empty() && !o.contains('.'))?;
     let kt = KeyKind::from(kt);
     let on = On::parse(&kt, text);
     (on.to_string() == text).then_some((kt, on))
@@ -290,13 +296,13 @@ fn key_and_on(rest: &str) -> Option<(KeyKind, On)> {
 
 /// Parses `CKM_*.<CKK_*>`: a mechanism and a key type, without a size.
 fn mechanism_and_key(rest: &str) -> Option<(String, KeyKind)> {
-    let (mechanism, kt) = rest.split_once('.').filter(|(m, k)| m.starts_with("CKM_") && k.starts_with("CKK_"))?;
-    (!kt.contains('.')).then(|| (mechanism.to_owned(), KeyKind::from(kt)))
+    let (mechanism, kt) = rest.split_once('.').filter(|(m, k)| prefixed(m, "CKM_") && prefixed(k, "CKK_"))?;
+    Some((mechanism.to_owned(), KeyKind::from(kt)))
 }
 
 /// Parses `CKM_*.<CKK_*>.<curve, set or size>`.
 fn mechanism_key_and_on(rest: &str) -> Option<(String, KeyKind, On)> {
-    let (mechanism, rest) = rest.split_once('.').filter(|(m, _)| m.starts_with("CKM_"))?;
+    let (mechanism, rest) = rest.split_once('.').filter(|(m, _)| prefixed(m, "CKM_"))?;
     let (kt, on) = key_and_on(rest)?;
     Some((mechanism.to_owned(), kt, on))
 }
@@ -305,25 +311,25 @@ fn mechanism_key_and_on(rest: &str) -> Option<(String, KeyKind, On)> {
 /// mechanism.
 #[must_use]
 pub fn generation_mechanism(key_type: &str) -> Option<&'static str> {
-    Some(match key_type {
-        "CKK_RSA" => "CKM_RSA_PKCS_KEY_PAIR_GEN",
-        "CKK_EC" => "CKM_EC_KEY_PAIR_GEN",
-        "CKK_EC_EDWARDS" => "CKM_EC_EDWARDS_KEY_PAIR_GEN",
-        "CKK_EC_MONTGOMERY" => "CKM_EC_MONTGOMERY_KEY_PAIR_GEN",
-        "CKK_AES" => "CKM_AES_KEY_GEN",
-        "CKK_DES3" => "CKM_DES3_KEY_GEN",
-        "CKK_DES2" => "CKM_DES2_KEY_GEN",
-        "CKK_GENERIC_SECRET" => "CKM_GENERIC_SECRET_KEY_GEN",
-        "CKK_HKDF" => "CKM_HKDF_KEY_GEN",
-        "CKK_SHA_1_HMAC" => "CKM_SHA_1_KEY_GEN",
-        "CKK_SHA224_HMAC" => "CKM_SHA224_KEY_GEN",
-        "CKK_SHA256_HMAC" => "CKM_SHA256_KEY_GEN",
-        "CKK_SHA384_HMAC" => "CKM_SHA384_KEY_GEN",
-        "CKK_SHA512_HMAC" => "CKM_SHA512_KEY_GEN",
-        "CKK_ML_DSA" => "CKM_ML_DSA_KEY_PAIR_GEN",
-        "CKK_ML_KEM" => "CKM_ML_KEM_KEY_PAIR_GEN",
-        "CKK_SLH_DSA" => "CKM_SLH_DSA_KEY_PAIR_GEN",
-        _ => return None,
+    Some(match KeyKind::from(key_type) {
+        KeyKind::Rsa => "CKM_RSA_PKCS_KEY_PAIR_GEN",
+        KeyKind::Ec => "CKM_EC_KEY_PAIR_GEN",
+        KeyKind::EcEdwards => "CKM_EC_EDWARDS_KEY_PAIR_GEN",
+        KeyKind::EcMontgomery => "CKM_EC_MONTGOMERY_KEY_PAIR_GEN",
+        KeyKind::Aes => "CKM_AES_KEY_GEN",
+        KeyKind::Des3 => "CKM_DES3_KEY_GEN",
+        KeyKind::Des2 => "CKM_DES2_KEY_GEN",
+        KeyKind::GenericSecret => "CKM_GENERIC_SECRET_KEY_GEN",
+        KeyKind::Hkdf => "CKM_HKDF_KEY_GEN",
+        KeyKind::Sha1Hmac => "CKM_SHA_1_KEY_GEN",
+        KeyKind::Sha224Hmac => "CKM_SHA224_KEY_GEN",
+        KeyKind::Sha256Hmac => "CKM_SHA256_KEY_GEN",
+        KeyKind::Sha384Hmac => "CKM_SHA384_KEY_GEN",
+        KeyKind::Sha512Hmac => "CKM_SHA512_KEY_GEN",
+        KeyKind::MlDsa => "CKM_ML_DSA_KEY_PAIR_GEN",
+        KeyKind::MlKem => "CKM_ML_KEM_KEY_PAIR_GEN",
+        KeyKind::SlhDsa => "CKM_SLH_DSA_KEY_PAIR_GEN",
+        KeyKind::Other(_) => return None,
     })
 }
 
@@ -380,9 +386,7 @@ impl Capability {
                 let (key_type, on) = key_and_on(rest).ok_or_else(bad)?;
                 Capability::Unwrap { key_type, on }
             }
-            ("delete", class) if class.starts_with("CKO_") && !class.contains('.') => {
-                Capability::Delete(class.to_owned())
-            }
+            ("delete", class) if prefixed(class, "CKO_") => Capability::Delete(class.to_owned()),
             // A hash, attribute or proof that this version of cakeys does not know is loaded as
             // it was read, and it answers no query, as an unknown key type does.
             // The parser checks only the form of the key, so a profile from a newer cakeys still
@@ -390,14 +394,13 @@ impl Capability {
             ("wrap", rest) => Capability::WrapOaep(oaep_hash(rest).ok_or_else(bad)?),
             ("decrypt", rest) => Capability::DecryptOaep(oaep_hash(rest).ok_or_else(bad)?),
             ("unwrap", rest) => {
-                let a =
-                    rest.strip_prefix("template.").filter(|a| a.len() > 4 && a.starts_with("CKA_") && !a.contains('.'));
+                let a = rest.strip_prefix("template.").filter(|a| prefixed(a, "CKA_"));
                 Capability::UnwrapTemplate(a.ok_or_else(bad)?.to_owned())
             }
             ("derive", "ecdh.sealed") => Capability::DeriveSealed,
             ("derive", "ecdh.read-only") => Capability::DeriveReadOnly,
             ("derive", rest) if rest.starts_with("ecdh.") => {
-                let (key_type, on) = key_and_on(&rest["ecdh.".len()..]).ok_or_else(bad)?;
+                let (key_type, on) = rest.strip_prefix("ecdh.").and_then(key_and_on).ok_or_else(bad)?;
                 Capability::DeriveEcdh { key_type, on }
             }
             ("derive", rest) => {
@@ -428,16 +431,13 @@ impl Capability {
                     "read" => true,
                     _ => return Err(bad()),
                 };
-                let (attr, kt) = rest
-                    .split_once('.')
-                    .filter(|(a, k)| a.starts_with("CKA_") && a.len() > 4 && k.starts_with("CKK_") && !k.contains('.'))
-                    .ok_or_else(bad)?;
+                let (attr, kt) =
+                    rest.split_once('.').filter(|(a, k)| prefixed(a, "CKA_") && prefixed(k, "CKK_")).ok_or_else(bad)?;
                 Capability::Attr { read, attr: attr.to_owned(), key_type: KeyKind::from(kt) }
             }
             ("move", m) => Capability::Move(Move::ALL.into_iter().find(|x| x.name() == m).ok_or_else(bad)?),
             ("prove", rest) => {
-                let (binding, rest) =
-                    rest.split_once('.').filter(|(b, _)| b.len() > 4 && b.starts_with("pop-")).ok_or_else(bad)?;
+                let (binding, rest) = rest.split_once('.').filter(|(b, _)| prefixed(b, "pop-")).ok_or_else(bad)?;
                 let (key_type, on) = key_and_on(rest).ok_or_else(bad)?;
                 Capability::Prove { binding: Proof::from(binding), key_type, on }
             }
@@ -455,10 +455,12 @@ impl Capability {
                 generation_mechanism(key_type.name()).into_iter().map(str::to_owned).collect()
             }
             Capability::WrapOaep(_) | Capability::DecryptOaep(_) => vec!["CKM_RSA_PKCS_OAEP".into()],
-            Capability::DeriveSealed | Capability::DeriveReadOnly | Capability::DeriveEcdh { .. } => {
+            Capability::DeriveSealed
+            | Capability::DeriveReadOnly
+            | Capability::DeriveEcdh { .. }
+            | Capability::Prove { binding: Proof::PopEcdh, .. } => {
                 vec!["CKM_ECDH1_DERIVE".into()]
             }
-            Capability::Prove { binding: Proof::PopEcdh, .. } => vec!["CKM_ECDH1_DERIVE".into()],
             Capability::Commit { kind, key_type, .. } => {
                 commit_mechanism(kind, key_type.name()).map(str::to_owned).into_iter().collect()
             }
