@@ -77,12 +77,12 @@ mod tests {
 
         // A missing closing `-----` on the BEGIN line must not scan past the newline into the
         // body (which may hold a private key) and leak it in the error message.
-        let secret = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw";
+        let payload = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw";
         for nl in ["\n", "\r\n", r"\n"] {
-            let malformed = format!("-----BEGIN PRIVATE KEY{nl}{secret}{nl}-----END PRIVATE KEY-----{nl}");
+            let malformed = format!("-----BEGIN PRIVATE KEY{nl}{payload}{nl}-----END PRIVATE KEY-----{nl}");
             let e = blocks(&malformed).unwrap_err();
             assert_eq!(e, "a PEM BEGIN line without its end");
-            assert!(!e.contains(secret), "error leaked PEM body: {e}");
+            assert!(!e.contains(payload));
         }
 
         // Labels up to MAX_LABEL_LEN (64 bytes) are accepted; longer ones are rejected before
