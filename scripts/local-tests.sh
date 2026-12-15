@@ -10,9 +10,9 @@
 # (docs/DEVELOPMENT.md, "Snapshots"): insta's pending snapshots, for `cargo insta review`, and the
 # plain files that expect-test compares with, rewritten in place.
 #
-# The patches (nix/patches/cryptoki-*.patch, and upstream/rust-cryptoki/ drafts applied as they
-# are) and the features that use them, both as the Nix build has them (nix/package-common.nix,
-# evaluated through `.#cakeys.patchedCryptoki`): the patches are applied to a copy of cargo's
+# The patches (nix/patches/cryptoki-*.patch) and the features that use them, both as the Nix build
+# has them (nix/package-common.nix, evaluated through `.#cakeys.patchedCryptoki`): the patches are
+# applied to a copy of cargo's
 # checkout of the rust-cryptoki repository (the git source Cargo.toml names) under
 # target/local-tests/, never vendored in the tree, and the features enabled. The run happens in
 # a copy of the working tree, target/local-tests/tree, whose .cargo/config.toml patches
@@ -105,7 +105,7 @@ git_url=$(jq -r '.packages[] | select(.name == "cryptoki") | .source // "" | sel
 
 tree=$work/tree
 # Not the tree: build output, git's own, and other sessions' worktrees (.claude), which change underfoot.
-rsync -a --delete --exclude /target --exclude /.git --exclude '/result*' --exclude /.cargo/config.toml --exclude /.claude "$repo/" "$tree/"
+rsync -a --delete --exclude /target --exclude /.git --exclude '/result*' --exclude /.cargo/config.toml --exclude /.claude --exclude /fuzz/target --exclude /fuzz/corpus "$repo/" "$tree/"
 mkdir -p "$tree/.cargo"
 printf '[patch."%s"]\ncryptoki = { path = "%s/cryptoki" }\ncryptoki-sys = { path = "%s/cryptoki-sys" }\n' \
   "$git_url" "$patched" "$patched" >"$tree/.cargo/config.toml"

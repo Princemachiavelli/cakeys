@@ -23,7 +23,7 @@ mechanisms = ["CKM_AES_CFB128", "CKM_XEDDSA"]
 note = "the pinned cryptoki has no name or parameter type for these, in any build"
 
 [notes]
-binding = "this build's cryptoki maps the SHA-2 HMAC key types correctly (the fix of upstream/rust-cryptoki, applied by the Nix build): the layer subtracts only what no build names"
+binding = "this build's cryptoki maps the SHA-2 HMAC key types correctly (fixed on rust-cryptoki main): the layer subtracts only what no build names"
 CKM_AES_CFB128 = "the pinned cryptoki has no constant or parameter type for it; a module that lists it is recorded advertised and untested"
 CKM_XEDDSA = "the pinned cryptoki has no constant or parameter type for it; a module that lists it is recorded advertised and untested"
 "#;

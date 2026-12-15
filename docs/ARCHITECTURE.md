@@ -269,7 +269,7 @@ PKCS#11:
 | kmsp11 | Each key is bound to one Cloud KMS algorithm. `generation` chooses the algorithm from the spec (the kind and size, `CKA_SIGN` or `CKA_DECRYPT`, and `CKA_ALLOWED_MECHANISMS`), under a locator that has only a `CKA_LABEL`. It refuses what cakeys could not prove or what Cloud KMS cannot make: `pop-unwrap`, `pop-ecdh`, a key whose spec does not fix it to exactly one purpose (a Cloud KMS key keeps its purpose for good), and a secret for which Cloud KMS has no algorithm. `pop-sign` proves an RSA key with the signature that the key allows (PSS for a PSS key), and `pop-decrypt` proves it with OAEP and the key's hash. `bound_keys` gives the probe one key per algorithm. |
 | kryoptic (data) | Nothing to repair; it is the PKCS#11 3.2 reference module. Its Edwards `CKA_EC_POINT` is raw (it is DER with `KRYOPTIC_EC_POINT_ENCODING=DER`, and the identity is the same). Its private keys carry their own `CKA_PUBLIC_KEY_INFO`, so the cross-check before the proof of possession refuses a swapped key with exit 13. It reports library version 0.0 in `C_GetInfo`. It cannot generate secp256k1 or brainpool keys (exit 15). It attests nothing. |
 | ykcs11 | The module reports `CKA_PUBLIC_KEY_INFO` with length 0 and then fails with `CKR_ARGUMENTS_BAD`; the token layer tolerates this for every module. The PIV slots have fixed IDs and labels, so `create` needs a locator that has only a `CKA_ID` and names a key slot (`01`–`04` for 9a/9c/9d/9e, `05`–`18` for 82–95; otherwise exit 17). `create` also needs `soCredentialFile` or `soCredentialEnv` (the management key in hex, or the PIN on a device with a PIN-protected management key), because ykcs11 generates keys only as SO. **Keys cannot be deleted:** `C_DestroyObject` clears only the slot's certificate, and the key stays. So `delete` refuses with exit 15 and names `ykman piv keys delete <slot>`. The cleanup after a failed `create` is refused in the same way, and its note names the same command. The `piv-attestation` commitment: the provider finds the attestation certificate of each slot by its label and `CKA_ID`, and it verifies the certificate's chain to the embedded Yubico roots (`roots/`, [DESIGN.md §3.7](DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)). |
-| tpm2-pkcs11 | The profile drops `AES_KEY_GEN` and `GENERIC_SECRET_KEY_GEN`, because the module's `C_GenerateKey` is unsupported. The provider repairs the malformed P-521 `CKA_EC_POINT` (`04 85 …`; the upstream fix is drafted in `upstream/tpm2-pkcs11/`), and the `tpm2_*` tests cover it. The `tpm-certify` commitment: `TPM2_Certify` runs through the module's vendor mechanism `CKM_TPM2_CERTIFY` where the module has one, and otherwise natively through tss-esapi and the module's sqlite store ([DESIGN.md §3.7](DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)). |
+| tpm2-pkcs11 | The profile drops `AES_KEY_GEN` and `GENERIC_SECRET_KEY_GEN`, because the module's `C_GenerateKey` is unsupported. The provider repairs the malformed P-521 `CKA_EC_POINT` (`04 85 …`), and the `tpm2_*` tests cover it. The `tpm-certify` commitment: `TPM2_Certify` runs through the module's vendor mechanism `CKM_TPM2_CERTIFY` where the module has one, and otherwise natively through tss-esapi and the module's sqlite store ([DESIGN.md §3.7](DESIGN.md#37-attestation-commitments-piv-attestation-tpm-certify)). |
 | p11-kit | The provider detects the proxy. The RPC drops AES key wrap and the EdDSA and Edwards mechanisms. The module behind the proxy is hidden, so set `provider` explicitly; the `p11kit_*` tests cover this. The proxy attests nothing itself. What the proxied module exposes decides what can be attested, but the provider name does not reach that module, so opt in to attestation only against the real module. |
 
 ## cryptoki patches
@@ -278,18 +278,13 @@ The Nix build applies these patches to its vendored copy of cryptoki (main at a 
 described below). `nix/package-common.nix` lists them, and the crane build
 (`nix/package-crane.nix`), which is the only Nix build of the workspace, applies them:
 
-- `cryptoki-hmac-key-types.patch`: cryptoki gives `KeyType::SHA224/384/512_HMAC` the value of
-  `CKK_SHA256_HMAC`. Without the patch, cakeys refuses those key types (`hmac_key_type`), and the
-  binding layer subtracts them.
 - `cryptoki-aes-key-wrap-kwp.patch`: adds `CKM_AES_KEY_WRAP_KWP` (kryoptic's ID for RFC 5649).
 - `cryptoki-rsa-aes-key-wrap.patch`: adds `CKM_RSA_AES_KEY_WRAP` and its parameters (for
   `enforced` moves).
 - `cryptoki-allowed-mechanisms-unnamed.patch`: keeps a `CKA_ALLOWED_MECHANISMS` entry that
   cryptoki has no name for as its numeric value.
-- `upstream/rust-cryptoki/0003-Add-RvError-to-CK_RV-and-its-name.patch` is the upstream draft
-  itself. It converts an `RvError` back to its `CK_RV` and gives its `CKR_*` name. cakeys no
-  longer calls these functions: `p11-names` gives a failure's value (`KmError::rv`) and its name
-  in every build.
+- `cryptoki-nonzero-info-flags.patch`: tolerates nonzero reserved `CK_INFO.flags` reported by some
+  HSM modules.
 
 The code that compiles only against the patched cryptoki sits behind features. The Nix build
 turns them on together through each tool's single `patched-cryptoki` feature. Today these are

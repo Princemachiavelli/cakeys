@@ -59,7 +59,7 @@ in
   # cryptoki is parallaxsecond/rust-cryptoki's main at the rev in Cargo.toml (the crate is 0.12.0
   # there; main has the vendor mechanisms in C_GetMechanismList, 6cc2278, and the single-part
   # Session::sign_single, d1b283e, which 0.12.1 lacks), with these patches on it. (Main has
-  # KeyType::SHA224/384/512_HMAC at their own values since 6cfd28d, upstream/rust-cryptoki/PR.md;
+  # KeyType::SHA224/384/512_HMAC at their own values since 6cfd28d;
   # 0.12.1 still gives them CKK_SHA256_HMAC's.) Main has no CKM_AES_KEY_WRAP_KWP (RFC 5649 under its
   # PKCS#11 3.0 ID, which kryoptic offers): the first patch adds it for export and import
   # (docs/CAMIGRATE.md). The second adds CKM_RSA_AES_KEY_WRAP (RSA-OAEP
@@ -67,18 +67,16 @@ in
   # only trusted key is the transport key (docs/CAMIGRATE.md D2, `enforced`). Both constants and the
   # parameter struct are already in cryptoki-sys. The third keeps a CKA_ALLOWED_MECHANISMS entry
   # cryptoki has no name for (385 of the 3.2 mechanisms; a vendor one main keeps already) as its
-  # value, where main refuses the whole attribute (docs/OPEN.md). The fourth is the upstream draft
-  # itself, not a local copy: an RvError converts back to its CK_RV and names its CKR_* constant
-  # (upstream/rust-cryptoki/PR-RV-VALUE.md). Drop each as the main in Cargo.toml gets it. The
-  # patches are relative to the crate (cryptoki/), a subdirectory of the vendored git checkout.
-  # The fifth tolerates nonzero reserved CK_INFO.flags reported by some HSM modules.
+  # value, where main refuses the whole attribute (docs/OPEN.md). The fourth tolerates nonzero
+  # reserved CK_INFO.flags reported by some HSM modules. Drop each as the main in Cargo.toml gets
+  # it. The patches are relative to the crate (cryptoki/), a subdirectory of the vendored git
+  # checkout.
   cryptoki = {
     version = "0.12.0";
     patches = [
       ./patches/cryptoki-aes-key-wrap-kwp.patch
       ./patches/cryptoki-rsa-aes-key-wrap.patch
       ./patches/cryptoki-allowed-mechanisms-unnamed.patch
-      ../upstream/rust-cryptoki/0003-Add-RvError-to-CK_RV-and-its-name.patch
       ./patches/cryptoki-nonzero-info-flags.patch
     ];
   };

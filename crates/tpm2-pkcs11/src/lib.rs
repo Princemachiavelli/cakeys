@@ -6,8 +6,8 @@
 //!   `tpm2_ptool import`, and adopt them.
 //! - The `CKA_EC_POINT` of a P-521 key has a malformed DER length: `04 85 <133 bytes>` instead of
 //!   `04 81 85 <133 bytes>`. Both `src/lib/tpm.c` and `tools/tpm2_pkcs11/utils.py` always write
-//!   the length as one byte. Shorter points are not affected. An upstream fix is drafted in
-//!   `upstream/tpm2-pkcs11/` (the bug is not fixed as of master a5156c5 and 1.10.1).
+//!   the length as one byte. Shorter points are not affected (the bug is not fixed as of master
+//!   a5156c5 and 1.10.1).
 //!
 //! What the module *can do* is data in profiles/modules/tpm2-pkcs11/1.10+swtpm.toml
 //! (docs/CAPROBE.md): the key generation that is advertised but broken, the absence of wrapping
