@@ -559,59 +559,78 @@ fn kem_row(made: &mut Made, profile: &mut Draft, set: &str, public: ObjectHandle
     ];
     let mech = Mechanism::MlKem;
     let value = |h: ObjectHandle| read_value(s, h).ok().flatten();
-    // A call that the binding or the interface in use cannot make (a 2.40 function list has no
-    // C_EncapsulateKey) says nothing about the module, so it produces no row. Only a `CKR_*`
-    // value from the module can be a no.
-    let from_module = |e: &cryptoki::error::Error| matches!(e, cryptoki::error::Error::Pkcs11(..));
     match s.encapsulate_key(&mech, public, &template) {
-        Err(e) if !from_module(&e) => {
-            made.undetermined.push(format!("no {cap} row: C_EncapsulateKey cannot be called: {e}"));
-        }
-        Err(e) => {
-            profile.refused(&mut made.undetermined, cap, token::rv_of(&e), format!("C_EncapsulateKey: {}", ckr(&e)));
-        }
-        Ok((ciphertext, encapsulated)) => match s.decapsulate_key(&mech, private, &template, &ciphertext) {
-            Err(e) if !from_module(&e) => {
-                made.undetermined.push(format!("no {cap} row: C_DecapsulateKey cannot be called: {e}"));
-                let _ = s.destroy_object(encapsulated);
-            }
-            Err(e) => {
-                let why = format!("C_DecapsulateKey: {}", ckr(&e));
-                profile.refused(&mut made.undetermined, cap, token::rv_of(&e), why);
-                let _ = s.destroy_object(encapsulated);
-            }
-            Ok(decapsulated) => {
-                match (value(encapsulated), value(decapsulated)) {
-                    // Both sides ran on this one module. The host then encapsulates to the
-                    // module's public key itself, and the module must decapsulate the host's
-                    // secret. Otherwise the yes is unverified.
-                    (Some(ours), Some(theirs)) if ours == theirs => {
-                        let host = value(public).and_then(|p| pq_host::encapsulate(set, &p)).map(|(ct, want)| {
-                            let got = s.decapsulate_key(&mech, private, &template, &ct).ok().and_then(|h| {
-                                let v = value(h);
-                                let _ = s.destroy_object(h);
-                                v
-                            });
-                            got.map(|got| {
-                                Checked::same(got.as_slice(), want.as_slice()).ok_or_else(|| {
+        Err(e) => record_kem_err(profile, &mut made.undetermined, cap, "C_EncapsulateKey", &e),
+        Ok((ciphertext, encapsulated)) => {
+            match s.decapsulate_key(&mech, private, &template, &ciphertext) {
+                Err(e) => {
+                    record_kem_err(profile, &mut made.undetermined, cap, "C_DecapsulateKey", &e);
+                    let _ = s.destroy_object(encapsulated);
+                }
+                Ok(decapsulated) => {
+                    record_kem_secrets(
+                        profile,
+                        &mut made.undetermined,
+                        cap,
+                        value(encapsulated),
+                        value(decapsulated),
+                        || {
+                            value(public).and_then(|p| pq_host::encapsulate(set, &p)).and_then(|(ct, want)| {
+                                let got = s.decapsulate_key(&mech, private, &template, &ct).ok().and_then(|h| {
+                                    let v = value(h);
+                                    let _ = s.destroy_object(h);
+                                    v
+                                })?;
+                                Some(Checked::same(got.as_slice(), want.as_slice()).ok_or_else(|| {
                                     "the module does not decapsulate what the host encapsulates".to_owned()
-                                })
+                                }))
                             })
-                        });
-                        match host.flatten() {
-                            Some(Ok(checked)) => profile.yes(cap, checked, None),
-                            Some(Err(why)) => profile.wrong(cap, why),
-                            None => profile.yes(cap, Checked::unverified(), None),
-                        }
+                        },
+                    );
+                    for h in [encapsulated, decapsulated] {
+                        let _ = s.destroy_object(h);
                     }
-                    (Some(_), Some(_)) => profile.wrong(cap, "the two sides derive different secrets".into()),
-                    _ => made.undetermined.push(format!("no {cap} row: the shared secrets are unreadable")),
-                }
-                for h in [encapsulated, decapsulated] {
-                    let _ = s.destroy_object(h);
                 }
             }
+        }
+    }
+}
+
+/// Records an encapsulate/decapsulate failure: a call the binding or interface cannot make (such
+/// as a 2.40 function list lacking `C_EncapsulateKey`) is undetermined, while a `CKR_*` from the
+/// module is classified as a refusal.
+fn record_kem_err(
+    profile: &mut Draft,
+    undetermined: &mut Vec<String>,
+    cap: Capability,
+    call: &str,
+    e: &cryptoki::error::Error,
+) {
+    if matches!(e, cryptoki::error::Error::Pkcs11(..)) {
+        profile.refused(undetermined, cap, token::rv_of(e), format!("{call}: {}", ckr(e)));
+    } else {
+        undetermined.push(format!("no {cap} row: {call} cannot be called: {e}"));
+    }
+}
+
+/// Records the ML-KEM row from the module's encapsulated and decapsulated secrets and the optional
+/// host cross-check.
+fn record_kem_secrets(
+    profile: &mut Draft,
+    undetermined: &mut Vec<String>,
+    cap: Capability,
+    ours: Option<Vec<u8>>,
+    theirs: Option<Vec<u8>>,
+    host_check: impl FnOnce() -> Option<std::result::Result<Checked, String>>,
+) {
+    match (ours, theirs) {
+        (Some(ours), Some(theirs)) if ours == theirs => match host_check() {
+            Some(Ok(checked)) => profile.yes(cap, checked, None),
+            Some(Err(why)) => profile.wrong(cap, why),
+            None => profile.yes(cap, Checked::unverified(), None),
         },
+        (Some(_), Some(_)) => profile.wrong(cap, "the two sides derive different secrets".into()),
+        _ => undetermined.push(format!("no {cap} row: the shared secrets are unreadable")),
     }
 }
 
@@ -655,5 +674,70 @@ mod tests {
         assert!(matches!(host_x25519(&alice_public, |_| Some(vec![0; 32])), Some(Err(_))));
         assert!(host_x25519(&alice_public[..31], module).is_none());
         assert!(host_x25519(&alice_public, |_| None).is_none());
+    }
+
+    /// Every KEM encapsulation/decapsulation failure and secret-comparison branch records the
+    /// expected capability answer, evidence source, or undetermined note.
+    #[test]
+    fn kem_errors_and_secret_outcomes_classify_every_branch() {
+        use cakeys_profile::{Answer, By, Profile};
+        use cryptoki::context::Function;
+        use cryptoki::error::{Error as CkError, RvError};
+        let cap = || Capability::Encapsulate { key_type: KeyKind::from("CKK_ML_KEM"), on: On::Item("768".into()) };
+        let empty = || Draft::new(Profile::from_toml("profile = \"test\"\nmode = \"observed\"\n").unwrap());
+
+        // Binding/interface errors are undetermined; PKCS#11 refusals write a module No row.
+        let mut draft = empty();
+        let mut under = Vec::new();
+        record_kem_err(&mut draft, &mut under, cap(), "C_DecapsulateKey", &CkError::NotSupported);
+        assert_eq!(under.len(), 1);
+        assert!(!draft.out.capabilities.contains_key(&cap()));
+
+        let mut draft = empty();
+        let mut under = Vec::new();
+        record_kem_err(
+            &mut draft,
+            &mut under,
+            cap(),
+            "C_DecapsulateKey",
+            &CkError::Pkcs11(RvError::FunctionNotSupported, Function::DecapsulateKey),
+        );
+        assert_eq!(under, Vec::<String>::new());
+        assert_eq!(draft.out.capabilities[&cap()].answer, Answer::No);
+        assert_eq!(draft.out.capabilities[&cap()].by, Some(By::Module));
+
+        // Matching secrets with host check ok, mismatch, or unavailable.
+        let mut draft = empty();
+        let mut under = Vec::new();
+        record_kem_secrets(&mut draft, &mut under, cap(), Some(vec![1, 2]), Some(vec![1, 2]), || {
+            Some(Ok(Checked::same(&1u8, &1u8).unwrap()))
+        });
+        assert_eq!(draft.out.capabilities[&cap()].answer, Answer::Yes);
+        assert_eq!(draft.out.capabilities[&cap()].by, Some(By::Host));
+
+        let mut draft = empty();
+        record_kem_secrets(&mut draft, &mut under, cap(), Some(vec![1, 2]), Some(vec![1, 2]), || {
+            Some(Err("mismatch".into()))
+        });
+        assert_eq!(draft.out.capabilities[&cap()].answer, Answer::No);
+        assert_eq!(draft.out.capabilities[&cap()].by, Some(By::Host));
+
+        let mut draft = empty();
+        record_kem_secrets(&mut draft, &mut under, cap(), Some(vec![1, 2]), Some(vec![1, 2]), || None);
+        assert_eq!(draft.out.capabilities[&cap()].answer, Answer::Yes);
+        assert_eq!(draft.out.capabilities[&cap()].by, Some(By::Unverified));
+
+        // Differing module secrets record host No; unreadable secrets record undetermined.
+        let mut draft = empty();
+        record_kem_secrets(&mut draft, &mut under, cap(), Some(vec![1, 2]), Some(vec![1, 3]), || {
+            panic!("host check must not run when module secrets disagree")
+        });
+        assert_eq!(draft.out.capabilities[&cap()].answer, Answer::No);
+        assert_eq!(draft.out.capabilities[&cap()].by, Some(By::Host));
+
+        let mut draft = empty();
+        record_kem_secrets(&mut draft, &mut under, cap(), Some(vec![1, 2]), None, || None);
+        assert_eq!(under.len(), 1);
+        assert!(!draft.out.capabilities.contains_key(&cap()));
     }
 }

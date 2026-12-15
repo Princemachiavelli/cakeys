@@ -16,7 +16,7 @@
 enforce = true
 # The most entries this file may have. Only a hand edit raises it, so each raise is a visible diff
 # with the new entry's reason.
-max = 41
+max = 27
 
 ["crates/core/src/id.rs"]
 # The debug forms print a digest and a scheme name as plain quoted text, for readable assertion
@@ -36,28 +36,8 @@ max = 41
 "replace && with || in export" = "defence in depth: both callers pass a transport bound to `to`, and none when nothing wraps (lib.rs `wraps`), so || takes the same branch"
 "replace match guard rfc5649(to).is_some() with true in create" = "the ImportKek template built without RFC 5649 is never used, and no provider this build ships refuses a session template, so building it cannot fail"
 
-["crates/camigrate/src/tokens.rs"]
-'replace refusals_of -> Vec<String> with vec!["xyzzy".into()]' = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
-"replace refusals_of -> Vec<String> with vec![String::new()]" = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
-"replace refusals_of -> Vec<String> with vec![]" = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
-'replace unwrap_refusals -> Vec<String> with vec!["xyzzy".into()]' = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
-"replace unwrap_refusals -> Vec<String> with vec![String::new()]" = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
-"replace unwrap_refusals -> Vec<String> with vec![]" = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
-
 ["crates/caprobe/src/probe.rs"]
 "replace match guard matches!(key_type, KeyKind::Rsa) with true in Draft::generation_refused" = "only RSA rows pass On::Bits; the other key types record their refusals by curve or length"
-
-["crates/caprobe/src/probe/bound.rs"]
-"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound" = { why = "open: reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it", reviewed = false }
-"delete match arm (KeyKind::Ec, On::Item(curve)) in probe_bound #2" = { why = "open: reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it", reviewed = false }
-"delete match arm (KeyKind::Rsa, On::Bits(b)) in probe_bound" = { why = "open: reached only after a key pair generates from the private template alone, which only libkmsp11 does; SoftHSM and kryoptic refuse it", reviewed = false }
-
-["crates/caprobe/src/probe/extras.rs"]
-"delete ! in kem_row #2" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
-"delete match arm (Some(_), Some(_)) in kem_row" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
-"replace match guard !from_module(&e) with false in kem_row #2" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
-"replace match guard !from_module(&e) with true in kem_row #2" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
-"replace match guard ours == theirs with true in kem_row" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
 
 ["crates/caprobe/src/probe/moves.rs"]
 "replace match guard so_login(&e) with false in import_private" = "the extractable retry runs only on a label scratch token, whose provider manages as SO only a scratch slot, so no step there logs in as SO"

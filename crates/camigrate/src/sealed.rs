@@ -12,7 +12,7 @@ use crate::bundle::{BUNDLE_FORMAT, BUNDLE_VERSION, Bundle, Entry, Source, Transp
 use crate::public::free_locator;
 use crate::public::{Moved, already_there, public_key, roll_back};
 use crate::side::Side;
-use crate::tokens::unwrap_refusals;
+use crate::tokens::refusals_of;
 use crate::trust::{BoundBundle, BoundTransport};
 use cakeys_core::config::{AttrValue, Binding, Lock, Origin};
 use cakeys_core::migrate::{Exposure, Method, OaepHash};
@@ -560,7 +560,7 @@ fn create(
     // Build the templates, as the provider adjusts them, before anything is created.
     let template = templates::import_key(
         dst.into(),
-        to.policy_template(&unwrap_declared(&dst.spec.attributes, &unwrap_refusals(to)))?,
+        to.policy_template(&unwrap_declared(&dst.spec.attributes, &refusals_of(to.profiles.module.as_ref())))?,
     )?;
     let template = to.provider.adjusted(&Template::Import(dst.into(), Via::Unwrap), template)?;
     // A KEK template is needed only when the KEK is unwrapped on its own, which happens for the
@@ -750,7 +750,7 @@ fn oaep_params(hash: OaepHash) -> PkcsOaepParams<'static> {
 }
 
 /// Returns the spec's declared `attributes` without those that the target's profile refuses in an
-/// unwrap template (`unwrap.refuse`, [`unwrap_refusals`]). The result is what an unwrapped key's
+/// unwrap template (`unwrap.refuse`, [`refusals_of`]). The result is what an unwrapped key's
 /// template declares.
 pub(crate) fn unwrap_declared(
     attributes: &BTreeMap<String, AttrValue>,

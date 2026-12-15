@@ -15,10 +15,9 @@ decisions). Completed cleanup, deduplication, and refactoring items are tracked 
 - **Remaining large source files:** `crates/caprobe/src/probe.rs` (`Draft` + structured evidence
   formatting), `crates/caprobe/src/probe/moves.rs`, `crates/pkcs11/src/token/possession.rs`,
   `crates/cli/src/lib.rs`, `crates/p11-fault/src/hooks.rs`, and `crates/cli/tests/tpm2.rs`.
-- **Inert D6 unwrap-refusal filter:** `refusals_of`/`unwrap_refusals` in
-  `crates/camigrate/src/tokens.rs` currently matches no spec attribute (generating 6 inert entries
-  in `nix/mutants-baseline.toml`); remove only if D6 unwrap-template attribute filtering is
-  deliberately retired.
+- **Inert D6 unwrap-refusal filter:** `refusals_of` in `crates/camigrate/src/tokens.rs` is now
+  unit-tested (no longer baselined), but still matches no spec attribute in practice; decide
+  whether to keep or retire D6 unwrap-template attribute filtering.
 
 ## 2. Remaining Test & Nix Items
 
@@ -30,8 +29,6 @@ decisions). Completed cleanup, deduplication, and refactoring items are tracked 
   `nix/p11kit-test-env.sh`; `crates/p11-fault/src/lib.rs` still builds a temporary path from the
   process ID instead of `tempfile`; and token-free `every_committed_table_keeps_the_properties`
   still lives in `crates/cli/tests/reference/matrix.rs`.
-- **Triage unreviewed mutation survivors:** 8 entries in `nix/mutants-baseline.toml` remain
-  `reviewed = false` (`crates/caprobe/src/probe/bound.rs` and `crates/caprobe/src/probe/extras.rs`).
 - **Further Nix organization:** `nix/package-common.nix` and `nix/package-crane.nix` can be split
   by concern (package build, test slices, mutants harness, reports); `.github/workflows/mutants.yml`
   daily diff could track the last swept commit instead of `--before='1 day ago'`.
