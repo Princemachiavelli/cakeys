@@ -491,7 +491,7 @@ impl Run<'_> {
             Cmd::Delete { at, if_match, dry_run } => {
                 if if_match.is_some() && at.pairs(&self.opener.cfg)?.len() > 1 {
                     return Err(KmError::Validation(
-                        "--if-match is one object's identity: name one object, or leave it out to expect each \\
+                        "--if-match is one object's identity: name one object, or leave it out to expect each \
                          one's locked identity"
                             .into(),
                     )

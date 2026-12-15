@@ -289,14 +289,11 @@ pub(super) fn check_capabilities(t: &Target, tok: &Token, mode: Mode, verb: Verb
     let own = static_rules(t, mode, Seat::Resolved(tok.provider.as_ref()), verb, None)?.first()?.own;
     let capability = |e: KmError| e.with_rule(Rule::Capability);
     let needs = needs(t, mode, own).map_err(|e| capability(tok.provider.hinted(Topic::Generate, e)))?;
-    let generation = needs.generation.map(|m| vec![m]);
-    if let Some(g) = needs.groups.iter().chain(&generation).find(|g| !g.iter().any(|m| tok.has(*m))) {
-        let about = if generation.as_ref().is_some_and(|own| std::ptr::eq(own, g)) {
-            Topic::Generate
-        } else {
-            Topic::Mechanism
-        };
-        return Err(capability(tok.unsupported_for(about, lacking(&tok.name, g, mode, t))));
+    if let Some(g) = needs.groups.iter().find(|g| !g.iter().any(|m| tok.has(*m))) {
+        return Err(capability(tok.unsupported_for(Topic::Mechanism, lacking(&tok.name, g, mode, t))));
+    }
+    if let Some(m) = needs.generation.filter(|m| !tok.has(*m)) {
+        return Err(capability(tok.unsupported_for(Topic::Generate, lacking(&tok.name, &[m], mode, t))));
     }
     // Check the proof of possession that the realisation will make, as the spec declares it.
     // camigrate's plan checks the same proof.

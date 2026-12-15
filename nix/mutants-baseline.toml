@@ -16,7 +16,7 @@
 enforce = true
 # The most entries this file may have. Only a hand edit raises it, so each raise is a visible diff
 # with the new entry's reason.
-max = 60
+max = 49
 
 ["crates/core/src/id.rs"]
 # The debug forms print a digest and a scheme name as plain quoted text, for readable assertion
@@ -48,7 +48,6 @@ max = 60
 "replace unwrap_refusals -> Vec<String> with vec![]" = "inert: a spec's attributes are booleans or CKA_ALLOWED_MECHANISMS, so CKA_VALUE_LEN, the one UNWRAP_TEMPLATE name, never reaches unwrap_declared (the D6 filter removes nothing)"
 
 ["crates/caprobe/src/probe.rs"]
-"replace += with -= in check_slot" = "unread is only compared with 0: one unread object makes it 1 or -1, and both refuse the slot"
 "replace match guard matches!(key_type, KeyKind::Rsa) with true in Draft::generation_refused" = "only RSA rows pass On::Bits; the other key types record their refusals by curve or length"
 
 ["crates/caprobe/src/probe/bound.rs"]
@@ -64,9 +63,6 @@ max = 60
 "replace match guard ours == theirs with true in kem_row" = { why = "open: needs a module whose C_DecapsulateKey fails or disagrees: kryoptic decapsulates correctly, and p11-fault wraps only the 2.40 function list", reviewed = false }
 
 ["crates/caprobe/src/probe/moves.rs"]
-"delete ! in sealed_rows" = "exported is read only after ways.back was None and returned early, so the back.is_some() && !host term is false wherever it is read"
-"delete match arm Kt::Aes in import_secret" = "the fallback arm gives HmacHash::for_key_type(Aes), which is None, the same as the Aes arm"
-"replace match guard !exported with true in sealed_rows" = "ExportNo means no way wrapped the key, so nothing was decoded or undecoded and exported is false there"
 "replace match guard so_login(&e) with false in import_private" = "the extractable retry runs only on a label scratch token, whose provider manages as SO only a scratch slot, so no step there logs in as SO"
 
 ["crates/caprobe/src/probe/secrets.rs"]
@@ -75,15 +71,6 @@ max = 60
 
 ["crates/caprobe/src/probe/wraps.rs"]
 "replace rsa_aes_key_wrap -> Option<Mechanism<'a>> with Some(Default::default()) #2" = "the twin built without kwp: the gate builds with patched-cryptoki, which turns kwp on, so this body is never compiled"
-
-["crates/cli-common/src/outcome.rs"]
-"delete field outcome from struct Outcome expression in Outcome::failed" = "equivalent: the row it spreads is Outcome::passed(.., \"failed\"), which already holds outcome \"failed\""
-
-["crates/core/src/config/object.rs"]
-"replace match guard !k.is_asymmetric() with true in ObjectCfg::kind" = "equivalent: the class and key-type check above the match already refuses an asymmetric key type on a secret key"
-"replace match guard c.is_asymmetric() with true in ObjectCfg::kind" = "equivalent: the class and key-type check above the match already refuses every key whose class is not asymmetric"
-"replace match guard c.is_asymmetric() with true in ObjectCfg::kind #2" = "equivalent: the class and key-type check above the match already refuses every key whose class is not asymmetric"
-"replace match guard c.is_asymmetric() with true in ObjectCfg::kind #3" = "equivalent: the class and key-type check above the match already refuses every key whose class is not asymmetric"
 
 ["crates/core/src/fuzzing.rs"]
 "replace attest_encoding_reads_back with ()" = "a fuzz oracle: only a wrong id::attest_encoding, which the proptest and fuzz target drive, makes it fire"
@@ -97,7 +84,6 @@ max = 60
 "replace patched -> bool with true" = "the gate builds the patched binding, where all three comparisons hold: the mutant returns what patched does"
 
 ["crates/pkcs11/src/ops/identity.rs"]
-"replace += with -= in check_identity" = "equivalent: checked is a signed counter compared only with 0, and -1 is as nonzero as 1"
 "replace <impl std::fmt::Debug for Checked>::fmt -> std::fmt::Result with Ok(Default::default())" = "debug form only: no output or decision reads it"
 "replace <impl std::fmt::Debug for Extracted>::fmt -> std::fmt::Result with Ok(Default::default())" = "debug form only: no output or decision reads it"
 
@@ -109,9 +95,6 @@ max = 60
 
 ["crates/pkcs11/src/token/host.rs"]
 "replace <impl Drop for Secret>::drop with ()" = "zeroizes plaintext on drop: no test can read freed memory"
-
-["crates/profile/src/capability.rs"]
-'delete match arm ("create", "CKO_PUBLIC_KEY") in Capability::parse' = "equivalent: without it, a bare create.CKO_PUBLIC_KEY falls to the last create arm, whose strip_prefix(\"CKO_PUBLIC_KEY.\") fails and returns the same bad()"
 
 ["crates/profile/src/effective.rs"]
 "replace < with <= in between_working" = "equivalent: decide_size, its only caller, calls it only for an untried size, so no tried size equals n"

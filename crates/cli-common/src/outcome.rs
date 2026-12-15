@@ -190,11 +190,7 @@ impl Outcome {
     #[must_use]
     pub fn failed(object: &str, spec: &str, token: &str, e: &anyhow::Error) -> Outcome {
         let km = e.downcast_ref::<KmError>();
-        Outcome {
-            outcome: "failed".to_owned(),
-            error: Some(format!("{e:#}")),
-            ..Outcome::passed(object, spec, token, "failed").refused_by(km)
-        }
+        Outcome { error: Some(format!("{e:#}")), ..Outcome::passed(object, spec, token, "failed").refused_by(km) }
     }
 }
 

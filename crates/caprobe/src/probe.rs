@@ -292,12 +292,12 @@ fn check_slot(tok: &Token, id: &[u8]) -> Result<()> {
     // (for example, a private key whose module keeps the EC point only on the public key object)
     // is accepted when another key in the slot has a readable public key. When no key's public
     // key is readable, the slot is refused.
-    let (mut keys, mut unread) = (Vec::new(), 0);
+    let (mut keys, mut unread) = (Vec::new(), false);
     for class in [ObjectClass::PUBLIC_KEY, ObjectClass::PRIVATE_KEY] {
         for h in find(&[Attribute::Class(class), Attribute::Id(id.to_vec())])? {
             match tok.material_spki(h) {
                 Ok(Some(spki)) => keys.push(spki),
-                _ => unread += 1,
+                _ => unread = true,
             }
         }
     }
@@ -311,7 +311,7 @@ fn check_slot(tok: &Token, id: &[u8]) -> Result<()> {
     if !marks.is_empty()
         && others.into_iter().all(|c| tok.provider.scratch_companion(id, c))
         && keys.iter().all(|k| marks.contains(k) || tested.contains(k))
-        && (unread == 0 || !keys.is_empty())
+        && (!unread || !keys.is_empty())
     {
         return Ok(());
     }
@@ -536,13 +536,12 @@ impl Draft {
             };
             p.set(c, Row { answer: Answer::of(yes), by: Some(by), rv: None, evidence: None, via: None });
         };
-        let mut oaep = |worked: Option<Vec<String>>, tried: &[&str], cap: fn(String) -> Capability| {
-            for h in tried.iter().filter(|_| worked.is_some()) {
-                set(cap((*h).to_owned()), worked.iter().flatten().any(|w| w == h));
-            }
-        };
         // `wrap.rsa-oaep.*` rows are written where they are probed (`wraps::probe_wrapping`).
-        oaep(self.decrypt_oaep, &DECRYPT_OAEP, Capability::DecryptOaep);
+        if let Some(worked) = self.decrypt_oaep {
+            for h in DECRYPT_OAEP {
+                set(Capability::DecryptOaep(h.to_owned()), worked.iter().any(|w| w == h));
+            }
+        }
         if let Some(refused) = self.unwrap_refused {
             for a in UNWRAP_TEMPLATE {
                 set(Capability::UnwrapTemplate(a.to_owned()), !refused.iter().any(|r| r == a));

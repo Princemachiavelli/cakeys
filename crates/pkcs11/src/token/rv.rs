@@ -97,7 +97,9 @@ pub fn device_failed(e: &CkError) -> bool {
 /// row's `device` field means: a failure that no dry run can predict.
 #[must_use]
 pub fn device_failed_rv(rv: u64) -> bool {
-    cakeys_names::DEVICE_FAILED_RV.into_iter().filter_map(p11_names::rv).any(|v| v == rv)
+    static VALUES: std::sync::LazyLock<Vec<u64>> =
+        std::sync::LazyLock::new(|| cakeys_names::DEVICE_FAILED_RV.into_iter().filter_map(p11_names::rv).collect());
+    VALUES.contains(&rv)
 }
 
 /// Returns the error for a module's refusal of a request. `msg` carries the failed call's return

@@ -3,10 +3,6 @@
 //! pinned anchors. It checks every signature over the bytes that the issuer signed. The `YubiKey`
 //! PIV attestation (ykcs11) and the TPM's EK certificate (tpm2-pkcs11) both use this module, and
 //! each of them decides what its chain must assert.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "a parser of X.509 DER: a certificate that does not parse is malformed, not a failed check"
-)]
 
 use crate::{Check, KmError, Reason, Result, id};
 use x509_cert::certificate::Certificate;
@@ -50,7 +46,7 @@ const UNDERSTOOD: [ObjectIdentifier; 5] = [
 ];
 
 /// A parsed certificate with its DER bytes.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Cert {
     der: Vec<u8>,
     parsed: Certificate,
@@ -62,6 +58,7 @@ impl Cert {
     /// # Errors
     ///
     /// Returns `Conflict` when `der` is not a certificate.
+    #[expect(clippy::disallowed_methods, reason = "DER certificate parser: invalid DER is malformed")]
     pub fn from_der(der: Vec<u8>) -> Result<Cert> {
         let parsed = Certificate::from_der(&der)
             .map_err(|e| KmError::Conflict(Reason::malformed(format!("parsing certificate: {e}"))))?;
@@ -86,6 +83,7 @@ impl Cert {
     /// bytes would come from `to_der()`. Those bytes equal the signed bytes only when the decoding
     /// lost nothing, and der 0.8 accepts an explicitly encoded DEFAULT value (a `version [0] v1`)
     /// that its encoder then omits.
+    #[expect(clippy::disallowed_methods, reason = "DER tbsCertificate slicer: invalid DER is malformed")]
     fn tbs(&self) -> Result<&[u8]> {
         // A Certificate is SEQUENCE { tbsCertificate, signatureAlgorithm, signature }, so the
         // `tbsCertificate` is the first TLV after the outer header, including its own header.
@@ -109,6 +107,7 @@ impl Cert {
     ///
     /// Returns `Conflict` when the SPKI cannot be encoded, and the `Unsupported` of
     /// [`id::spki_canonical`] for a key that cakeys does not hash.
+    #[expect(clippy::disallowed_methods, reason = "DER SPKI encoder: unencodable SPKI is malformed")]
     pub fn spki(&self) -> Result<Vec<u8>> {
         id::spki_canonical(
             &self
@@ -191,6 +190,7 @@ impl Cert {
     ///
     /// Returns `Conflict`, which names the certificate and `what`, when the extension does not
     /// decode.
+    #[expect(clippy::disallowed_methods, reason = "DER extension decoder: undecodable extension is malformed")]
     fn decoded<T>(&self, oid: &ObjectIdentifier, what: &str) -> Result<Option<T>>
     where
         T: for<'a> Decode<'a, Error = x509_cert::der::Error>,

@@ -158,22 +158,19 @@ mod tests {
     /// named after the layer's full name.
     #[test]
     fn a_hardware_layer_names_its_pair_by_its_profile_name() {
-        let dir = std::env::temp_dir().join(format!("caprobe-supports-pair-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let files = [
             ("hw.toml", "profile = \"acmehw/2\"\nmode = \"delta\"\n"),
             ("a.toml", "profile = \"acme/1+acmehw/2\"\nmode = \"observed\"\nadvertise = [\"CKM_AES_ECB\"]\n"),
             ("b.toml", "profile = \"acme/1+other\"\nmode = \"observed\"\nadvertise = [\"CKM_AES_CBC\"]\n"),
         ];
         for (name, text) in files {
-            std::fs::write(dir.join(name), text).unwrap();
+            std::fs::write(dir.path().join(name), text).unwrap();
         }
         // The binding layer comes from the process's set, which is activated here as
         // `main_from` activates it.
         crate::activate(&Config::default(), None, &mut cakeys_pkcs11::ops::Notes::default()).unwrap();
-        let set = Set::embedded().unwrap().with_dir(&dir);
-        std::fs::remove_dir_all(&dir).unwrap();
-        let set = set.unwrap();
+        let set = Set::embedded().unwrap().with_dir(dir.path()).unwrap();
         let layers = ["acmehw".to_owned()];
         let q =
             Query { ask: Ask::Name("CKM_AES_ECB"), profile: Some("acme"), token: None, layers: &layers, bits: None };

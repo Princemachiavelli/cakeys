@@ -1,9 +1,5 @@
 //! The creation and the destruction of objects, in an SO session when the module needs one.
 
-#[allow(
-    clippy::wildcard_imports,
-    reason = "the token/ split files work on the parent module's imports; `expect` is not fulfilled on a `use` item"
-)]
 use super::rv::refused_unless_device;
 use super::{
     Attribute, Binding, Checked, CkError, Create, Declared, Destroy, Generation, Half, KeyType, KmError, Locator,

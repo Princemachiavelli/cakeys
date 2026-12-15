@@ -100,7 +100,7 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
         }
         Class::SecretKey => {
             let label = commitment_label(t, lock);
-            let mut checked = 0;
+            let mut checked = false;
             for c in commits_of(t) {
                 let Some(want) = pinned(c.scheme()) else { continue };
                 let got = host_commit(c, &key.0, &c.input(&label, t.object.cfg()))
@@ -108,13 +108,13 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
                 if *want != got {
                     return Err(mismatch(c.scheme(), got));
                 }
-                checked += 1;
+                checked = true;
             }
             let commitments = lock
                 .objects
                 .get(t.object_name)
                 .map(|o| o.ids.keys().filter(|s| s.scheme().is_some_and(Scheme::is_commitment)).count());
-            if checked == 0 && commitments.unwrap_or_default() > 0 {
+            if !checked && commitments.unwrap_or_default() > 0 {
                 return Err(KmError::Unsupported(
                     format!("{t}: the lock pins the key by commitments this process does not compute").into(),
                 ));

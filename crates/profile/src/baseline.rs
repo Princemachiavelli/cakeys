@@ -32,7 +32,7 @@ pub struct ClassMembers {
 }
 
 /// One spec revision's members, keyed by name.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Baseline {
     /// The baseline's name, as profiles and queries cite it (e.g. "pkcs11-3.2").

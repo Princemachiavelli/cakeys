@@ -502,10 +502,12 @@ pub const REBIND_WRAPS: [MechanismType; 4] =
 /// Returns whether `rv` refuses a mechanism itself, or its parameters, rather than the key or
 /// the template: wrap-rebind then tries its next wrap.
 fn mechanism_refused(rv: u64) -> bool {
-    ["CKR_MECHANISM_INVALID", "CKR_MECHANISM_PARAM_INVALID", "CKR_FUNCTION_NOT_SUPPORTED"]
-        .into_iter()
-        .filter_map(p11_names::rv)
-        .any(|v| v == rv)
+    matches!(
+        rv,
+        cryptoki_sys::CKR_MECHANISM_INVALID
+            | cryptoki_sys::CKR_MECHANISM_PARAM_INVALID
+            | cryptoki_sys::CKR_FUNCTION_NOT_SUPPORTED
+    )
 }
 
 /// Returns the mechanism with which a commitment is computed, as a cryptoki value. It is the
