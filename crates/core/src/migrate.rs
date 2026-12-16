@@ -14,6 +14,39 @@ pub enum OaepHash {
     Sha1,
     /// SHA-256, with MGF1-SHA-256.
     Sha256,
+    /// SHA-384, with MGF1-SHA-384.
+    Sha384,
+    /// SHA-512, with MGF1-SHA-512.
+    Sha512,
+}
+
+impl OaepHash {
+    /// Every OAEP hash that cakeys knows, from weakest to strongest.
+    pub const ALL: [OaepHash; 4] = [OaepHash::Sha1, OaepHash::Sha256, OaepHash::Sha384, OaepHash::Sha512];
+
+    /// Preference order for sealed moves when both sides support more than one OAEP hash:
+    /// SHA-384 first (192-bit collision / CNSA margin while leaving 158 bytes of direct-OAEP room
+    /// on RSA-2048), then SHA-512, then SHA-256, then SHA-1 as the legacy fallback.
+    pub const PREFERRED: [OaepHash; 4] = [OaepHash::Sha384, OaepHash::Sha512, OaepHash::Sha256, OaepHash::Sha1];
+
+    /// The digest length of the hash in bytes (`hLen` in RFC 8017 §7.1.1).
+    #[must_use]
+    pub const fn digest_len(self) -> usize {
+        match self {
+            OaepHash::Sha1 => 20,
+            OaepHash::Sha256 => 32,
+            OaepHash::Sha384 => 48,
+            OaepHash::Sha512 => 64,
+        }
+    }
+
+    /// The largest secret key, in bytes, that direct RSA-OAEP with this hash carries under a
+    /// 2048-bit (256-byte) transport key (`256 - 2 × hLen - 2`, RFC 8017 §7.1.1). Larger transport
+    /// keys carry more, and no transport key is smaller.
+    #[must_use]
+    pub const fn direct_max_2048(self) -> u64 {
+        (256 - 2 * self.digest_len() - 2) as u64
+    }
 }
 
 /// How much of the material is exposed during a move (docs/CAMIGRATE.md D2), with the strongest
@@ -115,8 +148,12 @@ impl Method {
             Method::Public => "public",
             Method::RsaOaepAesKwp(OaepHash::Sha1) => "rsa-oaep-sha1+aes-kwp",
             Method::RsaOaepAesKwp(OaepHash::Sha256) => "rsa-oaep-sha256+aes-kwp",
+            Method::RsaOaepAesKwp(OaepHash::Sha384) => "rsa-oaep-sha384+aes-kwp",
+            Method::RsaOaepAesKwp(OaepHash::Sha512) => "rsa-oaep-sha512+aes-kwp",
             Method::RsaOaep(OaepHash::Sha1) => "rsa-oaep-sha1",
             Method::RsaOaep(OaepHash::Sha256) => "rsa-oaep-sha256",
+            Method::RsaOaep(OaepHash::Sha384) => "rsa-oaep-sha384",
+            Method::RsaOaep(OaepHash::Sha512) => "rsa-oaep-sha512",
             Method::HostPkcs8 => "host-pkcs8",
             Method::HostRaw => "host-raw",
             Method::Tpm2Ptool => "tpm2-ptool",
@@ -147,10 +184,14 @@ impl Method {
     }
 
     /// Every built-in method, for the name lookups and for the test that pins the names.
-    const BUILTIN: [Method; 16] = [
+    const BUILTIN: [Method; 20] = [
         Method::Public,
+        Method::RsaOaepAesKwp(OaepHash::Sha384),
+        Method::RsaOaepAesKwp(OaepHash::Sha512),
         Method::RsaOaepAesKwp(OaepHash::Sha256),
         Method::RsaOaepAesKwp(OaepHash::Sha1),
+        Method::RsaOaep(OaepHash::Sha384),
+        Method::RsaOaep(OaepHash::Sha512),
         Method::RsaOaep(OaepHash::Sha256),
         Method::RsaOaep(OaepHash::Sha1),
         Method::HostPkcs8,
@@ -184,8 +225,12 @@ mod tests {
             names,
             [
                 "public",
+                "rsa-oaep-sha384+aes-kwp",
+                "rsa-oaep-sha512+aes-kwp",
                 "rsa-oaep-sha256+aes-kwp",
                 "rsa-oaep-sha1+aes-kwp",
+                "rsa-oaep-sha384",
+                "rsa-oaep-sha512",
                 "rsa-oaep-sha256",
                 "rsa-oaep-sha1",
                 "host-pkcs8",
@@ -200,6 +245,11 @@ mod tests {
                 "sec1",
                 "raw",
             ]
+        );
+        assert_eq!(
+            OaepHash::ALL.map(OaepHash::direct_max_2048),
+            [214, 190, 158, 126],
+            "RFC 8017 §7.1.1 maximum direct payload under RSA-2048"
         );
         for m in &Method::BUILTIN {
             assert_eq!(Method::from_name(&m.name()).as_ref(), Some(m));

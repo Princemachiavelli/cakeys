@@ -433,7 +433,7 @@ fn an_ecdh_proof_falls_back_to_the_extractable_secret() {
     "#);
 }
 
-/// An OAEP proof tries the next hash (SHA-1, SHA-256, SHA-512) only when the token refuses a
+/// An OAEP proof tries the next hash (SHA-1, SHA-256, SHA-384, SHA-512) only when the token refuses a
 /// hash's parameters before the operation began (Cloud KMS binds each key to one hash \[run\]). A
 /// refused `C_DecryptInit` moves on to the next hash, here to the hashes that `SoftHSM` itself
 /// refuses, while a `C_Decrypt` that failed is never tried again (tpm2-pkcs11 leaves such an
@@ -453,12 +453,12 @@ fn an_oaep_proof_tries_the_next_hash_only_when_refused_before_it_began() {
     // proof's result, and the message names its call and return value.
     let refused = "rv = \"CKR_MECHANISM_PARAM_INVALID\"";
     let (exit, said, inits, _) = run("init", "r", &format!("[[rule]]\nfn = \"C_DecryptInit\"\n{refused}\n"));
-    assert_eq!((exit, inits), (16, 3), "{said}");
+    assert_eq!((exit, inits), (16, 4), "{said}");
     assert_said!(said, @"error: unavailable: C_Decrypt (proof of possession) on token 'ref': CKR_MECHANISM_PARAM_INVALID: Function::DecryptInit: PKCS11 error: Invalid parameters were supplied to the mechanism specified to the cryptographic operation.  Which parameter values are supported by a given mechanism can vary from token to token.");
     let (exit, said, inits, _) = run("mid", "r", "[[rule]]\nfn = \"C_Decrypt\"\nrv = \"CKR_DEVICE_ERROR\"\n");
     assert_eq!((exit, inits), (16, 1), "{said}");
     let (exit, said, _, unwraps) = run("unwrap", "u", &format!("[[rule]]\nfn = \"C_UnwrapKey\"\n{refused}\n"));
-    assert_eq!((exit, unwraps), (16, 3), "{said}");
+    assert_eq!((exit, unwraps), (16, 4), "{said}");
     assert_said!(said, @"error: unavailable: C_UnwrapKey (proof of possession) on token 'ref': CKR_MECHANISM_PARAM_INVALID: Function::UnwrapKey: PKCS11 error: Invalid parameters were supplied to the mechanism specified to the cryptographic operation.  Which parameter values are supported by a given mechanism can vary from token to token.");
     // An unwrap refused as read-only runs again from the first hash in a read-write session,
     // once: a refusal there too is the proof's result.

@@ -5,8 +5,9 @@ use cakeys_pkcs11::token::SessionObject;
 use cryptoki::mechanism::aead::GcmParams;
 
 use super::{
-    Attribute, Capability, Checked, CkError, Draft, KeyType, KmError, Kt, Made, Mechanism, OaepHash, ObjectClass,
-    ObjectHandle, RsaPadding, RvError, Session, ckr, evidence, moves, pop, refused, secret_template, token,
+    Attribute, Capability, Checked, CkError, Draft, KeyType, KmError, Kt, Locator, Made, Mechanism, OaepHash,
+    ObjectClass, ObjectHandle, RsaPadding, RvError, Session, ckr, evidence, moves, pop, refused, secret_template,
+    token,
 };
 
 /// Builds the unwrap template for an AES session key whose value is verified on the host via
@@ -33,15 +34,16 @@ fn unwrap_aes(
     unwraps: ObjectHandle,
     wrapped: &[u8],
 ) -> std::result::Result<(ObjectHandle, String), CkError> {
-    let label = made.scratch.label();
+    let (label, id) = made.scratch.next_label_id();
     let template = [
         Attribute::Token(true),
         Attribute::Label(label.as_bytes().to_vec()),
+        Attribute::Id(id.as_bytes().to_vec()),
         Attribute::Class(ObjectClass::SECRET_KEY),
         Attribute::KeyType(KeyType::AES),
     ];
     let h = made.session.unwrap_key(mech, unwraps, wrapped, &template)?;
-    made.scratch.track(&[h], &label);
+    made.scratch.track(&[h], &label, Some(&id));
     Ok((h, label))
 }
 
@@ -76,7 +78,7 @@ pub(super) fn probe_wrapping(
             rv => profile.refused(&mut made.undetermined, cap, rv, why),
         }
     };
-    for hash in [OaepHash::Sha1, OaepHash::Sha256] {
+    for hash in OaepHash::ALL {
         let (mech, name) = oaep_of(hash);
         // Wrapping is encryption, so the public half wraps and the private half unwraps.
         let wrapped = match session.wrap_key(&mech, wraps, aes) {
@@ -158,13 +160,16 @@ fn probe_unwrap_value_len(
     // The unwrapped key is a session key. SoftHSM refuses the template (CKR_ATTRIBUTE_READ_ONLY)
     // but keeps the token object that it started to create, without a label, so no cleanup can
     // find that object. A session object goes away with the session (caprobe's fault table).
-    let label = made.scratch.label();
-    let template = verified_aes_unwrap_template(Some(&label), &[Attribute::ValueLen(32.into())]);
+    let (label, id) = made.scratch.next_label_id();
+    let template = verified_aes_unwrap_template(
+        Some(&label),
+        &[Attribute::Id(id.as_bytes().to_vec()), Attribute::ValueLen(32.into())],
+    );
     let with_len = session.unwrap_key(&mech, unwraps, &wrapped, &template);
     let cap = Capability::UnwrapTemplate("CKA_VALUE_LEN".into());
     match with_len {
         Ok(h) => {
-            made.scratch.track(&[h], &label);
+            made.scratch.track(&[h], &label, Some(&id));
             let verified = if from_host {
                 match Checked::verified(moves::same_aes(made, h, host_value)) {
                     Ok(checked) => Some(Ok(checked)),
@@ -226,7 +231,7 @@ pub(super) fn probe_key_wraps(
         wraps.push(("CKM_AES_CBC_PAD", vec![KeyWrap::Aes(Mechanism::AesCbcPad([7; 16]))], kek, kek));
     }
     if cakeys_pkcs11::binding::HAS_KWP {
-        let hashes = [KeyWrap::RsaAes(OaepHash::Sha1), KeyWrap::RsaAes(OaepHash::Sha256)];
+        let hashes = OaepHash::ALL.map(KeyWrap::RsaAes);
         wraps.push(("CKM_RSA_AES_KEY_WRAP", hashes.into(), transport.0, transport.1));
     }
     let advertised = made.tok.advertised();
@@ -327,9 +332,57 @@ fn flags_wrap(infos: &std::collections::BTreeMap<String, cakeys_profile::Mechani
     infos.get(name).is_none_or(|i| ["wrap", "unwrap"].iter().all(|f| i.flags.iter().any(|g| g == f)))
 }
 
-/// The IV that the GCM wrap probe hands the module first, which a module that makes its own IV
+/// The IV that the GCM probes hand the module first, which a module that makes its own IV
 /// overwrites.
-const GCM_PROBE_IV: [u8; 12] = [0xA5; 12];
+pub(super) const GCM_PROBE_IV: [u8; 12] = [0xA5; 12];
+
+/// The outcome of a `CKM_AES_GCM` wrap or encrypt attempt that distinguishes caller-supplied IVs
+/// from HSM-generated IVs written into `pIv`.
+#[derive(Debug)]
+pub(super) struct GcmAttempt<T> {
+    pub(super) out: T,
+    /// The IV left in `pIv` after the call (either the caller's or the module's own).
+    pub(super) iv: [u8; 12],
+    /// True when the patterned IV was refused and the probe succeeded with a zeroed `pIv`.
+    pub(super) used_zero: bool,
+    /// Human-readable description of where the IV came from, for the profile note.
+    pub(super) source: String,
+}
+
+/// Runs a `CKM_AES_GCM` operation (`C_WrapKey` or `C_Encrypt`) first with [`GCM_PROBE_IV`] and,
+/// if that is refused, again with a zeroed 12-byte `pIv`. Returns the output, the IV left in
+/// `pIv`, whether zeros were required, and a description of where the IV came from.
+pub(super) fn try_gcm_iv<T>(
+    mut op: impl FnMut(&mut [u8; 12]) -> std::result::Result<T, CkError>,
+) -> std::result::Result<GcmAttempt<T>, (CkError, CkError)> {
+    let mut iv = GCM_PROBE_IV;
+    match op(&mut iv) {
+        Ok(out) if iv == GCM_PROBE_IV => {
+            Ok(GcmAttempt { out, iv, used_zero: false, source: "the module takes the caller's IV".to_owned() })
+        }
+        Ok(out) => {
+            Ok(GcmAttempt { out, iv, used_zero: false, source: "the module writes its own IV into pIv".to_owned() })
+        }
+        Err(patterned) => {
+            iv = [0; 12];
+            match op(&mut iv) {
+                Ok(out) if iv == [0; 12] => Ok(GcmAttempt {
+                    out,
+                    iv,
+                    used_zero: true,
+                    source: format!("the module takes only a zero IV (another: {})", ckr(&patterned)),
+                }),
+                Ok(out) => Ok(GcmAttempt {
+                    out,
+                    iv,
+                    used_zero: true,
+                    source: format!("the module writes its own IV into a zeroed pIv (another: {})", ckr(&patterned)),
+                }),
+                Err(zeroed) => Err((patterned, zeroed)),
+            }
+        }
+    }
+}
 
 /// Wraps the AES key `aes` under `kek` with `CKM_AES_GCM` and unwraps it again with the IV that
 /// the wrap left in `pIv`. The note `wrap.CKM_AES_GCM` says whether the round trip gave the same
@@ -341,35 +394,25 @@ const GCM_PROBE_IV: [u8; 12] = [0xA5; 12];
 fn probe_gcm_wrap(made: &mut Made, profile: &mut Draft, kek: ObjectHandle, aes: ObjectHandle) {
     let session = made.session;
     let key = "wrap.CKM_AES_GCM".to_owned();
-    let wrap = |iv: &mut [u8; 12]| match GcmParams::new(iv, &[], 128.into()) {
+    let attempt = match try_gcm_iv(|iv| match GcmParams::new(iv, &[], 128.into()) {
         Ok(gcm) => session.wrap_key(&Mechanism::AesGcm(gcm), kek, aes),
         Err(e) => Err(e),
-    };
-    let mut iv = GCM_PROBE_IV;
-    let (wrapped, source) = match wrap(&mut iv) {
-        Ok(w) if iv == GCM_PROBE_IV => (w, "the module takes the caller's IV".to_owned()),
-        Ok(w) => (w, "the module writes its own IV into pIv".to_owned()),
-        Err(patterned) => {
-            iv = [0; 12];
-            match wrap(&mut iv) {
-                Ok(w) if iv == [0; 12] => {
-                    (w, format!("the module takes only a zero IV (another: {})", ckr(&patterned)))
-                }
-                Ok(w) => (w, format!("the module writes its own IV into a zeroed pIv (another: {})", ckr(&patterned))),
-                Err(e) => {
-                    profile.note(
-                        key,
-                        format!("flagged to wrap, but C_WrapKey: {}; with a zero IV: {}", ckr(&patterned), ckr(&e)),
-                    );
-                    return;
-                }
-            }
+    }) {
+        Ok(a) => a,
+        Err((patterned, zeroed)) => {
+            profile.note(
+                key,
+                format!("flagged to wrap, but C_WrapKey: {}; with a zero IV: {}", ckr(&patterned), ckr(&zeroed)),
+            );
+            return;
         }
     };
+    let mut iv = attempt.iv;
     let unwrapped = match GcmParams::new(&mut iv, &[], 128.into()) {
-        Ok(gcm) => unwrap_aes(made, &Mechanism::AesGcm(gcm), kek, &wrapped),
+        Ok(gcm) => unwrap_aes(made, &Mechanism::AesGcm(gcm), kek, &attempt.out),
         Err(e) => Err(e),
     };
+    let source = attempt.source;
     let said = match unwrapped {
         Ok((h, _)) => match same_key(session, aes, h) {
             Some(true) => format!("round trip; {source}"),
@@ -385,22 +428,24 @@ fn probe_gcm_wrap(made: &mut Made, profile: &mut Draft, kek: ObjectHandle, aes: 
 /// [`probe_key_wraps`]. Returns `None`, and adds a line to the undetermined list, when the token
 /// does not make one.
 fn wrapping_kek(made: &mut Made) -> Option<ObjectHandle> {
-    let label = made.scratch.label();
+    let (label, id) = made.scratch.next_label_id();
     let template = vec![
         Attribute::Token(true),
         Attribute::Label(label.as_bytes().to_vec()),
+        Attribute::Id(id.as_bytes().to_vec()),
         Attribute::Class(ObjectClass::SECRET_KEY),
         Attribute::KeyType(KeyType::AES),
         Attribute::ValueLen(32.into()),
         Attribute::Wrap(true),
         Attribute::Unwrap(true),
     ];
-    let kek = secret_template(made.tok, Kt::Aes, &label, template)
+    let locator = Locator::Both { label: label.clone(), id: id.clone() };
+    let kek = secret_template(made.tok, Kt::Aes, &locator, template)
         .map_err(|e| refused(made.tok, &e))
         .and_then(|t| made.session.generate_key(&Mechanism::AesKeyGen, &t).map_err(|e| ckr(&e)));
     match kek {
         Ok(h) => {
-            made.scratch.track(&[h], &label);
+            made.scratch.track(&[h], &label, Some(&id));
             Some(h)
         }
         Err(e) => {
@@ -506,5 +551,49 @@ mod tests {
                 assert!(attrs.iter().any(|a| matches!(a, Attribute::Label(v) if v == l.as_bytes())), "{attrs:?}");
             }
         }
+    }
+
+    /// `try_gcm_iv` classifies all five outcomes: caller IV accepted unchanged, caller IV
+    /// overwritten by the module, patterned IV refused and zero IV accepted unchanged, patterned
+    /// IV refused and zeroed buffer filled by the module, and both refused.
+    #[test]
+    fn try_gcm_iv_classifies_caller_and_module_iv_behaviors() {
+        use cryptoki::context::Function;
+        let param_bad = || CkError::Pkcs11(RvError::MechanismParamInvalid, Function::EncryptInit);
+        let mech_bad = || CkError::Pkcs11(RvError::MechanismInvalid, Function::EncryptInit);
+
+        let a = try_gcm_iv(|iv| {
+            assert_eq!(*iv, GCM_PROBE_IV);
+            Ok(1u8)
+        })
+        .unwrap();
+        assert_eq!((a.out, a.iv, a.used_zero), (1, GCM_PROBE_IV, false));
+        assert_eq!(a.source, "the module takes the caller's IV");
+
+        let a = try_gcm_iv(|iv| {
+            *iv = [0x11; 12];
+            Ok(2u8)
+        })
+        .unwrap();
+        assert_eq!((a.out, a.iv, a.used_zero), (2, [0x11; 12], false));
+        assert_eq!(a.source, "the module writes its own IV into pIv");
+
+        let a = try_gcm_iv(|iv| if *iv == [0; 12] { Ok(3u8) } else { Err(param_bad()) }).unwrap();
+        assert_eq!((a.out, a.iv, a.used_zero), (3, [0; 12], true));
+        assert_eq!(a.source, "the module takes only a zero IV (another: CKR_MECHANISM_PARAM_INVALID)");
+
+        let a = try_gcm_iv(|iv| {
+            if *iv != [0; 12] {
+                return Err(param_bad());
+            }
+            *iv = [0x22; 12];
+            Ok(4u8)
+        })
+        .unwrap();
+        assert_eq!((a.out, a.iv, a.used_zero), (4, [0x22; 12], true));
+        assert_eq!(a.source, "the module writes its own IV into a zeroed pIv (another: CKR_MECHANISM_PARAM_INVALID)");
+
+        let (p, z) = try_gcm_iv::<u8>(|_| Err(mech_bad())).unwrap_err();
+        assert_eq!((ckr(&p), ckr(&z)), ("CKR_MECHANISM_INVALID".into(), "CKR_MECHANISM_INVALID".into()));
     }
 }

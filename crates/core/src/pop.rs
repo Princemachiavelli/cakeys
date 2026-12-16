@@ -219,9 +219,6 @@ pub enum RsaPadding {
     Pkcs1v15,
     /// OAEP with MGF1 of the same hash and an empty label (`CKM_RSA_PKCS_OAEP`).
     Oaep(OaepHash),
-    /// OAEP with SHA-512, which no transport uses. A proof and the probe use it for a key that is
-    /// bound to it (the 4096-bit SHA-512 OAEP keys of Cloud KMS).
-    OaepSha512,
 }
 
 /// Returns `msg` encrypted to the RSA public key in `spki` with `padding`.
@@ -242,7 +239,8 @@ pub fn rsa_encrypt(spki: &[u8], padding: RsaPadding, msg: &[u8]) -> Result<Vec<u
         RsaPadding::Pkcs1v15 => ("PKCS #1 v1.5", 11),
         RsaPadding::Oaep(OaepHash::Sha1) => ("OAEP-SHA-1", 2 * 20 + 2),
         RsaPadding::Oaep(OaepHash::Sha256) => ("OAEP-SHA-256", 2 * 32 + 2),
-        RsaPadding::OaepSha512 => ("OAEP-SHA-512", 2 * 64 + 2),
+        RsaPadding::Oaep(OaepHash::Sha384) => ("OAEP-SHA-384", 2 * 48 + 2),
+        RsaPadding::Oaep(OaepHash::Sha512) => ("OAEP-SHA-512", 2 * 64 + 2),
     };
     let room = k.saturating_sub(overhead);
     if msg.len() > room {
@@ -260,7 +258,8 @@ pub fn rsa_encrypt(spki: &[u8], padding: RsaPadding, msg: &[u8]) -> Result<Vec<u
         RsaPadding::Pkcs1v15 => key.encrypt(rng, rsa::Pkcs1v15Encrypt, msg),
         RsaPadding::Oaep(OaepHash::Sha1) => key.encrypt(rng, rsa::Oaep::<sha1::Sha1>::new(), msg),
         RsaPadding::Oaep(OaepHash::Sha256) => key.encrypt(rng, rsa::Oaep::<Sha256>::new(), msg),
-        RsaPadding::OaepSha512 => key.encrypt(rng, rsa::Oaep::<sha2::Sha512>::new(), msg),
+        RsaPadding::Oaep(OaepHash::Sha384) => key.encrypt(rng, rsa::Oaep::<sha2::Sha384>::new(), msg),
+        RsaPadding::Oaep(OaepHash::Sha512) => key.encrypt(rng, rsa::Oaep::<sha2::Sha512>::new(), msg),
     }
     .map_err(|e| KmError::Unavailable(format!("RSA encryption: {e}").into()))
 }
@@ -442,13 +441,16 @@ mod tests {
             matches!(&e, KmError::Unsupported(m) if m.contains("OAEP-SHA-256 carries at most 62 bytes in a 1024-bit modulus, not 78")),
             "{e}"
         );
-        let e = rsa_encrypt(spki, RsaPadding::OaepSha512, fresh.as_slice()).unwrap_err();
+        let e = rsa_encrypt(spki, RsaPadding::Oaep(OaepHash::Sha384), fresh.as_slice()).unwrap_err();
+        assert!(matches!(&e, KmError::Unsupported(m) if m.contains("OAEP-SHA-384 carries at most 30 bytes")), "{e}");
+        let e = rsa_encrypt(spki, RsaPadding::Oaep(OaepHash::Sha512), fresh.as_slice()).unwrap_err();
         assert!(matches!(&e, KmError::Unsupported(m) if m.contains("at most 0 bytes")), "{e}");
         // A message of exactly the maximum length is encrypted, and one byte more is refused.
         for (padding, room) in [
             (RsaPadding::Pkcs1v15, 117),
             (RsaPadding::Oaep(OaepHash::Sha1), 86),
             (RsaPadding::Oaep(OaepHash::Sha256), 62),
+            (RsaPadding::Oaep(OaepHash::Sha384), 30),
         ] {
             rsa_encrypt(spki, padding, &vec![1u8; room]).unwrap();
             let e = rsa_encrypt(spki, padding, &vec![1u8; room + 1]).unwrap_err();
@@ -520,7 +522,9 @@ mod tests {
             "v1.5 over SHA-512 is not over SHA-256"
         );
         // The unwrap challenge uses the OAEP hash to which the key is bound.
-        let ch = unwrap_challenge(spki, b"m", RsaPadding::OaepSha512).unwrap();
+        let ch = unwrap_challenge(spki, b"m", RsaPadding::Oaep(OaepHash::Sha384)).unwrap();
+        assert_eq!(private.decrypt(rsa::Oaep::<sha2::Sha384>::new(), &ch.wrapped).unwrap().len(), 32);
+        let ch = unwrap_challenge(spki, b"m", RsaPadding::Oaep(OaepHash::Sha512)).unwrap();
         assert_eq!(private.decrypt(rsa::Oaep::<sha2::Sha512>::new(), &ch.wrapped).unwrap().len(), 32);
     }
 }

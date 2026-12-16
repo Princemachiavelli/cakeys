@@ -58,7 +58,7 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
             }
         };
         made.scratch.handles.extend(public);
-        made.scratch.track(&[private], &key.label);
+        made.scratch.track(&[private], &key.label, None);
         record_generated(&key.kind, &key.on, rows.entry(key.kind.clone()).or_default());
         // A bound secret key: the probe tests its modes with the mechanisms that its binding
         // serves.
@@ -106,7 +106,7 @@ fn probe_unbound(made: &mut Made, profile: &mut Draft, ec: &GenerateRow, rsa: &G
         Ok((public, private)) => {
             // The keys are also tracked by label, so that the delete rows and the leftover check
             // count them.
-            made.scratch.track(&[private, public], "cakeys-probe-unbound");
+            made.scratch.track(&[private, public], "cakeys-probe-unbound", None);
             made.undetermined.push(format!(
                 "no {kt} row for what no binding covers: generated without a binding, so not purely \
                  purpose-bound, and which curve or size it made is unknown"

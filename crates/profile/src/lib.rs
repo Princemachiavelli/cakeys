@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn a_newer_cakeys_names_load_and_answer_nothing() {
         let rows = "[capabilities]\n\"wrap.rsa-oaep.SHA-1\" = { answer = \"yes\" }\n\"decrypt.rsa-oaep.SHA-256\" = { answer = \"no\" }\n\"unwrap.template.CKA_VALUE_LEN\" = { answer = \"yes\" }\n";
-        let newer = "\"wrap.rsa-oaep.SHA-384\" = { answer = \"yes\" }\n\"decrypt.rsa-oaep.SHA3-256\" = { answer = \"yes\" }\n\"unwrap.template.CKA_KEY_TYPE\" = { answer = \"no\" }\n\"prove.pop-later.CKK_EC.secp256r1\" = { answer = \"yes\" }\n";
+        let newer = "\"wrap.rsa-oaep.SHA3-384\" = { answer = \"yes\" }\n\"decrypt.rsa-oaep.SHA3-256\" = { answer = \"yes\" }\n\"unwrap.template.CKA_KEY_TYPE\" = { answer = \"no\" }\n\"prove.pop-later.CKK_EC.secp256r1\" = { answer = \"yes\" }\n";
         let head = "profile = \"m/1\"\nmode = \"observed\"\n";
         let known = Profile::from_toml(&format!("{head}{rows}")).unwrap();
         let both = Profile::from_toml(&format!("{head}{rows}{newer}")).unwrap();

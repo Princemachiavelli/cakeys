@@ -3,7 +3,8 @@
 //! yes or no, for each key type that it tried. A mechanism that the module does not list is not
 //! tried, so it is left to the `[untested]` table.
 
-use super::{Checked, Draft, Made, ck_said, evidence, read_value, refused, spec};
+use super::wraps::{GCM_PROBE_IV, try_gcm_iv};
+use super::{Checked, Draft, Made, ck_said, ckr, evidence, read_value, refused, spec, worst};
 use cakeys_core::config::{Object, ObjectCfg};
 use cakeys_core::id::{BlockCipher, Commit, HmacHash};
 use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
@@ -208,13 +209,13 @@ fn aes_modes<'a>(iv: [u8; 16]) -> Vec<(Variants<'a>, usize)> {
 /// on a 32-byte key, and Triple DES CBC and CBC with padding, each as a round trip on the token.
 /// A mode that the module refuses with a `CKR_*` value is a no, and a mode that the module does
 /// not list is not tried. The host then checks each mode on a key whose value it chose
-/// ([`crypt_row`]).
+/// ([`crypt_row`], [`probe_gcm_crypt`]). For `CKM_AES_GCM`, the probe tries a patterned caller IV
+/// first and falls back to a zeroed `pIv` for HSMs that generate their own IV, recording where the
+/// IV came from in the `crypt.CKM_AES_GCM` note.
 pub(super) fn probe_modes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     let iv16 = [7u8; 16];
     let iv8 = [7u8; 8];
-    let mut gcm_iv = [9u8; 12];
-    let gcm_host = HostMode::AesGcm { iv: gcm_iv, aad: GCM_AAD };
-    let mut modes: Vec<(Kt, u32, Variants, usize)> = aes_modes(iv16)
+    let modes: Vec<(Kt, u32, Variants, usize)> = aes_modes(iv16)
         .into_iter()
         .map(|(variants, len)| (Kt::Aes, 32, variants, len))
         .chain([
@@ -222,14 +223,12 @@ pub(super) fn probe_modes(made: &mut Made, profile: &mut Draft) -> Result<()> {
             (Kt::Des3, 24, fixed(Mechanism::Des3CbcPad(iv8), HostMode::Des3CbcPad(iv8)), 13),
         ])
         .collect();
-    if let Ok(gcm) = GcmParams::new(&mut gcm_iv, GCM_AAD, 128.into()) {
-        modes.push((Kt::Aes, 32, fixed(Mechanism::AesGcm(gcm), gcm_host), 21));
-    }
     let plain: Vec<u8> = (0u8..64).collect();
     for kt in [Kt::Aes, Kt::Des3] {
         let Some(bytes) = modes.iter().find(|m| m.0 == kt).map(|m| m.1) else { continue };
+        let wants_gcm = kt == Kt::Aes && made.tok.lists(MechanismType::AES_GCM);
         if !generated(profile, kt).contains(&bytes)
-            || !modes.iter().any(|m| m.0 == kt && made.tok.lists(m.2[0].0.mechanism_type()))
+            || (!wants_gcm && !modes.iter().any(|m| m.0 == kt && made.tok.lists(m.2[0].0.mechanism_type())))
         {
             continue;
         }
@@ -249,12 +248,15 @@ pub(super) fn probe_modes(made: &mut Made, profile: &mut Draft) -> Result<()> {
         let value = super::moves::secret_value(bytes);
         let usage = vec![Attribute::Encrypt(true), Attribute::Decrypt(true), Attribute::Sensitive(true)];
         let known = Object::parse(&object).and_then(|o| made.import_value(o, usage, &value)).ok();
+        let known_ref = known.map(|h| (h, value.as_slice()));
         for (_, _, variants, len) in modes.iter().filter(|m| m.0 == kt) {
             if !made.tok.lists(variants[0].0.mechanism_type()) {
                 continue;
             }
-            let known = known.map(|h| (h, value.as_slice()));
-            crypt_row(made, profile, (key, known), &KeyKind::from(kt.name()), bytes, variants, &plain[..*len]);
+            crypt_row(made, profile, (key, known_ref), &KeyKind::from(kt.name()), bytes, variants, &plain[..*len]);
+        }
+        if wants_gcm {
+            probe_gcm_crypt(made, profile, (key, known_ref), bytes, &plain[..21]);
         }
     }
     Ok(())
@@ -404,10 +406,103 @@ fn crypt_row(
     }
 }
 
+/// Probes `CKM_AES_GCM` encrypt/decrypt on `key` (and verifies against the host on `known`, if
+/// available). Like `probe_gcm_wrap`, tries a patterned IV first and falls back to a zeroed `pIv`
+/// for modules that generate their own IV, decrypts with whatever IV `C_Encrypt` left in `pIv`,
+/// and records the IV source in the `crypt.CKM_AES_GCM` note.
+fn probe_gcm_crypt(
+    made: &mut Made,
+    profile: &mut Draft,
+    (key, known): (ObjectHandle, Option<(ObjectHandle, &[u8])>),
+    bytes: u32,
+    plain: &[u8],
+) {
+    let cap = Capability::Crypt { mechanism: MechanismType::AES_GCM.to_string(), key_type: KeyKind::Aes, bytes };
+    let note_key = "crypt.CKM_AES_GCM".to_owned();
+    let session = made.session;
+    let attempt = match try_gcm_iv(|iv| match GcmParams::new(iv, GCM_AAD, 128.into()) {
+        Ok(gcm) => session.encrypt(&Mechanism::AesGcm(gcm), key, plain),
+        Err(e) => Err(e),
+    }) {
+        Ok(a) => a,
+        Err((patterned, zeroed)) => {
+            let rv = worst(&[token::rv_of(&patterned), token::rv_of(&zeroed)]);
+            let (p_name, z_name) = (ckr(&patterned), ckr(&zeroed));
+            let why = if p_name == z_name {
+                format!("C_Encrypt: {p_name}")
+            } else {
+                format!("C_Encrypt: {p_name}; with a zero IV: {z_name}")
+            };
+            profile.refused(&mut made.undetermined, cap, rv, why);
+            return;
+        }
+    };
+    if attempt.out == plain {
+        profile.note(note_key, format!("encrypts to plaintext; {}", attempt.source));
+        profile.wrong(cap, "the ciphertext is the plaintext".into());
+        return;
+    }
+    let mut dec_iv = attempt.iv;
+    let decrypted = match GcmParams::new(&mut dec_iv, GCM_AAD, 128.into()) {
+        Ok(gcm) => session.decrypt(&Mechanism::AesGcm(gcm), key, &attempt.out),
+        Err(e) => Err(e),
+    };
+    match decrypted {
+        Ok(back) if back == plain => {
+            profile.note(note_key, attempt.source);
+            match known.and_then(|k| host_gcm(session, k, attempt.used_zero, plain)) {
+                Some(Ok(checked)) => profile.yes(cap, checked, None),
+                Some(Err(why)) => profile.wrong(cap, why),
+                None => profile.yes(cap, Checked::unverified(), None),
+            }
+        }
+        Ok(_) => {
+            profile.note(
+                note_key,
+                format!("encrypts ({}), but decrypting does not give the plaintext back", attempt.source),
+            );
+            profile.wrong(cap, "decrypting does not give the plaintext back".into());
+        }
+        Err(e) => {
+            profile.note(note_key, format!("encrypts ({}), but C_Decrypt: {}", attempt.source, ckr(&e)));
+            profile.refused(&mut made.undetermined, cap, token::rv_of(&e), format!("C_Decrypt: {}", ckr(&e)));
+        }
+    }
+}
+
+/// Checks `CKM_AES_GCM` against the host on the imported key `h` with known value `value`:
+/// encrypts on the token using the IV form that worked (`used_zero`), computes the expected
+/// ciphertext + tag on the host with the IV left in `pIv`, and checks that the token decrypts a
+/// host-encrypted ciphertext under a known non-zero IV.
+fn host_gcm(
+    s: &Session,
+    (h, value): (ObjectHandle, &[u8]),
+    used_zero: bool,
+    plain: &[u8],
+) -> Option<std::result::Result<Checked, String>> {
+    let mut enc_iv = if used_zero { [0u8; 12] } else { GCM_PROBE_IV };
+    let got = {
+        let gcm = GcmParams::new(&mut enc_iv, GCM_AAD, 128.into()).ok()?;
+        s.encrypt(&Mechanism::AesGcm(gcm), h, plain).ok()?
+    };
+    let want = host_encrypt(HostMode::AesGcm { iv: enc_iv, aad: GCM_AAD }, value, plain)?;
+    let mut dec_iv = GCM_PROBE_IV;
+    let host_ct = host_encrypt(HostMode::AesGcm { iv: dec_iv, aad: GCM_AAD }, value, plain)?;
+    let back = {
+        let gcm = GcmParams::new(&mut dec_iv, GCM_AAD, 128.into()).ok()?;
+        s.decrypt(&Mechanism::AesGcm(gcm), h, &host_ct).ok()?
+    };
+    Some(match (Checked::same(&got, &want), back == plain) {
+        (Some(checked), true) => Ok(checked),
+        (None, _) => Err("a key imported from the host does not encrypt as the host does".into()),
+        (Some(_), false) => Err("a key imported from the host does not decrypt what the host encrypted".into()),
+    })
+}
+
 /// Probes the modes of a bound AES key (the key of a purpose-bound module, such as kmsp11). The
 /// function runs the same round trip as the unbound probe, on the key that the module generated
-/// for the binding, for each of CBC, CBC with padding and CTR that the binding serves. `bytes` is
-/// the key's length.
+/// for the binding, for each of CBC, CBC with padding, CTR and GCM that the binding serves.
+/// `bytes` is the key's length.
 pub(super) fn probe_bound_aes(
     made: &mut Made,
     profile: &mut Draft,
@@ -422,6 +517,9 @@ pub(super) fn probe_bound_aes(
         if serves.contains(&mt) && made.tok.lists(mt) {
             crypt_row(made, profile, (key, None), &KeyKind::Aes, bytes, variants, &plain[..*len]);
         }
+    }
+    if serves.contains(&MechanismType::AES_GCM) && made.tok.lists(MechanismType::AES_GCM) {
+        probe_gcm_crypt(made, profile, (key, None), bytes, &plain[..21]);
     }
 }
 

@@ -317,6 +317,15 @@ fn transcode_round_trips() {
 #[test]
 fn a_module_iv_replaces_a_zero_iv_and_refuses_another() {
     use std::ptr::null_mut as null;
+    unsafe extern "C" fn enc_init(_: CK_SESSION_HANDLE, mechanism: *mut CK_MECHANISM, _: CK_OBJECT_HANDLE) -> CK_RV {
+        // SAFETY: test-owned mechanism and GCM parameter buffer.
+        let iv = unsafe { gcm_params(mechanism) }.map(|(_, p)| {
+            // SAFETY: readable for `ulIvLen` bytes.
+            unsafe { std::slice::from_raw_parts(p.pIv, usize::try_from(p.ulIvLen).unwrap_or(0)) }.to_vec()
+        });
+        WRAP_IV.set(iv);
+        CKR_OK
+    }
     let mut m = module();
     m.C_WrapKey = Some(wrap);
     let shim = fake(&m, "[[rule]]\nfn = \"C_WrapKey\"\nmodule_iv = true\n", None);
@@ -360,6 +369,40 @@ fn a_module_iv_replaces_a_zero_iv_and_refuses_another() {
     let mut other = [0xa5; 12];
     let (rv, _) = wrap_with(cryptoki_sys::CKM_AES_KEY_WRAP, &mut other, blob.as_mut_ptr());
     assert_eq!((rv, other), ((CKR_OK, None), [0xa5; 12]));
+
+    // The same rule on `C_EncryptInit` rejects a non-zero IV and fills a zeroed `pIv` in place
+    // before invoking the real module.
+    let mut m_enc = module();
+    m_enc.C_EncryptInit = Some(enc_init);
+    let shim_enc = fake(&m_enc, "[[rule]]\nfn = \"C_EncryptInit\"\nmodule_iv = true\n", None);
+    let enc_with = |iv: &mut [u8; 12]| {
+        let mut params = CK_GCM_PARAMS {
+            pIv: iv.as_mut_ptr(),
+            ulIvLen: 12,
+            ulIvBits: 96,
+            pAAD: null(),
+            ulAADLen: 0,
+            ulTagBits: 128,
+        };
+        let mut mech = CK_MECHANISM {
+            mechanism: CKM_AES_GCM,
+            pParameter: (&raw mut params).cast(),
+            ulParameterLen: std::mem::size_of::<CK_GCM_PARAMS>() as CK_ULONG,
+        };
+        WRAP_IV.set(None);
+        let call = shim_enc.plan.count(Fn::C_EncryptInit);
+        // SAFETY: test-owned mechanism and live IV buffer.
+        let rv = unsafe { encrypt_init(&shim_enc, &call, CALLER, &raw mut mech, 5) }.unwrap();
+        (rv, WRAP_IV.take())
+    };
+    let mut zero = [0u8; 12];
+    let (ok, seen) = enc_with(&mut zero);
+    assert_eq!(ok, (CKR_OK, Some(1)));
+    assert_eq!(seen.as_deref(), Some(&zero[..]));
+    assert_ne!(zero, [0; 12]);
+    let mut nonzero = [0x99; 12];
+    assert_eq!(enc_with(&mut nonzero), ((CKR_MECHANISM_PARAM_INVALID, Some(1)), None));
+    assert_eq!(nonzero, [0x99; 12]);
 }
 
 /// `replay_output` returns what the function returned that many calls before. It does not do

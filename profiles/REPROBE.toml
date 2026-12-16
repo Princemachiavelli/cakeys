@@ -6,14 +6,39 @@
 [[reprobe]]
 path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml"
 since = "cdcd6cb"
-reason = "the AES wrap probes now try CKM_AES_GCM, which the module flags to wrap, and note where its IV comes from"
+reason = "the AES wrap and encrypt/decrypt probes now test CKM_AES_GCM caller vs HSM-generated IVs, and OAEP probes now include SHA-384 and SHA-512"
 
 [[reprobe]]
 path = "profiles/modules/aws-cloudhsm/5.18+hsm2m-non-fips.toml"
 since = "cdcd6cb"
-reason = "the AES wrap probes now try CKM_AES_GCM, which the module flags to wrap, and note where its IV comes from"
+reason = "the AES wrap and encrypt/decrypt probes now test CKM_AES_GCM caller vs HSM-generated IVs, and OAEP probes now include SHA-384 and SHA-512"
 
 [[reprobe]]
 path = "profiles/modules/kryoptic/1.5.4.toml"
 since = "cdcd6cb"
-reason = "the AES wrap probes now try CKM_AES_GCM and CKM_AES_CBC_PAD, which the module flags to wrap"
+reason = "the AES wrap and encrypt/decrypt probes now test CKM_AES_GCM IVs, and OAEP probes now include SHA-384 and SHA-512"
+
+[[reprobe]]
+path = "profiles/modules/optee-pkcs11/4.7.toml"
+since = "uncommitted"
+reason = "the AES encrypt/decrypt probe now notes CKM_AES_GCM IV handling, and OAEP probes now include SHA-384 and SHA-512"
+
+[[reprobe]]
+path = "profiles/modules/kmsp11/1.9+hsm-fips.toml"
+since = "uncommitted"
+reason = "the OAEP decryption probe now also tests SHA-384"
+
+[[reprobe]]
+path = "profiles/modules/kmsp11/1.9+hsm.toml"
+since = "uncommitted"
+reason = "the OAEP decryption probe now also tests SHA-384"
+
+[[reprobe]]
+path = "profiles/modules/tpm2-pkcs11/1.10+amd-ftpm.toml"
+since = "uncommitted"
+reason = "the OAEP decryption probe now also tests SHA-384"
+
+[[reprobe]]
+path = "profiles/modules/ykcs11/2.7.toml"
+since = "uncommitted"
+reason = "the OAEP decryption probe now also tests SHA-384"

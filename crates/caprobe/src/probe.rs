@@ -200,7 +200,7 @@ pub(crate) fn probe(tok: &Token, cfg: &TokenCfg, write: Option<u32>) -> Result<P
     let mut made = Made {
         tok,
         session: tok.raw(),
-        scratch: Scratch { target, handles: Vec::new(), labels: Vec::new(), n: 0 },
+        scratch: Scratch::new(target)?,
         ops: Ops::default(),
         undetermined,
         template_notes: BTreeMap::new(),
@@ -433,17 +433,16 @@ fn probe_secrets(made: &mut Made, profile: &mut Draft) -> Result<Option<ObjectHa
 }
 
 /// Returns `template`, the probe's template for generating a 32-byte secret key of the type
-/// `key_type` under `label`, as the provider adjusts a generation template
+/// `key_type` under `locator`, as the provider adjusts a generation template
 /// (`Provider::template`). The key is declared as keys.toml would declare such a key, so the probe
 /// measures what the verbs would send.
 ///
 /// # Errors
 ///
 /// Returns the provider's refusal.
-fn secret_template(tok: &Token, key_type: Kt, label: &str, template: Vec<Attribute>) -> Result<Vec<Attribute>> {
+fn secret_template(tok: &Token, key_type: Kt, locator: &Locator, template: Vec<Attribute>) -> Result<Vec<Attribute>> {
     let object = ObjectCfg { value_len: Some(32u32.into()), ..ObjectCfg::new(Class::SecretKey, Some(key_type)) };
-    let locator = Locator::Label(label.to_owned());
-    let declared = Declared { object: Object::parse(&object)?, spec: &spec(&[], &[]), locator: &locator };
+    let declared = Declared { object: Object::parse(&object)?, spec: &spec(&[], &[]), locator };
     tok.provider.adjusted(&Template::Generate(declared, Half::Key), template)
 }
 

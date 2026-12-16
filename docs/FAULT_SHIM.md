@@ -248,10 +248,10 @@ replay_output = 1
 fn = "C_WrapKey"
 transcode = true
 
-# A module that makes the IV of a GCM wrap, as an HSM that expects a zeroed pIv and fills it
-# does: a pIv that is not zeros is refused (CKR_MECHANISM_PARAM_INVALID); a zero one is replaced
-# by the module's IV for the call, which the shim then writes into the caller's pIv. Calls with
-# another mechanism pass unchanged.
+# A module that makes the IV of a GCM wrap or encrypt (`C_WrapKey` or `C_EncryptInit`), as an HSM
+# that expects a zeroed pIv and fills it does: a pIv that is not zeros is refused
+# (CKR_MECHANISM_PARAM_INVALID); a zero one is replaced by the module's IV for the call, which the
+# shim writes into the caller's pIv. Calls with another mechanism pass unchanged.
 [[rule]]
 fn = "C_WrapKey"
 mechanism = "CKM_AES_GCM"
