@@ -230,12 +230,7 @@ fn seal_auth(pin: &[u8], salt: &str) -> Zeroizing<Vec<u8>> {
 /// because of a wrong PIN). Returns `Conflict` when the unsealed payload is not 32 bytes of hex
 /// text.
 #[expect(clippy::disallowed_methods, reason = "unsealed wrapping key parser: invalid hex or length is malformed")]
-fn wrapping_key(
-    ctx: &mut Context,
-    store: &Store,
-    pin: &[u8],
-    auth: AuthSession,
-) -> Result<Zeroizing<Vec<u8>>> {
+fn wrapping_key(ctx: &mut Context, store: &Store, pin: &[u8], auth: AuthSession) -> Result<Zeroizing<Vec<u8>>> {
     let session = auth;
     let auth = Auth::try_from(seal_auth(pin, &store.seal.auth_salt).as_slice())
         .map_err(|e| KmError::Unavailable(format!("seal auth: {e}").into()))?;

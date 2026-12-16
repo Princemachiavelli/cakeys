@@ -21,9 +21,7 @@ mod trust;
 
 use bundle::Bundle;
 use cakeys_cli_common::{Opener, Ran, print, read_lock};
-use cakeys_core::config::{
-    ALLOW_NIX_STORE_KEYS, Config, KeyOrigin, Lock, in_nix_build, save_lock, write_whole,
-};
+use cakeys_core::config::{ALLOW_NIX_STORE_KEYS, Config, KeyOrigin, Lock, in_nix_build, save_lock, write_whole};
 use cakeys_core::migrate::{Exposure, Method};
 use cakeys_core::types::ObjectClass as Class;
 use cakeys_core::{Check, KmError};
@@ -283,10 +281,10 @@ impl Run<'_> {
         }
         // A real export prints no plan, so it refuses --json.
         if json {
-            return Err(
-                KmError::Validation("--json is the plan's form: a real export writes the bundle or the key file".into())
-                    .into(),
-            );
+            return Err(KmError::Validation(
+                "--json is the plan's form: a real export writes the bundle or the key file".into(),
+            )
+            .into());
         }
         match &bundle {
             Ok(_) => {
@@ -980,7 +978,9 @@ impl Run<'_> {
     ) -> anyhow::Result<Option<std::result::Result<BoundTransport, String>>> {
         let (cfg, lock) = (&self.opener.cfg, &self.lock);
         Ok(match dest {
-            tokens::Dest::Token(name) => Some(trust::planned(BoundTransport::from_lock(cfg, lock, name, transport_spec))?),
+            tokens::Dest::Token(name) => {
+                Some(trust::planned(BoundTransport::from_lock(cfg, lock, name, transport_spec))?)
+            }
             tokens::Dest::Bundle(bundle) => Some(trust::planned(bundle.bound(cfg, lock, transport_spec))?),
             tokens::Dest::File(_) => None,
         })

@@ -178,7 +178,8 @@ fn unsupported(ctx: &ImportCtx<'_>) -> KmError {
         None => ctx.object.class.to_string(),
     };
     KmError::Unsupported(
-        format!("tpm2_ptool imports EC and RSA private keys and HMAC keys, not a {what} on '{}'", ctx.token_name).into(),
+        format!("tpm2_ptool imports EC and RSA private keys and HMAC keys, not a {what} on '{}'", ctx.token_name)
+            .into(),
     )
 }
 

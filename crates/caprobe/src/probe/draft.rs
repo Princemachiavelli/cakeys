@@ -103,7 +103,8 @@ impl Draft {
     /// Records a no reported by the module without a `CKR_*` refusal (for example, when the
     /// module itself reports non-sealed attributes on a derived secret).
     pub(super) fn module_no(&mut self, c: Capability, evidence: String) {
-        self.out.set(c, Row { answer: Answer::No, by: Some(By::Module), rv: None, evidence: Some(evidence), via: None });
+        self.out
+            .set(c, Row { answer: Answer::No, by: Some(By::Module), rv: None, evidence: Some(evidence), via: None });
     }
 
     /// Records that the input for `c` failed with the return value `rv`, and `evidence`

@@ -202,10 +202,7 @@ impl Bundle {
             let class_fits = matches!(
                 (&method, class),
                 (Method::Public, ObjectClass::Certificate | ObjectClass::PublicKey | ObjectClass::Data)
-                    | (
-                        Method::RsaOaep(_) | Method::RsaOaepAesKwp(_),
-                        ObjectClass::PrivateKey | ObjectClass::SecretKey,
-                    )
+                    | (Method::RsaOaep(_) | Method::RsaOaepAesKwp(_), ObjectClass::PrivateKey | ObjectClass::SecretKey)
             );
             if !class_fits {
                 return Err(invalid(format!("method {} does not carry a {class}", e.method)));

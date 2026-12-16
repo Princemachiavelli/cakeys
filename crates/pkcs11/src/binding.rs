@@ -96,11 +96,8 @@ pub fn rsa_aes_key_wrap<'a>(oaep: &'a PkcsOaepParams<'a>) -> Option<Mechanism<'a
 /// The parse error of [`cakeys_profile::Set::embedded`] for the committed rows. An embedded
 /// profile that no longer parses is a bug in the commit, and not a condition at run time.
 pub fn layer() -> Result<Profile, String> {
-    let mut p = if patched() {
-        Profile::from_toml(PATCHED)?
-    } else {
-        cakeys_profile::Set::active()?.find(NAME).cloned()?
-    };
+    let mut p =
+        if patched() { Profile::from_toml(PATCHED)? } else { cakeys_profile::Set::active()?.find(NAME).cloned()? };
     if !HAS_KWP {
         for m in ["CKM_AES_KEY_WRAP_KWP", "CKM_RSA_AES_KEY_WRAP"] {
             p.subtract.mechanisms.insert(m.to_owned());

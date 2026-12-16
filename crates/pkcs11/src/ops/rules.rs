@@ -10,8 +10,8 @@
 
 use super::{
     Class, KeyOrigin, KmError, Lock, MechanismType, Mode, Needs, Provider, Reason, Result, Target, Token, Topic,
-    check_attestation, check_capabilities, check_imported_attestation, creates, ecdh_seals, needs,
-    own_generation, pinned, plan_mode, plan_templates,
+    check_attestation, check_capabilities, check_imported_attestation, creates, ecdh_seals, needs, own_generation,
+    pinned, plan_mode, plan_templates,
 };
 use crate::resolution::Resolved as Profiles;
 use cakeys_core::config::ObjectCfg;

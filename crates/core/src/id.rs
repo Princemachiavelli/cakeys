@@ -14,9 +14,7 @@ mod spki;
 
 pub use commit::{BlockCipher, Commit, HmacHash};
 pub(crate) use spki::CURVES_WITHOUT_CRATE;
-pub use spki::{
-    Curve, KeyAlg, cert_spki, modulus_bits, rsa_of_spki, rsa_spki, spki_canonical, spki_fits,
-};
+pub use spki::{Curve, KeyAlg, cert_spki, modulus_bits, rsa_of_spki, rsa_spki, spki_canonical, spki_fits};
 
 /// Returns the SRI digest of `bytes`: the SHA-256 of `bytes`, in the form `sha256-<base64>`. A Nix
 /// `outputHash` accepts this form as it is, but no code depends on that.

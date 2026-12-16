@@ -23,8 +23,7 @@ use std::str::FromStr;
 /// Applies a resolved stack's mechanism subtractions and additions to `mechanisms`.
 fn stack_mechanisms(stack: &Resolved, mechanisms: &[String]) -> BTreeSet<String> {
     let subtracted = stack.subtracted_mechanisms();
-    let mut out: BTreeSet<String> =
-        mechanisms.iter().filter(|m| !subtracted.contains(m.as_str())).cloned().collect();
+    let mut out: BTreeSet<String> = mechanisms.iter().filter(|m| !subtracted.contains(m.as_str())).cloned().collect();
     out.extend(stack.added_mechanisms().into_iter().filter(|m| !subtracted.contains(m)).map(str::to_owned));
     out
 }
@@ -53,12 +52,7 @@ pub(crate) fn side(tok: &Token) -> Result<Side> {
 /// the observation records no provider, no module or no token, or a provider that this build does
 /// not link.
 #[must_use]
-fn side_from_lock(
-    token: &str,
-    observed: &Observation,
-    registry: &Registry,
-    notes: &mut Notes,
-) -> Option<Result<Side>> {
+fn side_from_lock(token: &str, observed: &Observation, registry: &Registry, notes: &mut Notes) -> Option<Result<Side>> {
     let provider = observed.provider.clone()?;
     // The lock records the module and the token that the observation ran against. Resolve the
     // profiles for exactly that module and token (including the forwarder and the binding

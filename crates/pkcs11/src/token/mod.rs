@@ -45,8 +45,8 @@ mod uri;
 
 pub use generate::{CreateNote, PUBLIC_MADE_PRIVATE, with_public_default_dropped};
 pub use host::accepts_public_keys;
-pub(crate) use identity::{REBIND_WRAPS, commit_mechanisms};
 pub use identity::commit_mechanism;
+pub(crate) use identity::{REBIND_WRAPS, commit_mechanisms};
 pub use library::unpadded;
 use library::{Library, Logins, library, module_info};
 pub use login::has_admin;
@@ -58,11 +58,11 @@ pub use possession::{
     proof_refusal, show, template_refusal,
 };
 pub use public::{public_key_attrs, public_object_attrs};
-pub(crate) use rv::{device_failed, refused_unless_device};
 pub use rv::{SO_LOGIN, device_failed_rv, read_attribute, rv_is, rv_name, rv_of, rv_value, rv_value_name};
 use rv::{ck, if_readable};
-use types::managed_class;
+pub(crate) use rv::{device_failed, refused_unless_device};
 pub(crate) use types::hmac_key_gen;
+use types::managed_class;
 pub use types::{class_of, key_type_of, secret_key_gen};
 use uri::pct_all;
 pub use uri::{PinRef, PinText, certificate_pem, locator_attrs, pin_ref, provider_pem, with_query};

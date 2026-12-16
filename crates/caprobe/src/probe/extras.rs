@@ -173,9 +173,14 @@ fn probe_attributes(made: &mut Made, profile: &mut Draft) {
         &mut made.undetermined,
     );
     drop(key);
-    // `CKA_ALLOWED_MECHANISMS`: the probe checks whether the module accepts the attribute,
-    // returns it when it is read back, and enforces it.
-    let cap = Capability::Attr { read: false, attr: "CKA_ALLOWED_MECHANISMS".into(), key_type: aes };
+    probe_allowed_mechanisms(made, profile);
+}
+
+/// Checks whether the module accepts `CKA_ALLOWED_MECHANISMS`, reads it back, and enforces it
+/// (`via = "enforced"` when it refuses a mechanism outside the list).
+fn probe_allowed_mechanisms(made: &mut Made, profile: &mut Draft) {
+    let s = made.session;
+    let cap = Capability::Attr { read: false, attr: "CKA_ALLOWED_MECHANISMS".into(), key_type: KeyKind::Aes };
     let allowed = [Attribute::Encrypt(true), Attribute::AllowedMechanisms(vec![MechanismType::AES_ECB])];
     match s.generate_key(
         &Mechanism::AesKeyGen,
@@ -184,8 +189,10 @@ fn probe_attributes(made: &mut Made, profile: &mut Draft) {
         Err(e) => profile.refused(&mut made.undetermined, cap, token::rv_of(&e), ckr(&e)),
         Ok(h) => {
             let h = SessionObject::new(s, h);
-            let back =
-                s.get_attributes(h.handle(), &[AttributeType::AllowedMechanisms]).ok().and_then(|v| v.into_iter().next());
+            let back = s
+                .get_attributes(h.handle(), &[AttributeType::AllowedMechanisms])
+                .ok()
+                .and_then(|v| v.into_iter().next());
             let want = Some(Attribute::AllowedMechanisms(vec![MechanismType::AES_ECB]));
             if let Some(same) = Checked::same(&back, &want) {
                 // If the module enforces the list, it must refuse CBC with a module refusal, not a

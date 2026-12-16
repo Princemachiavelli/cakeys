@@ -146,7 +146,9 @@ fn material(t: &Target, bytes: &[u8]) -> Result<(Ids, Option<Zeroizing<Vec<u8>>>
             ids.insert(Scheme::Rfc7093m4.into(), id::sri(&spki));
             Ok((ids, None))
         }
-        Class::Data | Class::SecretKey => Err(KmError::Unsupported(format!("a {class} object has no file form").into())),
+        Class::Data | Class::SecretKey => {
+            Err(KmError::Unsupported(format!("a {class} object has no file form").into()))
+        }
     }
 }
 

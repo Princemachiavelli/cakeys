@@ -62,7 +62,8 @@ pub(super) fn endorsement_key(ctx: &mut Context, ek_spki: &[u8]) -> Result<KeyHa
     use rsa::traits::PublicKeyParts as _;
     let alg = match id::KeyAlg::of_spki(ek_spki) {
         Ok(id::KeyAlg::Rsa)
-            if id::rsa_of_spki(ek_spki).is_ok_and(|k| id::modulus_bits(&k.n().to_be_bytes_trimmed_vartime()) == 2048) =>
+            if id::rsa_of_spki(ek_spki)
+                .is_ok_and(|k| id::modulus_bits(&k.n().to_be_bytes_trimmed_vartime()) == 2048) =>
         {
             AsymmetricAlgorithmSelection::Rsa(RsaKeyBits::Rsa2048)
         }

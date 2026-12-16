@@ -107,8 +107,7 @@ pub(crate) fn parse_output(bytes: &[u8]) -> Result<Output> {
     if bytes.len() < 2 {
         return Err(bad("is empty"));
     }
-    let (attest_bytes, rest) =
-        verify::tpm2b_split(bytes).ok_or_else(|| bad("is cut short in the attestation"))?;
+    let (attest_bytes, rest) = verify::tpm2b_split(bytes).ok_or_else(|| bad("is cut short in the attestation"))?;
     // `Attest` checks the TPM2_GENERATED magic. Neither parser rejects trailing bytes, so each
     // structure must marshal back to exactly the bytes that it was read from.
     let attest = Attest::unmarshall(attest_bytes).map_err(|e| bad(&format!("has no attestation: {e}")))?;

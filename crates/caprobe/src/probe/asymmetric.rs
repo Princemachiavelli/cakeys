@@ -216,13 +216,7 @@ fn create_curves(
 /// Records a generation mechanism that the module does not list but for which the provider has
 /// a stand-in (`ran`). The mechanism goes into `add` when a curve generated through the stand-in,
 /// and it gets a note in both cases.
-fn record_stand_in(
-    profile: &mut Draft,
-    stood_in: bool,
-    keygen: MechanismType,
-    ran: MechanismType,
-    row: &GenerateRow,
-) {
+fn record_stand_in(profile: &mut Draft, stood_in: bool, keygen: MechanismType, ran: MechanismType, row: &GenerateRow) {
     if !stood_in {
         return;
     }
@@ -586,12 +580,7 @@ enum SealedPath {
 /// possession. When the derivation succeeds, `template` becomes the template that the module
 /// accepted. When the secret reports other attributes than the ones asked for, they become a
 /// note (AWS `CloudHSM`: sensitive, but extractable \[run\]).
-fn try_sealed(
-    made: &Made,
-    profile: &mut Draft,
-    d: &Derivation,
-    template: &mut Vec<Attribute>,
-) -> SealedPath {
+fn try_sealed(made: &Made, profile: &mut Draft, d: &Derivation, template: &mut Vec<Attribute>) -> SealedPath {
     let s = made.session;
     let token::Derived { handle: h, template: used, fallback } =
         match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
@@ -712,13 +701,7 @@ fn destroy_derived(session: &Session, h: ObjectHandle, path: &str, on: &str, pro
 /// `resolve`) prove possession, and verifies the derived secret on the host. It also records what
 /// the key that derived reports about itself, because a spec that asks for `CKA_DERIVE = true` is
 /// checked against the reported attribute and not against what the key does.
-fn derived_once(
-    made: &mut Made,
-    profile: &mut Draft,
-    d: &Derivation,
-    template: &[Attribute],
-    used_sealed: bool,
-) {
+fn derived_once(made: &mut Made, profile: &mut Draft, d: &Derivation, template: &[Attribute], used_sealed: bool) {
     let cap = Capability::DeriveReadOnly;
     match made.tok.probe_ro_session().map(|ro| (ro.derive_key(&d.mech, d.private, template), ro)) {
         Ok((Ok(h), ro)) => {
@@ -896,7 +879,11 @@ fn rsa_decrypt_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandle, 
         match rsa_decrypt_once(made, private, spki, &Mechanism::RsaPkcs, RsaPadding::Pkcs1v15) {
             DecryptOutcome::Ok(_) => made.record(MechanismType::RSA_PKCS, &format!("{on} decrypt"), Ok(())),
             DecryptOutcome::WrongPlaintext => {
-                made.record(MechanismType::RSA_PKCS, &format!("{on} decrypt"), Err("decrypts to something else".into()));
+                made.record(
+                    MechanismType::RSA_PKCS,
+                    &format!("{on} decrypt"),
+                    Err("decrypts to something else".into()),
+                );
             }
             DecryptOutcome::Module(e) => made.record(MechanismType::RSA_PKCS, &format!("{on} decrypt"), Err(e)),
             DecryptOutcome::HostSetup(e) => {

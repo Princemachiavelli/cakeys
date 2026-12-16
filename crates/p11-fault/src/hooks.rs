@@ -110,7 +110,9 @@ pub(crate) unsafe fn find_objects(
                             let other = named(shim, session, by, class_of(shim, session, h))?.first().copied();
                             let other = other.ok_or_else(|| {
                                 let by = String::from_utf8_lossy(by);
-                                Fatal(format!("replace_label: no object labelled {by} of the class of the one replaced"))
+                                Fatal(format!(
+                                    "replace_label: no object labelled {by} of the class of the one replaced"
+                                ))
                             })?;
                             // The replacement is found once per search, as an added object is.
                             if found.contains(&other) || earlier.contains(&other) {

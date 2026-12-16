@@ -567,16 +567,18 @@ fn create(
                 None => b.wrapped_kek().map_err(|e| KmError::Validation(e.into()))?.unwrap_or_default(),
             };
             if let Some(kwp) = rfc5649(to) {
-                UnwrapPlan::Composed { hash: *hash, kwp, kek_blob, kek_template: to.session_template(SessionKey::ImportKek)? }
+                UnwrapPlan::Composed {
+                    hash: *hash,
+                    kwp,
+                    kek_blob,
+                    kek_template: to.session_template(SessionKey::ImportKek)?,
+                }
             } else if rsa_aes_key_wrap(to) {
                 UnwrapPlan::RsaAes { hash: *hash, joined: [kek_blob, key.clone()].concat() }
             } else {
                 return Err(to.unsupported_for(
                     Topic::Mechanism,
-                    format!(
-                        "'{}' offers no RFC 5649 key wrap, nor CKM_RSA_AES_KEY_WRAP, this build can name",
-                        to.name
-                    ),
+                    format!("'{}' offers no RFC 5649 key wrap, nor CKM_RSA_AES_KEY_WRAP, this build can name", to.name),
                 ));
             }
         }

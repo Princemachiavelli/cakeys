@@ -179,7 +179,11 @@ pub(crate) fn material_of(public: &Public) -> Result<Material> {
                 let pad = coord_len.checked_sub(coord.len()).ok_or_else(|| {
                     KmError::Conflict(Reason::check(
                         Check::PublicKeyType,
-                        format!("TPM {} coordinate is {} bytes; expected at most {coord_len}", curve.display(), coord.len()),
+                        format!(
+                            "TPM {} coordinate is {} bytes; expected at most {coord_len}",
+                            curve.display(),
+                            coord.len()
+                        ),
                     ))
                 })?;
                 slot[pad..].copy_from_slice(coord);
@@ -211,8 +215,8 @@ pub(crate) fn material_of(public: &Public) -> Result<Material> {
 /// `Unsupported` for a `nameAlg` that is not SHA-256, SHA-384 or SHA-512.
 #[expect(clippy::disallowed_methods, reason = "TPM2B_PUBLIC framing parser: truncated blobs are malformed")]
 pub(crate) fn recompute_name(pub_blob: &[u8]) -> Result<Vec<u8>> {
-    let (body, _) =
-        tpm2b_split(pub_blob).ok_or_else(|| KmError::Conflict(Reason::malformed("the TPM public blob is truncated")))?;
+    let (body, _) = tpm2b_split(pub_blob)
+        .ok_or_else(|| KmError::Conflict(Reason::malformed("the TPM public blob is truncated")))?;
     tpmt_name(body)
 }
 

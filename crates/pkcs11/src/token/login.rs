@@ -128,13 +128,15 @@ impl Token {
         }
         let back = match self.pin.as_deref() {
             None => Err(KmError::Unavailable("no user PIN to log back in with".into())),
-            Some(pin) => match self.session.login(UserType::User, Some(&AuthPin::new(Box::<str>::from(pin.as_str())))) {
-                Ok(()) | Err(CkError::Pkcs11(RvError::UserAlreadyLoggedIn, _)) => {
-                    logged_in_as(&self.session, UserType::User, &self.name)
+            Some(pin) => {
+                match self.session.login(UserType::User, Some(&AuthPin::new(Box::<str>::from(pin.as_str())))) {
+                    Ok(()) | Err(CkError::Pkcs11(RvError::UserAlreadyLoggedIn, _)) => {
+                        logged_in_as(&self.session, UserType::User, &self.name)
+                    }
+                    Err(e) => Err(KmError::Unavailable(format!("C_Login (back to the user): {}", rv_name(&e)).into())
+                        .with_rv(rv_of(&e))),
                 }
-                Err(e) => Err(KmError::Unavailable(format!("C_Login (back to the user): {}", rv_name(&e)).into())
-                    .with_rv(rv_of(&e))),
-            },
+            }
         };
         so_outcome(what, &self.name, out, back)
     }
