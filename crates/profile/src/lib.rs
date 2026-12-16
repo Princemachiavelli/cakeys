@@ -686,4 +686,48 @@ mod tests {
         assert_eq!(set.module_families("PKCS#11 Kit"), Vec::<&str>::new());
         assert_eq!(set.module_families("Nobody"), Vec::<&str>::new());
     }
+
+    /// `family_read_write_reads` inspects only observed profiles of the named family: it returns
+    /// their shared flag, `Ok(false)` when no observed profile of the family exists, and an error
+    /// when two observed profiles of the family disagree.
+    #[test]
+    fn family_read_write_reads_requires_agreement_across_observed_profiles() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("all-true-1.toml"),
+            "profile = \"rw/1\"\nmode = \"observed\"\nread-write-reads = true\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("all-true-2.toml"),
+            "profile = \"rw/2\"\nmode = \"observed\"\nread-write-reads = true\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("delta.toml"),
+            "profile = \"rw/layer\"\nmode = \"delta\"\nread-write-reads = false\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("all-false.toml"),
+            "profile = \"ro/1\"\nmode = \"observed\"\nread-write-reads = false\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("split-1.toml"),
+            "profile = \"split/1\"\nmode = \"observed\"\nread-write-reads = true\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("split-2.toml"),
+            "profile = \"split/2\"\nmode = \"observed\"\nread-write-reads = false\n",
+        )
+        .unwrap();
+        let set = Set::embedded().unwrap().with_dir(dir.path()).unwrap();
+        assert_eq!(set.family_read_write_reads("rw"), Ok(true));
+        assert_eq!(set.family_read_write_reads("ro"), Ok(false));
+        assert_eq!(set.family_read_write_reads("absent"), Ok(false));
+        let e = set.family_read_write_reads("split").unwrap_err();
+        assert!(e.contains("disagree on read-write-reads"), "{e}");
+    }
 }

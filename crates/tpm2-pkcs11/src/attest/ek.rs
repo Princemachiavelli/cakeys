@@ -86,7 +86,6 @@ pub(crate) fn trusted(token: &str, opts: &Tpm2Options, time: ChainTime, esys: &m
 fn from_nv(leaf: &Cert, anchors: &[Cert], time: ChainTime) -> Result<Option<Trusted>> {
     match verify(leaf, anchors, &[], time) {
         Ok(t) => Ok(Some(t)),
-        Err(_) if matches!(time, ChainTime::Unchecked) => Ok(None),
         Err(e) => match verify(leaf, anchors, &[], ChainTime::Unchecked) {
             Ok(_) => Err(e),
             Err(_) => Ok(None),

@@ -104,7 +104,7 @@ pub(crate) struct Output {
 )]
 pub(crate) fn parse_output(bytes: &[u8]) -> Result<Output> {
     let bad = |why: &str| KmError::Conflict(Reason::malformed(format!("the module's certify output {why}")));
-    if bytes.len() < 2 {
+    if bytes.is_empty() {
         return Err(bad("is empty"));
     }
     let (attest_bytes, rest) = verify::tpm2b_split(bytes).ok_or_else(|| bad("is cut short in the attestation"))?;
@@ -170,7 +170,7 @@ pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<verify:
 
     let (signer, raw) = if let Some(label) = &opts.ak_label {
         let (ak, ak_spki) = token_ak(ctx, label)?;
-        let raw = sign(ctx, CKM_TPM2_CERTIFY_OBJECT, &Signer(ak.handle()), &nonce)?;
+        let raw = sign(ctx, CKM_TPM2_CERTIFY_OBJECT, "CKM_TPM2_CERTIFY_OBJECT", &Signer(ak.handle()), &nonce)?;
         (Statement { spki: ak_spki, qualified: None }, raw)
     } else {
         let handle = opts.ak_handle(ctx.token_name)?;
@@ -182,7 +182,7 @@ pub(crate) fn certify(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<verify:
             })?;
             (spki, qualified.value().to_vec())
         };
-        let raw = sign(ctx, CKM_TPM2_CERTIFY, &Signer(c_ulong::from(handle)), &nonce)?;
+        let raw = sign(ctx, CKM_TPM2_CERTIFY, "CKM_TPM2_CERTIFY", &Signer(c_ulong::from(handle)), &nonce)?;
         (Statement { spki: ak_spki, qualified: Some(qualified) }, raw)
     };
     check_statement(&parse_output(&raw)?, &nonce, (&blob, &public), signer, spki)
@@ -223,8 +223,7 @@ fn check_statement(
 
 /// Runs `C_SignInit` and `C_Sign` on the object to attest with `mechanism`, and returns the
 /// statement and its signature.
-fn sign(ctx: &AttestCtx<'_>, mechanism: c_ulong, signer: &Signer, nonce: &[u8]) -> Result<Vec<u8>> {
-    let mech_name = if mechanism == CKM_TPM2_CERTIFY_OBJECT { "CKM_TPM2_CERTIFY_OBJECT" } else { "CKM_TPM2_CERTIFY" };
+fn sign(ctx: &AttestCtx<'_>, mechanism: c_ulong, mech_name: &str, signer: &Signer, nonce: &[u8]) -> Result<Vec<u8>> {
     let mech = Mechanism::VendorDefined(VendorDefinedMechanism::new(mechanism_type(mechanism)?, Some(signer)));
     ctx.session.sign(&mech, ctx.key, nonce).map_err(|e| {
         KmError::Unavailable(format!("C_Sign ({mech_name}, mechanism {mechanism:#x}): {e}").into()).with_rv(rv_of(&e))
@@ -373,6 +372,8 @@ mod tests {
             assert!(matches!(&e, KmError::Conflict(m) if m.contains(why)), "{why}: {e}");
         };
         refused(&[], "is empty");
+        refused(&[0], "cut short");
+        refused(&[0, 0], "has no attestation");
         refused(&output(&attest, &signature)[..30], "cut short");
         refused(&[output(&attest, &signature), vec![0]].concat(), "bytes after it");
         refused(&output(&attest, &signature[..signature.len() - 1]), "has no signature");
