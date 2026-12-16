@@ -20,8 +20,7 @@
 //! - sweep (the monthly run of every scope): also an entry no mutant of the run has.
 //!
 //! In every mode, more entries than `max` fail: adding one means raising `max` by hand, in the
-//! diff, with its why. Timeouts and unviable mutants are listed, never gated. `enforce = false` is
-//! report mode: what would fail is printed and the gate passes.
+//! diff, with its why. Timeouts and unviable mutants are listed, never gated.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -52,12 +51,8 @@ pub(crate) struct Args {
     baseline: Option<PathBuf>,
     /// Remove the entries this mode finds stale and lower `max` to the entry count; never add an
     /// entry, never raise `max`.
-    #[arg(long, conflicts_with = "seed")]
-    write: bool,
-    /// A sweep in report mode only: also list every survivor not listed, as
-    /// `{ why = "seeded <date>", reviewed = false }`, and set `max` to the count.
     #[arg(long)]
-    seed: bool,
+    write: bool,
     /// Write `<DIR>/all/{caught,missed,timeout,unviable}.txt`, one line per mutant of the run
     /// (scripts/badges.sh).
     #[arg(long, value_name = "DIR")]
@@ -197,9 +192,13 @@ fn load_reports(reports: &[PathBuf]) -> Result<Run, Unreadable> {
     }
     let mut run = Run::default();
     for report in reports {
-        let mut scopes: Vec<PathBuf> = std::fs::read_dir(report)
-            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
-            .unwrap_or_default();
+        let mut scopes = Vec::new();
+        for entry in std::fs::read_dir(report).map_err(|e| bad(format!("{}: {e}", report.display())))? {
+            let path = entry.map_err(|e| bad(format!("{}: {e}", report.display())))?.path();
+            if path.is_dir() {
+                scopes.push(path);
+            }
+        }
         scopes.sort();
         if scopes.is_empty() {
             return Err(bad(format!("{}: not a mutants report (no scope directories)", report.display())));
@@ -214,7 +213,8 @@ fn load_reports(reports: &[PathBuf]) -> Result<Run, Unreadable> {
             // gate the struct expressions of every other function in its files.
             let re = match std::fs::read_to_string(scope.join("re.txt")) {
                 Ok(text) => Some(regex::Regex::new(text.trim()).map_err(|e| bad(format!("{at}: re.txt: {e}")))?),
-                Err(_) => None,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(bad(format!("{at}: re.txt: {e}"))),
             };
             let kept = |name: &str| re.as_ref().is_none_or(|r| r.is_match(name));
             if scope.join("outcomes.json").is_file() {
@@ -246,8 +246,12 @@ fn load_reports(reports: &[PathBuf]) -> Result<Run, Unreadable> {
                     run.known.entry(m.name.clone()).or_insert(m);
                 }
             }
-            if let Ok(text) = std::fs::read_to_string(scope.join("previously_caught.txt")) {
-                run.earlier.extend(text.lines().filter(|l| !l.is_empty() && kept(l)).map(str::to_owned));
+            match std::fs::read_to_string(scope.join("previously_caught.txt")) {
+                Ok(text) => {
+                    run.earlier.extend(text.lines().filter(|l| !l.is_empty() && kept(l)).map(str::to_owned));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(bad(format!("{at}: previously_caught.txt: {e}"))),
             }
         }
     }
@@ -287,28 +291,17 @@ fn keys(known: &BTreeMap<String, Mutant>) -> BTreeMap<String, (String, String)> 
     out
 }
 
-/// A baseline entry: the reason the survivor may stay, and whether a person reviewed it.
-#[derive(Clone, Debug)]
-pub(super) struct Entry {
-    pub(super) why: String,
-    pub(super) reviewed: bool,
-}
-
-/// The baseline: whether it is enforced, its `max`, and its entries by (file, key).
+/// The baseline: its `max` and its entries (`(file, key) -> why`).
 pub(super) struct Baseline {
-    pub(super) enforce: bool,
     pub(super) max: usize,
-    pub(super) entries: BTreeMap<(String, String), Entry>,
+    pub(super) entries: BTreeMap<(String, String), String>,
 }
 
 pub(super) fn load_baseline(path: &Path) -> Result<Baseline, Unreadable> {
     let at = path.display();
     let mut table: toml::Table = toml::from_str(&read(path)?).map_err(|e| bad(format!("{at}: {e}")))?;
-    let enforce = table.remove("enforce").unwrap_or(toml::Value::Boolean(true));
-    let max = table.remove("max");
-    let (Some(enforce), Some(Ok(max))) = (enforce.as_bool(), max.and_then(|m| m.as_integer()).map(usize::try_from))
-    else {
-        return Err(bad(format!("{at}: needs `max = <entries>` and a boolean `enforce`")));
+    let Some(Ok(max)) = table.remove("max").and_then(|m| m.as_integer()).map(usize::try_from) else {
+        return Err(bad(format!("{at}: needs `max = <entries>`")));
     };
     let mut entries = BTreeMap::new();
     for (file, value) in table {
@@ -316,35 +309,20 @@ pub(super) fn load_baseline(path: &Path) -> Result<Baseline, Unreadable> {
             return Err(bad(format!("{at}: {file:?} is not a file's table")));
         };
         for (key, value) in t {
-            let entry = match &value {
-                toml::Value::String(s) => Some(Entry { why: s.clone(), reviewed: true }),
-                toml::Value::Table(t) => t.get("why").and_then(toml::Value::as_str).map(|why| Entry {
-                    why: why.to_owned(),
-                    reviewed: t.get("reviewed").and_then(toml::Value::as_bool).unwrap_or(true),
-                }),
-                _ => None,
-            };
-            match entry {
-                Some(e) if !e.why.trim().is_empty() => {
-                    entries.insert((file.clone(), key), e);
+            match value {
+                toml::Value::String(why) if !why.trim().is_empty() => {
+                    entries.insert((file.clone(), key), why);
                 }
-                _ => return Err(bad(format!("{at}: {file}: {key:?} needs a why"))),
+                _ => return Err(bad(format!("{at}: {file}: {key:?} needs a non-empty why string"))),
             }
         }
     }
-    Ok(Baseline { enforce, max, entries })
+    Ok(Baseline { max, entries })
 }
 
-/// The baseline with the entries `remove` names dropped, `add` ((file, key) and the date it was
-/// seeded) added to their files' tables, and `max` set. Its comments stay; a table left empty
-/// goes.
-pub(super) fn rewrite(
-    path: &Path,
-    remove: &BTreeSet<(String, String)>,
-    add: &[(String, String)],
-    when: &str,
-    max: usize,
-) -> Result<(), Unreadable> {
+/// The baseline with the entries `remove` names dropped and `max` set. Its comments stay; a table
+/// left empty goes.
+pub(super) fn rewrite(path: &Path, remove: &BTreeSet<(String, String)>, max: usize) -> Result<(), Unreadable> {
     let at = path.display();
     let mut doc = toml_edit::DocumentMut::from_str(&read(path)?).map_err(|e| bad(format!("{at}: {e}")))?;
     let Some(item) = doc.get_mut("max").and_then(toml_edit::Item::as_value_mut) else {
@@ -358,20 +336,6 @@ pub(super) fn rewrite(
             t.remove(key);
         }
     }
-    for (file, key) in add {
-        if doc.get(file).is_none() {
-            let mut t = toml_edit::Table::new();
-            t.decor_mut().set_prefix("\n");
-            doc.insert(file, toml_edit::Item::Table(t));
-        }
-        let Some(t) = doc.get_mut(file).and_then(toml_edit::Item::as_table_like_mut) else {
-            return Err(bad(format!("{at}: {file:?} is not a file's table")));
-        };
-        let mut entry = toml_edit::InlineTable::new();
-        entry.insert("why", format!("seeded {when}").into());
-        entry.insert("reviewed", false.into());
-        t.insert(key, toml_edit::value(entry));
-    }
     let empty: Vec<String> = doc
         .iter()
         .filter(|(_, item)| item.as_table_like().is_some_and(toml_edit::TableLike::is_empty))
@@ -382,26 +346,6 @@ pub(super) fn rewrite(
     }
     let text = doc.to_string();
     std::fs::write(path, format!("{}\n", text.trim_end_matches('\n'))).map_err(|e| bad(format!("{at}: {e}")))
-}
-
-/// Today's date in UTC, `YYYY-MM-DD`.
-pub(super) fn today() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let (y, m, d) = civil(i64::try_from(secs / 86_400).unwrap_or(0));
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
-/// The proleptic Gregorian date `days` after 1970-01-01 (Howard Hinnant's `civil_from_days`).
-fn civil(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
 /// The `Check::` and `Rule::` variants that the code of lines `first..=last` of `file` names,
@@ -442,7 +386,7 @@ fn missed_markdown(
     survivors: &[&String],
     key: &BTreeMap<String, (String, String)>,
     known: &BTreeMap<String, Mutant>,
-    entries: &BTreeMap<(String, String), Entry>,
+    entries: &BTreeMap<(String, String), String>,
     source: &Path,
     summary: &str,
 ) -> Result<String, Unreadable> {
@@ -457,26 +401,26 @@ fn missed_markdown(
         "# Surviving mutants\n\n{summary}\n\n\
          Each row is a mutant that no test caught: the code changed as the row says, and every test\n\
          still passed. The baseline column says whether nix/mutants-baseline.toml lists the mutant:\n\
-         \"new\" when it does not (the gate fails on it), \"not reviewed\" for an entry that a sweep\n\
-         seeded, and \"reviewed\" for an entry that a person wrote or reviewed. Each new or not reviewed\n\
-         row needs a test that is seen failing on the mutant, a finding, or a reviewed why\n\
+         \"new\" when it does not (the gate fails on it), or the entry's reason. Each new row needs\n\
+         a test that is seen failing on the mutant, a finding, or a reviewed why\n\
          (docs/REVIEWING.md, \"Start from the survivors\").\n"
     );
-    let mut last_file = None;
+    let mut cached_file: Option<(String, String)> = None;
     for ((file, start, function), mut names) in functions {
-        if last_file.as_ref() != Some(&file) {
+        if cached_file.as_ref().map(|(f, _)| f) != Some(&file) {
             let _ = write!(out, "\n## `{file}`\n");
-            last_file = Some(file.clone());
+            let text = read(&source.join(&file)).map_err(|_| {
+                bad(format!("{}: the reports' source is not here (--source)", source.join(&file).display()))
+            })?;
+            cached_file = Some((file.clone(), text));
         }
         if function.is_empty() {
             out.push_str("\n### Outside any function\n\n");
         } else {
             let _ = write!(out, "\n### `{function}`, line {start}\n\n");
             let span = known[names[0]].function.as_ref().map(|f| f.span);
-            let text = read(&source.join(&file)).map_err(|_| {
-                bad(format!("{}: the reports' source is not here (--source)", source.join(&file).display()))
-            })?;
-            let named = span.map(|s| decisions(&text, s.start.line, s.end.line)).unwrap_or_default();
+            let text = cached_file.as_ref().map_or("", |(_, t)| t.as_str());
+            let named = span.map(|s| decisions(text, s.start.line, s.end.line)).unwrap_or_default();
             if named.is_empty() {
                 out.push_str("The function names no `Check` and no `Rule`.\n\n");
             } else {
@@ -490,7 +434,7 @@ fn missed_markdown(
             let (file_, k) = &key[name];
             let status = match entries.get(&(file_.clone(), k.clone())) {
                 None => "new".to_owned(),
-                Some(e) => format!("{}: {}", if e.reviewed { "reviewed" } else { "not reviewed" }, e.why),
+                Some(why) => format!("listed: {why}"),
             };
             let _ = writeln!(out, "| {} | `{}` | {} |", known[name].span.start.line, cell(k), cell(&status));
         }
@@ -536,17 +480,20 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
     let run = load_reports(&args.reports)?;
     let key = keys(&run.known);
     let mut b = load_baseline(&baseline)?;
-    if args.seed && (b.enforce || args.mode != Mode::Sweep) {
-        return Err(bad("--seed: only a sweep's run seeds the baseline, and only in report mode (enforce = false)"));
-    }
 
     let named = |s: Status| -> Vec<&String> { run.outcome.iter().filter(|(_, o)| **o == s).map(|(n, _)| n).collect() };
     let keys_of = |names: &[&String]| -> BTreeSet<(String, String)> { names.iter().map(|n| key[*n].clone()).collect() };
     let missed = named(Status::Missed);
     let survivors = keys_of(&missed);
-    let caught: BTreeSet<_> =
-        keys_of(&named(Status::Caught)).union(&keys_of(&named(Status::Unviable))).cloned().collect();
-    let examined: BTreeSet<_> = run.outcome.keys().map(|n| key[n].clone()).collect();
+    let earlier_keys: BTreeSet<(String, String)> =
+        run.earlier.iter().filter_map(|n| key.get(n).cloned()).collect();
+    let caught: BTreeSet<_> = keys_of(&named(Status::Caught))
+        .union(&keys_of(&named(Status::Unviable)))
+        .cloned()
+        .chain(earlier_keys.iter().cloned())
+        .collect();
+    let examined: BTreeSet<_> =
+        run.outcome.keys().map(|n| key[n].clone()).chain(earlier_keys.iter().cloned()).collect();
     let stale_in = |b: &Baseline| -> BTreeSet<(String, String)> {
         let mut stale = BTreeSet::new();
         if args.mode != Mode::Diff {
@@ -563,24 +510,20 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
         stale
     };
     let mut stale = stale_in(&b);
-    let noted: Vec<(String, String)> = if args.mode == Mode::Diff {
+    let mut noted: Vec<(String, String)> = if args.mode == Mode::Diff {
         b.entries.keys().filter(|e| caught.contains(*e) && !survivors.contains(*e)).cloned().collect()
     } else {
         Vec::new()
     };
 
-    if args.write || args.seed {
+    if args.write {
         let remove: BTreeSet<_> = stale.iter().chain(&noted).cloned().collect();
-        let add: Vec<(String, String)> = if args.seed {
-            survivors.iter().filter(|s| !b.entries.contains_key(*s)).cloned().collect()
-        } else {
-            Vec::new()
-        };
-        let count = b.entries.len() - b.entries.keys().filter(|e| remove.contains(*e)).count() + add.len();
-        let max = if args.seed { count } else { b.max.min(count) };
-        rewrite(&baseline, &remove, &add, &today(), max)?;
+        let count = b.entries.len() - b.entries.keys().filter(|e| remove.contains(*e)).count();
+        let max = b.max.min(count);
+        rewrite(&baseline, &remove, max)?;
         b = load_baseline(&baseline)?;
         stale = stale_in(&b).intersection(&stale).cloned().collect();
+        noted.clear();
     }
     let unlisted: Vec<_> = survivors.iter().filter(|s| !b.entries.contains_key(*s)).cloned().collect();
 
@@ -627,10 +570,6 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
         write_merged(dir, &run)?;
     }
 
-    if !findings.is_empty() && !b.enforce {
-        println!("\nreport mode (enforce = false): this would fail; it passes until the baseline is seeded");
-        return Ok(Findings::new());
-    }
     Ok(findings)
 }
 
@@ -733,8 +672,8 @@ mod tests {
             report
         }
 
-        fn baseline(&self, entries: &[&str], max: Option<usize>, enforce: bool) {
-            let mut text = format!("enforce = {enforce}\nmax = {}  # only goes down\n", max.unwrap_or(entries.len()));
+        fn baseline(&self, entries: &[&str], max: Option<usize>) {
+            let mut text = format!("max = {}  # only goes down\n", max.unwrap_or(entries.len()));
             if !entries.is_empty() {
                 let _ = write!(text, "\n[\"{FILE}\"]\n");
                 for e in entries {
@@ -785,7 +724,7 @@ mod tests {
     #[test]
     fn an_unlisted_survivor_fails() {
         let mut c = Case::new();
-        c.baseline(&[SAME_TRUE], None, true);
+        c.baseline(&[SAME_TRUE], None);
         let r = c.report(&[("same=true", "MissedMutant"), ("same==", "MissedMutant")]);
         for mode in MODES {
             assert_eq!(names(&c.findings(mode, &[&r], &[])), [SAME_EQ]);
@@ -795,7 +734,7 @@ mod tests {
     #[test]
     fn a_listed_survivor_passes() {
         let mut c = Case::new();
-        c.baseline(&[SAME_TRUE, SAME_EQ], None, true);
+        c.baseline(&[SAME_TRUE, SAME_EQ], None);
         let r = c.report(&[("same=true", "MissedMutant"), ("same==", "MissedMutant"), ("small==1", "CaughtMutant")]);
         assert!(c.gate(Mode::Sweep, &[&r], &[]).unwrap());
     }
@@ -807,7 +746,7 @@ mod tests {
             [(SAME_EQ, vec![("same==", "CaughtMutant")], [false, true, true]), (gone, vec![], [false, false, true])]
         {
             let mut c = Case::new();
-            c.baseline(&[SAME_TRUE, stale], None, true);
+            c.baseline(&[SAME_TRUE, stale], None);
             let mut all = vec![("same=true", "MissedMutant")];
             all.extend(outcomes);
             let r = c.report(&all);
@@ -822,7 +761,7 @@ mod tests {
     #[test]
     fn the_key_survives_a_line_shift() {
         let mut c = Case::new();
-        c.baseline(&[SAME_EQ, &format!("{SMALL_EQ} #2")], None, true);
+        c.baseline(&[SAME_EQ, &format!("{SMALL_EQ} #2")], None);
         c.source(&format!("// A comment\n// and another.\n{SOURCE}"));
         let ms = mutants(2);
         let r = c.report_of(&[("same==", "MissedMutant"), ("small==2", "MissedMutant")], &ms);
@@ -832,7 +771,7 @@ mod tests {
     #[test]
     fn duplicates_get_k_counted_over_every_mutant() {
         let mut c = Case::new();
-        c.baseline(&[], None, true);
+        c.baseline(&[], None);
         let r = c.report(&[("small==1", "MissedMutant"), ("small==2", "MissedMutant")]);
         assert_eq!(names(&c.findings(Mode::Diff, &[&r], &[])), [SMALL_EQ.to_owned(), format!("{SMALL_EQ} #2")]);
         let r = c.report(&[("small==2", "MissedMutant")]);
@@ -842,7 +781,7 @@ mod tests {
     #[test]
     fn reports_are_one_run() {
         let mut c = Case::new();
-        c.baseline(&[], None, true);
+        c.baseline(&[], None);
         let first = c.report(&[("same==", "MissedMutant"), ("small==1", "CaughtMutant")]);
         let tokens = c.report(&[("same==", "CaughtMutant")]);
         assert!(c.gate(Mode::Diff, &[&first, &tokens], &[]).unwrap());
@@ -853,7 +792,7 @@ mod tests {
     #[test]
     fn a_scope_re_keeps_only_its_functions() {
         let mut c = Case::new();
-        c.baseline(&[], None, true);
+        c.baseline(&[], None);
         let r = c.report(&[("same==", "MissedMutant"), ("small==2", "MissedMutant")]);
         std::fs::write(r.join("x/re.txt"), "small\n").unwrap();
         assert_eq!(names(&c.findings(Mode::Diff, &[&r], &[])), [format!("{SMALL_EQ} #2")]);
@@ -864,7 +803,7 @@ mod tests {
     #[test]
     fn timeouts_and_unviable_are_listed_not_gated() {
         let mut c = Case::new();
-        c.baseline(&[], None, true);
+        c.baseline(&[], None);
         let r = c.report(&[("same==", "Timeout"), ("small==1", "Unviable")]);
         assert!(c.gate(Mode::Sweep, &[&r], &[]).unwrap());
     }
@@ -872,24 +811,16 @@ mod tests {
     #[test]
     fn more_entries_than_max_fails() {
         let mut c = Case::new();
-        c.baseline(&[SAME_TRUE, SAME_EQ], Some(1), true);
+        c.baseline(&[SAME_TRUE, SAME_EQ], Some(1));
         let r = c.report(&[("same=true", "MissedMutant"), ("same==", "MissedMutant")]);
         let f = c.findings(Mode::Diff, &[&r], &[]);
         assert_eq!(f, ["the baseline has 2 entries, over max = 1"]);
     }
 
     #[test]
-    fn report_mode_passes_what_would_fail() {
-        let mut c = Case::new();
-        c.baseline(&[], None, false);
-        let r = c.report(&[("same==", "MissedMutant")]);
-        assert!(c.gate(Mode::Sweep, &[&r], &[]).unwrap());
-    }
-
-    #[test]
     fn a_report_that_is_none_is_bad_input() {
         let c = Case::new();
-        c.baseline(&[], None, true);
+        c.baseline(&[], None);
         let empty = c.path("empty");
         std::fs::create_dir_all(&empty).unwrap();
         assert!(c.gate(Mode::Diff, &[&empty], &[]).is_err());
@@ -898,22 +829,22 @@ mod tests {
     #[test]
     fn write_removes_stale_entries_and_lowers_max() {
         let mut c = Case::new();
-        c.baseline(&[SAME_TRUE, SAME_EQ], Some(5), true);
+        c.baseline(&[SAME_TRUE, SAME_EQ], Some(5));
         let r = c.report(&[("same=true", "MissedMutant"), ("same==", "CaughtMutant")]);
         assert!(c.gate(Mode::Sweep, &[&r], &["--write"]).unwrap());
         let want: toml::Table =
-            toml::from_str(&format!("enforce = true\nmax = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n")).unwrap();
+            toml::from_str(&format!("max = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n")).unwrap();
         assert_eq!(c.read_baseline(), want);
     }
 
     #[test]
     fn write_never_raises_max() {
         let mut c = Case::new();
-        c.baseline(&[SAME_TRUE, SAME_EQ], Some(1), true);
+        c.baseline(&[SAME_TRUE, SAME_EQ], Some(1));
         let r = c.report(&[("same=true", "MissedMutant"), ("same==", "MissedMutant"), ("small==1", "MissedMutant")]);
         assert!(!c.gate(Mode::Sweep, &[&r], &["--write"]).unwrap());
         let want: toml::Table = toml::from_str(&format!(
-            "enforce = true\nmax = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n\"{SAME_EQ}\" = \"why\"\n"
+            "max = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n\"{SAME_EQ}\" = \"why\"\n"
         ))
         .unwrap();
         assert_eq!(c.read_baseline(), want);
@@ -923,7 +854,7 @@ mod tests {
     fn write_keeps_the_comments_and_drops_emptied_tables() {
         let mut c = Case::new();
         std::fs::create_dir_all(c.path("nix")).unwrap();
-        let head = "# The baseline.\nenforce = true\n# Only goes down.\nmax = 3  # by hand\n";
+        let head = "# The baseline.\n# Only goes down.\nmax = 3  # by hand\n";
         let stale_a = "\n[\"crates/a.rs\"]\n\"f\" = \"why\"\n";
         let stale_b = "\n[\"crates/b.rs\"]\n\"g\" = \"why\"\n";
         let kept = format!("\n[\"{FILE}\"]\n# same\n\"{SAME_TRUE}\" = \"why\"\n");
@@ -936,30 +867,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn seed_lists_every_survivor_in_report_mode_only() {
-        let mut c = Case::new();
-        let r = c.report(&[("same=true", "MissedMutant"), ("small==1", "MissedMutant"), ("small==2", "MissedMutant")]);
-        c.baseline(&[], None, true);
-        assert!(c.gate(Mode::Sweep, &[&r], &["--seed"]).is_err());
-        c.baseline(&[], None, false);
-        assert!(c.gate(Mode::Sweep, &[&r], &["--seed"]).unwrap());
-        let seeded = c.read_baseline();
-        assert_eq!(seeded["max"].as_integer(), Some(3));
-        let file = seeded[FILE].as_table().unwrap();
-        let keys: Vec<&String> = file.keys().collect();
-        assert_eq!(keys, [SMALL_EQ, &format!("{SMALL_EQ} #2"), SAME_TRUE]);
-        let text = std::fs::read_to_string(c.path("nix/mutants-baseline.toml")).unwrap();
-        assert!(text.contains(&format!("\n[\"{FILE}\"]\n\"{SMALL_EQ}\" = {{ why = \"seeded ")), "{text}");
-        assert_eq!(file[SAME_TRUE]["reviewed"].as_bool(), Some(false));
-        assert!(file[SAME_TRUE]["why"].as_str().unwrap().starts_with("seeded 20"));
-        let path = c.path("nix/mutants-baseline.toml");
-        let text = std::fs::read_to_string(&path).unwrap().replace("enforce = false", "enforce = true");
-        std::fs::write(&path, text).unwrap();
-        assert!(c.gate(Mode::Sweep, &[&r], &[]).unwrap());
-    }
-
-    /// The committed baseline, as the gate and the seeding sweep read it.
+    /// The committed baseline, as the gate reads it.
     fn committed() -> String {
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../nix/mutants-baseline.toml")).unwrap()
     }
@@ -973,49 +881,6 @@ mod tests {
         assert!(c.gate(Mode::Diff, &[&r], &[]).unwrap());
         let b = load_baseline(&c.path("nix/mutants-baseline.toml")).unwrap();
         assert!(b.entries.len() <= b.max);
-    }
-
-    #[test]
-    fn a_seeded_baseline_passes_and_one_new_survivor_fails() {
-        let mut c = Case::new();
-        std::fs::create_dir_all(c.path("nix")).unwrap();
-        let path = c.path("nix/mutants-baseline.toml");
-        // The committed file before its first table, in report mode with `max = 0`.
-        let head = committed().split("\n[").next().unwrap().to_owned();
-        let head: String = head
-            .lines()
-            .map(|l| {
-                if l.starts_with("enforce =") {
-                    "enforce = false".to_owned()
-                } else if l.starts_with("max =") {
-                    "max = 0".to_owned()
-                } else {
-                    l.to_owned()
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        std::fs::write(&path, format!("{head}\n")).unwrap();
-        let sweep = [
-            ("same=true", "MissedMutant"),
-            ("same==", "CaughtMutant"),
-            ("small==1", "MissedMutant"),
-            ("small==2", "MissedMutant"),
-        ];
-        let r = c.report(&sweep);
-        assert!(c.gate(Mode::Sweep, &[&r], &["--seed"]).unwrap());
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.starts_with(committed().lines().next().unwrap()));
-        std::fs::write(&path, text.replace("enforce = false", "enforce = true")).unwrap();
-        for mode in MODES {
-            assert!(c.gate(mode, &[&r], &[]).unwrap());
-        }
-        let mut lost = sweep;
-        lost[1].1 = "MissedMutant";
-        let r = c.report(&lost);
-        for mode in MODES {
-            assert_eq!(names(&c.findings(mode, &[&r], &[])), [SAME_EQ]);
-        }
     }
 
     #[test]
@@ -1033,9 +898,7 @@ mod tests {
         std::fs::create_dir_all(c.path("nix")).unwrap();
         std::fs::write(
             c.path("nix/mutants-baseline.toml"),
-            format!(
-                "enforce = true\nmax = 2\n\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = {{ why = \"seeded 2026-12-07\", reviewed = false }}\n\"{SMALL_EQ}\" = \"a reviewed why\"\n"
-            ),
+            format!("max = 2\n\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"a listed why\"\n\"{SMALL_EQ}\" = \"another why\"\n"),
         )
         .unwrap();
         let r = c.report_of(
@@ -1058,9 +921,9 @@ mod tests {
         assert!(same.contains("names: `Check::PopSign`, `Rule::Placement`."), "{same}");
         assert!(!same.contains("Rule::ALL") && !same.contains("InComment") && !same.contains("InBlock"));
         assert!(same.contains(&format!("| 3 | `{SAME_EQ}` | new |")), "{same}");
-        assert!(same.contains(&format!("| 3 | `{SAME_TRUE}` | not reviewed: seeded 2026-12-07 |")));
+        assert!(same.contains(&format!("| 3 | `{SAME_TRUE}` | listed: a listed why |")));
         assert!(small.contains("names no `Check` and no `Rule`"));
-        assert!(small.contains(&format!("| 7 | `{SMALL_EQ}` | reviewed: a reviewed why |")));
+        assert!(small.contains(&format!("| 7 | `{SMALL_EQ}` | listed: another why |")));
         assert!(small.contains("| 7 | `replace \\|\\| with && in small` | new |"), "{small}");
         assert_eq!(text.matches("| 7 |").count(), 2);
     }
@@ -1068,7 +931,7 @@ mod tests {
     #[test]
     fn merged_lists_every_mutant_by_outcome() {
         let mut c = Case::new();
-        c.baseline(&[], None, false);
+        c.baseline(&[SAME_EQ], None);
         let r = c.report(&[("same==", "MissedMutant"), ("small==1", "CaughtMutant"), ("small==2", "Unviable")]);
         let dir = c.path("merged");
         let arg = dir.display().to_string();
@@ -1078,12 +941,5 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("all/missed.txt")).unwrap().lines().count(), 1);
         assert_eq!(std::fs::read_to_string(dir.join("all/unviable.txt")).unwrap().lines().count(), 1);
         assert_eq!(std::fs::read_to_string(dir.join("all/timeout.txt")).unwrap(), "");
-    }
-
-    #[test]
-    fn civil_dates() {
-        assert_eq!(civil(0), (1970, 1, 1));
-        assert_eq!(civil(20_423), (2025, 12, 1));
-        assert_eq!(civil(11_016), (2000, 2, 29));
     }
 }

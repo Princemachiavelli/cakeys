@@ -3,7 +3,6 @@
 use super::checked::Checked;
 use cakeys_core::migrate::OaepHash;
 use cakeys_pkcs11::token;
-use cakeys_profile::capability::{DECRYPT_OAEP, UNWRAP_TEMPLATE};
 use cakeys_profile::{Answer, By, Capability, GenerateRow, KeyKind, On, Profile, Row, Untested, Why};
 use cryptoki::error::RvError;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,14 +20,6 @@ pub(crate) struct Draft {
     /// The OAEP hashes, of the ones tried, with which a wrap completed a round trip. `None` means
     /// that this was not probed.
     pub(super) wrap_oaep: Option<Vec<OaepHash>>,
-    /// The OAEP hashes, of the ones tried, with which the private key decrypted. `None` means
-    /// that this was not probed.
-    pub(super) decrypt_oaep: Option<Vec<String>>,
-    /// The attributes, of the ones tried, that the module refused in an unwrap template. `None`
-    /// means that this was not probed.
-    pub(super) unwrap_refused: Option<Vec<String>>,
-    /// The results of the ECDH probes.
-    pub(super) derive: Derived,
     /// The evidence for each generation row that the module refused, with the return value of the
     /// refusal by name ([`rv_name`]).
     pub(super) evidence: BTreeMap<Capability, (Option<String>, String)>,
@@ -43,11 +34,6 @@ pub(crate) struct Draft {
     /// becomes an `[untested]` entry, except that a `None` value (a busy session) produces no
     /// entry. None of them becomes a row unless another try answered yes.
     pub(super) undecided: BTreeMap<Capability, Option<Untested>>,
-    /// The capabilities whose `yes` only the module reports, with no check by the host
-    /// (`by = "unverified"`).
-    pub(super) unverified: BTreeSet<Capability>,
-    /// The capabilities whose `no` is the host's finding (`by = "host"`).
-    pub(super) host_no: BTreeSet<Capability>,
     /// The listed mechanisms that worked only where the host could not check the result. They
     /// become `[untested]` entries and never a yes.
     pub(super) unchecked: BTreeSet<String>,
@@ -83,33 +69,24 @@ impl Refusal {
     }
 }
 
-/// The results of the ECDH probes: whether ECDH derived into a sealed secret, and whether it
-/// derived in a read-only session. A base key that derived while it reported
-/// `CKA_DERIVE = false` becomes a note, because the provider corrects that attribute when cakeys
-/// reads it.
-#[derive(Default)]
-pub(super) struct Derived {
-    pub(super) sealed: Option<bool>,
-    pub(super) read_only: Option<bool>,
-}
-
 impl Draft {
     pub(super) fn new(profile: Profile) -> Draft {
         Draft {
             out: profile,
             generate: BTreeMap::new(),
             wrap_oaep: None,
-            decrypt_oaep: None,
-            unwrap_refused: None,
-            derive: Derived::default(),
             evidence: BTreeMap::new(),
             tried: None,
             slot: false,
             undecided: BTreeMap::new(),
-            unverified: BTreeSet::new(),
-            host_no: BTreeSet::new(),
             unchecked: BTreeSet::new(),
         }
+    }
+
+    /// Returns whether `c` already has a `yes` row, so a later failing key (for example, a
+    /// purpose-bound key that uses another OAEP hash) does not overwrite it.
+    pub(super) fn has_yes(&self, c: &Capability) -> bool {
+        self.out.capabilities.get(c).is_some_and(|r| r.answer.yes())
     }
 
     /// Records that `c` worked, as `checked` showed.
@@ -121,6 +98,12 @@ impl Draft {
     /// wrong (another key or another value).
     pub(super) fn wrong(&mut self, c: Capability, why: String) {
         self.out.set(c, Row { answer: Answer::No, by: Some(By::Host), rv: None, evidence: Some(why), via: None });
+    }
+
+    /// Records a no reported by the module without a `CKR_*` refusal (for example, when the
+    /// module itself reports non-sealed attributes on a derived secret).
+    pub(super) fn module_no(&mut self, c: Capability, evidence: String) {
+        self.out.set(c, Row { answer: Answer::No, by: Some(By::Module), rv: None, evidence: Some(evidence), via: None });
     }
 
     /// Records that the input for `c` failed with the return value `rv`, and `evidence`
@@ -147,12 +130,6 @@ impl Draft {
                 self.undecide(c, class, evidence);
             }
         }
-    }
-
-    /// Marks `c` so that the row that [`Self::finish`] writes for it from the fields is a no by
-    /// the host's finding.
-    pub(super) fn found_wrong(&mut self, c: Capability) {
-        self.host_no.insert(c);
     }
 
     /// Records `c` as tried and undecided, with the failure class `class` (any class except the
@@ -200,40 +177,10 @@ impl Draft {
         self.out.notes.insert(key, text);
     }
 
-    /// Returns the profile with what the probes recorded as its rows: each OAEP hash tried, each
-    /// template attribute tried, the ECDH answers, and each curve and size that generated or was
-    /// refused.
+    /// Returns the profile with what the probes recorded as its rows: each curve and size that
+    /// generated or was refused, each undecided capability, and the `[untested]` mechanisms.
     pub(super) fn finish(self) -> Profile {
         let mut p = self.out;
-        // A yes is checked by the host unless the probe marked it as unverified. A no is the
-        // module's own refusal unless the probe marked it as the host's finding. Any other
-        // failure is in `undecided`, and the loop below writes no row for it.
-        let (unverified, host_no) = (self.unverified, self.host_no);
-        let mut set = |c: Capability, yes: bool| {
-            let by = match (yes, unverified.contains(&c), host_no.contains(&c)) {
-                (true, true, _) => By::Unverified,
-                (true, false, _) | (false, _, true) => By::Host,
-                (false, _, false) => By::Module,
-            };
-            p.set(c, Row { answer: Answer::of(yes), by: Some(by), rv: None, evidence: None, via: None });
-        };
-        // `wrap.rsa-oaep.*` rows are written where they are probed (`wraps::probe_wrapping`).
-        if let Some(worked) = self.decrypt_oaep {
-            for h in DECRYPT_OAEP {
-                set(Capability::DecryptOaep(h.to_owned()), worked.iter().any(|w| w == h));
-            }
-        }
-        if let Some(refused) = self.unwrap_refused {
-            for a in UNWRAP_TEMPLATE {
-                set(Capability::UnwrapTemplate(a.to_owned()), !refused.iter().any(|r| r == a));
-            }
-        }
-        if let Some(b) = self.derive.sealed {
-            set(Capability::DeriveSealed, b);
-        }
-        if let Some(b) = self.derive.read_only {
-            set(Capability::DeriveReadOnly, b);
-        }
         for (kt, row) in &self.generate {
             p.set_generation(kt.name(), row);
         }
@@ -256,18 +203,6 @@ impl Draft {
                 if row.answer == Answer::No {
                     row.rv = rv;
                 }
-                row.evidence = Some(why);
-            }
-        }
-        // A note that the probe made about a row that it wrote becomes that row's evidence.
-        for (note, c) in [
-            ("derive.sealed", Capability::DeriveSealed),
-            ("derive.read-only", Capability::DeriveReadOnly),
-            ("CKA_VALUE_LEN", Capability::UnwrapTemplate("CKA_VALUE_LEN".into())),
-        ] {
-            if let Some(row) = p.capabilities.get_mut(&c)
-                && let Some(why) = p.notes.remove(note)
-            {
                 row.evidence = Some(why);
             }
         }

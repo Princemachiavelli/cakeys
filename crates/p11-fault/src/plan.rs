@@ -296,6 +296,7 @@ impl Plan {
 
     /// Counts a call of `function` and chooses its rules without any knowledge of its
     /// arguments, so a rule with a matcher on the arguments never meets the call.
+    #[cfg(test)]
     #[must_use]
     pub fn count(&self, function: Fn) -> Call {
         let mut call = self.counted(function);
@@ -621,9 +622,6 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
         "nothing to do: give rv, set_flags, clear_flags, attribute, add_label, hide_label, replace_label, \
          use_label, wrap_label, module_iv, corrupt, replay_output, transcode, hide_mechanisms or abort",
     )?;
-    if function.is_none() && !matches!(action, Action::Rv { .. } | Action::Abort) {
-        return Err("fn = \"*\" gives rv or abort".into());
-    }
     Ok(Rule {
         function,
         call: r.call,
@@ -639,7 +637,7 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()

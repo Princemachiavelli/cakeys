@@ -64,12 +64,9 @@ pub(crate) enum Reads {
 }
 
 macro_rules! forward {
-    (@real $shim:ident, $name:ident) => {
-        $shim.real.$name.ok_or_else(|| Fatal(format!("{} has no function", stringify!($name))))?
-    };
     (@body $shim:ident, $call:ident, $name:ident, ($($arg:ident),*)) => {{
         let _ = $call;
-        let real = forward!(@real $shim, $name);
+        let real = hooks::real!($shim, $name);
         // SAFETY: the caller's arguments, passed on unchanged to the function the real module's
         // table holds in this slot; its contract is the caller's.
         Ok((unsafe { real($($arg),*) }, None))
@@ -77,17 +74,17 @@ macro_rules! forward {
     (@body $shim:ident, $call:ident, $name:ident, ($session:ident, $mechanism:ident, $key:ident $(, $rest:ident)*), substitute_key) => {{
         // SAFETY: the caller's session and key handle.
         let (key, fired) = unsafe { hooks::substitute_key($shim, $call, $session, $key) }?;
-        let real = forward!(@real $shim, $name);
+        let real = hooks::real!($shim, $name);
         // SAFETY: the caller's arguments, with the key a rule names in place of the caller's.
         Ok((unsafe { real($session, $mechanism, key $(, $rest)*) }, fired))
     }};
     (@body $shim:ident, $call:ident, $name:ident, ($session:ident, $input:ident, $n:ident, $out:ident, $len:ident), corrupt_output) => {{
-        let real = forward!(@real $shim, $name);
+        let real = hooks::real!($shim, $name);
         // SAFETY: the caller's arguments, forwarded unchanged; then the buffer it gave.
         Ok(unsafe { hooks::corrupt_output($shim, $call, $out, $len, || real($session, $input, $n, $out, $len)) })
     }};
     (@body $shim:ident, $call:ident, $name:ident, ($session:ident, $out:ident, $len:ident), corrupt_output) => {{
-        let real = forward!(@real $shim, $name);
+        let real = hooks::real!($shim, $name);
         // SAFETY: the caller's arguments, forwarded unchanged; then the buffer it gave.
         Ok(unsafe { hooks::corrupt_output($shim, $call, $out, $len, || real($session, $out, $len)) })
     }};

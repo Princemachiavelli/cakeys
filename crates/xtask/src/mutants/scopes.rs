@@ -92,13 +92,36 @@ struct Listing {
     scopes: Vec<ScopeListing>,
 }
 
-/// The parts of a regular expression between the `|` signs that no group encloses.
+/// The parts of a regular expression between the `|` signs that no group or character class encloses.
 fn alternatives(re: &str) -> Vec<&str> {
     let (mut parts, mut depth, mut start, mut escaped) = (Vec::new(), 0i32, 0, false);
+    let (mut in_class, mut class_start) = (false, false);
     for (i, c) in re.char_indices() {
+        if escaped {
+            escaped = false;
+            class_start = false;
+            continue;
+        }
+        if c == '\\' {
+            escaped = true;
+            class_start = false;
+            continue;
+        }
+        if in_class {
+            if c == '^' && class_start {
+                continue;
+            }
+            if c == ']' && !class_start {
+                in_class = false;
+            }
+            class_start = false;
+            continue;
+        }
         match c {
-            _ if escaped => escaped = false,
-            '\\' => escaped = true,
+            '[' => {
+                in_class = true;
+                class_start = true;
+            }
             '(' => depth += 1,
             ')' => depth -= 1,
             '|' if depth == 0 => {
@@ -281,7 +304,7 @@ pub(crate) fn run(root: &Path) -> Result<Findings, Unreadable> {
         println!(
             "mutants-scopes: each of the {} source files is in one scope ({} excluded)",
             listing.mutated.len(),
-            listing.every.len() - listing.mutated.len()
+            listing.every.difference(&listing.mutated).count()
         );
     }
     Ok(findings)

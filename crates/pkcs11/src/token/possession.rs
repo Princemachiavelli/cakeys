@@ -209,10 +209,12 @@ impl Token {
         let derived = SessionObject::new(session, derived);
         let tag = match session.sign(&Mechanism::Sha256Hmac, derived.handle(), msg) {
             Ok(tag) => tag,
-            // The module does not compute a MAC with a sealed secret (tpm2-pkcs11 [run]). No
-            // operation began, so the extractable form is tried, as for a refused derivation,
-            // unless the device or session itself failed.
-            Err(e @ CkError::Pkcs11(_, cryptoki::context::Function::SignInit)) if !super::device_failed(&e) => {
+            // The module does not compute a MAC with a sealed secret (tpm2-pkcs11 [run], which
+            // reports `CKR_GENERAL_ERROR`). No operation began, so the extractable form is tried,
+            // as for a refused derivation, unless the device or session itself failed.
+            Err(e @ CkError::Pkcs11(rv, cryptoki::context::Function::SignInit))
+                if matches!(rv, RvError::GeneralError) || !super::device_failed(&e) =>
+            {
                 drop(derived);
                 return extractable_after(format!("C_SignInit with the sealed secret: {e}"));
             }

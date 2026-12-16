@@ -138,7 +138,7 @@ fn installed_profiles_are_available_offline_and_cannot_replace_embedded_profiles
     assert_eq!(code(&out), 17, "{}", String::from_utf8_lossy(&out.stderr));
     assert_said!(
         String::from_utf8_lossy(&out.stderr),
-        @"error: invalid: profileDirs: [TESTS]/installed-profiles/external.toml: 'softhsm/2.7' is already loaded: a profile directory only adds"
+        @"error: invalid: CAKEYS_PROFILE_DIR: [TESTS]/installed-profiles/external.toml: 'softhsm/2.7' is already loaded: a profile directory only adds"
     );
 }
 

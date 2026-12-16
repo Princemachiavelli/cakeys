@@ -44,6 +44,9 @@ pub(crate) struct Detail {
     /// that answered in place of the real call, or a failure that an `after` rule hid, filled
     /// nothing.
     pub(crate) ok: bool,
+    /// The caller's `C_Sign` signature buffer capacity recorded before the real call ran, used to
+    /// bound the post-call `*signature_len` read.
+    pub(crate) signature_room: Option<usize>,
     /// The reason why the shim failed the call itself (`Fatal`), if it did.
     pub(crate) fatal: Option<String>,
     pub(crate) mechanism: Option<CK_MECHANISM_TYPE>,
@@ -278,12 +281,29 @@ impl Detail {
         signature: *const CK_BYTE,
         signature_len: *const CK_ULONG,
     ) {
-        if !self.ok || !self.record.signed || data.is_null() || signature.is_null() || signature_len.is_null() {
+        if !self.ok {
+            if !signature.is_null() && !signature_len.is_null() {
+                // SAFETY: caller's pre-call buffer length pointer, readable when non-null.
+                let room = unsafe { *signature_len };
+                if room != CK_ULONG::MAX {
+                    self.signature_room = usize::try_from(room).ok();
+                }
+            }
+            return;
+        }
+        if !self.record.signed || data.is_null() || signature.is_null() || signature_len.is_null() {
             return;
         }
         // SAFETY: as the contract says; the call wrote the signature's length and bytes.
         unsafe {
-            let (Ok(n), Ok(m)) = (usize::try_from(data_len), usize::try_from(*signature_len)) else { return };
+            let sig_len = *signature_len;
+            if sig_len == CK_ULONG::MAX {
+                return;
+            }
+            let (Ok(n), Ok(m)) = (usize::try_from(data_len), usize::try_from(sig_len)) else { return };
+            if self.signature_room.is_some_and(|room| m > room) {
+                return;
+            }
             let read = |p: *const CK_BYTE, n: usize| std::slice::from_raw_parts(p, n).to_vec();
             self.signed = Some((read(data, n), read(signature, m)));
         }
@@ -458,9 +478,8 @@ impl Trace {
         // it the processes interleaved parts of lines.
         let Ok(mut text) = serde_json::to_string(&line) else { return };
         text.push('\n');
-        if let Ok(mut file) = self.file.lock() {
-            let _ = file.write_all(text.as_bytes());
-        }
+        let mut file = self.file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = file.write_all(text.as_bytes());
     }
 }
 

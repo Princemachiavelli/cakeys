@@ -64,13 +64,18 @@ impl Recorder {
     /// Refuses any value other than `public`, and `public` when there is no trace to record
     /// into. The value is refused and never ignored, so that a test that asks for values never
     /// reads a trace without them.
-    pub(crate) fn new(var: &str, value: Option<OsString>, traced: bool) -> Result<Option<Recorder>, Fatal> {
+    pub(crate) fn new(
+        var: &str,
+        value: Option<OsString>,
+        trace_var: &str,
+        traced: bool,
+    ) -> Result<Option<Recorder>, Fatal> {
         match value {
             None => Ok(None),
             Some(v) if v != "public" => {
                 Err(Fatal(format!("{var} = {}: only \"public\" (no secret is ever recorded)", v.to_string_lossy())))
             }
-            Some(_) if !traced => Err(Fatal(format!("{var} = public: no P11_FAULT_TRACE to record into"))),
+            Some(_) if !traced => Err(Fatal(format!("{var} = public: no {trace_var} to record into"))),
             Some(_) => Ok(Some(Recorder::default())),
         }
     }
@@ -80,10 +85,12 @@ impl Recorder {
     /// `CKR_OK`. The object's class is read from the real module when the template asks for
     /// `CKA_VALUE`.
     pub(crate) fn recording(&self, shim: &Shim, function: Fn, about: &Detail, ok: bool) -> Recording {
+        if !ok {
+            return Recording::default();
+        }
         let Some(session) = about.session else { return Recording::default() };
         let mut signing = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if function == Fn::C_SignInit
-            && ok
             && let Some(mechanism) = about.mechanism
         {
             signing.insert(session, mechanism);
@@ -155,7 +162,9 @@ mod tests {
             assert_eq!(detail.recorded_signature(), want.as_ref(), "certify {certify}");
         }
         let refused = |value: Option<&str>, traced| {
-            Recorder::new("P11_FAULT_RECORD_VALUES", value.map(OsString::from), traced).err().map(|f| f.0)
+            Recorder::new("P11_FAULT_RECORD_VALUES", value.map(OsString::from), "P11_FAULT_TRACE", traced)
+                .err()
+                .map(|f| f.0)
         };
         assert!(refused(Some("all"), true).is_some_and(|f| f.contains("only \"public\"")));
         assert!(refused(Some("secret"), true).is_some_and(|f| f.contains("only \"public\"")));

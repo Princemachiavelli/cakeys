@@ -3,7 +3,7 @@
 //! the shipped profile describes what the module does. A non-empty diff means drift, and each
 //! line names the row that differs.
 
-use cakeys_profile::{Capability, KeyKind, Profile, Row};
+use cakeys_profile::{By, Capability, KeyKind, Profile, Row};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Compares the rows of `generated` that a probe can observe with the same rows of `claimed`.
@@ -38,15 +38,17 @@ pub(crate) fn diff(generated: &Profile, claimed: &Profile) -> Vec<String> {
             _ => {}
         }
     }
-    let probed = |p: &Profile| -> BTreeMap<Capability, Row> {
-        p.capabilities.iter().filter(|(c, _)| c.probed()).map(|(c, r)| (c.clone(), r.clone())).collect()
+    let (g, c) = (probed_rows(generated), probed_rows(claimed));
+    let shown = |r: &Row| {
+        let unverified = r.by == Some(By::Unverified);
+        match (&r.via, unverified) {
+            (Some(via), true) => format!("{} ({via}, unverified)", r.answer.name()),
+            (Some(via), false) => format!("{} ({via})", r.answer.name()),
+            (None, true) => format!("{} (unverified)", r.answer.name()),
+            (None, false) => r.answer.name().to_owned(),
+        }
     };
-    let (g, c) = (probed(generated), probed(claimed));
-    let shown = |r: &Row| match &r.via {
-        Some(via) => format!("{} ({via})", r.answer.name()),
-        None => r.answer.name().to_owned(),
-    };
-    for cap in g.keys().chain(c.keys()).collect::<BTreeSet<_>>() {
+    for cap in g.keys().chain(c.keys()).copied().collect::<BTreeSet<_>>() {
         match (g.get(cap), c.get(cap)) {
             (Some(g), Some(c)) if shown(g) != shown(c) => {
                 out.push(format!("{cap}: observed {}, claimed {}", shown(g), shown(c)));
@@ -58,6 +60,10 @@ pub(crate) fn diff(generated: &Profile, claimed: &Profile) -> Vec<String> {
     }
     out.sort();
     out
+}
+
+fn probed_rows(p: &Profile) -> BTreeMap<&Capability, &Row> {
+    p.capabilities.iter().filter(|(c, _)| c.probed()).collect()
 }
 
 /// Runs [`diff`] over only the rows that a read-only probe observes: the match keys, the
@@ -117,18 +123,29 @@ fn optional(what: &str, generated: Option<&String>, claimed: Option<&String>, ou
 /// operation and key type. Two rows for the same pair on one side produce a line of their own,
 /// and neither row is compared as if it were the only one.
 fn restrictions(generated: &Profile, claimed: &Profile, out: &mut Vec<String>) {
+    let mut dup = BTreeSet::new();
     let mut key = |p: &Profile, side: &str| -> BTreeMap<(String, KeyKind), (Option<u32>, Option<u32>)> {
         let mut rows = BTreeMap::new();
+        let mut side_dup = BTreeSet::new();
         for r in &p.restrict {
             let k = (r.operation.clone(), r.key_type.clone());
-            if rows.insert(k, (r.min_bits, r.max_bits)).is_some() {
+            if side_dup.contains(&k) {
+                continue;
+            }
+            if rows.insert(k.clone(), (r.min_bits, r.max_bits)).is_some() {
+                rows.remove(&k);
                 out.push(format!("restrict.{}.{}: {side} more than once", r.operation, r.key_type));
+                side_dup.insert(k.clone());
+                dup.insert(k);
             }
         }
         rows
     };
     let (g, c) = (key(generated, "observed"), key(claimed, "claimed"));
     for (k, gv) in &g {
+        if dup.contains(k) {
+            continue;
+        }
         let what = format!("restrict.{}.{}", k.0, k.1);
         match c.get(k) {
             None => out.push(format!("{what}: only observed")),
@@ -138,7 +155,7 @@ fn restrictions(generated: &Profile, claimed: &Profile, out: &mut Vec<String>) {
             }
         }
     }
-    for k in c.keys().filter(|k| !g.contains_key(*k)) {
+    for k in c.keys().filter(|k| !dup.contains(*k) && !g.contains_key(*k)) {
         out.push(format!("restrict.{}.{}: only claimed", k.0, k.1));
     }
 }

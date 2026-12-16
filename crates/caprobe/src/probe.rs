@@ -2,7 +2,7 @@
 //! through PKCS#11. The write probes establish what the module actually does, and they run only
 //! on a token that keys.toml marks `scratch`, or in the one slot that keys.toml names with
 //! `scratchId`. The output is a profile in the committed format, which can be compared with what
-//! a shipped profile claims (`cakeys_profile::diff`). That comparison is the conformance check,
+//! a shipped profile claims (`crate::diff`). That comparison is the conformance check,
 //! and the comparison of a probe of a new module build with the old profile is the drift check.
 //!
 //! A probe records observations and never explanations (a firm rule of the analysis). A failure
@@ -142,7 +142,10 @@ pub(crate) fn probe(tok: &Token, cfg: &TokenCfg, write: Option<u32>) -> Result<P
             manufacturer: Some(unpadded(&tok.module.manufacturer)),
             // A module that reports the version 0.0 hides its version (kryoptic [run]). The
             // firmware version is then the only evidence of the version.
-            module_version: (tok.module.version != "0.0").then(|| unpadded(&tok.module.version)),
+            module_version: {
+                let version = unpadded(&tok.module.version);
+                (version != "0.0").then_some(version)
+            },
             model: Some(unpadded(&tok.token.model)),
             firmware: Some(unpadded(&tok.token.firmware)),
         },
@@ -307,12 +310,19 @@ fn check_slot(tok: &Token, id: &[u8]) -> Result<()> {
         }
     }
     let mark_of = |c: &Vec<u8>| cakeys_core::id::cert_spki(c).ok().filter(|k| moves::slot_mark(k).as_ref() == Some(c));
-    let marks: Vec<Vec<u8>> = certs.iter().filter_map(mark_of).collect();
+    let mut marks = Vec::new();
+    let mut others = Vec::new();
+    for c in &certs {
+        if let Some(spki) = mark_of(c) {
+            marks.push(spki);
+        } else if c.as_slice() != moves::CERTIFICATE {
+            others.push(c);
+        }
+    }
     // The other certificates that may be in the slot beside the mark: the device's companion
     // certificate, and the test certificate that the create probe writes (in a module that keeps
     // every certificate it was given under one `CKA_ID`).
-    let (others, tested) =
-        (certs.iter().filter(|c| mark_of(c).is_none() && c.as_slice() != moves::CERTIFICATE), moves::test_keys());
+    let tested = moves::test_keys();
     if !marks.is_empty()
         && others.into_iter().all(|c| tok.provider.scratch_companion(id, c))
         && keys.iter().all(|k| marks.contains(k) || tested.contains(k))

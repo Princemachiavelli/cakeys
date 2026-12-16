@@ -255,7 +255,7 @@ impl RegenerateArgs {
     /// Returns `Validation` (17) for a family name, or for any name that is not a full profile
     /// name (`<family>/<version>`).
     fn probe(&self, set: &cakeys_profile::Set) -> Result<ProbeArgs, KmError> {
-        if !self.profile.contains('/') {
+        if !self.profile.split_once('/').is_some_and(|(family, version)| !family.is_empty() && !version.is_empty()) {
             return Err(KmError::Validation(
                 format!("regenerate names a profile in full, <family>/<version> (softhsm/2.7), not '{}'", self.profile)
                     .into(),

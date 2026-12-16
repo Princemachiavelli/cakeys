@@ -10,7 +10,7 @@ use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
 use cakeys_core::{Msg, Result};
 use cakeys_pkcs11::ops::host_commit;
 use cakeys_pkcs11::templates::commit_usage;
-use cakeys_pkcs11::token;
+use cakeys_pkcs11::token::{self, SessionObject};
 use cakeys_profile::{Capability, KeyKind};
 use cryptoki::error::RvError;
 use cryptoki::mechanism::aead::GcmParams;
@@ -145,9 +145,15 @@ fn commit_row(made: &mut Made, profile: &mut Draft, kt: Kt, c: Commit, bytes: u3
                 return Ok(());
             }
         };
-        if made.tok.commit(other, &object, c, COMMIT_LABEL).ok().as_ref() == Some(&first) {
-            profile.wrong(cap, "another key gives the same commitment".into());
-            return Ok(());
+        match made.tok.commit(other, &object, c, COMMIT_LABEL) {
+            Ok(v) if v == first => {
+                profile.wrong(cap, "another key gives the same commitment".into());
+                return Ok(());
+            }
+            Ok(_) => {}
+            Err(e) => {
+                made.undetermined.push(format!("no distinctness check of {cap}: {}", refused(made.tok, &e)));
+            }
         }
     }
     commit_yes(made, profile, cap, &object, c, bytes);
@@ -185,6 +191,19 @@ fn round_trip(s: &Session, key: ObjectHandle, m: &Mechanism, plain: &[u8]) -> st
     if back == plain { Ok(()) } else { Err(Msg::from("decrypting does not give the plaintext back")) }
 }
 
+/// Returns the non-GCM AES cipher modes shared by unbound and purpose-bound probes.
+fn aes_modes<'a>(iv: [u8; 16]) -> Vec<(Variants<'a>, usize)> {
+    let mut modes = vec![
+        (fixed(Mechanism::AesCbc(iv), HostMode::AesCbc(iv)), 32),
+        (fixed(Mechanism::AesCbcPad(iv), HostMode::AesCbcPad(iv)), 21),
+    ];
+    let ctr = ctr_variants(iv);
+    if !ctr.is_empty() {
+        modes.push((ctr, 21));
+    }
+    modes
+}
+
 /// Writes the `crypt.<mechanism>.<key type>.<bytes>` rows: AES CBC, CBC with padding, CTR and GCM
 /// on a 32-byte key, and Triple DES CBC and CBC with padding, each as a round trip on the token.
 /// A mode that the module refuses with a `CKR_*` value is a no, and a mode that the module does
@@ -195,16 +214,14 @@ pub(super) fn probe_modes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     let iv8 = [7u8; 8];
     let mut gcm_iv = [9u8; 12];
     let gcm_host = HostMode::AesGcm { iv: gcm_iv, aad: GCM_AAD };
-    let mut modes: Vec<(Kt, u32, Variants, usize)> = vec![
-        (Kt::Aes, 32, fixed(Mechanism::AesCbc(iv16), HostMode::AesCbc(iv16)), 32),
-        (Kt::Aes, 32, fixed(Mechanism::AesCbcPad(iv16), HostMode::AesCbcPad(iv16)), 21),
-        (Kt::Des3, 24, fixed(Mechanism::Des3Cbc(iv8), HostMode::Des3Cbc(iv8)), 16),
-        (Kt::Des3, 24, fixed(Mechanism::Des3CbcPad(iv8), HostMode::Des3CbcPad(iv8)), 13),
-    ];
-    let ctr = ctr_variants(iv16);
-    if !ctr.is_empty() {
-        modes.push((Kt::Aes, 32, ctr, 21));
-    }
+    let mut modes: Vec<(Kt, u32, Variants, usize)> = aes_modes(iv16)
+        .into_iter()
+        .map(|(variants, len)| (Kt::Aes, 32, variants, len))
+        .chain([
+            (Kt::Des3, 24, fixed(Mechanism::Des3Cbc(iv8), HostMode::Des3Cbc(iv8)), 16),
+            (Kt::Des3, 24, fixed(Mechanism::Des3CbcPad(iv8), HostMode::Des3CbcPad(iv8)), 13),
+        ])
+        .collect();
     if let Ok(gcm) = GcmParams::new(&mut gcm_iv, GCM_AAD, 128.into()) {
         modes.push((Kt::Aes, 32, fixed(Mechanism::AesGcm(gcm), gcm_host), 21));
     }
@@ -274,17 +291,18 @@ fn host_encrypt(mode: HostMode, key: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     use cbc::cipher::{BlockModeEncrypt as _, KeyIvInit as _, StreamCipher as _};
     type AesCbc = cbc::Encryptor<aes::Aes256>;
     type DesCbc = cbc::Encryptor<des::TdesEde3>;
-    let mut out = plain.to_vec();
     Some(match mode {
         HostMode::AesCbc(iv) => AesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<NoPadding>(plain),
         HostMode::AesCbcPad(iv) => AesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<Pkcs7>(plain),
         HostMode::Des3Cbc(iv) => DesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<NoPadding>(plain),
         HostMode::Des3CbcPad(iv) => DesCbc::new_from_slices(key, &iv).ok()?.encrypt_padded_vec::<Pkcs7>(plain),
         HostMode::AesCtr { bits: 32, iv } => {
+            let mut out = plain.to_vec();
             ctr::Ctr32BE::<aes::Aes256>::new_from_slices(key, &iv).ok()?.apply_keystream(&mut out);
             out
         }
         HostMode::AesCtr { bits: 128, iv } => {
+            let mut out = plain.to_vec();
             ctr::Ctr128BE::<aes::Aes256>::new_from_slices(key, &iv).ok()?.apply_keystream(&mut out);
             out
         }
@@ -397,15 +415,7 @@ pub(super) fn probe_bound_aes(
     bytes: u32,
     key: ObjectHandle,
 ) {
-    let iv = [7u8; 16];
-    let mut modes: Vec<(Variants, usize)> = vec![
-        (fixed(Mechanism::AesCbc(iv), HostMode::AesCbc(iv)), 32),
-        (fixed(Mechanism::AesCbcPad(iv), HostMode::AesCbcPad(iv)), 21),
-    ];
-    let ctr = ctr_variants(iv);
-    if !ctr.is_empty() {
-        modes.push((ctr, 21));
-    }
+    let modes = aes_modes([7u8; 16]);
     let plain: Vec<u8> = (0u8..64).collect();
     for (variants, len) in &modes {
         let mt = variants[0].0.mechanism_type();
@@ -415,14 +425,9 @@ pub(super) fn probe_bound_aes(
     }
 }
 
-/// Returns a fixed value of `n` bytes, from which the derivations' base keys are made.
-fn base_value(n: u8) -> Vec<u8> {
-    (0..n).map(|i| i.wrapping_mul(29).wrapping_add(7)).collect()
-}
-
 /// Creates a readable base key (not sensitive, and extractable) with the known value `value`, as
 /// the input of the derivations.
-fn base_key(s: &Session, key_type: KeyType, value: &[u8]) -> std::result::Result<ObjectHandle, Msg> {
+fn base_key<'a>(s: &'a Session, key_type: KeyType, value: &[u8]) -> std::result::Result<SessionObject<'a>, Msg> {
     let mut template = vec![
         Attribute::Token(false),
         Attribute::Class(ObjectClass::SECRET_KEY),
@@ -436,12 +441,14 @@ fn base_key(s: &Session, key_type: KeyType, value: &[u8]) -> std::result::Result
     if key_type == KeyType::AES {
         template.push(Attribute::Encrypt(true));
     }
-    s.create_object(&template).map_err(|e| ck_said("C_CreateObject of the base key", &e))
+    s.create_object(&template)
+        .map(|h| SessionObject::new(s, h))
+        .map_err(|e| ck_said("C_CreateObject of the base key", &e))
 }
 
 /// Derives with `m` from `base` into a readable generic secret (of `len` bytes, if `len` is
 /// given), and returns the derived value.
-fn derived_value(
+pub(super) fn derived_value(
     s: &Session,
     m: &Mechanism,
     base: ObjectHandle,
@@ -457,10 +464,8 @@ fn derived_value(
     if let Some(n) = len {
         template.push(Attribute::ValueLen(n.into()));
     }
-    let h = s.derive_key(m, base, &template).map_err(|e| ck_said("C_DeriveKey", &e))?;
-    let value = read_value(s, h);
-    let _ = s.destroy_object(h);
-    match value {
+    let h = SessionObject::new(s, s.derive_key(m, base, &template).map_err(|e| ck_said("C_DeriveKey", &e))?);
+    match read_value(s, h.handle()) {
         Ok(Some(v)) => Ok(v),
         Ok(None) => Err(Msg::from("the derived key has no CKA_VALUE")),
         Err(e) => Err(ck_said("reading the derived CKA_VALUE", &e)),
@@ -486,14 +491,27 @@ struct Derivation<'a> {
 /// refuses.
 pub(super) fn probe_kdfs(made: &mut Made, profile: &mut Draft) {
     let s = made.session;
-    let base_v = base_value(32);
-    let other_v = base_value(16).iter().map(|b| b ^ 0x55).collect::<Vec<u8>>();
+    let lists_any = |mechs: &[MechanismType]| mechs.iter().any(|&m| made.tok.lists(m));
+    let need_generic = lists_any(&[
+        MechanismType::CONCATENATE_BASE_AND_DATA,
+        MechanismType::CONCATENATE_DATA_AND_BASE,
+        MechanismType::XOR_BASE_AND_DATA,
+        MechanismType::EXTRACT_KEY_FROM_KEY,
+        MechanismType::CONCATENATE_BASE_AND_KEY,
+        MechanismType::HKDF_DERIVE,
+    ]);
+    let need_second = made.tok.lists(MechanismType::CONCATENATE_BASE_AND_KEY);
+    let need_aes = made.tok.lists(MechanismType::AES_CBC_ENCRYPT_DATA);
+    let need_hkdf = made.tok.lists(MechanismType::HKDF_DERIVE);
+    let base_v = super::moves::secret_value(32);
+    let other_v = super::moves::secret_value(16).iter().map(|b| b ^ 0x55).collect::<Vec<u8>>();
     let data = [0xa5u8; 16];
     let (salt, info) = ([0x0bu8; 13], [0xf0u8; 10]);
     let mut keys = Vec::new();
-    let mut made_key = |kt: KeyType, v: &[u8], keys: &mut Vec<ObjectHandle>| match base_key(s, kt, v) {
-        Ok(h) => {
-            keys.push(h);
+    let mut made_key = |kt: KeyType, v: &[u8]| match base_key(s, kt, v) {
+        Ok(obj) => {
+            let h = obj.handle();
+            keys.push(obj);
             Some(h)
         }
         Err(e) => {
@@ -501,52 +519,22 @@ pub(super) fn probe_kdfs(made: &mut Made, profile: &mut Draft) {
             None
         }
     };
-    let generic = made_key(KeyType::GENERIC_SECRET, &base_v, &mut keys);
-    let second = made_key(KeyType::GENERIC_SECRET, &other_v, &mut keys);
-    let aes = made_key(KeyType::AES, &base_v, &mut keys);
-    let hkdf_base = made_key(KeyType::HKDF, &base_v, &mut keys).or(generic);
+    let generic = need_generic.then(|| made_key(KeyType::GENERIC_SECRET, &base_v)).flatten();
+    let second = need_second.then(|| made_key(KeyType::GENERIC_SECRET, &other_v)).flatten();
+    let aes = need_aes.then(|| made_key(KeyType::AES, &base_v)).flatten();
     let generic_kind = KeyKind::from("CKK_GENERIC_SECRET");
+    let hkdf_base = if need_hkdf {
+        generic
+            .map(|h| (h, generic_kind.clone()))
+            .or_else(|| made_key(KeyType::HKDF, &base_v).map(|h| (h, KeyKind::from("CKK_HKDF"))))
+    } else {
+        None
+    };
     let mut tries: Vec<Derivation> = Vec::new();
     if let Some(base) = generic {
-        tries.push(Derivation {
-            mechanism: Mechanism::ConcatenateBaseAndData(KeyDerivationStringData::new(&data)),
-            base,
-            len: None,
-            expected: [base_v.as_slice(), &data].concat(),
-            key_type: generic_kind.clone(),
-        });
-        tries.push(Derivation {
-            mechanism: Mechanism::ConcatenateDataAndBase(KeyDerivationStringData::new(&data)),
-            base,
-            len: None,
-            expected: [data.as_slice(), &base_v].concat(),
-            key_type: generic_kind.clone(),
-        });
-        tries.push(Derivation {
-            mechanism: Mechanism::XorBaseAndData(KeyDerivationStringData::new(&data)),
-            base,
-            len: None,
-            expected: base_v.iter().zip(data.iter().cycle()).map(|(a, b)| a ^ b).take(data.len()).collect(),
-            key_type: generic_kind.clone(),
-        });
-        tries.push(Derivation {
-            mechanism: Mechanism::ExtractKeyFromKey(ExtractParams::new(8)),
-            base,
-            len: Some(16),
-            expected: base_v[1..17].to_vec(),
-            key_type: generic_kind.clone(),
-        });
-        if let Some(second) = second {
-            tries.push(Derivation {
-                mechanism: Mechanism::ConcatenateBaseAndKey(second),
-                base,
-                len: None,
-                expected: [base_v.as_slice(), &other_v].concat(),
-                key_type: generic_kind.clone(),
-            });
-        }
+        push_generic_kdfs(&mut tries, base, second, &base_v, &other_v, &data, &generic_kind);
     }
-    if let Some(base) = hkdf_base {
+    if let Some((base, key_type)) = hkdf_base {
         let mut okm = vec![0u8; 32];
         if Hkdf::<Sha256>::new(Some(&salt), &base_v).expand(&info, &mut okm).is_ok() {
             tries.push(Derivation {
@@ -558,7 +546,7 @@ pub(super) fn probe_kdfs(made: &mut Made, profile: &mut Draft) {
                 base,
                 len: Some(32),
                 expected: okm,
-                key_type: generic_kind.clone(),
+                key_type,
             });
         }
     }
@@ -575,8 +563,54 @@ pub(super) fn probe_kdfs(made: &mut Made, profile: &mut Draft) {
         });
     }
     run_derivations(made, profile, &tries);
-    for h in keys {
-        let _ = s.destroy_object(h);
+    drop(keys);
+}
+
+fn push_generic_kdfs<'a>(
+    tries: &mut Vec<Derivation<'a>>,
+    base: ObjectHandle,
+    second: Option<ObjectHandle>,
+    base_v: &[u8],
+    other_v: &[u8],
+    data: &'a [u8; 16],
+    key_type: &KeyKind,
+) {
+    tries.push(Derivation {
+        mechanism: Mechanism::ConcatenateBaseAndData(KeyDerivationStringData::new(data)),
+        base,
+        len: None,
+        expected: [base_v, data].concat(),
+        key_type: key_type.clone(),
+    });
+    tries.push(Derivation {
+        mechanism: Mechanism::ConcatenateDataAndBase(KeyDerivationStringData::new(data)),
+        base,
+        len: None,
+        expected: [data, base_v].concat(),
+        key_type: key_type.clone(),
+    });
+    tries.push(Derivation {
+        mechanism: Mechanism::XorBaseAndData(KeyDerivationStringData::new(data)),
+        base,
+        len: None,
+        expected: base_v.iter().zip(data).map(|(a, b)| a ^ b).collect(),
+        key_type: key_type.clone(),
+    });
+    tries.push(Derivation {
+        mechanism: Mechanism::ExtractKeyFromKey(ExtractParams::new(8)),
+        base,
+        len: Some(16),
+        expected: base_v[1..17].to_vec(),
+        key_type: key_type.clone(),
+    });
+    if let Some(second) = second {
+        tries.push(Derivation {
+            mechanism: Mechanism::ConcatenateBaseAndKey(second),
+            base,
+            len: None,
+            expected: [base_v, other_v].concat(),
+            key_type: key_type.clone(),
+        });
     }
 }
 

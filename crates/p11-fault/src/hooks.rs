@@ -37,7 +37,7 @@ macro_rules! real {
         $shim.real.$name.ok_or_else(|| Fatal(format!("{} has no function", stringify!($name))))?
     };
 }
-use real;
+pub(crate) use real;
 
 /// `C_GetTokenInfo`: returns the real answer with a rule's flags set and cleared.
 pub(crate) unsafe fn token_info(shim: &Shim, call: &Call, slot: CK_SLOT_ID, info: *mut CK_TOKEN_INFO) -> Outcome {
@@ -74,76 +74,83 @@ pub(crate) unsafe fn find_objects(
     max: CK_ULONG,
     count: *mut CK_ULONG,
 ) -> Outcome {
-    // SAFETY: the caller's arguments, forwarded unchanged.
-    let rv = unsafe { real!(shim, C_FindObjects)(session, out, max, count) };
-    if rv != CKR_OK || out.is_null() || count.is_null() {
-        return Ok((rv, None));
-    }
     let room = usize::try_from(max).unwrap_or(0);
-    // SAFETY: `count` is not null and the real module wrote it. `out` holds `max` handles, of
-    // which the first `*count` are set. A count above `max` from the module is not trusted.
-    let set = usize::try_from(unsafe { *count }).unwrap_or(0).min(room);
-    let mut found = unsafe { std::slice::from_raw_parts(out, set).to_vec() };
     // What the search returned in earlier batches, which is tracked only when a rule adds to the
     // search or replaces objects in it.
     let adds = shim.plan.rules().iter().any(|r| matches!(r.action, Action::AddLabel(_) | Action::ReplaceLabel { .. }));
     let earlier = if adds { shim.searches.returned(session) } else { BTreeSet::new() };
     let mut fired = None;
-    for (i, rule) in shim.plan.matching(call) {
-        match &rule.action {
-            Action::HideLabel(label) => {
-                // SAFETY: real-module calls on the caller's session.
-                let hidden = unsafe { named(shim, session, label, None)? };
-                let before = found.len();
-                found.retain(|h| !hidden.contains(h));
-                if found.len() != before {
-                    fired.get_or_insert(i);
+    loop {
+        // SAFETY: the caller's arguments, forwarded unchanged.
+        let rv = unsafe { real!(shim, C_FindObjects)(session, out, max, count) };
+        if rv != CKR_OK || out.is_null() || count.is_null() {
+            return Ok((rv, fired));
+        }
+        // SAFETY: `count` is not null and the real module wrote it. `out` holds `max` handles, of
+        // which the first `*count` are set. A count above `max` from the module is not trusted.
+        let set = usize::try_from(unsafe { *count }).unwrap_or(0).min(room);
+        let mut found = unsafe { std::slice::from_raw_parts(out, set).to_vec() };
+        for (i, rule) in shim.plan.matching(call) {
+            match &rule.action {
+                Action::HideLabel(label) => {
+                    // SAFETY: real-module calls on the caller's session.
+                    let hidden = unsafe { named(shim, session, label, None)? };
+                    let before = found.len();
+                    found.retain(|h| !hidden.contains(h));
+                    if found.len() != before {
+                        fired.get_or_insert(i);
+                    }
                 }
-            }
-            Action::ReplaceLabel { of, by } => {
-                // SAFETY: real-module calls on the caller's session and the handles it found.
-                unsafe {
-                    for h in named(shim, session, of, None)? {
-                        let Some(at) = found.iter().position(|f| *f == h) else { continue };
-                        // A label with no object is an error in the plan, as for `use_label`.
-                        let other = named(shim, session, by, class_of(shim, session, h))?.first().copied();
-                        let other = other.ok_or_else(|| {
-                            let by = String::from_utf8_lossy(by);
-                            Fatal(format!("replace_label: no object labelled {by} of the class of the one replaced"))
-                        })?;
-                        // The replacement is found once per search, as an added object is.
-                        if found.contains(&other) || earlier.contains(&other) {
-                            found.remove(at);
-                        } else {
-                            found[at] = other;
+                Action::ReplaceLabel { of, by } => {
+                    // SAFETY: real-module calls on the caller's session and the handles it found.
+                    unsafe {
+                        for h in named(shim, session, of, None)? {
+                            let Some(at) = found.iter().position(|f| *f == h) else { continue };
+                            // A label with no object is an error in the plan, as for `use_label`.
+                            let other = named(shim, session, by, class_of(shim, session, h))?.first().copied();
+                            let other = other.ok_or_else(|| {
+                                let by = String::from_utf8_lossy(by);
+                                Fatal(format!("replace_label: no object labelled {by} of the class of the one replaced"))
+                            })?;
+                            // The replacement is found once per search, as an added object is.
+                            if found.contains(&other) || earlier.contains(&other) {
+                                found.remove(at);
+                            } else {
+                                found[at] = other;
+                            }
+                            fired.get_or_insert(i);
                         }
-                        fired.get_or_insert(i);
                     }
                 }
-            }
-            Action::AddLabel(label) if !found.is_empty() => {
-                // SAFETY: real-module calls on the caller's session.
-                for h in unsafe { named(shim, session, label, None)? } {
-                    if found.len() < room && !found.contains(&h) && !earlier.contains(&h) {
-                        found.push(h);
-                        fired.get_or_insert(i);
+                Action::AddLabel(label) if !found.is_empty() => {
+                    // SAFETY: real-module calls on the caller's session.
+                    for h in unsafe { named(shim, session, label, None)? } {
+                        if found.len() < room && !found.contains(&h) && !earlier.contains(&h) {
+                            found.push(h);
+                            fired.get_or_insert(i);
+                        }
                     }
                 }
+                _ => {}
             }
-            _ => {}
         }
-    }
-    if fired.is_some() {
-        // SAFETY: `found` holds at most `max` handles, which `out` has room for.
-        unsafe {
-            std::ptr::copy_nonoverlapping(found.as_ptr(), out, found.len());
-            *count = found.len() as CK_ULONG;
+        // If rules emptied a non-empty batch, continue fetching so the caller does not see `*count
+        // == 0` (end of search) while later real objects remain.
+        if found.is_empty() && set > 0 {
+            continue;
         }
+        if fired.is_some() {
+            // SAFETY: `found` holds at most `max` handles, which `out` has room for.
+            unsafe {
+                std::ptr::copy_nonoverlapping(found.as_ptr(), out, found.len());
+                *count = found.len() as CK_ULONG;
+            }
+        }
+        if adds {
+            shim.searches.add(session, &found);
+        }
+        return Ok((rv, fired));
     }
-    if adds {
-        shim.searches.add(session, &found);
-    }
-    Ok((rv, fired))
 }
 
 /// `C_FindObjectsInit`: starts a new search on the session, which has returned nothing yet.
@@ -177,7 +184,7 @@ pub(crate) unsafe fn mechanism_list(
 ) -> Outcome {
     // This reads the caller's room before the real module overwrites `count` with the length.
     // SAFETY: `count` is read only when it is not null.
-    let room = if count.is_null() { 0 } else { usize::try_from(unsafe { *count }).unwrap_or(0) };
+    let room = unsafe { room(count) };
     // SAFETY: the caller's arguments, forwarded unchanged.
     let rv = unsafe { real!(shim, C_GetMechanismList)(slot, list, count) };
     if rv != CKR_OK || list.is_null() || count.is_null() {
@@ -269,8 +276,12 @@ unsafe fn change_output(
     for (i, rule) in shim.plan.matching(call) {
         let changed = match rule.action {
             Action::Corrupt => {
-                output[n - 1] ^= 0x01;
-                true
+                if let Some(last) = output.last_mut() {
+                    *last ^= 0x01;
+                    true
+                } else {
+                    false
+                }
             }
             Action::ReplayOutput(k) => match shim.outputs.earlier(call.function, k) {
                 Some(earlier) if earlier.len() <= room => {
@@ -312,10 +323,12 @@ pub(crate) unsafe fn substitute_key(
     session: CK_SESSION_HANDLE,
     key: CK_OBJECT_HANDLE,
 ) -> Result<(CK_OBJECT_HANDLE, Option<usize>), Fatal> {
-    let used = |action: &Action| match action {
-        Action::UseLabel(label) => Some(label.clone()),
-        _ => None,
-    };
+    fn used(action: &Action) -> Option<&[u8]> {
+        match action {
+            Action::UseLabel(label) => Some(label.as_slice()),
+            _ => None,
+        }
+    }
     // SAFETY: the caller's session and handle.
     unsafe { substitute(shim, call, session, key, "use_label", used) }
 }
@@ -336,10 +349,12 @@ pub(crate) unsafe fn wrap_key(
     out: *mut CK_BYTE,
     len: *mut CK_ULONG,
 ) -> Outcome {
-    let other = |action: &Action| match action {
-        Action::WrapLabel(label) => Some(label.clone()),
-        _ => None,
-    };
+    fn other(action: &Action) -> Option<&[u8]> {
+        match action {
+            Action::WrapLabel(label) => Some(label.as_slice()),
+            _ => None,
+        }
+    }
     // SAFETY: real-module calls on the caller's session and handles.
     let ((key, used), (wrapped, swapped)) = unsafe {
         (substitute_key(shim, call, session, key)?, substitute(shim, call, session, wrapped, "wrap_label", other)?)
@@ -356,21 +371,27 @@ pub(crate) unsafe fn wrap_key(
             Ok((rv, used.or(swapped).or(change_output(shim, call, out, len, room, rv))))
         };
     };
-    // SAFETY: the caller's IV of `ulIvLen` bytes, which `gcm_params` found not null.
-    let caller = unsafe { std::slice::from_raw_parts_mut(params.pIv, usize::try_from(params.ulIvLen).unwrap_or(0)) };
-    if caller.iter().any(|b| *b != 0) {
+    let iv_len = usize::try_from(params.ulIvLen).unwrap_or(0);
+    // SAFETY: read `params.pIv` only in a short-lived borrow dropped before calling into C.
+    let nonzero = unsafe { std::slice::from_raw_parts(params.pIv, iv_len) }.iter().any(|b| *b != 0);
+    if nonzero {
         return Ok((CKR_MECHANISM_PARAM_INVALID, Some(i)));
     }
-    let mut own = module_iv(caller.len(), call.n);
+    let mut own = module_iv(iv_len, call.n);
     let mut own_params = CK_GCM_PARAMS { pIv: own.as_mut_ptr(), ..params };
     own_mechanism.pParameter = (&raw mut own_params).cast();
     // SAFETY: the caller's arguments, with the module's IV in place of the caller's, which lives
     // past the call.
-    let rv = unsafe { real!(shim, C_WrapKey)(session, &raw mut own_mechanism, key, wrapped, out, len) };
-    if rv == CKR_OK && !out.is_null() {
-        caller.copy_from_slice(&own);
-    }
-    Ok((rv, Some(i)))
+    let (rv, changed) = unsafe {
+        let room = room(len);
+        let rv = real!(shim, C_WrapKey)(session, &raw mut own_mechanism, key, wrapped, out, len);
+        if rv == CKR_OK && !out.is_null() {
+            std::ptr::copy_nonoverlapping(own.as_ptr(), params.pIv, iv_len);
+        }
+        let changed = change_output(shim, call, out, len, room, rv);
+        (rv, changed)
+    };
+    Ok((rv, used.or(swapped).or(Some(i)).or(changed)))
 }
 
 /// `C_UnwrapKey`: uses the key that a `use_label` rule names in place of the unwrapping key.
@@ -413,7 +434,7 @@ unsafe fn substitute(
     session: CK_SESSION_HANDLE,
     handle: CK_OBJECT_HANDLE,
     what: &str,
-    label_of: impl Fn(&Action) -> Option<Vec<u8>>,
+    label_of: fn(&Action) -> Option<&[u8]>,
 ) -> Result<(CK_OBJECT_HANDLE, Option<usize>), Fatal> {
     for (i, rule) in shim.plan.matching(call) {
         let Some(label) = label_of(&rule.action) else { continue };
@@ -423,8 +444,8 @@ unsafe fn substitute(
             // own key were used under a rule that the trace reports as fired, a test would pass
             // for the wrong reason.
             let class = class_of(shim, session, handle);
-            let other = named(shim, session, &label, class)?.first().copied().ok_or_else(|| {
-                Fatal(format!("{what}: no object labelled {} of the key's class", String::from_utf8_lossy(&label)))
+            let other = named(shim, session, label, class)?.first().copied().ok_or_else(|| {
+                Fatal(format!("{what}: no object labelled {} of the key's class", String::from_utf8_lossy(label)))
             })?;
             return Ok((other, Some(i)));
         }

@@ -39,7 +39,7 @@ pub(crate) struct Args {
     #[arg(long, conflicts_with_all = ["junit", "report_only"])]
     write: bool,
     /// Print the counts and compare nothing with the manifest.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "junit")]
     report_only: bool,
     /// The run's `JUnit` report: compare what ran with the list.
     #[arg(long)]
@@ -161,10 +161,14 @@ fn parse_junit(xml: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
     let (mut out, mut suite): (BTreeMap<String, Vec<String>>, Option<String>) = (BTreeMap::new(), None);
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
-            Event::Start(e) | Event::Empty(e) if e.name().0 == "testsuite" => {
+            Event::Start(e) if e.name().0 == "testsuite" => {
                 let name = attribute(&e, "name")?;
                 out.entry(name.clone()).or_default();
                 suite = Some(name);
+            }
+            Event::Empty(e) if e.name().0 == "testsuite" => {
+                let name = attribute(&e, "name")?;
+                out.entry(name).or_default();
             }
             Event::Start(e) | Event::Empty(e) if e.name().0 == "testcase" => {
                 let name = attribute(&e, "name")?;
@@ -191,10 +195,21 @@ fn attribute(e: &quick_xml::events::BytesStart<'_>, key: &str) -> Result<String,
 fn read_skips(path: &Path) -> Result<BTreeMap<String, BTreeSet<String>>, Unreadable> {
     let text = std::fs::read_to_string(path).map_err(|e| Unreadable(format!("{}: {e}", path.display())))?;
     let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for line in text.lines().filter(|l| !l.is_empty()) {
+    for (i, line) in text.lines().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
         let mut parts = line.split('\t');
-        let binary = parts.next().unwrap_or_default().to_owned();
-        out.entry(binary).or_default().insert(parts.next().unwrap_or_default().to_owned());
+        let (Some(binary), Some(case), Some(_require), Some(_why), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return Err(Unreadable(format!(
+                "{}:{}: malformed skip-log line (expected `binary<TAB>test<TAB>require<TAB>why`)",
+                path.display(),
+                i + 1
+            )));
+        };
+        out.entry(binary.to_owned()).or_default().insert(case.to_owned());
     }
     Ok(out)
 }
@@ -237,8 +252,10 @@ fn report(
             found.push(what);
         }
     }
-    for id in skipped.keys().filter(|id| !ran.contains_key(*id)) {
-        found.push(format!("{id}: the skip log names it, the JUnit report does not"));
+    if !partial {
+        for id in skipped.keys().filter(|id| !ran.contains_key(*id)) {
+            found.push(format!("{id}: the skip log names it, the JUnit report does not"));
+        }
     }
     let total: usize = ran.values().map(Vec::len).sum();
     let n_skips: usize = skipped.values().map(BTreeSet::len).sum();

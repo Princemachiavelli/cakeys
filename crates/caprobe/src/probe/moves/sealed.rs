@@ -184,7 +184,7 @@ fn export_sealed(made: &mut Made, profile: &mut Draft, key: &TestKey, transport:
         let (wrapped, unwrapped) = match trip(made, way, transport, key.h, &template) {
             Trip::WrapRefused(why, rv) => {
                 ways.wrap_refused.push(format!("{}: {why}", way.via()));
-                ways.rvs.push(rv);
+                ways.wrap_rvs.push(rv);
                 continue;
             }
             Trip::Wrapped(wrapped, unwrapped) => (wrapped, unwrapped),
@@ -200,7 +200,7 @@ fn export_sealed(made: &mut Made, profile: &mut Draft, key: &TestKey, transport:
         match unwrapped {
             Err((why, rv)) => {
                 ways.unwrap_refused.push(format!("{}: {why}", way.via()));
-                ways.rvs.push(rv);
+                ways.unwrap_rvs.push(rv);
             }
             Ok(h2) => {
                 made.track(h2, Some(&label));
@@ -226,7 +226,7 @@ fn export_sealed(made: &mut Made, profile: &mut Draft, key: &TestKey, transport:
                         if matches!(e, KmError::Conflict(_)) {
                             ways.wrong = true;
                         } else {
-                            ways.rvs.push(e.rv());
+                            ways.unwrap_rvs.push(e.rv());
                         }
                     }
                 }
@@ -266,20 +266,19 @@ fn sealed_rows(
     if let Some((via, checked)) = ways.back {
         return profile.yes(unwrap, checked, Some(via));
     }
-    let rv = worst(&ways.rvs);
     match ways.rows() {
         SealedRows::UnwrapNo(why) => {
-            if ways.rvs.is_empty() && ways.wrong {
+            if ways.unwrap_rvs.is_empty() && ways.wrong {
                 profile.wrong(unwrap, why);
             } else {
-                profile.refused(&mut made.undetermined, unwrap, rv, why);
+                profile.refused(&mut made.undetermined, unwrap, worst(&ways.unwrap_rvs), why);
             }
             if !exported {
                 made.undetermined.push(format!("no {export} row: it leaves, but never comes back in here"));
             }
         }
         SealedRows::ExportNo(why) => {
-            profile.refused(&mut made.undetermined, export, rv, why);
+            profile.refused(&mut made.undetermined, export, worst(&ways.wrap_rvs), why);
         }
         SealedRows::Undetermined(why) => {
             made.undetermined
@@ -356,8 +355,10 @@ struct Ways {
     unwrap_refused: Vec<String>,
     /// The ways that the probe did not try, because the provider refused the unwrap template.
     untried: Vec<String>,
-    /// The return values of the wrap and unwrap refusals, for [`worst`].
-    rvs: Vec<Option<u64>>,
+    /// The return values of the wrap refusals, for [`worst`].
+    wrap_rvs: Vec<Option<u64>>,
+    /// The return values of the unwrap refusals, for [`worst`].
+    unwrap_rvs: Vec<Option<u64>>,
     /// Whether a way came back as another key, which is the host's finding.
     wrong: bool,
     /// The first way whose blob the host decoded to the test key, and how the host checked it.

@@ -5,7 +5,6 @@
 # and the bindings it is under, never a line), and ` #k` for the k-th identical name in a file.
 # The run fails on a survivor this file does not list and on an entry that is no longer a
 # survivor; `--write` removes entries, never adds them, and never raises `max`.
-enforce = true
 # The most entries this file may have. Only a hand edit raises it.
 max = 20
 

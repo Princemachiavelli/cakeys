@@ -39,6 +39,9 @@ pub(super) struct Ops {
     /// The outcomes that decided nothing about the mechanism: failures with
     /// `CKR_OPERATION_ACTIVE`, and device failures.
     busy: Vec<String>,
+    /// The mechanisms that only hit `CKR_OPERATION_ACTIVE` or a device failure, so `profile.tried`
+    /// knows they were exercised and does not mislabel them as `unprobed`.
+    pub(super) busy_mechs: BTreeSet<String>,
 }
 
 impl Ops {
@@ -48,11 +51,13 @@ impl Ops {
                 self.worked.insert(mech.to_string());
             }
             Err(e) if token::rv_is(e.rv(), RvError::OperationActive) => {
+                self.busy_mechs.insert(mech.to_string());
                 self.busy.push(format!("{mech} on {on}: an earlier operation left the session busy ({e})"));
             }
             // A device failure says nothing about the mechanism, so it never becomes a `subtract`
             // row.
             Err(e) if Refusal::of(e.rv()) == Refusal::Device => {
+                self.busy_mechs.insert(mech.to_string());
                 self.busy.push(format!("{mech} on {on}: the device failed ({e}): no answer of the module's"));
             }
             Err(e) => self.failed.entry(mech.to_string()).or_default().push(format!("{on}: {e}")),

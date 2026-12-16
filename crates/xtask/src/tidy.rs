@@ -31,6 +31,8 @@
 //!   only for the tests and the `fuzzing` feature.
 //! - `exit-codes`: every `` `Variant` (NN) `` in a comment of a crate's src/ names a `KmError`
 //!   variant and the code with which `KmError::exit_code` (crates/core/src/error.rs) exits it.
+//! - `scripts`: no shell script under nix/ or scripts/ keeps a hand-copied exit-code table
+//!   (`[17]="…"`) or compares an exit status directly with `22` (read it from `--help`).
 //!
 //! The names of the rules and checks are read from crates/core/src/check.rs (`names!`), and the
 //! exit codes from the `match` of `exit_code`.
@@ -40,8 +42,10 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde::Deserialize;
 use syn::visit::Visit;
 
+use crate::doc_references::walk;
 use crate::rust::{self, Leaf, Lit, Source, calls, reads};
 use crate::{Findings, Unreadable};
 
@@ -62,6 +66,14 @@ const OWN: &str = "crates/xtask/";
 
 static MODULE_VAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^CAKEYS_\w+_MODULE$").unwrap());
 static DOCUMENTED_CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`(\w+)` \((\d+)\)").unwrap());
+/// A shell array entry keyed by a failure's exit code: a copy of the exit-code table, which
+/// drifted from the tools' when the codes grew.
+static EXIT_TABLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:1\d|2[0-2])\]=").unwrap());
+/// A comparison of a value with 22, the exit code that says the lock was written. A script that
+/// accepts that code reads it from the `--help` table of the build it runs, because a copy of the
+/// code in the script does not follow the build.
+static LOCK_WRITTEN_COMPARED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?:=|-eq|-ne)\s*["']?22\b"#).unwrap());
 
 /// The workspace's sources under crates/ (this crate's left out), each parsed once.
 struct Tree<'a> {
@@ -120,7 +132,7 @@ impl Tree<'_> {
 }
 
 /// A policy: its findings over the tree, and its count of what it checked.
-type Policy = fn(&Tree, &FnIndex) -> Result<(Findings, String), Unreadable>;
+type Policy = for<'a> fn(&'a Tree<'a>, &FnIndex<'a>) -> Result<(Findings, String), Unreadable>;
 
 /// Runs every policy over the tree at `root`: each one's count of what it checked on stdout,
 /// and its findings.
@@ -132,7 +144,7 @@ pub(crate) fn run(root: &Path) -> Result<Findings, Unreadable> {
     let sources = rust::sources(root, &["crates"])?.into_iter().filter(|s| !s.rel.starts_with(OWN)).collect();
     let tree = Tree { root, sources };
     let fns = fn_index(&tree);
-    let policies: [(&str, Policy); 8] = [
+    let policies: [(&str, Policy); 9] = [
         ("skip", |t, _| Ok(skip(t))),
         ("harness", |t, _| harness(t)),
         ("untraced", |t, _| untraced(t)),
@@ -141,6 +153,7 @@ pub(crate) fn run(root: &Path) -> Result<Findings, Unreadable> {
         ("reconcile", |t, _| reconcile(t)),
         ("fuzzing", |t, _| Ok(fuzzing(t))),
         ("exit-codes", |t, _| exit_codes(t)),
+        ("scripts", |t, _| scripts(t)),
     ];
     let mut findings = Vec::new();
     for (name, policy) in policies {
@@ -268,7 +281,7 @@ fn harness(tree: &Tree) -> Result<(Findings, String), Unreadable> {
                 found(*line, "a run of the binary bypassing Run, written again outside tests/common/");
             }
             let oid = P256_OID.iter().enumerate().all(|(k, byte)| {
-                matches!(l.get(i + 2 * k), Some(Leaf::Lit(Lit::Other(n), _)) if n.to_lowercase() == *byte)
+                matches!(l.get(i + 2 * k), Some(Leaf::Lit(Lit::Other(n), _)) if n.eq_ignore_ascii_case(byte))
                     && (k + 1 == P256_OID.len() || l.get(i + 2 * k + 1).is_some_and(|c| c.is(",")))
             });
             if oid {
@@ -286,10 +299,11 @@ fn harness(tree: &Tree) -> Result<(Findings, String), Unreadable> {
 
 fn untraced(tree: &Tree) -> Result<(Findings, String), Unreadable> {
     let script = rust::read(tree.root, TEST_TOKENS)?;
-    let Some(case) = script.lines().map(str::trim).find_map(|l| l.strip_suffix(") untraced=1 ;;")) else {
+    let joined = script.replace("\\\n", " ");
+    let Some(case) = joined.lines().map(str::trim).find_map(|l| l.strip_suffix(") untraced=1 ;;")) else {
         return Ok((vec![format!("{TEST_TOKENS}: no `…) untraced=1 ;;` case")], "no untraced case".into()));
     };
-    let listed: BTreeSet<&str> = case.split(" | ").collect();
+    let listed: BTreeSet<&str> = case.split('|').map(str::trim).collect();
     let (mut failures, mut shimmed) = (Vec::new(), 0);
     for s in tree.tests() {
         // crates/<crate>/tests/<suite>.rs: a suite, not a file it reaches.
@@ -301,14 +315,20 @@ fn untraced(tree: &Tree) -> Result<(Findings, String), Unreadable> {
         }
         let fns = s.fns();
         let bodies: Vec<Vec<Leaf>> = fns.iter().map(rust::Fn::leaves).collect();
-        // A test calls the shim itself, or through a helper of its own file.
-        let mut shims = vec!["fault_shim".to_owned()];
-        shims.extend(
-            fns.iter()
-                .zip(&bodies)
-                .filter(|(f, b)| !f.is_test() && calls(b, "fault_shim"))
-                .map(|(f, _)| f.name.clone()),
-        );
+        // A test calls the shim itself, or transitively through helper functions in its file.
+        let mut shims = BTreeSet::from(["fault_shim".to_owned()]);
+        loop {
+            let mut added = false;
+            for (f, body) in fns.iter().zip(&bodies) {
+                if !f.is_test() && !shims.contains(&f.name) && shims.iter().any(|name| calls(body, name)) {
+                    shims.insert(f.name.clone());
+                    added = true;
+                }
+            }
+            if !added {
+                break;
+            }
+        }
         for (f, body) in fns.iter().zip(&bodies) {
             if f.is_test() && shims.iter().any(|name| calls(body, name)) {
                 shimmed += 1;
@@ -329,24 +349,47 @@ fn untraced(tree: &Tree) -> Result<(Findings, String), Unreadable> {
     Ok((failures, format!("{shimmed} tests with their own fault shim")))
 }
 
-/// Every fn with a body in crates/, by name: (its source's path, whether it is a test, its body).
-type FnIndex = HashMap<String, Vec<(String, bool, Vec<Leaf>)>>;
+/// Every fn with a body in crates/, by name: (its source's path, its parsed fn). Bodies are
+/// tokenized lazily only when a policy inspects them.
+type FnIndex<'a> = HashMap<String, Vec<(&'a str, rust::Fn<'a>)>>;
 
-fn fn_index(tree: &Tree) -> FnIndex {
-    let mut out: FnIndex = HashMap::new();
+fn fn_index<'a>(tree: &'a Tree<'a>) -> FnIndex<'a> {
+    let mut out: FnIndex<'a> = HashMap::new();
     for s in &tree.sources {
         for f in s.fns() {
-            out.entry(f.name.clone()).or_default().push((s.rel.clone(), f.is_test(), f.leaves()));
+            out.entry(f.name.clone()).or_default().push((s.rel.as_str(), f));
         }
     }
     out
 }
 
-fn read_toml(root: &Path, rel: &str) -> Result<toml::Table, Unreadable> {
-    rust::read(root, rel)?.parse().map_err(|e| Unreadable(format!("{rel}: {e}")))
+#[derive(Deserialize)]
+struct FaultTable {
+    #[serde(default)]
+    unit: Vec<UnitRow>,
 }
 
-fn units(tree: &Tree, fns: &FnIndex) -> Result<(Findings, String), Unreadable> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnitRow {
+    rule: String,
+    test: String,
+    why: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeldEntry {
+    tests: Option<Vec<String>>,
+    #[serde(rename = "not-met")]
+    not_met: Option<String>,
+}
+
+fn read_toml<T: serde::de::DeserializeOwned>(root: &Path, rel: &str) -> Result<T, Unreadable> {
+    toml::from_str(&rust::read(root, rel)?).map_err(|e| Unreadable(format!("{rel}: {e}")))
+}
+
+fn units<'a>(tree: &'a Tree<'a>, fns: &FnIndex<'a>) -> Result<(Findings, String), Unreadable> {
     let rules = tree.names("Rule")?;
     let checks = tree.names("Check")?;
     let by_rule: HashMap<&str, &str> = rules.iter().map(|(v, n)| (n.as_str(), v.as_str())).collect();
@@ -363,36 +406,33 @@ fn units(tree: &Tree, fns: &FnIndex) -> Result<(Findings, String), Unreadable> {
     tables.sort();
     let (mut failures, mut n) = (Vec::new(), 0);
     for rel in &tables {
-        let table = read_toml(tree.root, rel)?;
-        let rows = table.get("unit").and_then(toml::Value::as_array).cloned().unwrap_or_default();
-        for u in rows {
+        let table: FaultTable = read_toml(tree.root, rel)?;
+        for u in table.unit {
             n += 1;
-            let get = |k: &str| u.get(k).and_then(toml::Value::as_str).unwrap_or_default().to_owned();
-            let (rule, test) = (get("rule"), get("test"));
-            let at = format!("{rel}: unit {rule} ({test})");
-            if get("why").trim().is_empty() {
+            let at = format!("{rel}: unit {} ({})", u.rule, u.test);
+            if u.why.trim().is_empty() {
                 failures.push(format!("{at}: no why"));
             }
-            let (pattern, needs_assert) = if let Some(v) = by_rule.get(rule.as_str()) {
+            let (pattern, needs_assert) = if let Some(v) = by_rule.get(u.rule.as_str()) {
                 (["Rule", "::", v], false)
-            } else if let Some(v) = by_check.get(rule.as_str()) {
+            } else if let Some(v) = by_check.get(u.rule.as_str()) {
                 (["Check", "::", v], true)
             } else {
-                failures.push(format!("{at}: no rule or check {rule}"));
+                failures.push(format!("{at}: no rule or check {}", u.rule));
                 continue;
             };
-            let Some(bodies) = fns.get(&test) else {
-                failures.push(format!("{at}: no fn {test} in crates/"));
+            let Some(bodies) = fns.get(&u.test) else {
+                failures.push(format!("{at}: no fn {} in crates/", u.test));
                 continue;
             };
             let names = |b: &[Leaf]| {
                 let named = (0..b.len()).any(|i| reads(b, i, &pattern))
-                    || (!needs_assert && b.iter().any(|l| l.str() == Some(rule.as_str())));
+                    || (!needs_assert && b.iter().any(|l| l.str() == Some(u.rule.as_str())));
                 named && (!needs_assert || calls(b, "assert_fires"))
             };
-            if !bodies.iter().any(|(_, _, b)| names(b)) {
+            if !bodies.iter().any(|(_, f)| names(&f.leaves())) {
                 let how = if needs_assert { " in assert_fires" } else { "" };
-                failures.push(format!("{at}: fn {test} does not name it{how}"));
+                failures.push(format!("{at}: fn {} does not name it{how}", u.test));
             }
         }
     }
@@ -402,7 +442,7 @@ fn units(tree: &Tree, fns: &FnIndex) -> Result<(Findings, String), Unreadable> {
     Ok((failures, format!("{n} unit rows")))
 }
 
-fn held(tree: &Tree, fns: &FnIndex) -> Result<(Findings, String), Unreadable> {
+fn held<'a>(tree: &'a Tree<'a>, fns: &FnIndex<'a>) -> Result<(Findings, String), Unreadable> {
     let rules: BTreeSet<String> = tree.names("Rule")?.into_values().collect();
     let (mut failures, mut n) = (Vec::new(), 0);
     for rel in RULE_TABLES {
@@ -410,7 +450,7 @@ fn held(tree: &Tree, fns: &FnIndex) -> Result<(Findings, String), Unreadable> {
             failures.push(format!("{rel}: not there"));
             continue;
         }
-        let table = read_toml(tree.root, rel)?;
+        let table: BTreeMap<String, HeldEntry> = read_toml(tree.root, rel)?;
         for name in rules.iter().filter(|r| !table.contains_key(*r)) {
             failures.push(format!("{rel}: no entry for the rule {name}"));
         }
@@ -419,27 +459,24 @@ fn held(tree: &Tree, fns: &FnIndex) -> Result<(Findings, String), Unreadable> {
             if !rules.contains(name) {
                 failures.push(format!("{at}: no rule of that name"));
             }
-            let (tests, not_met) = (entry.get("tests"), entry.get("not-met"));
-            let extra = entry.as_table().is_none_or(|t| t.keys().any(|k| k != "tests" && k != "not-met"));
-            if tests.is_some() == not_met.is_some() || extra {
+            if entry.tests.is_some() == entry.not_met.is_some() {
                 failures.push(format!("{at}: give either tests or not-met"));
                 continue;
             }
-            if let Some(why) = not_met {
-                if why.as_str().is_none_or(|w| w.trim().is_empty()) {
+            if let Some(why) = &entry.not_met {
+                if why.trim().is_empty() {
                     failures.push(format!("{at}: not-met says no reason"));
                 }
                 continue;
             }
-            let tests = tests.and_then(toml::Value::as_array).cloned().unwrap_or_default();
+            let tests = entry.tests.as_deref().unwrap_or_default();
             if tests.is_empty() {
                 failures.push(format!("{at}: no tests"));
             }
             for named in tests {
                 n += 1;
-                let named = named.as_str().unwrap_or_default();
                 let (path, test) = named.split_once(' ').unwrap_or((named, ""));
-                let there = fns.get(test).is_some_and(|v| v.iter().any(|(p, is_test, _)| p == path && *is_test));
+                let there = fns.get(test).is_some_and(|v| v.iter().any(|(p, f)| *p == path && f.is_test()));
                 if !there {
                     failures.push(format!("{at}: no #[test] fn {test} in {path}"));
                 }
@@ -560,6 +597,33 @@ fn exit_codes(tree: &Tree) -> Result<(Findings, String), Unreadable> {
         failures.push("crates/*/src: no documented exit code: the policy reads nothing".into());
     }
     Ok((failures, format!("{n} documented codes")))
+}
+
+fn scripts(tree: &Tree) -> Result<(Findings, String), Unreadable> {
+    let mut files = walk(tree.root, "nix", |p| p.extension().is_some_and(|x| x == "sh"));
+    files.extend(walk(tree.root, "scripts", |p| p.extension().is_some_and(|x| x == "sh")));
+    let mut failures = Vec::new();
+    for rel in &files {
+        let text = rust::read(tree.root, rel)?;
+        for (i, line) in text.lines().enumerate() {
+            let n = i + 1;
+            if EXIT_TABLE.is_match(line) {
+                failures.push(format!(
+                    "{rel}:{n}: an exit code's meaning copied by hand: read `cakeys --help`'s table, as nix/demo.sh does"
+                ));
+            }
+            if LOCK_WRITTEN_COMPARED.is_match(line) {
+                failures.push(format!(
+                    "{rel}:{n}: an exit status compared with 22, the lock-written code, copied by hand: read it from the \
+                     tool's `--help` table, as scripts/xversion.sh does"
+                ));
+            }
+        }
+    }
+    if files.is_empty() {
+        failures.push("nix/, scripts/: no shell scripts: the policy reads nothing".into());
+    }
+    Ok((failures, format!("{} shell scripts", files.len())))
 }
 
 #[cfg(test)]
@@ -946,6 +1010,26 @@ why = "no cell can"
                 ("crates/core/src/lib.rs", "#[cfg(any(test, feature = \"fuzzing\"))]\npub mod fuzzing;\n"),
             ],
             &["no documented exit code"],
+        );
+    }
+
+    #[test]
+    fn a_script_keeping_an_exit_table_or_comparing_22_fails() {
+        let f = tree();
+        fails(
+            &f,
+            &[("nix/demo.sh", "declare -A meaning=(\n  [0]=\"ok\" [17]=\"invalid\"\n  [22]=\"done\"\n)\n")],
+            &["nix/demo.sh:2: an exit code's meaning copied by hand", "nix/demo.sh:3: "],
+        );
+        let f = tree();
+        f.write(&[("scripts/x.sh", "[ \"$rc\" = 0 ] || [ \"$rc\" = 15 ] || exit 17\nargs[1]=x\n")]);
+        passes(&f);
+        let f = tree();
+        let lines = ["[ \"$rc\" = 22 ]", "[[ $rc == 22 ]]", "[ $rc -eq 22 ]", "[ \"$rc\" -ne '22' ]", "[ $n = 220 ]"];
+        fails(
+            &f,
+            &[("scripts/x.sh", &format!("{}\n", lines.join("\n")))],
+            &["scripts/x.sh:1: an exit status compared with 22", "scripts/x.sh:4: "],
         );
     }
 }

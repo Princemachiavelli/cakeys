@@ -7,8 +7,8 @@
 //! [`pq_host`]). Where the host does not compute the curve, the set or the hash (X448, SHAKE
 //! pre-hashes), the yes rests on the module (`by = "unverified"`).
 
-use super::{Checked, Draft, Made, ck_said, ckr, pq_host, read_value};
-use cakeys_pkcs11::token::{self, Token};
+use super::{Checked, Draft, Made, Refusal, ckr, pq_host, read_value, secrets};
+use cakeys_pkcs11::token::{self, SessionObject, Token};
 use cakeys_profile::{Capability, KeyKind, On};
 use cryptoki::mechanism::dsa::{HedgeType, SignAdditionalContext};
 use cryptoki::mechanism::elliptic_curve::{EcKdf, Ecdh1DeriveParams};
@@ -106,8 +106,9 @@ pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
         made.undetermined.push("no attribute rows: the probe could not generate an AES key".into());
         return;
     };
+    let key = SessionObject::new(s, key);
     let read = s.get_attributes(
-        key,
+        key.handle(),
         &[
             AttributeType::Local,
             AttributeType::AlwaysSensitive,
@@ -171,7 +172,7 @@ pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
         profile,
         &mut made.undetermined,
     );
-    let _ = s.destroy_object(key);
+    drop(key);
     // `CKA_ALLOWED_MECHANISMS`: the probe checks whether the module accepts the attribute,
     // returns it when it is read back, and enforces it.
     let cap = Capability::Attr { read: false, attr: "CKA_ALLOWED_MECHANISMS".into(), key_type: aes };
@@ -182,18 +183,20 @@ pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
     ) {
         Err(e) => profile.refused(&mut made.undetermined, cap, token::rv_of(&e), ckr(&e)),
         Ok(h) => {
-            let back = s.get_attributes(h, &[AttributeType::AllowedMechanisms]).ok().and_then(|v| v.into_iter().next());
-            let kept = matches!(&back, Some(Attribute::AllowedMechanisms(m)) if m == &vec![MechanismType::AES_ECB]);
-            if kept {
-                // If the module enforces the list, it must refuse CBC, which is outside the list.
-                // Only a key that encrypts with the mechanism that the list allows (ECB), on a
-                // module that has CBC, distinguishes a refusal because of the list from a refusal
-                // of the key or of the mechanism.
-                let inside = s.encrypt(&Mechanism::AesEcb, h, &[0; 16]).is_ok();
-                let outside = s.encrypt(&Mechanism::AesCbc([0; 16]), h, &[0; 16]).is_ok();
-                let via = match (inside, made.tok.lists(MechanismType::AES_CBC), outside) {
-                    (_, _, true) => Some("listed-only"),
-                    (true, true, false) => Some("enforced"),
+            let h = SessionObject::new(s, h);
+            let back =
+                s.get_attributes(h.handle(), &[AttributeType::AllowedMechanisms]).ok().and_then(|v| v.into_iter().next());
+            let want = Some(Attribute::AllowedMechanisms(vec![MechanismType::AES_ECB]));
+            if let Some(same) = Checked::same(&back, &want) {
+                // If the module enforces the list, it must refuse CBC with a module refusal, not a
+                // device or busy error. Only a key that encrypts with the mechanism that the list
+                // allows (ECB), on a module that has CBC, distinguishes a refusal because of the
+                // list from a refusal of the key or of the mechanism.
+                let inside = s.encrypt(&Mechanism::AesEcb, h.handle(), &[0; 16]).is_ok();
+                let outside = s.encrypt(&Mechanism::AesCbc([0; 16]), h.handle(), &[0; 16]);
+                let via = match (inside, made.tok.lists(MechanismType::AES_CBC), &outside) {
+                    (_, _, Ok(_)) => Some("listed-only"),
+                    (true, true, Err(e)) if Refusal::of(token::rv_of(e)) == Refusal::Module => Some("enforced"),
                     _ => {
                         made.undetermined.push(
                             "CKA_ALLOWED_MECHANISMS: whether it is enforced is not told: the key does not encrypt \
@@ -206,14 +209,11 @@ pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
                 // When the probe could tell whether the module enforces the list (either
                 // answer), the host checked the row. When it could not tell, the yes rests only on
                 // the module.
-                let checked =
-                    via.and(Checked::same(&back, &Some(Attribute::AllowedMechanisms(vec![MechanismType::AES_ECB]))));
-                let checked = checked.unwrap_or_else(Checked::unverified);
+                let checked = if via.is_some() { same } else { Checked::unverified() };
                 profile.yes(cap, checked, via.map(Into::into));
             } else {
                 profile.wrong(cap, format!("it reads back {back:?}"));
             }
-            let _ = s.destroy_object(h);
         }
     }
 }
@@ -240,8 +240,8 @@ pub(super) fn probe_unmanaged_keys(made: &mut Made, profile: &mut Draft) {
         let mut row = profile.generate.remove(&kind).unwrap_or_default();
         match s.generate_key(&mech, &template) {
             Ok(h) => {
+                let _obj = SessionObject::new(s, h);
                 row.can_bytes.insert(bytes);
-                let _ = s.destroy_object(h);
             }
             Err(e) => profile.generation_refused(
                 &mut made.undetermined,
@@ -291,7 +291,7 @@ pub(super) fn montgomery_ecdh(
         }
     }
     let (public_b, private_b) = match pair {
-        Some(Ok(p)) => p,
+        Some(Ok((pu, pr))) => (SessionObject::new(s, pu), SessionObject::new(s, pr)),
         Some(Err(e)) => {
             made.undetermined.push(format!("no {cap} row: a second {curve} pair: {}", ckr(&e)));
             return;
@@ -304,26 +304,13 @@ pub(super) fn montgomery_ecdh(
             _ => None,
         })
     };
-    let secret = |private: ObjectHandle, peer: &[u8]| -> std::result::Result<Vec<u8>, cakeys_core::Msg> {
+    let len = if curve == "curve448" { 56 } else { 32 };
+    let secret = |private: ObjectHandle, peer: &[u8]| {
         let mech = Mechanism::Ecdh1Derive(Ecdh1DeriveParams::new(EcKdf::null(), peer));
-        let template = [
-            Attribute::Token(false),
-            Attribute::Class(ObjectClass::SECRET_KEY),
-            Attribute::KeyType(KeyType::GENERIC_SECRET),
-            Attribute::ValueLen(32.into()),
-            Attribute::Sensitive(false),
-            Attribute::Extractable(true),
-        ];
-        let h = s.derive_key(&mech, private, &template).map_err(|e| ck_said("C_DeriveKey", &e))?;
-        let v = read_value(s, h);
-        let _ = s.destroy_object(h);
-        match v {
-            Ok(Some(v)) => Ok(v),
-            _ => Err(cakeys_core::Msg::from("the derived secret is not readable")),
-        }
+        secrets::derived_value(s, &mech, private, Some(len))
     };
-    if let (Some(a), Some(b)) = (point(public_a), point(public_b)) {
-        match (secret(private_a, &b), secret(private_b, &a)) {
+    if let (Some(a), Some(b)) = (point(public_a), point(public_b.handle())) {
+        match (secret(private_a, &b), secret(private_b.handle(), &a)) {
             // Both sides ran on this one module. The host then takes one side itself where it
             // computes the curve (X25519): the module derives with the host's ephemeral point, and
             // the host derives with the module's. Otherwise the yes is unverified.
@@ -340,9 +327,6 @@ pub(super) fn montgomery_ecdh(
         }
     } else {
         made.undetermined.push(format!("no {cap} row: a {curve} public key's point is unreadable"));
-    }
-    for h in [public_b, private_b] {
-        let _ = s.destroy_object(h);
     }
 }
 
@@ -477,17 +461,15 @@ pub(super) fn probe_pq(made: &mut Made, profile: &mut Draft) {
             };
             match s.generate_key_pair(&family.keygen, &public, &private) {
                 Ok((pu, pr)) => {
+                    let (pu, pr) = (SessionObject::new(s, pu), SessionObject::new(s, pr));
                     row.can.insert(name.clone());
                     if first {
                         first = false;
                         if kem {
-                            kem_row(made, profile, name, pu, pr);
+                            kem_row(made, profile, name, pu.handle(), pr.handle());
                         } else {
-                            sign_rows(made, profile, &kind, name, family.key_type, pu, pr);
+                            sign_rows(made, profile, &kind, name, family.key_type, pu.handle(), pr.handle());
                         }
-                    }
-                    for h in [pu, pr] {
-                        let _ = s.destroy_object(h);
                     }
                 }
                 Err(e) => profile.generation_refused(
@@ -562,24 +544,24 @@ fn kem_row(made: &mut Made, profile: &mut Draft, set: &str, public: ObjectHandle
     match s.encapsulate_key(&mech, public, &template) {
         Err(e) => record_kem_err(profile, &mut made.undetermined, cap, "C_EncapsulateKey", &e),
         Ok((ciphertext, encapsulated)) => {
+            let encapsulated = SessionObject::new(s, encapsulated);
             match s.decapsulate_key(&mech, private, &template, &ciphertext) {
                 Err(e) => {
                     record_kem_err(profile, &mut made.undetermined, cap, "C_DecapsulateKey", &e);
-                    let _ = s.destroy_object(encapsulated);
                 }
                 Ok(decapsulated) => {
+                    let decapsulated = SessionObject::new(s, decapsulated);
                     record_kem_secrets(
                         profile,
                         &mut made.undetermined,
                         cap,
-                        value(encapsulated),
-                        value(decapsulated),
+                        value(encapsulated.handle()),
+                        value(decapsulated.handle()),
                         || {
                             value(public).and_then(|p| pq_host::encapsulate(set, &p)).and_then(|(ct, want)| {
                                 let got = s.decapsulate_key(&mech, private, &template, &ct).ok().and_then(|h| {
-                                    let v = value(h);
-                                    let _ = s.destroy_object(h);
-                                    v
+                                    let h = SessionObject::new(s, h);
+                                    value(h.handle())
                                 })?;
                                 Some(Checked::same(got.as_slice(), want.as_slice()).ok_or_else(|| {
                                     "the module does not decapsulate what the host encapsulates".to_owned()
@@ -587,9 +569,6 @@ fn kem_row(made: &mut Made, profile: &mut Draft, set: &str, public: ObjectHandle
                             })
                         },
                     );
-                    for h in [encapsulated, decapsulated] {
-                        let _ = s.destroy_object(h);
-                    }
                 }
             }
         }
