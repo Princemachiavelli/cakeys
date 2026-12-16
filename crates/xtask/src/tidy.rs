@@ -96,38 +96,42 @@ impl Tree<'_> {
 
     /// The variants of `enum` in `names!` of `CHECK_NAMES`: variant -> name.
     fn names(&self, enum_: &str) -> Result<BTreeMap<String, String>, Unreadable> {
-        let s = self.source(CHECK_NAMES)?;
-        for item in &s.file.items {
-            let syn::Item::Macro(m) = item else { continue };
-            if !m.mac.path.is_ident("names") {
-                continue;
-            }
-            let l = rust::leaves(m.mac.tokens.clone());
-            if !(reads(&l, 0, &[enum_, "{"])) {
-                continue;
-            }
-            let mut out = BTreeMap::new();
-            let mut depth = 0;
-            for (i, leaf) in l.iter().enumerate().skip(1) {
-                match leaf {
-                    Leaf::Open(_) => depth += 1,
-                    Leaf::Close(_) => depth -= 1,
-                    _ => {}
-                }
-                if depth == 0 {
-                    break;
-                }
-                if depth == 1
-                    && let (Some(v), true, Some(name)) =
-                        (leaf.ident(), l.get(i + 1).is_some_and(|x| x.is("=")), l.get(i + 2).and_then(Leaf::str))
-                {
-                    out.insert(v.to_owned(), name.to_owned());
-                }
-            }
-            return Ok(out);
-        }
-        Err(Unreadable(format!("{CHECK_NAMES}: no names! {{ {enum_} {{ … }} }}")))
+        enum_names(self.source(CHECK_NAMES)?, enum_)
     }
+}
+
+/// The variants of `enum_` in `names!` of `s` (`crates/core/src/check.rs`): variant -> name.
+pub(crate) fn enum_names(s: &Source, enum_: &str) -> Result<BTreeMap<String, String>, Unreadable> {
+    for item in &s.file.items {
+        let syn::Item::Macro(m) = item else { continue };
+        if !m.mac.path.is_ident("names") {
+            continue;
+        }
+        let l = rust::leaves(m.mac.tokens.clone());
+        if !(reads(&l, 0, &[enum_, "{"])) {
+            continue;
+        }
+        let mut out = BTreeMap::new();
+        let mut depth = 0;
+        for (i, leaf) in l.iter().enumerate().skip(1) {
+            match leaf {
+                Leaf::Open(_) => depth += 1,
+                Leaf::Close(_) => depth -= 1,
+                _ => {}
+            }
+            if depth == 0 {
+                break;
+            }
+            if depth == 1
+                && let (Some(v), true, Some(name)) =
+                    (leaf.ident(), l.get(i + 1).is_some_and(|x| x.is("=")), l.get(i + 2).and_then(Leaf::str))
+            {
+                out.insert(v.to_owned(), name.to_owned());
+            }
+        }
+        return Ok(out);
+    }
+    Err(Unreadable(format!("{}: no names! {{ {enum_} {{ … }} }}", s.rel)))
 }
 
 /// A policy: its findings over the tree, and its count of what it checked.

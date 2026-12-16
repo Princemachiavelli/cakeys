@@ -114,7 +114,7 @@ pub(crate) fn walk(root: &Path, dir: &str, keep: impl Fn(&Path) -> bool) -> Vec<
 }
 
 /// Top-level `docs/*.md` files plus `README.md`, sorted.
-fn top_docs(root: &Path) -> Vec<String> {
+pub(crate) fn top_docs(root: &Path) -> Vec<String> {
     let mut docs = Vec::new();
     for e in std::fs::read_dir(root.join("docs")).into_iter().flatten().flatten() {
         let p = e.path();

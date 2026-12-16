@@ -161,7 +161,7 @@ not change.
 agrees with the specification. A row can name a key type, a proof (`pop-*`), an OAEP hash or a
 template attribute (`CKA_*`) that this version of cakeys does not know. Such a row loads unchanged
 and answers no question, so a profile from a newer cakeys still loads. Only a row whose shape is
-wrong is refused. A probe from this cakeys never writes such a row, so `--diff` reports the row and
+wrong is refused. A probe from this cakeys never writes such a row, so `--diff` reports the row and <!-- claim: probe-never-writes-unknown-rows -->
 a regeneration drops it.
 
 **Provenance.** The value of `by` says who checked the answer:
@@ -281,7 +281,7 @@ This section lists what the probe measures. The work that is still open is in
   key whose value the host chose and compares the module's commitment of it with the one that
   the host computes (`host_commit`): the row is a `host` yes when they agree and a `host` no
   when they differ. When the module does not import such a key, the yes is `unverified`. The
-  gate refuses only when every commitment that a spec declares is measured as *no*. The probe
+  gate refuses only when every commitment that a spec declares is measured as *no*. The probe <!-- claim: gate-refuses-only-when-every-commitment-is-no -->
   also writes import, export and unwrap rows for generic secrets, the five HMAC types and Triple
   DES, and checks them on the host by their commitment (and an AES key by its check value).
 - **Reported, never compared**: `[mechanism-info]` records what `C_GetMechanismInfo` returns.
@@ -434,7 +434,7 @@ A test pins it in the same way as the baseline:
   until their next probe. The probe also tries a curve family whose generation mechanism the
   module does not list, and it writes an `add` row when the generation succeeds.
   For each key that generates with its usage attributes, the probe proves possession by every
-  binding of its kind, and it writes a `prove.*` row for each binding. Every secret key type that
+  binding of its kind, and it writes a `prove.*` row for each binding. Every secret key type that <!-- claim: probe-proves-every-binding -->
   cakeys manages (AES, generic secret, Triple DES and the five hash-bound HMAC types), and for
   which the module lists a generation mechanism, is generated as the verbs generate it
   (`Token::create`) at a range of lengths in bytes. Each length gets a
@@ -460,7 +460,7 @@ A test pins it in the same way as the baseline:
   verify it. An advertised mechanism that fails on every key is a `subtract` row, and a mechanism
   that fails on some keys is a note. A mechanism that the module does not list but runs is an
   `add` row (SoftHSM and kryoptic sign with `CKM_ECDSA_SHA224` and `CKM_SHA224_RSA_PKCS`, which
-  neither of them lists [run]). A failure never becomes a row when an earlier operation leaves
+  neither of them lists [run]). A failure never becomes a row when an earlier operation leaves <!-- claim: busy-session-failure-is-no-row -->
   the session busy (`CKR_OPERATION_ACTIVE`; tpm2-pkcs11 leaves a failed operation active [run]):
   such a failure is undetermined.
   Some standard mechanisms are not listed by the module, but the provider runs them in its own
@@ -468,11 +468,11 @@ A test pins it in the same way as the baseline:
   and EdDSA). The probe tests such a mechanism through the stand-in, and it writes an `add` row when the
   mechanism works and the host verifies the signature. Only that `add` row makes the token count
   the mechanism as offered.
-  Every run destroys what it made. Notes carry `CKR_*` names, which stay the same across releases
+  Every run destroys what it made. Notes carry `CKR_*` names, which stay the same across releases <!-- claim: probe-destroys-what-it-made -->
   of the binding.
 - **SO-only modules** (ykcs11): `tokens.<t>.probe.scratchId` names the one slot that write probes
   may generate into. The slot must be empty, or it must hold the probe's own certificate
-  (`CN=cakeys-probe`), which every slot run writes there last. The probe issues one such
+  (`CN=cakeys-probe`), which every slot run writes there last. The probe issues one such <!-- claim: slot-run-writes-mark-last -->
   certificate over each key that the slot holds, and the P-256 test key signs it, so the same key
   gets the same bytes. Beside these certificates, the slot may hold only those keys (or the
   probe's own test keys), the probe's test certificate, and at most the device's attestation of
@@ -488,7 +488,7 @@ A test pins it in the same way as the baseline:
   refused. Any other size is unknown. For example, a TPM generates only its discrete sizes: on
   swtpm, 1024 is yes and 1536 is no, so 1280 is unknown.
 - **The diff** compares the match keys, `advertise`, `reported`, `subtract`, `add`, `restrict`,
-  `[untested]` (with each mechanism's reason) and every probed capability row (its answer and
+  `[untested]` (with each mechanism's reason) and every probed capability row (its answer and <!-- claim: diff-compares-every-probed-row -->
   `via`). Without `--write-probes`, it compares only what a read-only probe sees.
 - **Only the Nix-built binary may write or diff a profile**, because an unpatched binding hides
   the mechanisms that it cannot name (kryoptic's `CKM_AES_KEY_WRAP_KWP` [run]).

@@ -68,19 +68,28 @@
       set -o pipefail
       ${crane.xtask}/bin/xtask doc-references --root ${src} | tee $out
     '';
-  # Each security promise of the documents that say what the tools guarantee (a line with never,
-  # always, … about a PIN, the lock, a slot, …) names the tests that hold it in the test plan
-  # docs/claims.toml (`cargo xtask claims`); each bullet of docs/DESIGN.md §8.1 names a test that holds it. The tests are
-  # the crane build's nextest list (`crane.tests.build`, the test slices' binaries); a bullet may also name a check, so the
-  # names of the checks go in as JSON: x86_64-linux's, the system with every check (including the
-  # Linux VM tests). Only the names are read, so this check is not among its own inputs. Its own
-  # fileset, the docs: a docs edit does not rebuild crane. A build without every feature (darwin)
-  # lists fewer tests, and a name it lacks is said, not refused.
+  # Each security promise of the docs carries an explicit `<!-- claim: <id> -->` anchor paired
+  # bijectively with `[claim.<id>]` in docs/claims.toml (`cargo xtask claims`), and each bullet of
+  # docs/DESIGN.md §8.1 names a test that holds it. Claims may also bind typed enforcement targets
+  # (`checks`, `rules`, `properties`) verified against the Rust test ASTs, fault-matrix tables and
+  # profile properties, plus `guarded_by` production functions verified to exist, be included in
+  # mutation testing (.cargo/mutants.toml), and have zero surviving baseline mutants
+  # (nix/mutants-baseline.toml). The tests are the crane build's nextest list (`crane.tests.build`,
+  # the test slices' binaries); a claim may also name a check, so the names of the checks go in as
+  # JSON: x86_64-linux's, the system with every check (including the Linux VM tests). Only the
+  # names are read, so this check is not among its own inputs. A build without every feature
+  # (darwin) lists fewer tests, and a name it lacks is said, not refused.
   claims =
     let
       src = pkgs.lib.fileset.toSource {
         root = ./.;
-        fileset = ./docs;
+        fileset = pkgs.lib.fileset.unions [
+          ./docs
+          ./README.md
+          ./crates
+          ./nix/mutants-baseline.toml
+          ./.cargo/mutants.toml
+        ];
       };
       names = pkgs.writeText "cakeys-check-names.json" (
         builtins.toJSON (builtins.attrNames self.checks.x86_64-linux)
@@ -178,18 +187,20 @@
       } \
       | tee $out
   '';
-  # The policies over the Rust sources that no type, visibility or clippy lint holds (`cargo xtask
-  # tidy`, the sources parsed by `syn`): one skip helper, the harness helpers written once, the
-  # fault-shim tests untraced, the tests that the fault tables' unit rows and the rule tables
-  # name, reconcile's lock checks, the fuzzing gate, and the documented exit codes. That only the
-  # parsers call `Reason::malformed` is clippy.toml's (checks.clippy).
+  # The policies over the Rust sources and shell scripts that no type, visibility or clippy lint
+  # holds (`cargo xtask tidy`, the sources parsed by `syn`): one skip helper, the harness helpers
+  # written once, the fault-shim tests untraced, the tests that the fault tables' unit rows and
+  # the rule tables name, reconcile's lock checks, the fuzzing gate, the documented exit codes,
+  # and no script-local copy of the exit-code table. That only the parsers call `Reason::malformed`
+  # is clippy.toml's (checks.clippy).
   source-lint =
     let
       src = pkgs.lib.fileset.toSource {
         root = ./.;
         fileset = pkgs.lib.fileset.unions [
           ./crates
-          ./nix/test-tokens.sh
+          ./nix
+          ./scripts
         ];
       };
     in

@@ -53,7 +53,7 @@ CA-IDs per object.
 | `piv-attestation` | private and public keys (YubiKey PIV) | a canonical digest of what the slot's attestation certificate asserts (§3.7), verified to the pinned Yubico root; one per realisation | the opt-in `attestation = true` (reading the certificates needs no login) | `fixture_chain_verifies_and_pins`, `the_yubico_roots_are_pinned`, `issuers_must_be_cas_within_their_path_length` |
 | `tpm-certify` | private keys on tpm2-pkcs11 tokens, and HMAC and generic secret keys through the store path | a canonical digest of the Name and the qualified Name that a native `TPM2_Certify` attests (§3.7). The host verifies it against a provisioned AK, and it is bound to the material: to a private key's SPKI, or to a secret key's HMAC commitment, which the certified object computes again. One per realisation | the opt-in `attestation = true`, the module's TCTI and store, and the PIN | `tpm2_keys_attest_their_tpm_residence`, `tpm2_each_token_pins_its_own_attestation`, `tpm2_attested_material_travels_to_a_second_hsm` |
 
-- **Commitment schemes never reveal what the token computed.** The lock stores only the SHA-256
+- **Commitment schemes never reveal what the token computed.** The lock stores only the SHA-256 <!-- claim: commitments-never-reveal-token-output -->
   of the token's output, never a MAC or a ciphertext under the key. `aes_commitments_…` asserts
   that the raw CMAC is not in the lock.
 - **Which commitment schemes are computed** depends on the spec's *declared* usage attributes,
@@ -182,7 +182,7 @@ and a downgrade fails (exit 14): `downgrade_is_an_error`.
 |---|---|
 | `direct` | public keys, certificates, data objects (a hash of public material) |
 | `commitment` | secret keys whose declared usage attributes allow a commitment scheme that their declared `CKA_ALLOWED_MECHANISMS` (if any) also allows. Only those schemes are computed |
-| `wrap-rebind` | extractable secret keys without such attributes. The key is wrapped under a session KEK, and unwrapped as a session copy that allows every scheme of its type. The wrap is the first that the token does of AES key wrap with padding, AES key wrap, AES-GCM (with a zeroed `pIv`, which the module takes or fills with its own IV; the unwrap uses what the wrap left there) and AES-CBC with padding (`REBIND_WRAPS`). The last one is not authenticated: a damaged blob that still unwraps gives other commitments (10) instead of a refusal (15). The copy computes the commitments, and then both session objects are destroyed. This mode computes every scheme (AES: all four; DES3: both check values; a generic secret: `commitment`, never `kdf-hkdf`). |
+| `wrap-rebind` | extractable secret keys without such attributes. The key is wrapped under a session KEK, and unwrapped as a session copy that allows every scheme of its type. The wrap is the first that the token does of AES key wrap with padding, AES key wrap, AES-GCM (with a zeroed `pIv`, which the module takes or fills with its own IV; the unwrap uses what the wrap left there) and AES-CBC with padding (`REBIND_WRAPS`). The last one is not authenticated: a damaged blob that still unwraps gives other commitments (10) instead of a refusal (15). The copy computes the commitments, and then both session objects are destroyed. This mode computes every scheme (AES: all four; DES3: both check values; a generic secret: `commitment`, never `kdf-hkdf`). <!-- claim: session-copy-computes-commitments --> |
 
 extractable, and either it has no usage attribute that a commitment scheme can use (unwrap-only,
 or derive-only other than a generic secret, which `kdf-hkdf` identifies), or its declared
@@ -206,19 +206,19 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   none of the computed schemes is among them, `lock` fails (exit 14) and does not attach new IDs
   (`disjoint_schemes_never_link_material`).
 - **`lock`, `create` and `delete` write the lock by default, and a write only fills gaps.**
-  `lock` is the verb that writes the lock: it never creates the object, and of cakeys' verbs,
+  `lock` is the verb that writes the lock: it never creates the object, and of cakeys' verbs, <!-- claim: lock-verb-never-creates -->
   `create` is the one that makes keys (2026-11-15; `lock` may provision a TPM Attestation Key,
   §3.7). What the lock lacks is recorded (including on first use), but a locked ID, anchor,
-  binding, type or immutable is never overwritten. Such changes fail even when the lock is
+  binding, type or immutable is never overwritten. Such changes fail even when the lock is <!-- claim: locked-fields-never-overwritten -->
   written. `lock --dry-run`, `delete --dry-run` and `create --dry-run` open the token in the
   session that its provider chooses for the run (read-write where the token allows it, so that
   a module that refuses reads or session objects in a read-only session answers the dry run as
   it answers the run), ask what the run asks before it writes, and write nothing (the create
   dry run once planned without the token and passed where the run refused).
   `create --no-update-lock` creates without recording. First use is trust on first use, so the review is
-  the diff of `keys.lock`. A run that wrote the lock exits 22, never 0, so that a caller handles
+  the diff of `keys.lock`. A run that wrote the lock exits 22, never 0, so that a caller handles <!-- claim: design-writing-run-exits-22 -->
   that review deliberately. A lock that does not exist is refused (17) unless `--new-lock` is
-  given, so a mistyped `--lock` never starts a second lock.
+  given, so a mistyped `--lock` never starts a second lock. <!-- claim: design-mistyped-lock-is-refused -->
 - **Every pair that a verb reaches gets a row, and all rows have one shape** (`Outcome`,
   cli-common). The row holds the pair's outcome, its exit code, the rule
   that refused it, and whether the device failed. A caller, and the dry-run check of the test
@@ -242,7 +242,7 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   and a policy attribute that the lock did not record are notes. A policy attribute or an
   immutable that changed on the token, which nobody edited, is a warning
   (`a_write_says_what_it_rerecorded`).
-- **Declare what must not drift; everything else is observed** (decided 2026-11-15). `lock`
+- **Declare what must not drift; everything else is observed** (decided 2026-11-15). `lock` <!-- claim: declared-policy-must-not-drift -->
   is the verb that writes the lock, and it records what is there now, with no `--accept-drift`
   option. What it records again falls into three kinds, and none of them needs a check that stops
   the run. The module, its versions, the provider, the mechanisms and the token's information are
@@ -258,7 +258,7 @@ below `wrap-rebind`, and report an assurance that says that the token is not che
   without `IN_NIX_SHELL`, which `nix develop` also sets, and without
   `CAKEYS_ALLOW_NIX_STORE_KEYS=1`, docs/FILE.md), because a write there would be lost with the
   build. It also cannot be written when the lock file or its
-  directory is not writable (`access(2)`). `check` and `resolve` never write and are unaffected
+  directory is not writable (`access(2)`). `check` and `resolve` never write and are unaffected <!-- claim: design-check-and-resolve-never-write -->
   (`lock_is_written_by_default_and_refused_where_it_cannot_be`).
 - **A computed scheme that is missing from an otherwise matching lock is a note.** This happens,
   for example, when a newer version computes more schemes.
@@ -349,7 +349,7 @@ its identity:
      SHA-256 and then with SHA-512, and it encrypts the same secret again under each hash
      (Cloud KMS binds each key to one hash, which `CKA_ALLOWED_MECHANISMS` cannot express
      [run]). A decryption that began and
-     failed is never retried, since a module may leave it active (tpm2-pkcs11 [run]).
+     failed is never retried, since a module may leave it active (tpm2-pkcs11 [run]). <!-- claim: failed-decryption-never-retried -->
      `pop-unwrap` tries the hashes in the same way. Where the token or the key's
      `CKA_ALLOWED_MECHANISMS` offers only `CKM_RSA_PKCS`, the host encrypts with PKCS #1 v1.5
      instead. The plaintext matches only for the matching private key.
@@ -385,7 +385,7 @@ Outcomes:
 - **`publicOnly` implies `token-asserted`.** A proof that is configured beside it (`pop-ecdh`,
   `pop-decrypt`, `pop-unwrap`, `pop-sign`) is invalid (17), and cakeys never overrides it
   silently.
-- **PIN retries.** A run spends at most one failed PIN attempt, and it never spends the last one.
+- **PIN retries.** A run spends at most one failed PIN attempt, and it never spends the last one. <!-- claim: pin-retries-never-spend-the-last -->
   The login at token open refuses (16) once the token reports `CKF_USER_PIN_LOCKED` or
   `CKF_USER_PIN_FINAL_TRY`. The context-specific login reuses the PIN that already logged in,
   so it cannot be wrong (a successful login resets PIV's counter). `CKF_USER_PIN_COUNT_LOW` is a
@@ -394,13 +394,13 @@ Outcomes:
 - **A login counts only when the session shows it.** After every `C_Login` that the module
   accepts (the user's login at open, the SO step's login, and the user's login again after the
   SO step), `C_GetSessionInfo` must show the login. A
-  session that is left public hides every private object, so a search would read a key as
+  session that is left public hides every private object, so a search would read a key as <!-- claim: public-session-hides-private-objects -->
   absent, and `delete` would drop its realisation. The result is therefore unavailable (16)
   instead (`a_login_the_session_does_not_show_is_unavailable`).
-- **`pop-sign-pin` is recorded, never configured:** `binding = "pop-sign-pin"` in keys.toml is
+- **`pop-sign-pin` is recorded, never configured:** `binding = "pop-sign-pin"` in keys.toml is <!-- claim: pop-sign-pin-is-recorded -->
   invalid (17), and `pop-sign` (the default) becomes `pop-sign-pin` on an
   always-authenticate key.
-- **`host-plaintext` is recorded, never configured:** a private key on a file token
+- **`host-plaintext` is recorded, never configured:** a private key on a file token <!-- claim: host-plaintext-is-recorded -->
   ([FILE.md](FILE.md), "File tokens") is read by the host itself, so it needs no proof, and its
   realisation records `host-plaintext`. keys.toml may not declare it (17).
 
@@ -408,7 +408,7 @@ The lock records the binding per realisation (`pop-sign`, `pop-sign-pin`, `pop-e
 `pop-decrypt`, `pop-unwrap`, `host-plaintext` or `token-asserted`). The `pop-*` methods and
 `host-plaintext` share the top rank, because
 each of them proves possession of the same key. A realisation therefore
-never weakens unless it drops to `token-asserted`, and that drop is refused (exit 14), also when
+never weakens unless it drops to `token-asserted`, and that drop is refused (exit 14), also when <!-- claim: binding-never-weakens -->
 the lock is written (`binding_downgrade_is_refused`). Another spec whose locator finds the same
 token object (the same object, token and locator) must have the same binding, attestation and
 mode, so a second spec cannot record that object with a weaker binding. A spec with another
@@ -423,8 +423,8 @@ attestation into a content-addressed identity, one for each token type that can 
 
 | Scheme | Token | Evidence | Anchor pinned in the lock |
 |---|---|---|---|
-| `piv-attestation` | YubiKey PIV (ykcs11) | The evidence is the slot's attestation certificate, which ykcs11 makes on demand and which the device attestation key in slot f9 signs. cakeys verifies it to a pinned Yubico root, never to f9 alone, because a holder of the management key can overwrite f9. The chain must pass through Yubico's *PIV* intermediates only (the pool's FIDO, OpenPGP, SD and YubiHSM CAs are excluded). Every issuer must be a CA within its `pathLen`, and its `keyUsage`, when present, must include `keyCertSign`. No certificate of the chain may have a critical extension that cakeys does not process. These rules also cover the device certificate as the slot's issuer and the slot certificate itself, because one `chain::link` checks every link (the slot link once checked only the signature; RFC 5280 §4.2). The same walk checks an EK certificate, which must also name `tcg-kp-EKCertificate` when it names purposes. Under `check`, every certificate must also be within its validity period (by the system clock, `--at`, or `--ignore-validity`), while every other verb only warns about a chain outside its dates. Yubico attests only keys generated on the device. ykcs11 makes the certificate when it lists the slot, with no login. | The Yubico root's SPKI. |
-| `tpm-certify` | tpm2-pkcs11 tokens | The evidence is a `TPM2_Certify` over the object's Name with a fresh random nonce, and the host verifies it. A module with the vendor mechanism `CKM_TPM2_CERTIFY` (upstream/tpm2-pkcs11/) runs the certify itself (`C_Sign` on the object). Its signer is a persistent AK by handle, or, with `options.akLabel`, a token object through `CKM_TPM2_CERTIFY_OBJECT`, which needs no TCTI or store. The object's public area is its `CKA_TPM2_PUB_BLOB`, and the statement must carry that area's Name. cakeys attests an object on any other module natively (tss-esapi), as follows. It reads the object's TPM blobs (read-only) from the module's own store, which is `options.tpm2Store`, or otherwise the store that the module itself finds. It loads the blobs under the token's primary over the module's TCTI (`options.tcti`, otherwise `$TPM2_PKCS11_TCTI`, `$TPM2TOOLS_TCTI` or `$TCTI`). `TPM2_Load` validates their integrity again, the certify signs their Name, and the nonce makes the response fresh. A secret key has no public key to cross-check, so the loaded object computes the key's HMAC commitment again (`TPM2_HMAC` over the commitment's input), and the result must equal the commitment that the module computed. A store row or a module that points at another TPM object is therefore refused (13), not attested (`tpm2_a_secret_keys_attestation_is_bound_to_its_material`). cakeys refuses (15) a secret key without an HMAC commitment (AES, Triple DES), a SHA-224 HMAC key (the TPM defines no SHA-224), and any secret key through the module's own certify, which never lets cakeys load the object. cakeys flushes each transient object that it loads, so TCTIs without a resource manager do not fill the TPM. No test observes this, because the suites run under tpm2-abrmd, which also flushes. | The EK certificate's root, when an EK certificate verifies and the AK activates a credential with that EK (§3.7). Otherwise, the Attestation Key's SPKI. |
+| `piv-attestation` | YubiKey PIV (ykcs11) | The evidence is the slot's attestation certificate, which ykcs11 makes on demand and which the device attestation key in slot f9 signs. cakeys verifies it to a pinned Yubico root, never to f9 alone, because a holder of the management key can overwrite f9. The chain must pass through Yubico's *PIV* intermediates only (the pool's FIDO, OpenPGP, SD and YubiHSM CAs are excluded). Every issuer must be a CA within its `pathLen`, and its `keyUsage`, when present, must include `keyCertSign`. No certificate of the chain may have a critical extension that cakeys does not process. These rules also cover the device certificate as the slot's issuer and the slot certificate itself, because one `chain::link` checks every link (the slot link once checked only the signature; RFC 5280 §4.2). The same walk checks an EK certificate, which must also name `tcg-kp-EKCertificate` when it names purposes. Under `check`, every certificate must also be within its validity period (by the system clock, `--at`, or `--ignore-validity`), while every other verb only warns about a chain outside its dates. Yubico attests only keys generated on the device. ykcs11 makes the certificate when it lists the slot, with no login. | The Yubico root's SPKI. <!-- claim: piv-attestation-to-yubico-root --> |
+| `tpm-certify` | tpm2-pkcs11 tokens | The evidence is a `TPM2_Certify` over the object's Name with a fresh random nonce, and the host verifies it. A module with the vendor mechanism `CKM_TPM2_CERTIFY` (upstream/tpm2-pkcs11/) runs the certify itself (`C_Sign` on the object). Its signer is a persistent AK by handle, or, with `options.akLabel`, a token object through `CKM_TPM2_CERTIFY_OBJECT`, which needs no TCTI or store. The object's public area is its `CKA_TPM2_PUB_BLOB`, and the statement must carry that area's Name. cakeys attests an object on any other module natively (tss-esapi), as follows. It reads the object's TPM blobs (read-only) from the module's own store, which is `options.tpm2Store`, or otherwise the store that the module itself finds. It loads the blobs under the token's primary over the module's TCTI (`options.tcti`, otherwise `$TPM2_PKCS11_TCTI`, `$TPM2TOOLS_TCTI` or `$TCTI`). `TPM2_Load` validates their integrity again, the certify signs their Name, and the nonce makes the response fresh. A secret key has no public key to cross-check, so the loaded object computes the key's HMAC commitment again (`TPM2_HMAC` over the commitment's input), and the result must equal the commitment that the module computed. A store row or a module that points at another TPM object is therefore refused (13), not attested (`tpm2_a_secret_keys_attestation_is_bound_to_its_material`). cakeys refuses (15) a secret key without an HMAC commitment (AES, Triple DES), a SHA-224 HMAC key (the TPM defines no SHA-224), and any secret key through the module's own certify, which never lets cakeys load the object. cakeys flushes each transient object that it loads, so TCTIs without a resource manager do not fill the TPM. No test observes this, because the suites run under tpm2-abrmd, which also flushes. | The EK certificate's root, when an EK certificate verifies and the AK activates a credential with that EK (§3.7). Otherwise, the Attestation Key's SPKI. <!-- claim: tpm-certify-never-through-module --> |
 
 - **The commitment hashes asserted content, never signed bytes.** A PIV certificate is made again
   in each session, with a random serial and a randomized ECDSA signature, and a `TPMS_ATTEST`
@@ -439,7 +439,7 @@ attestation into a content-addressed identity, one for each token type that can 
   SPKI *is* the attested key, and the TPM Name covers the public area. Both schemes cross-check
   the attested key at compute time against the SPKI that the object's `rfc7093m4` hashes. An
   attestation of other material is a conflict (13), and cakeys never accepts it as additional
-  evidence. An asymmetric key is never attested without that SPKI. Symmetric keys (which PIV
+  evidence. An asymmetric key is never attested without that SPKI. Symmetric keys (which PIV <!-- claim: other-materials-attestation-is-a-conflict -->
   cannot attest, but the TPM can) have no SPKI. For them, the portable identity is the
   commitment scheme, and the cross-check is that the module's `CKA_LOCAL`/`CKA_EXTRACTABLE`
   match the signed `objectAttributes`.
@@ -449,13 +449,13 @@ attestation into a content-addressed identity, one for each token type that can 
   certifies imported objects too, and a TPM's qualified Name names its own hierarchy. An
   imported HMAC key's Name even differs on each import (because of a fresh `seedValue`). The
   lock therefore records the attestation ID with the realisation that computed it
-  (`attestation.id`), never in `objects.<name>.ids`, where a second TPM's ID would collide with
+  (`attestation.id`), never in `objects.<name>.ids`, where a second TPM's ID would collide with <!-- claim: attestation-id-per-realisation -->
   the first TPM's ID (`tpm2_each_token_pins_its_own_attestation`). `tpm-certify` proves
   *residence* in that TPM, not generation there. `sensitiveDataOrigin` (`CKA_LOCAL`) is part of
   the Name, so an imported key's ID shows that the key was imported.
-- **Attestation never replaces portable identity, and it is never the only identity.**
+- **Attestation never replaces portable identity, and it is never the only identity.** <!-- claim: attestation-never-the-only-identity -->
   A realisation with an attestation must also match a portable scheme (`rfc7093m4` for keys, a
-  commitment for secret keys), and an object's `ids` never hold an attestation scheme. Loading
+  commitment for secret keys), and an object's `ids` never hold an attestation scheme. Loading <!-- claim: ids-never-hold-attestation-scheme -->
   enforces both rules (exit 17). The realisations of one material on several tokens are joined
   through that shared portable scheme. Each realisation keeps its own attestation, and a token
   that cannot attest (SoftHSM) verifies through the portable scheme alone. Material still links
@@ -493,7 +493,7 @@ attestation into a content-addressed identity, one for each token type that can 
   persistent range). With `options.akLabel`, the AK is instead a private key object of the
   token (a restricted P-256 key that the module makes in the TPM). cakeys finds it by that
   label and checks that it is restricted and fixed to the TPM and to its parent.
-  `lock` makes it, and reads never do. cakeys does not check its `qualifiedSigner`, which is
+  `lock` makes it, and reads never do. cakeys does not check its `qualifiedSigner`, which is <!-- claim: only-lock-makes-the-ak -->
   `H(QN(primary) ‖ Name(AK))`, because the host does not have the Name of the module's primary
   without the TPM or the store. The signature under the pinned key therefore identifies the
   signer. (For the persistent AK, whose primary is in the owner hierarchy, the
@@ -503,10 +503,10 @@ attestation into a content-addressed identity, one for each token type that can 
   not the TPM: the AK's public area and its restricted and fixedTPM attributes are what the
   module reports (`CKA_TPM2_PUB_BLOB`), and cakeys never reads them from the TPM. The module
   route also takes no EK activation, so a module with no TPM behind it could sign any
-  statement under a key that it made. Every run that attests this way prints a warning that says so.
+  statement under a key that it made. Every run that attests this way prints a warning that says so. <!-- claim: module-route-warns -->
   `akHandle` reads the AK from the TPM.
 - **EK → AK activation.** With an Endorsement Key certificate, every attestation
-  proves that the AK resides in a TPM that its manufacturer certified. The certificate is
+  proves that the AK resides in a TPM that its manufacturer certified. The certificate is <!-- claim: ek-activation-proves-tpm-residence -->
   `options.ekCertificate` (a PEM file, with the leaf first and then the intermediates), or
   otherwise the certificate that the TPM keeps in NV (0x01c0000a, then 0x01c00002). It must
   verify to a built-in root (crates/tpm2-pkcs11/roots: AMD fTPM, RSA and ECC) or to
@@ -526,7 +526,7 @@ attestation into a content-addressed identity, one for each token type that can 
   use, pinned by its own SPKI digest as before. With a verified EK, the run's authorizations
   also go through an HMAC session that is salted to the EK. ESYS encrypts the salt to the EK
   public area that `CreatePrimary` returned, which must be the certificate's key, so only that
-  TPM learns the session key. The PIN-derived seal auth and the object's auth never
+  TPM learns the session key. The PIN-derived seal auth and the object's auth never <!-- claim: tpm-auths-never-cross-the-transport -->
   cross the transport (the session sends an HMAC, not a password). The unsealed wrapping key
   crosses the transport encrypted (`encrypt` on the unseal), and
   every response that the session covers carries an HMAC that ESYS checks
@@ -625,7 +625,7 @@ The rules below decide what may be created and adopted:
   (`adoption_rules_are_validated`, `standalone_public_key_objects`, `data_objects_…`). When the
   lock already pins the object's material (with IDs recorded from this token or from another
   token), `create` is refused (14) before anything is created, because generated material could
-  never match (`create_never_fights_a_locked_identity`). Put the same material under the
+  never match (`create_never_fights_a_locked_identity`). Put the same material under the <!-- claim: create-refused-over-locked-material -->
   locator instead, or give the token's key its own object name.
 - **`origin`** says how an object comes to be on each token (2026-11-15; it replaces `createOn`
   and `autoCreate`). The value is `create` (`cakeys create` generates the object there), `import`
@@ -659,7 +659,7 @@ The rules below decide what may be created and adopted:
 - **`CKK_SHA*_HMAC` keys** cannot be generated, because PKCS#11 has no mechanism for them
   (`hmac_key_types_commit_with_their_own_hash`).
 - **`publicOnly`** verifies a private key through its public-key object, without a login (which
-  spares PIV PIN retries). It forbids policy attributes, `create` never makes it, and `delete` refuses it
+  spares PIV PIN retries). It forbids policy attributes, `create` never makes it, and `delete` refuses it <!-- claim: adopted-only-never-created -->
   (`adopt_certificate_and_public_only_key`).
 - **`binding = "token-asserted"`** skips the proof of possession for a private key (§3.6).
 - **Declared attribute names must fit the class** (PKCS#11 3.2 §4). Every class may carry the
@@ -673,7 +673,7 @@ The rules below decide what may be created and adopted:
   declare what the object shows. (`CKA_TRUSTED = true` must match an object that the token's
   security officer already trusted, because users cannot set it.)
 - **`CKA_ALWAYS_AUTHENTICATE = true` proves possession with a PIN per use** (`pop-sign-pin`,
-  §3.6). A successful context-specific login with the session's PIN spends no retry, and every key type
+  §3.6). A successful context-specific login with the session's PIN spends no retry, and every key type <!-- claim: always-authenticate-spends-no-retry -->
   signs single-part after it (with the patched cryptoki)
   (`always_authenticate_keys_prove_possession_with_a_per_use_pin`).
 - **`CKA_TRUSTED = true` refuses `create`** (exit 17), because generation cannot set it. Such a
@@ -710,7 +710,7 @@ The rules below decide what may be created and adopted:
   `true` means that the object was replaced (for example, the same material was imported again).
   That is refused even when the lock is written, as a downgrade is
   (`policy_drift_and_replaced_objects_are_refused`).
-- **Loading checks the lock's own invariants** (exit 17, never a hash mismatch), and
+- **Loading checks the lock's own invariants** (exit 17, never a hash mismatch), and <!-- claim: lock-invariants-exit-17 -->
   `lock_invariants_are_checked` tests them:
   - every ID and `specDigest` is a `sha256-` SRI digest of 32 bytes, and a `commitmentLabel` is
     non-empty printable ASCII;
@@ -723,7 +723,7 @@ The rules below decide what may be created and adopted:
     object back. A listed partner that is absent may live in another fragment, so locks can still
     be split and joined per object. Partners that are present but unlisted are a note, and `lock`
     records them;
-  - a private-key realisation records its `binding`, and no other class has one.
+  - a private-key realisation records its `binding`, and no other class has one. <!-- claim: only-private-keys-have-a-binding -->
 - **`schemes`** records which schemes a realisation computed and matched, so the lock shows which
   realisation established which ID. A realisation that later computes fewer schemes is refused
   like a mode downgrade (exit 14).
@@ -731,11 +731,11 @@ The rules below decide what may be created and adopted:
   an advisory exclusive lock on `<lock>.lck` across its read-modify-write, so
   concurrent updaters on different tokens wait in turn instead of losing each other's
   realisations. A run that waits says so first:
-  `note: waiting for <lock>.lck`. Readers never take that lock,
+  `note: waiting for <lock>.lck`. Readers never take that lock, <!-- claim: readers-never-take-the-sidecar -->
   because the rename makes each read a consistent snapshot. A leftover `.lck` is harmless,
   because the lock is advisory and is released when its holder exits
   (`update_lock_waits_for_the_sidecar_lock`). cakeys opens an existing `.lck` read-only,
-  so another user's `.lck` never refuses the run. The guard,
+  so another user's `.lck` never refuses the run. The guard, <!-- claim: foreign-sidecar-never-refuses -->
   the write and the writability check go to the file that the lock path resolves to: a symlinked
   lock is written through, and its two names share one guard. A rewritten lock keeps the old
   lock's mode, and also its owner and group as far as the writer may set them
@@ -918,7 +918,7 @@ module that gives each kind of false answer about each kind of object.
   in the TPM that held the AK then. It does not show that this TPM is genuine hardware from a
   known vendor.
 - **`token-asserted` bindings are unproven.** With the opt-in or `publicOnly`, only the token's
-  report ties a private key to its identity. (Under every `pop-*` proof, a private key's identity never comes from an unbound public object:
+  report ties a private key to its identity. (Under every `pop-*` proof, a private key's identity never comes from an unbound public object: <!-- claim: pop-identity-never-from-unbound-public -->
   `h1_a_private_key_beside_an_unbound_public_object_is_a_conflict`,
   `derive_and_decrypt_only_keys_prove_possession`.)
 - **Policy and uniqueness are what the module reports.** The `pop-*` proofs bind the material,
@@ -971,11 +971,11 @@ Definitions fix everything else:
   `commitment`, `cmac`, `kcv-ecb`, `kcv-ecb-dec`, `kw`, `kdf-hkdf`) always denotes exactly the
   computation in §3. A changed computation gets a *new* scheme name, never an edit. The
   known-answer test `scheme_definitions_are_pinned` pins each one: the bytes every commitment
-  scheme feeds the token (for each key type that it takes: `kcv-ecb` and `kcv-ecb-dec` on AES and
+  scheme feeds the token (for each key type that it takes: `kcv-ecb` and `kcv-ecb-dec` on AES and <!-- claim: scheme-bytes-pinned -->
   DES3), and the `rfc7093m4` of fixed keys on every curve and RSA (including the canonical
   encoding). A new key type under an existing scheme is an addition to its definition, never a
   change for the types that it already took.
-- **The lock records everything else an ID depends on:** the object `type` (the key type and
+- **The lock records everything else an ID depends on:** the object `type` (the key type and <!-- claim: lock-records-everything-an-id-depends-on -->
   length feed the commitment label), the commitment label, the spec digest, and, as provenance,
   the module, the token, the provider and the cakeys version. A changed `keys.toml` is reported
   as a change, never as an unexplained hash mismatch.
