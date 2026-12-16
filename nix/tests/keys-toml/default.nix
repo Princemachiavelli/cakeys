@@ -66,9 +66,15 @@ let
 
   rustSource = lib.splitString "\n" (builtins.readFile (root + "/crates/p11-names/src/lib.rs"));
   rustList =
-    macro:
+    name:
     let
-      start = lib.lists.findFirstIndex (l: l == "${macro}!(") null rustSource;
+      isHeader =
+        l:
+        let
+          t = lib.trim l;
+        in
+        lib.hasSuffix " =" t && (lib.hasPrefix "${name}: " t || lib.hasPrefix "pub ${name}: " t);
+      start = lib.lists.findFirstIndex isHeader null rustSource;
       rest = lib.drop (start + 1) rustSource;
       len = lib.lists.findFirstIndex (l: l == ");") null rest;
     in
@@ -77,7 +83,7 @@ let
     );
   # The same set of names; p11-names orders them by its own sections.
   sameNames =
-    table: macro: lib.sort lib.lessThan (rustList macro) == lib.sort lib.lessThan pkcs11.names.${table};
+    table: name: lib.sort lib.lessThan (rustList name) == lib.sort lib.lessThan pkcs11.names.${table};
 
   # ── Example objects for every key type ───────────────────────────────────────────────
 
@@ -1695,10 +1701,10 @@ let
         }
       )
     ))
-    (run "classes match p11-names" (sameNames "classes" "class_names"))
-    (run "key types match p11-names" (sameNames "keyTypes" "key_type_names"))
-    (run "attributes match p11-names" (sameNames "attributes" "attribute_names"))
-    (run "mechanisms match p11-names" (sameNames "mechanisms" "mechanism_names"))
+    (run "classes match p11-names" (sameNames "classes" "CLASS"))
+    (run "key types match p11-names" (sameNames "keyTypes" "KEY_TYPE"))
+    (run "attributes match p11-names" (sameNames "attributes" "ATTRIBUTE"))
+    (run "mechanisms match p11-names" (sameNames "mechanisms" "MECHANISM"))
     (run "every key type is described, and nothing else" (
       lib.sort lib.lessThan (builtins.attrNames pkcs11.keyTypes)
       == lib.sort lib.lessThan pkcs11.names.keyTypes
