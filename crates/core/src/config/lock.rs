@@ -544,17 +544,13 @@ pub fn gc(cfg: &Config, lock: &mut Lock, remove: bool) -> Vec<String> {
     let observations = lock.unreferenced_observations(&keep);
     stale.extend(observations.iter().map(|k| format!("observations.\"{k}\"")));
     if remove {
-        let removed_objects: BTreeSet<String> =
-            lock.objects.keys().filter(|o| !cfg.objects.contains_key(*o)).cloned().collect();
         for (spec, tokens) in &mut lock.realisations {
             tokens.retain(|t, _| keep(spec, t));
         }
         lock.realisations.retain(|_, tokens| !tokens.is_empty());
         lock.objects.retain(|o, _| cfg.objects.contains_key(o));
-        if !removed_objects.is_empty() {
-            for o in lock.objects.values_mut() {
-                o.pairs.retain(|p| !removed_objects.contains(p));
-            }
+        for o in lock.objects.values_mut() {
+            o.pairs.retain(|p| cfg.objects.contains_key(p));
         }
         lock.observations.retain(|k, _| !observations.contains(k));
     }
@@ -843,6 +839,24 @@ pub(super) mod tests {
         let stale = gc(&renamed, &mut lock, true);
         assert!(stale.contains(&"realisations.s.t".to_owned()) && stale.contains(&"objects.k".to_owned()), "{stale:?}");
         lock.check(path).unwrap();
+
+        // Removing a paired object also prunes its name from surviving objects' `pairs`, while
+        // keeping pairs that still exist in keys.toml.
+        let mut paired = attestable_lock();
+        let mut peer = paired.objects["k"].clone();
+        peer.object_type.as_mut().unwrap().class = ObjectClass::PublicKey;
+        peer.pairs = ["k".into()].into();
+        paired.objects.insert("keep_peer".into(), peer.clone());
+        paired.objects.insert("drop_peer".into(), peer);
+        paired.objects.get_mut("k").unwrap().pairs = ["keep_peer".into(), "drop_peer".into()].into();
+        let two = crate::testing::config(
+            "[tokens.t]\ntokenLabel = \"t\"\n\n\
+             [objects.k]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [objects.keep_peer]\nclass = \"CKO_PUBLIC_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n",
+        );
+        gc(&two, &mut paired, true);
+        assert_eq!(paired.objects["k"].pairs, ["keep_peer".into()].into());
+        paired.check(path).unwrap();
 
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("keys.lock");

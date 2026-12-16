@@ -382,14 +382,14 @@ impl<'a> Effective<'a> {
         {
             return Verdict::yes(&m.profile, m.notes.get(key_type));
         }
-        if !row.cannot.is_empty() || !row.cannot_bits.is_empty() || !row.cannot_bytes.is_empty() {
-            let tried: Vec<String> = row
-                .cannot
-                .iter()
-                .cloned()
-                .chain(row.cannot_bits.iter().map(u32::to_string))
-                .chain(row.cannot_bytes.iter().map(|b| format!("{b} bytes")))
-                .collect();
+        let tried: Vec<String> = row
+            .cannot
+            .iter()
+            .cloned()
+            .chain(row.cannot_bits.iter().map(u32::to_string))
+            .chain(row.cannot_bytes.iter().map(|b| format!("{b} bytes")))
+            .collect();
+        if !tried.is_empty() {
             let why = m.notes.get(key_type).cloned().unwrap_or_else(|| format!("refused {}", tried.join(", ")));
             return Verdict::no(&m.profile, Some(why));
         }
@@ -987,5 +987,65 @@ mod tests {
         ] {
             assert_eq!(parameter_set_key_type(name), want, "{name}");
         }
+    }
+
+    /// A module's own `subtract.key-types` and a layer's `subtract.key-types` in `commit` refuse
+    /// only the named key type, leaving other key types intact. A general `generate(kt, None,
+    /// None)` query answers No when only `cannot_bytes` is recorded.
+    #[test]
+    fn key_type_subtractions_and_secret_only_generate_rows_match_exact_key_types() {
+        let b = baseline();
+        let m = profile(
+            "profile = \"m/1\"\nmode = \"observed\"\n\
+             [subtract]\nkey-types = [\"CKK_AES\"]\nnote = \"no AES\"\n\
+             [capabilities]\n\
+             \"generate.CKK_GENERIC_SECRET.32\" = { answer = \"no\" }\n\
+             \"commit.hmac-sha256.CKK_GENERIC_SECRET.32\" = { answer = \"yes\" }\n\
+             \"commit.cmac.CKK_AES.16\" = { answer = \"yes\" }\n",
+        );
+        let stack = eff(&b, Some(&m), &[]);
+        assert!(matches!(stack.generate("CKK_AES", None, None), Verdict::No { .. }));
+        // CKK_GENERIC_SECRET is not subtracted; its generate row has only cannot_bytes -> No.
+        let secret_gen = stack.generate("CKK_GENERIC_SECRET", None, None);
+        assert!(matches!(&secret_gen, Verdict::No { note: Some(n), .. } if n == "refused 32 bytes"), "{secret_gen:?}");
+
+        // Layer key-type subtraction in `commit` refuses only the subtracted key type.
+        let layer =
+            profile("profile = \"l/1\"\nmode = \"delta\"\n[subtract]\nkey-types = [\"CKK_AES\"]\nnote = \"no AES\"\n");
+        let layers = [&layer];
+        let layered = eff(&b, Some(&m), &layers);
+        assert!(matches!(layered.commit("cmac", "CKK_AES", Some(16)), Verdict::No { by, .. } if by == "l/1"));
+        assert!(matches!(layered.commit("hmac-sha256", "CKK_GENERIC_SECRET", Some(32)), Verdict::Yes { .. }));
+    }
+
+    /// `[untested]` commitment rows count as refused for the matching `(kind, key_type)` only:
+    /// they block interpolation across that length and make `measured_commit` true, without
+    /// affecting other commitment kinds or key types.
+    #[test]
+    fn untested_commit_rows_match_only_their_kind_and_key_type() {
+        let b = baseline();
+        let m = profile(
+            "profile = \"m/1\"\nmode = \"observed\"\n\
+             [capabilities]\n\
+             \"commit.hmac-sha256.CKK_GENERIC_SECRET.16\" = { answer = \"yes\" }\n\
+             \"commit.hmac-sha256.CKK_GENERIC_SECRET.32\" = { answer = \"yes\" }\n\
+             \"commit.hmac-sha256.CKK_GENERIC_SECRET.128\" = { answer = \"yes\" }\n\
+             \"commit.cmac.CKK_GENERIC_SECRET.16\" = { answer = \"yes\" }\n\
+             \"commit.cmac.CKK_GENERIC_SECRET.128\" = { answer = \"yes\" }\n\
+             [untested]\n\
+             \"commit.hmac-sha256.CKK_GENERIC_SECRET.64\" = { why = \"device\" }\n\
+             \"commit.hmac-sha256.CKK_AES.24\" = { why = \"device\" }\n",
+        );
+        let stack = eff(&b, Some(&m), &[]);
+        // Matching untested entry at 64 answers No at 64 and blocks interpolation at 96 (between 64 and 128).
+        assert!(matches!(stack.commit("hmac-sha256", "CKK_GENERIC_SECRET", Some(64)), Verdict::No { .. }));
+        assert!(matches!(stack.commit("hmac-sha256", "CKK_GENERIC_SECRET", Some(96)), Verdict::Unknown { .. }));
+        // Unrelated untested entry for CKK_AES at 24 does not block CKK_GENERIC_SECRET at 24 (between 16 and 32).
+        assert!(matches!(stack.commit("hmac-sha256", "CKK_GENERIC_SECRET", Some(24)), Verdict::Yes { .. }));
+        // Unrelated untested entry for hmac-sha256 at 64 does not block cmac at 64 (between 16 and 128).
+        assert!(matches!(stack.commit("cmac", "CKK_GENERIC_SECRET", Some(64)), Verdict::Yes { .. }));
+        // An untested-only commitment is still recognized as measured, and unrelated ones are not.
+        assert!(stack.measured_commit("hmac-sha256", "CKK_AES"));
+        assert!(!stack.measured_commit("cmac", "CKK_AES"));
     }
 }

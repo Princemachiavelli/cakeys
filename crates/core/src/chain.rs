@@ -826,4 +826,35 @@ mod tests {
         let e = verify(&[decoy_root()], &[]).unwrap_err();
         assert!(matches!(&e, KmError::Conflict(m) if m.contains("does not verify")), "{e}");
     }
+
+    /// RFC 5280 §4.2 forbids duplicate extensions in a certificate; both DER and PEM parsers
+    /// reject any certificate that repeats an extension OID.
+    #[test]
+    fn a_certificate_with_duplicate_extensions_is_refused() {
+        let root = rule("ok-root");
+        let t = root.parsed.tbs_certificate();
+        let ext = t.extensions().unwrap()[0].to_der().unwrap();
+        let exts = tlv(0xa3, &tlv(0x30, &[ext.as_slice(), ext.as_slice()].concat()));
+        let alg = t.signature().to_der().unwrap();
+        let tbs = tlv(
+            0x30,
+            &[
+                &[0xa0, 0x03, 0x02, 0x01, 0x02][..], // version [0] v3
+                &t.serial_number().to_der().unwrap(),
+                &alg,
+                &t.issuer().to_der().unwrap(),
+                &t.validity().to_der().unwrap(),
+                &t.subject().to_der().unwrap(),
+                &t.subject_public_key_info().to_der().unwrap(),
+                &exts,
+            ]
+            .concat(),
+        );
+        let der = reassembled(&tbs, &alg, &root);
+        let e = Cert::from_der(der.clone()).unwrap_err();
+        assert!(e.to_string().contains("duplicate extension"), "{e}");
+        let pem = x509_cert::der::pem::encode_string("CERTIFICATE", x509_cert::der::pem::LineEnding::LF, &der).unwrap();
+        let e = pem_certs(&pem).unwrap_err();
+        assert!(e.to_string().contains("duplicate extension"), "{e}");
+    }
 }

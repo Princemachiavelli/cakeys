@@ -447,8 +447,9 @@ mod tests {
         assert!(!too_much_scrypt(1 << 14, 8, 1) && !too_much_scrypt(1 << 20, 8, 1));
         assert!(too_much_scrypt(0, 8, 1) && too_much_scrypt(1 << 14, 0, 1) && too_much_scrypt(1 << 14, 8, 0));
         assert!(too_much_scrypt(1, 1 << 23, 16));
-        // The caps themselves pass: N × r of 2²³, and a p of 16.
+        // The caps themselves pass: N × r of 2²³, r × p of 2¹⁸, and a p of 16.
         assert!(!too_much_scrypt(1 << 20, 8, 16) && too_much_scrypt(1 << 20, 9, 1) && too_much_scrypt(1 << 14, 8, 17));
+        assert!(!too_much_scrypt(1, 1 << 18, 1) && too_much_scrypt(1, (1 << 18) + 1, 1));
         assert!(too_much_scrypt(1 << 24, 8, 1) && too_much_scrypt(1 << 14, 8, 4096) && too_much_scrypt(u64::MAX, 8, 1));
         let params = pbes2::Parameters::generate_pbkdf2_sha256_aes256cbc(MAX_ITERATIONS + 1, &[0; 16], [0; 16]);
         let slow = pkcs8::EncryptedPrivateKeyInfoOwned {

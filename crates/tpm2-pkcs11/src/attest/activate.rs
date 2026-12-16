@@ -254,6 +254,16 @@ mod tests {
         assert!(matches!(&e, KmError::Unavailable(m) if m.contains("salted session's attributes")), "{e}");
     }
 
+    /// `endorsement_key` accepts only RSA-2048 and P-256 EKs; an RSA key of any other modulus size
+    /// is refused as `Unsupported` before contacting the TPM.
+    #[test]
+    fn endorsement_key_refuses_non_default_rsa_size() {
+        let mut ctx = esys::tests::mute_tpm();
+        let rsa3072 = id::rsa_spki(&vec![0xc5u8; 384], &[1, 0, 1]).unwrap();
+        let e = endorsement_key(&mut ctx, &rsa3072).unwrap_err();
+        assert!(matches!(&e, KmError::Unsupported(m) if m.contains("RSA-2048")), "{e}");
+    }
+
     /// The swtpm keeps no EK certificate in NV: the read finds neither index and says so (`None`),
     /// so the AK is trusted on first use.
     #[test]

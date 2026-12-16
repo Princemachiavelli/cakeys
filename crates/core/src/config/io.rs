@@ -147,6 +147,21 @@ pub struct UpdateGuard(
     #[expect(dead_code, reason = "held, never read: the lock is released when it drops")] std::fs::File,
 );
 
+/// Opens an existing sidecar file, or creates it exclusively when missing and retries the open if
+/// another process won the creation race.
+fn open_sidecar<T>(
+    mut open: impl FnMut() -> std::io::Result<T>,
+    create_new: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    match open() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => match create_new() {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => open(),
+            created => created,
+        },
+        opened => opened,
+    }
+}
+
 /// Takes the exclusive advisory lock on `<lock>.lck`, and waits for any other run that updates the
 /// lock. When another run holds the lock, the function first calls `waiting` with the path of the
 /// sidecar file, so that the run can say why it stopped. The sidecar file is created if it does not
@@ -162,19 +177,10 @@ pub fn lock_for_update(lock_path: &Path, waiting: impl FnOnce(&Path)) -> Result<
     // The sidecar file of the resolved lock file, however the run names the lock ([`resolved`]).
     let mut sidecar = resolved(lock_path).into_os_string();
     sidecar.push(".lck");
-    let file = match std::fs::File::open(&sidecar) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            match std::fs::File::options().write(true).create_new(true).open(&sidecar) {
-                Err(e)
-                    if matches!(e.kind(), std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::PermissionDenied) =>
-                {
-                    std::fs::File::open(&sidecar)
-                }
-                created => created,
-            }
-        }
-        opened => opened,
-    }
+    let file = open_sidecar(
+        || std::fs::File::open(&sidecar),
+        || std::fs::File::options().write(true).create_new(true).open(&sidecar),
+    )
     .map_err(KmError::io(format!("opening {}", sidecar.to_string_lossy())))?;
     let locking = || KmError::io(format!("locking {}", sidecar.to_string_lossy()));
     match file.try_lock() {
@@ -556,5 +562,41 @@ mod tests {
         assert!(!under("store/../a"));
         assert!(!under("link/../a"), "the link's target's parent, not the link's");
         assert!(!under("elsewhere/a"));
+    }
+
+    /// Sidecar opening creates only on `NotFound`, retries read-only open only on `AlreadyExists`,
+    /// and propagates other open/create errors without retrying.
+    #[test]
+    fn open_sidecar_handles_missing_and_creation_race() {
+        use std::io::{Error, ErrorKind};
+        let err = |k: ErrorKind| Err::<u8, _>(Error::from(k));
+
+        // Existing open error other than NotFound is returned without calling create_new.
+        let got = open_sidecar(|| err(ErrorKind::PermissionDenied), || unreachable!("must not create"));
+        assert_eq!(got.unwrap_err().kind(), ErrorKind::PermissionDenied);
+
+        // Missing file + concurrent creation (AlreadyExists) retries open and succeeds.
+        let mut opens = 0;
+        let got = open_sidecar(
+            || {
+                opens += 1;
+                if opens == 1 { err(ErrorKind::NotFound) } else { Ok(42) }
+            },
+            || err(ErrorKind::AlreadyExists),
+        );
+        assert_eq!(got.unwrap(), 42);
+        assert_eq!(opens, 2);
+
+        // Missing file + non-race create error (e.g. unwritable directory) returns that error.
+        let mut opens = 0;
+        let got = open_sidecar(
+            || {
+                opens += 1;
+                err(ErrorKind::NotFound)
+            },
+            || err(ErrorKind::PermissionDenied),
+        );
+        assert_eq!(got.unwrap_err().kind(), ErrorKind::PermissionDenied);
+        assert_eq!(opens, 1);
     }
 }

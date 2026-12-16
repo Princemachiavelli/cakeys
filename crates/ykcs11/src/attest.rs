@@ -271,13 +271,16 @@ mod tests {
             verify_piv_attestation(slot.der(), rule(device).der(), &anchors, &[], &slot.spki().unwrap(), None)
         };
         verify("piv-slot", "piv-device").unwrap();
-        let e = verify("piv-slot-no-certsign", "piv-device-no-certsign").unwrap_err();
-        assert!(e.to_string().contains("its keyUsage lacks keyCertSign"), "{e}");
-        let e = verify("piv-slot-critical", "piv-device").unwrap_err();
-        assert!(e.to_string().contains("the critical extension 1.2.3.4"), "{e}");
+        let r = verify("piv-slot-no-certsign", "piv-device-no-certsign");
+        assert_fires(&r, Check::ChainCa);
+        assert!(r.unwrap_err().to_string().contains("its keyUsage lacks keyCertSign"));
+        let r = verify("piv-slot-critical", "piv-device");
+        assert_fires(&r, Check::ChainCriticalExtension);
+        assert!(r.unwrap_err().to_string().contains("the critical extension 1.2.3.4"));
         // A slot certificate that another key signed.
-        let e = verify("piv-slot-no-certsign", "piv-device").unwrap_err();
-        assert!(e.to_string().contains("signature does not verify"), "{e}");
+        let r = verify("piv-slot-no-certsign", "piv-device");
+        assert_fires(&r, Check::AttestPivSlotByDevice);
+        assert!(r.unwrap_err().to_string().contains("signature does not verify"));
     }
 
     /// Returns a certificate of the forged chains (tests/fixtures/forged/make.sh). The fixtures
