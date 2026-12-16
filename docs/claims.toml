@@ -1,51 +1,48 @@
 # The security promises of CAKEYS, CAMIGRATE, CAPROBE and DESIGN.md, each with the tests that
 # hold it: a test plan, checked by checks.claims (`cargo xtask claims`; docs/DEVELOPMENT.md).
 #
-# [claim.<name>]: `doc`, the `heading` it is under, `says` (a short phrase of the promise, found
-# once under that heading outside fenced code), a one-line `desc`, and `tests` (active nextest
-# names, or "checks.<name>").
+# [claim.<id>]: `doc` (the doc carrying `<!-- claim: <id> -->` outside fenced code),
+# a one-line `desc`, `tests` (active nextest names or "checks.<name>"), and optional
+# typed bindings: `checks` (Check variants), `rules` (Rule variants), `properties`
+# (profile property names), and `guarded_by` ("crates/.../file.rs::fn" mutation-tested guards).
 
 # CAKEYS.md
 
 [claim.resolve-and-check-never-write]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "they never write either"
 desc = "`resolve` and `check` write neither the lock nor the token."
 tests = [
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
   "fault_matrix_ok",
   "create_makes_keys_and_nothing_else_does",
 ]
+rules = ["LockWritable"]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::resolve", "crates/pkcs11/src/ops/mod.rs::verify"]
 
 [claim.create-selects-only-the-addressed-pairs]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "the address leaves out selects every value"
 desc = "`create` makes exactly the pairs its address selects."
 tests = ["create_makes_keys_and_nothing_else_does", "check_token_checks_every_object_on_it"]
+guarded_by = ["crates/pkcs11/src/ops/planner.rs::create_selected"]
 
 [claim.mistyped-lock-is-refused]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "so a mistyped `--lock` never"
 desc = "A lock that does not exist is refused (17) unless `--new-lock` is given."
 tests = [
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
 ]
+rules = ["LockWritable"]
+guarded_by = ["crates/cli-common/src/lib.rs::read_lock"]
 
 [claim.rows-have-one-shape]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "all rows have one shape"
 desc = "Each pair a run reached gets one row of one shape."
 tests = ["every_pair_has_a_row_of_one_shape", "a_failure_row_says_its_code_rule_and_device"]
+guarded_by = ["crates/cli-common/src/outcome.rs::Outcome::passed", "crates/cli-common/src/outcome.rs::Outcome::failed"]
 
 [claim.writing-run-exits-22]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "exits 22, never 0 and never a failure's code"
 desc = "A run exits 22 or 24 exactly when it wrote the lock: 22 when every pair passed."
 tests = [
   "fault_matrix_ok",
@@ -57,11 +54,10 @@ tests = [
   "a_run_that_wrote_the_lock_and_failed_exits_24",
   "a_run_exits_22_or_24_exactly_when_it_wrote_the_lock",
 ]
+guarded_by = ["crates/cli-common/src/lib.rs::save_changed"]
 
 [claim.dry-run-exits-23]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "a dry run that passed exits 23, never 0"
 desc = "A `--dry-run` that would go ahead exits 23, so no caller takes it for a run that wrote."
 tests = [
   "a_dry_run_that_passed_exits_23_and_never_0",
@@ -73,8 +69,6 @@ tests = [
 
 [claim.unknowns-are-deferred-not-passed]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "*unknown*, or every provider rule"
 desc = "What only the open token decides is deferred to the run, then refused or passed there."
 tests = [
   "a_profile_no_refuses_and_names_its_profile",
@@ -82,28 +76,27 @@ tests = [
   "the_gate_refuses_what_it_can_decide_and_says_what_it_cannot",
   "validate_prints_the_modes_only_when_it_passes",
 ]
+rules = ["AttestationCover", "Capability"]
+guarded_by = ["crates/pkcs11/src/gate.rs::check", "crates/pkcs11/src/ops/rules.rs::static_rules"]
 
 [claim.resolve-never-writes]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "It never writes. For a private key"
 desc = "`resolve` writes nothing; a foreign public key under the locator is a conflict, never deleted."
 tests = [
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
   "a_foreign_public_key_conflicts_and_is_never_deleted",
 ]
+rules = ["LockWritable"]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::resolve"]
 
 [claim.dry-run-lock-never-creates]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "It never creates the object"
 desc = "`lock --dry-run` and `lock` never create an absent object."
 tests = ["create_makes_keys_and_nothing_else_does"]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::lock"]
 
 [claim.create-makes-only-selected-unpinned-pairs]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "It creates every selected (spec, token) pair"
 desc = "`create` makes the selected pairs the lock does not pin, after the profile gates, and records them."
 tests = [
   "create_makes_keys_and_nothing_else_does",
@@ -114,21 +107,24 @@ tests = [
   "create_checks_the_profiles_before_it_makes_anything",
   "tpm2_identity_failure_after_create_leaves_nothing",
 ]
+rules = ["Capability", "LocatorFree", "UnpinnedExists", "PinnedLost"]
+guarded_by = ["crates/pkcs11/src/ops/planner.rs::plan_create", "crates/pkcs11/src/ops/mod.rs::create"]
 
 [claim.delete-never-reports-a-private-object-absent]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "so it never reports one absent"
 desc = "`delete` without a login never reports a private object absent (16), and keeps the lock."
 tests = [
   "a_data_object_is_secret_unless_every_spec_says_public",
   "needs_login_asks_the_lock_then_the_spec_then_the_class",
 ]
+guarded_by = [
+  "crates/core/src/plan.rs::Target::needs_login",
+  "crates/pkcs11/src/ops/rules.rs::needs_login",
+  "crates/pkcs11/src/ops/mod.rs::delete",
+]
 
 [claim.check-never-writes]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "It never writes: not the lock, not"
 desc = "`check` writes neither the lock nor the token, nor a TPM's handles."
 tests = [
   "fault_matrix_ok",
@@ -137,76 +133,65 @@ tests = [
   "a_chain_out_of_its_dates_warns_where_check_refuses",
   "check_judges_attestation_dates_at_the_time_asked",
 ]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::verify"]
 
 [claim.check-token-checks-every-pair]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "`check` of every (spec, token) pair"
 desc = "`check --token` checks each pair placed on the token."
 tests = ["check_token_checks_every_object_on_it", "fault_matrix_ok"]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::check_token"]
 
 [claim.gc-reports-its-write]
 doc = "docs/CAKEYS.md"
-heading = "Verbs"
-says = "as every writing verb does (22)"
 desc = "`gc` says `updated <lock>` and exits 22 when it removed entries."
 tests = ["gc_says_what_it_did_through_the_notes", "gc_prints_then_removes_stale_entries"]
+guarded_by = ["crates/cli-common/src/lib.rs::save_changed"]
 
 [claim.written-lock-exits-24-when-a-pair-failed]
 doc = "docs/CAKEYS.md"
-heading = "Exit codes"
-says = "so that a script never misses a written lock"
 desc = "A run that wrote the lock exits 24 when a pair failed after the write, never 22 or the failure's code."
 tests = ["a_run_that_wrote_the_lock_and_failed_exits_24", "create_records_what_it_made_before_a_failure"]
+guarded_by = ["crates/cli-common/src/outcome.rs::refused"]
 
 [claim.refusals-name-a-rule-or-check]
 doc = "docs/CAKEYS.md"
-heading = "Rules and checks"
-says = "Every other refusal of 10, 12, 13 or 14 names a rule or a check"
 desc = "Each refusal of 10, 12, 13 or 14 names its rule or check, unless its input does not parse."
 tests = ["checks.source-lint", "a_refusal_row_names_its_check"]
+guarded_by = ["crates/cli-common/src/outcome.rs::Outcome::refused_by"]
 
 [claim.library-records-nothing-before-use]
 doc = "docs/CAKEYS.md"
-heading = "Library (`lib.cakeys.mkKeys`)"
-says = "Everything is usable before anything is"
 desc = "lib.cakeys.mkKeys works from keys.toml alone, before anything is recorded."
 tests = ["checks.lib"]
 
 [claim.uri-build-file-reads-no-id-at-evaluation]
 doc = "docs/CAKEYS.md"
-heading = "keys.toml in Nix (`lib.cakeys.keysToml`, `lib.pkcs11`)"
-says = "and evaluation never"
 desc = "uri.buildFile's derivation evaluates without reading its id file (no IFD)."
 tests = ["checks.keys-toml"]
 
 [claim.pseudo-fod-check-never-writes]
 doc = "docs/CAKEYS.md"
-heading = "Pseudo-FOD check"
-says = "because `check` never writes"
 desc = "First use fails with `got:` (18): `check` never writes the lock."
 tests = ["fault_matrix_ok", "lock_is_written_by_default_and_refused_where_it_cannot_be"]
+rules = ["LockWritable"]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::verify"]
 
 # CAMIGRATE.md
 
 [claim.second-object-refused-by-dry-run-too]
 doc = "docs/CAMIGRATE.md"
-heading = "Command line"
-says = "so a second object under the locator is refused"
 desc = "A dry run refuses a second object under the locator (12) as the run does."
 tests = ["fault_matrix_other", "fault_matrix_dev", "the_dry_run_searches_the_source_once_the_verdict_lets_the_plans_go"]
+checks = ["LocatorUnique"]
 
 [claim.writing-verbs-refused-in-nix-build]
 doc = "docs/CAMIGRATE.md"
-heading = "Command line"
-says = "Every verb that writes is refused inside a Nix build"
 desc = "camigrate's writing verbs are refused inside a Nix build."
 tests = ["refusals_around_the_plans_and_the_offline_export", "a_missing_lock_is_refused_unless_a_new_one_is_asked_for"]
+guarded_by = ["crates/core/src/config/io.rs::in_nix_build"]
 
 [claim.early-end-prints-every-row]
 doc = "docs/CAMIGRATE.md"
-heading = "Command line"
-says = "A run that ends before it moves the first object"
 desc = "A run that ends early prints a row for each object it was to move."
 tests = [
   "fault_matrix_ok",
@@ -218,109 +203,107 @@ tests = [
 
 [claim.migrate-written-lock-never-hidden]
 doc = "docs/CAMIGRATE.md"
-heading = "Command line"
-says = "a written lock is never hidden"
 desc = "A camigrate run that wrote the lock exits 24 when an object failed, never the failure's code."
 tests = ["a_failed_move_leaves_the_others_moving", "a_run_exits_22_or_24_exactly_when_it_wrote_the_lock"]
+guarded_by = ["crates/cli-common/src/outcome.rs::refused"]
 
 [claim.non-extractable-keys-never-move]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "never moves, and the lock treats"
 desc = "A key with `CKA_EXTRACTABLE = false` never moves, and `CKA_NEVER_EXTRACTABLE` is immutable."
 tests = [
   "exportability_is_fixed_at_creation",
   "export_plans_follow_each_sides_capabilities",
   "a_write_fills_gaps_and_never_overrides",
 ]
+rules = ["Capability"]
+guarded_by = ["crates/camigrate/src/plan.rs::plan", "crates/core/src/config/lock.rs::Immutables::weakened_since"]
 
 [claim.enforced-wraps-only-under-trusted-transport]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "allows no other wrapping"
 desc = "An `enforced` move wraps only under the target's trusted transport key."
 tests = [
   "enforced_moves_wrap_only_under_the_trusted_transport_key",
   "wrap_with_trusted_needs_a_trusted_transport_and_never_goes_through_the_host",
   "unrecorded_restrictions_restrict",
 ]
+guarded_by = ["crates/camigrate/src/plan.rs::plan", "crates/camigrate/src/trust.rs::BoundTransport::from_lock"]
 
 [claim.sealed-host-never-sees-material]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "The host never sees the material"
 desc = "A `sealed` move keeps the material off the host."
 tests = [
   "each_session_key_is_sealed_as_its_purpose_says",
   "k2_session_keys_read_back_as_built",
   "sealed_moves_do_what_the_plan_says",
 ]
+guarded_by = ["crates/camigrate/src/sealed.rs::import", "crates/camigrate/src/sealed.rs::preflight"]
 
 [claim.bundle-never-contains-plaintext]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "and it never contains plaintext"
 desc = "A bundle holds only wrapped keys and public data."
 tests = [
   "export_plans_follow_each_sides_capabilities",
   "private_data_objects_never_move",
   "the_format_is_pinned_and_round_trips",
 ]
+rules = ["Capability"]
+guarded_by = ["crates/camigrate/src/bundle.rs::Bundle::parse"]
 
 [claim.import-recomputes-every-identity]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "Import recomputes every identity"
 desc = "Import recomputes each identity on the target and proves the binding."
 tests = ["bundles_are_checked_against_the_lock", "a_bundle_files_unproven_ec_key_is_refused"]
+guarded_by = ["crates/camigrate/src/sealed.rs::import", "crates/camigrate/src/sealed.rs::check_carried"]
 
 [claim.bundle-binds-to-target-transport-key]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "never under whichever key the bundle names"
 desc = "A bundle unwraps only under the target's transport key, never one the bundle names."
 tests = ["bundles_are_bound_to_the_targets_transport_key", "a_bundle_binds_only_to_its_targets_transport_key"]
+guarded_by = [
+  "crates/camigrate/src/trust.rs::BoundBundle::from_file",
+  "crates/camigrate/src/trust.rs::BoundTransport::from_lock",
+]
 
 [claim.import-reuses-public-key-objects]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "reused and never duplicated"
 desc = "Import reuses a matching public key object and never creates over the locator."
 tests = ["objects_sharing_a_locator_move_in_any_order", "never_create_over_an_occupied_locator"]
+rules = ["LocatorFree"]
+guarded_by = ["crates/camigrate/src/public.rs::free_locator"]
 
 [claim.host-identity-checked-before-write]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "every commitment that the lock pins for a secret key"
 desc = "A key on the host is identified against the lock before anything is written (10)."
 tests = [
   "a_source_that_hands_over_another_key_writes_nothing",
   "every_spelling_of_a_secret_key_imports_as_the_same_key",
   "files_populate_tokens_with_their_material",
 ]
+guarded_by = [
+  "crates/pkcs11/src/ops/identity.rs::check_identity",
+  "crates/camigrate/src/host.rs::hand_over",
+  "crates/camigrate/src/host.rs::create_and_record",
+]
 
 [claim.provenance-never-changes-a-verdict]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "This record is provenance and never changes a verdict"
 desc = "The import provenance record only warns; it never changes a verdict."
 tests = ["observed_and_provenance_never_change_a_verdict", "provenance_changes_only_warn"]
+guarded_by = ["crates/core/src/reconcile.rs::compare"]
 
 [claim.yubikey-import-never-attests]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "can never carry an attestation"
 desc = "`attestation = true` on a YubiKey import target is refused when the plan is made."
 tests = [
   "an_import_the_provider_cannot_attest_is_refused_before_the_write",
   "landing_checks_follow_the_spec_named",
   "exports_plan_against_their_target_either_way",
 ]
+rules = ["ImportedAttestation", "AttestationCover"]
+guarded_by = ["crates/pkcs11/src/ops/capabilities.rs::check_imported_attestation"]
 
 [claim.identity-never-from-vendor]
 doc = "docs/CAMIGRATE.md"
-heading = "Decisions"
-says = "The identity never comes from the vendor"
 desc = "Each imported object is realised and identified as a key that never moved."
 tests = [
   "bundles_are_checked_against_the_lock",
@@ -328,63 +311,57 @@ tests = [
   "host_moves_do_what_the_plan_says",
   "public_moves_do_what_the_plan_says",
 ]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::lock_import"]
 
 # CAPROBE.md
 
 [claim.probe-never-writes-unknown-rows]
 doc = "docs/CAPROBE.md"
-heading = "The format: deltas over a spec baseline"
-says = "this cakeys never writes such a row"
 desc = "A probe writes only rows this cakeys knows."
 tests = ["the_committed_profiles_name_only_known_rows", "a_newer_cakeys_names_load_and_answer_nothing"]
+properties = ["every-yes-uses-an-offered-mechanism", "no-unverified-yes-rows"]
 
 [claim.gate-refuses-only-when-every-commitment-is-no]
 doc = "docs/CAPROBE.md"
-heading = "What the probe measures"
-says = "refuses only when every commitment"
 desc = "The gate refuses (15) only when each declared commitment is measured no."
 tests = ["the_gate_refuses_commitments_only_when_every_one_is_no"]
+guarded_by = ["crates/pkcs11/src/gate.rs::check"]
 
 [claim.probe-proves-every-binding]
 doc = "docs/CAPROBE.md"
-heading = "The probe"
-says = "possession by every binding of its kind"
 desc = "The probe proves possession by each binding and generates each secret key type."
 tests = [
   "softhsm_committed_profile_is_what_the_probe_observes",
   "kryoptic_committed_profile_is_what_the_probe_observes",
   "every_secret_key_type_has_lengths_to_generate_at",
+  "every_software_profile_keeps_its_properties",
 ]
+properties = ["proves-every-binding", "commits-by-every-scheme", "no-unverified-yes-rows"]
+guarded_by = ["crates/caprobe/src/probe/asymmetric.rs::prove"]
 
 [claim.busy-session-failure-is-no-row]
 doc = "docs/CAPROBE.md"
-heading = "The probe"
-says = "A failure never becomes a row"
 desc = "A failure while an earlier operation is active is undetermined, not a row."
 tests = ["the_probe_records_what_a_misbehaving_module_does"]
+guarded_by = ["crates/caprobe/src/probe/draft.rs::Draft::refused", "crates/caprobe/src/probe/draft.rs::Refusal::of"]
 
 [claim.probe-destroys-what-it-made]
 doc = "docs/CAPROBE.md"
-heading = "The probe"
-says = "Every run destroys what it made"
 desc = "A probe run, also one cut short, leaves no object behind."
 tests = ["a_probe_an_error_ends_destroys_what_it_made", "the_probe_clears_what_an_interrupted_run_left"]
 
 [claim.slot-run-writes-mark-last]
 doc = "docs/CAPROBE.md"
-heading = "The probe"
-says = "which every slot run writes there last"
 desc = "The scratch slot's mark is the last write of a slot run, over the key in the slot."
 tests = [
   "a_slot_run_writes_its_mark_last",
   "softhsm_the_scratch_guard_names_one_slot",
   "kryoptic_the_scratch_guard_names_one_slot",
 ]
+guarded_by = ["crates/caprobe/src/probe/moves.rs::mark_slot"]
 
 [claim.diff-compares-every-probed-row]
 doc = "docs/CAPROBE.md"
-heading = "The probe"
-says = "and every probed capability row"
 desc = "`--diff` names each differing row."
 tests = ["every_differing_row_is_a_named_line", "rows_only_one_side_has_are_named"]
 
@@ -392,15 +369,12 @@ tests = ["every_differing_row_is_a_named_line", "rows_only_one_side_has_are_name
 
 [claim.commitments-never-reveal-token-output]
 doc = "docs/DESIGN.md"
-heading = "3.1 Schemes"
-says = "Commitment schemes never reveal what the token computed"
 desc = "The lock stores hashes of token outputs, never the outputs."
 tests = ["aes_commitments_match_host_oracles", "a_lock_holds_no_token_output", "secret_commitments_match_host_hmac"]
+guarded_by = ["crates/pkcs11/src/ops/identity.rs::host_commit"]
 
 [claim.session-copy-computes-commitments]
 doc = "docs/DESIGN.md"
-heading = "3.4 Identity modes"
-says = "session copy that allows every scheme"
 desc = "Commitments are computed on a sealed session copy, destroyed afterwards."
 tests = [
   "aes_commitments_match_host_oracles",
@@ -410,15 +384,12 @@ tests = [
 
 [claim.lock-verb-never-creates]
 doc = "docs/DESIGN.md"
-heading = "3.5 Linking and upgrades"
-says = "it never creates the object"
 desc = "`lock` records what is there; only `create` makes keys."
 tests = ["create_makes_keys_and_nothing_else_does"]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::lock"]
 
 [claim.locked-fields-never-overwritten]
 doc = "docs/DESIGN.md"
-heading = "3.5 Linking and upgrades"
-says = "immutable is never overwritten"
 desc = "A write fills gaps; a locked ID, anchor, binding, type or immutable is never overwritten."
 tests = [
   "a_write_fills_gaps_and_never_overrides",
@@ -426,11 +397,10 @@ tests = [
   "attestation_changes_are_never_rerecorded",
   "binding_downgrade_is_refused",
 ]
+guarded_by = ["crates/core/src/reconcile.rs::record", "crates/core/src/reconcile.rs::compare"]
 
 [claim.design-writing-run-exits-22]
 doc = "docs/DESIGN.md"
-heading = "3.5 Linking and upgrades"
-says = "exits 22, never 0"
 desc = "A run that wrote the lock exits 22."
 tests = [
   "fault_matrix_ok",
@@ -439,45 +409,42 @@ tests = [
   "fault_matrix_dev",
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
 ]
+guarded_by = ["crates/cli-common/src/lib.rs::save_changed"]
 
 [claim.design-mistyped-lock-is-refused]
 doc = "docs/DESIGN.md"
-heading = "3.5 Linking and upgrades"
-says = "never starts a second lock"
 desc = "A lock that does not exist is refused (17) unless `--new-lock` is given."
 tests = [
   "a_missing_lock_is_refused_unless_a_new_one_is_asked_for",
   "lock_is_written_by_default_and_refused_where_it_cannot_be",
 ]
+rules = ["LockWritable"]
+guarded_by = ["crates/cli-common/src/lib.rs::read_lock"]
 
 [claim.declared-policy-must-not-drift]
 doc = "docs/DESIGN.md"
-heading = "3.5 Linking and upgrades"
-says = "everything else is observed"
 desc = "Declared policy may not drift; the rest is recorded as observed."
 tests = ["policy_drift_and_replaced_objects_are_refused", "an_undeclared_mechanism_list_is_observed_policy"]
+guarded_by = ["crates/core/src/reconcile.rs::compare"]
 
 [claim.design-check-and-resolve-never-write]
 doc = "docs/DESIGN.md"
-heading = "3.5 Linking and upgrades"
-says = "and `resolve` never write and are unaffected"
 desc = "`check` and `resolve` never write the lock, even where it is read-only."
 tests = ["lock_is_written_by_default_and_refused_where_it_cannot_be", "fault_matrix_ok"]
+rules = ["LockWritable"]
+guarded_by = ["crates/pkcs11/src/ops/mod.rs::resolve", "crates/pkcs11/src/ops/mod.rs::verify"]
 
 [claim.failed-decryption-never-retried]
 doc = "docs/DESIGN.md"
-heading = "3.6 Proof of possession (`binding`)"
-says = "failed is never retried, since a module"
 desc = "Only an OAEP hash refused before the operation began is tried again."
 tests = [
   "only_a_refused_oaep_hash_is_tried_again",
   "an_oaep_proof_tries_the_next_hash_only_when_refused_before_it_began",
 ]
+guarded_by = ["crates/pkcs11/src/token/possession.rs::Token::prove_decrypt"]
 
 [claim.pin-retries-never-spend-the-last]
 doc = "docs/DESIGN.md"
-heading = "3.6 Proof of possession (`binding`)"
-says = "it never spends the last one"
 desc = "A run spends at most one failed PIN attempt, never the last."
 tests = [
   "fault_matrix_flag",
@@ -485,39 +452,34 @@ tests = [
   "pin_counters_stop_cakeys_before_it_spends_a_try",
   "a_refused_so_credential_is_not_tried_again",
 ]
+guarded_by = ["crates/pkcs11/src/token/login.rs::Pin::guard"]
 
 [claim.public-session-hides-private-objects]
 doc = "docs/DESIGN.md"
-heading = "3.6 Proof of possession (`binding`)"
-says = "session that is left public hides every private object"
 desc = "A login the session does not show makes the object unavailable, not absent."
 tests = ["a_login_the_session_does_not_show_is_unavailable"]
+guarded_by = ["crates/pkcs11/src/ops/rules.rs::needs_login"]
 
 [claim.pop-sign-pin-is-recorded]
 doc = "docs/DESIGN.md"
-heading = "3.6 Proof of possession (`binding`)"
-says = "`pop-sign-pin` is recorded, never configured"
 desc = "`binding = \"pop-sign-pin\"` in keys.toml is invalid (17)."
 tests = ["attributes_are_validated_per_class"]
+guarded_by = ["crates/core/src/plan.rs::check_binding"]
 
 [claim.host-plaintext-is-recorded]
 doc = "docs/DESIGN.md"
-heading = "3.6 Proof of possession (`binding`)"
-says = "`host-plaintext` is recorded, never configured"
 desc = "A file token's private key records `host-plaintext`, and `binding = \"host-plaintext\"` in keys.toml is invalid (17)."
 tests = ["a_binding_fits_its_key_and_usage_or_is_refused", "a_file_token_pins_what_a_pkcs11_token_pins"]
+guarded_by = ["crates/core/src/plan.rs::check_binding"]
 
 [claim.binding-never-weakens]
 doc = "docs/DESIGN.md"
-heading = "3.6 Proof of possession (`binding`)"
-says = "never weakens unless it drops"
 desc = "A binding downgrade is refused (14), also when the lock is written."
 tests = ["binding_downgrade_is_refused", "binding_ranks_are_pinned"]
+guarded_by = ["crates/core/src/reconcile.rs::compare"]
 
 [claim.piv-attestation-to-yubico-root]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "pinned Yubico root, never to f9 alone"
 desc = "A PIV attestation verifies to the pinned Yubico root, by the chain rules."
 tests = [
   "a_slot_certificate_signed_by_another_key_is_refused",
@@ -528,11 +490,15 @@ tests = [
   "check_holds_the_chain_to_its_dates",
   "a_chain_out_of_its_dates_warns_where_check_refuses",
 ]
+checks = ["AttestPivSlotByDevice", "ChainLength"]
+guarded_by = [
+  "crates/ykcs11/src/attest.rs::verify_piv_attestation",
+  "crates/core/src/chain.rs::chain_to_anchor",
+  "crates/core/src/chain.rs::link",
+]
 
 [claim.tpm-certify-never-through-module]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "which never lets cakeys load the object"
 desc = "A secret key is refused (15) through the module's own certify; its attestation is bound to its material."
 tests = [
   "tpm2_a_secret_keys_attestation_is_bound_to_its_material",
@@ -540,140 +506,143 @@ tests = [
   "the_material_is_the_attested_blobs_not_read_publics",
   "tpm2_vendor_attestation_fault_matrix",
 ]
+checks = ["AttestTpmMaterial", "AttestTpmName", "AttestTpmNonce", "AttestTpmSignature"]
+guarded_by = [
+  "crates/tpm2-pkcs11/src/attest/verify.rs::verify_statement",
+  "crates/tpm2-pkcs11/src/attest/verify.rs::cross_check",
+  "crates/tpm2-pkcs11/src/attest/verify.rs::recompute_name",
+]
 
 [claim.other-materials-attestation-is-a-conflict]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "never accepts it as additional evidence"
 desc = "An attestation of other material is a conflict (13)."
 tests = [
   "the_material_is_the_attested_blobs_not_read_publics",
   "tpm2_attestation_refuses_a_store_that_disagrees",
   "a_slot_certificate_signed_by_another_key_is_refused",
 ]
+checks = ["AttestTpmMaterial", "AttestPivSlotByDevice"]
+guarded_by = [
+  "crates/tpm2-pkcs11/src/attest/verify.rs::cross_check",
+  "crates/ykcs11/src/attest.rs::verify_piv_attestation",
+]
 
 [claim.attestation-id-per-realisation]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "never in `objects.<name>.ids`"
 desc = "The attestation ID is pinned per realisation, never in the object's ids."
 tests = ["tpm2_each_token_pins_its_own_attestation", "attestation_is_per_realisation_and_never_alone"]
+guarded_by = ["crates/core/src/reconcile.rs::compare"]
 
 [claim.attestation-never-the-only-identity]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "Attestation never replaces portable identity"
 desc = "An attested realisation must also match a portable scheme."
 tests = ["attestation_is_per_realisation_and_never_alone", "tpm2_attested_material_travels_to_a_second_hsm"]
+guarded_by = ["crates/core/src/reconcile.rs::compare_ids"]
 
 [claim.ids-never-hold-attestation-scheme]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "`ids` never hold an attestation scheme"
 desc = "An object's ids never hold an attestation scheme."
 tests = ["attestation_is_per_realisation_and_never_alone"]
+guarded_by = ["crates/core/src/config/io.rs::parse_lock"]
 
 [claim.only-lock-makes-the-ak]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "`lock` makes it, and reads never do"
 desc = "Only `lock` makes the vendor token's attestation key."
 tests = ["tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store", "tpm2_keys_attest_their_tpm_residence"]
+guarded_by = [
+  "crates/tpm2-pkcs11/src/attest/esys.rs::attestation_key",
+  "crates/tpm2-pkcs11/src/attest/esys.rs::check_ak",
+  "crates/tpm2-pkcs11/src/attest/vendor.rs::check_ak",
+]
 
 [claim.module-route-warns]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "Every run that attests this way"
 desc = "A run attesting through the module's own key warns that it does."
 tests = ["tpm2_vendor_token_attestation_key_needs_no_tpm_handle_or_store"]
 
 [claim.ek-activation-proves-tpm-residence]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "every attestation proves that the AK resides"
 desc = "With an EK certificate, the AK is activated to the certified EK."
 tests = ["tpm2_attestation_activates_a_credential_to_the_certified_ek"]
+guarded_by = [
+  "crates/tpm2-pkcs11/src/attest/activate.rs::activate",
+  "crates/tpm2-pkcs11/src/attest/activate.rs::endorsement_key",
+]
 
 [claim.tpm-auths-never-cross-the-transport]
 doc = "docs/DESIGN.md"
-heading = "3.7 Attestation commitments (`piv-attestation`, `tpm-certify`)"
-says = "the object's auth never"
 desc = "The salted session keeps the seal auth and the object's auth off the wire."
 tests = ["tpm2_the_salted_session_keeps_the_token_secrets_off_the_wire", "the_seal_auth_is_the_modules_and_wiped"]
+guarded_by = [
+  "crates/tpm2-pkcs11/src/attest/activate.rs::salted_session",
+  "crates/tpm2-pkcs11/src/attest/esys.rs::seal_auth",
+]
 
 [claim.create-refused-over-locked-material]
 doc = "docs/DESIGN.md"
-heading = "4.1 `keys.toml`"
-says = "material could never match"
 desc = "`create` is refused (14) where the lock already pins the material."
 tests = ["create_never_fights_a_locked_identity"]
+guarded_by = ["crates/pkcs11/src/ops/rules.rs::token_rules"]
 
 [claim.adopted-only-never-created]
 doc = "docs/DESIGN.md"
-heading = "4.1 `keys.toml`"
-says = "`create` never makes it"
 desc = "An adopted certificate or public-only key is never created, and `delete` refuses it."
 tests = ["adopt_certificate_and_public_only_key", "what_create_never_makes_cannot_say_origin_create"]
+guarded_by = ["crates/pkcs11/src/ops/rules.rs::delete_refused"]
 
 [claim.always-authenticate-spends-no-retry]
 doc = "docs/DESIGN.md"
-heading = "4.1 `keys.toml`"
-says = "PIN spends no retry"
 desc = "A per-use login with the session's PIN spends no retry."
 tests = ["always_authenticate_keys_prove_possession_with_a_per_use_pin"]
+guarded_by = ["crates/pkcs11/src/token/login.rs::Pin::guard"]
 
 [claim.lock-invariants-exit-17]
 doc = "docs/DESIGN.md"
-heading = "4.2 `keys.lock` (input, updated in place)"
-says = "(exit 17, never a hash mismatch)"
 desc = "A lock that breaks its invariants is refused at load (17)."
 tests = ["lock_invariants_are_checked", "lock_objects_keep_their_invariants"]
+guarded_by = ["crates/core/src/config/io.rs::parse_lock"]
 
 [claim.only-private-keys-have-a-binding]
 doc = "docs/DESIGN.md"
-heading = "4.2 `keys.lock` (input, updated in place)"
-says = "and no other class has one"
 desc = "Only a private-key realisation records a `binding`."
 tests = ["a_binding_is_recorded_for_private_keys_and_no_other_class"]
+guarded_by = ["crates/core/src/config/io.rs::parse_lock", "crates/core/src/plan.rs::binding"]
 
 [claim.readers-never-take-the-sidecar]
 doc = "docs/DESIGN.md"
-heading = "4.2 `keys.lock` (input, updated in place)"
-says = "Readers never take that lock"
 desc = "Lock updates wait on `<lock>.lck`; readers do not."
 tests = ["update_lock_waits_for_the_sidecar_lock"]
+guarded_by = ["crates/core/src/config/io.rs::lock_for_update"]
 
 [claim.foreign-sidecar-never-refuses]
 doc = "docs/DESIGN.md"
-heading = "4.2 `keys.lock` (input, updated in place)"
-says = "`.lck` never refuses the run"
 desc = "Another user's read-only `.lck` does not refuse the run."
 tests = ["a_saved_lock_keeps_its_mode_and_a_read_only_sidecar_guards"]
+guarded_by = ["crates/core/src/config/io.rs::lock_for_update"]
 
 [claim.pop-identity-never-from-unbound-public]
 doc = "docs/DESIGN.md"
-heading = "8.2 Not enforced / known gaps"
-says = "a private key's identity never comes from an unbound public object"
 desc = "A private key's identity never comes from an unbound public object."
 tests = [
   "h1_a_private_key_beside_an_unbound_public_object_is_a_conflict",
   "derive_and_decrypt_only_keys_prove_possession",
 ]
+guarded_by = [
+  "crates/pkcs11/src/token/possession.rs::Token::prove_binding",
+  "crates/pkcs11/src/token/identity.rs::Token::cross_check",
+]
 
 [claim.scheme-bytes-pinned]
 doc = "docs/DESIGN.md"
-heading = "10. Frozen identifiers, and what makes a lock portable"
-says = "the bytes every commitment scheme feeds"
 desc = "Each scheme's bytes are pinned by a known-answer test."
 tests = ["scheme_definitions_are_pinned"]
 
 [claim.lock-records-everything-an-id-depends-on]
 doc = "docs/DESIGN.md"
-heading = "10. Frozen identifiers, and what makes a lock portable"
-says = "lock records everything else an ID depends on"
 desc = "The lock pins the type, label, spec digest and schemes an ID depends on."
 tests = [
   "the_lock_pins_type_spec_provenance_and_schemes",
   "spec_digests_are_pinned",
   "commitment_label_comes_from_the_lock",
 ]
+guarded_by = ["crates/core/src/reconcile.rs::record"]

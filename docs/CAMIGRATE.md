@@ -49,7 +49,7 @@ after the write (CAKEYS.md, "Exit codes").
   (`CKF_WRITE_PROTECTED`, 15) in the same way as the run does. The dry run of an `export` or a
   `migrate` also finds each object that it would move under its locator on the source, and it
   verifies the object against the lock with the functions that the run uses, so a second object
-  under the locator is refused with 12 by both. A dry run that fails before its plans exist
+  under the locator is refused with 12 by both. A dry run that fails before its plans exist <!-- claim: second-object-refused-by-dry-run-too -->
   prints a blocked plan for each object, with the failure as the reason.
 - `--spec` names the spec under which to realise an object, when the object has several specs on
   the target. A `--spec` that selects nothing (an unknown spec, or a spec of an object that is not
@@ -69,7 +69,7 @@ after the write (CAKEYS.md, "Exit codes").
 - A refused move says, for each blocked object, why it is blocked, as its `--dry-run` would.
 - A transport key has at least 2048 bits. This rule applies to keys.toml, to a transport file and
   to a key found on a token.
-- Every verb that writes is refused inside a Nix build (D8). The lock is written under `cakeys`'
+- Every verb that writes is refused inside a Nix build (D8). The lock is written under `cakeys`' <!-- claim: writing-verbs-refused-in-nix-build -->
   rules: camigrate holds the `.lck` sidecar lock, and it writes the lock file whole or not at all.
 
 The exit codes are the shared ones (see the table in [CAKEYS.md](CAKEYS.md#exit-codes)):
@@ -96,7 +96,7 @@ The exit codes are the shared ones (see the table in [CAKEYS.md](CAKEYS.md#exit-
 `import`, `migrate` and `import` from files print one row per object on stdout, as a JSON array,
 whatever happens to each object. Each row is cakeys' row (its `exit`, the `rule` that refused it,
 whether the `device` failed, and the `error`), together with the `method` by which the object
-moved. A run that ends before it moves the first object prints these rows too, one for each object
+moved. A run that ends before it moves the first object prints these rows too, one for each object <!-- claim: early-end-prints-every-row -->
 that the run was to move, with the exit code and the reason of the failure. These are the objects
 that the run names, or else the keys of the bundle, the objects that are born in files, or the
 objects that the lock realises on the source. Such a failure is a `--spec` that selects nothing, a
@@ -107,7 +107,7 @@ the lock could not be saved, its row has the exit code 21 and the rule `lock-wri
 how to record the object. No object after it moves. The run exits with the code of the first
 failure, or with 24 if it also recorded an object (22 when every object moved). In that case, the
 row of each failed object shows that object's code, and a note on stderr says why the run exits
-24. In this way, a written lock is never hidden.
+24. In this way, a written lock is never hidden. <!-- claim: migrate-written-lock-never-hidden -->
 When no rule refused an object, the row's `rule` names the check that refused it ([CAKEYS.md](CAKEYS.md#rules-and-checks)).
 
 A dry run's plans (`--json`) and rows name the checks that only the run decides (`deferred`). For
@@ -122,7 +122,7 @@ deferred checks, or with a device failure.
 ## Decisions
 
 **D1. Exportability is decided when a key is created.** A key with `CKA_EXTRACTABLE = false`
-never moves, and the lock treats `CKA_NEVER_EXTRACTABLE` as immutable: once it is true, a key that
+never moves, and the lock treats `CKA_NEVER_EXTRACTABLE` as immutable: once it is true, a key that <!-- claim: non-extractable-keys-never-move -->
 later reports otherwise has been replaced. A key that is meant to migrate is declared extractable
 from the start, on its one creation pair (`origin = "create"`). `--dry-run` reports this first,
 for each object. A move lands only on a pair that says `origin = "import"` (17 otherwise), or,
@@ -134,8 +134,8 @@ weakest.** The names are frozen.
 | Exposure | What it means |
 |---|---|
 | `public` | Certificates, public keys and public data objects. Nothing secret moves. A private data object has no method between tokens (15, [OPEN.md](OPEN.md)), and a data object that the source's lock does not record as `CKA_PRIVATE = false` counts as private. A data object that comes from its own file, and whose spec does not declare it public, moves by `raw` with the exposure `file`. |
-| `enforced` | `sealed`, and in addition the source token allows no other wrapping: the key carries `CKA_WRAP_WITH_TRUSTED`, and the only wrapping key that the source trusts is the target's transport key (D3). |
-| `sealed` | The material leaves the source only in wrapped form, under a key that is stored on the target, and the target unwraps it. The host never sees the material. This is the default. |
+| `enforced` | `sealed`, and in addition the source token allows no other wrapping: the key carries `CKA_WRAP_WITH_TRUSTED`, and the only wrapping key that the source trusts is the target's transport key (D3). <!-- claim: enforced-wraps-only-under-trusted-transport --> |
+| `sealed` | The material leaves the source only in wrapped form, under a key that is stored on the target, and the target unwraps it. The host never sees the material. This is the default. <!-- claim: sealed-host-never-sees-material --> |
 | `host` | The plaintext is in camigrate's memory, in buffers that are wiped when they are dropped (`Zeroizing`, `cakeys_core::plaintext`). camigrate hands it only to the target's import: `C_CreateObject`, which crosses p11-kit's socket when the module is forwarded, or `tpm2_ptool` through an in-memory file (phase 4 in Results, below). This level is used wherever the target imports only plaintext (a YubiKey, `tpm2_ptool`). It is allowed only with `--allow-host-plaintext`, and only within `migrate`. |
 | `file` | A passphrase-protected file (PKCS#8 or PKCS#12) for a target that camigrate cannot reach, or the file in which an object is born, plain or encrypted ([FILE.md](FILE.md)). At rest, such a file is equivalent to plaintext. It is allowed only with `--allow-host-plaintext`, and a passphrase is used only for an encrypted file. |
 | `impossible` | The key is not extractable, the source exports nothing, or the target lacks a type or a proof that the move needs. The plan gives the reasons. |
@@ -213,9 +213,9 @@ that is needed.
 | `vendor:<provider>/<name>` | as the provider declares | A provider crate's own path (D10). |
 
 **D5. The bundle is a versioned file, one per export** (for one source and one target), and it
-never contains plaintext. RFC 5649 authenticates the key bytes, but not who wrapped them: the
+never contains plaintext. RFC 5649 authenticates the key bytes, but not who wrapped them: the <!-- claim: bundle-never-contains-plaintext -->
 transport key is public, so anyone can seal a key of their own to it.
-Import recomputes every identity on the target and proves the binding, so a tampered or swapped
+Import recomputes every identity on the target and proves the binding, so a tampered or swapped <!-- claim: import-recomputes-every-identity -->
 blob fails, and the bundle may cross untrusted channels. The exception is a key that nothing
 proves. For an EC or Edwards private key under `binding = "token-asserted"`, the identity would
 come from the public half that the bundle's own `publicKey` creates (a target such as SoftHSM
@@ -230,7 +230,7 @@ the code of the first failure, or with 24 if it also recorded an object (22 when
 recorded). The bundle names the token that it is for (`target`, version 2),
 and `import` refuses the bundle on another token (14). Its keys unwrap only under the target's
 transport key (its `transportWith`, or the `--transport-spec` that the export named),
-never under whichever key the bundle names (14). A version-1 bundle names no target. camigrate
+never under whichever key the bundle names (14). A version-1 bundle names no target. camigrate <!-- claim: bundle-binds-to-target-transport-key -->
 still reads it, checks it only against the target's transport key, and prints a warning.
 
 **D6. Import is a `lock` that creates the objects from a bundle.**
@@ -238,7 +238,7 @@ still reads it, checks it only against the target's transport key, and prints a 
 - Import applies If-None-Match per object class: it never creates an object over an object of the
   same class under the locator. By PKCS#11 convention, a key, its public key and its certificate
   share one `CKA_ID`, so they move into one locator in any order. A public key object that
-  already holds the key's public key is reused and never duplicated. `cakeys create` still refuses
+  already holds the key's public key is reused and never duplicated. `cakeys create` still refuses <!-- claim: import-reuses-public-key-objects -->
   to create over anything under the locator.
 - Import is the permitted exception to the rule that "`create` is refused when the lock already
   pins the material". Generated material could not match the lock, but imported material must
@@ -248,7 +248,7 @@ still reads it, checks it only against the target's transport key, and prints a 
   on the host (a `host` move, or a key file that `export --to-key-file` writes or that `import`
   reads), camigrate first checks the key's identity on the host, and it exits with 10 before
   anything is written.
-  It computes a private key's `rfc7093m4` and every commitment that the lock pins for a secret key
+  It computes a private key's `rfc7093m4` and every commitment that the lock pins for a secret key <!-- claim: host-identity-checked-before-write -->
   (`ops::check_identity`). ykcs11 cannot erase a key, so for a YubiKey this check is the only
   protection against importing a wrong key. For a key file, it is the only check at all, because
   whoever imports the file does not compare it with the lock.
@@ -258,13 +258,13 @@ still reads it, checks it only against the target's transport key, and prints a 
 
 **D7. The lock changes only on the target.** The target realisation gains
 `provenance.origin = { from, method, exposure }` (with `declared = true` for a vendor method).
-This record is provenance and never changes a verdict. The lock records state, not events, so
+This record is provenance and never changes a verdict. The lock records state, not events, so <!-- claim: provenance-never-changes-a-verdict -->
 the source's entry does not change.
 
 **D8. Export and import are admin operations.** They are refused inside the Nix build sandbox, as
 a lock write is, unless the build declares that its keys are disposable
 (`CAKEYS_ALLOW_NIX_STORE_KEYS=1`, docs/FILE.md). A YubiKey import needs the admin
-credential and can never carry an attestation, so `attestation = true` on that target is refused
+credential and can never carry an attestation, so `attestation = true` on that target is refused <!-- claim: yubikey-import-never-attests -->
 when the plan is made. A TPM import attests that the key resides in the TPM, not that the TPM
 generated it (`CKA_LOCAL` is false).
 
@@ -287,7 +287,7 @@ matrix, the dry-run verdict equals the outcome.
 Their names are frozen like those of the built-in methods, and each method declares its exposure,
 the types that it moves and what it needs. The planner prefers the strongest exposure.
 `--dry-run` marks a vendor's level as declared, and the lock records it as declared, because
-camigrate cannot check it. The identity never comes from the vendor: after any import, camigrate
+camigrate cannot check it. The identity never comes from the vendor: after any import, camigrate <!-- claim: identity-never-from-vendor -->
 realises the object in the same way as a key that never moved.
 
 ## Frozen names and formats

@@ -224,7 +224,7 @@ fn paths(files: Vec<ListedFile>) -> BTreeSet<String> {
 /// Only exact paths (no glob metacharacters) and recursive `dir/**/*.rs` patterns are accepted,
 /// because `globset` (used by `cargo-mutants`) may interpret other forms such as bare `*` across
 /// path separators differently.
-fn glob_regex(pattern: &str) -> Result<regex::Regex, Unreadable> {
+pub(crate) fn glob_regex(pattern: &str) -> Result<regex::Regex, Unreadable> {
     let has_meta = |s: &str| s.chars().any(|c| matches!(c, '*' | '?' | '[' | ']' | '{' | '}'));
     let re = if let Some(prefix) = pattern.strip_suffix("/**/*.rs") {
         if has_meta(prefix) {
