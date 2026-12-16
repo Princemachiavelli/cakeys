@@ -187,7 +187,7 @@ fn the_probe_records_what_a_misbehaving_module_does() {
                 .map(|n| rule(&format!("fn = \"C_DeriveKey\"\ncall = {n}\nrv = \"CKR_ATTRIBUTE_VALUE_INVALID\"")))
                 .collect(),
             &[
-                "\"derive.ecdh.sealed\" = { answer = \"no\", by = \"module\", evidence = \"a sealed (non-extractable) derived secret is refused",
+                "\"derive.ecdh.sealed\" = { answer = \"no\", by = \"module\", rv = \"CKR_ATTRIBUTE_VALUE_INVALID\", evidence = \"a sealed (non-extractable) derived secret is refused",
                 "a sealed (non-extractable) derived secret is refused: CKR_ATTRIBUTE_VALUE_INVALID",
             ],
             "",
@@ -261,7 +261,6 @@ fn the_probe_records_what_a_misbehaving_module_does() {
     note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
     note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
     note: probe: no import rows of edwards448: no test key of that curve the host reads
-    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
     derive.ecdh.sealed: observed no, claimed yes
     error: unsupported: ref: 1 row differ from profile softhsm/2.7
     "#);
@@ -450,7 +449,6 @@ fn allowed_mechanisms_are_enforced_only_beside_a_working_control() {
     note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
     note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
     note: probe: no import rows of edwards448: no test key of that curve the host reads
-    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
     note: probe: CKA_ALLOWED_MECHANISMS: whether it is enforced is not told: the key does not encrypt by CKM_AES_ECB, which its list allows, or the module has no CKM_AES_CBC to refuse
     "#);
 }
@@ -471,7 +469,6 @@ fn a_pair_made_but_not_found_is_no_refusal() {
     note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
     note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
     note: probe: no import rows of edwards448: no test key of that curve the host reads
-    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
     "#);
     assert!(!profile.contains("not under its locator"), "a refusal row for a pair the module made:\n{profile}");
 }
@@ -495,7 +492,6 @@ fn the_probe_clears_what_an_interrupted_run_left() {
     note: probe: no proofs on RSA-512: the host computes with no RSA key of that size
     note: probe: no import rows of RSA 512 bits: the host reads no RSA key of that size
     note: probe: no import rows of edwards448: no test key of that curve the host reads
-    note: probe: no derive rows on CKK_HKDF: C_CreateObject of the base key: CKR_ATTRIBUTE_VALUE_INVALID
     "#);
     assert_eq!(open_session(&real, "kmtest", "1234").labelled("cakeys-probe-stale").len(), 0);
 }

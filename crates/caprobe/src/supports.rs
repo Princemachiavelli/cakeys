@@ -87,7 +87,10 @@ pub(crate) fn supports(cfg: &Config, set: &Set, q: &Query) -> Result<Support> {
                 let named: Vec<&Profile> = set
                     .all()
                     .iter()
-                    .filter(|p| p.family() == name && layers.iter().any(|l| p.profile.ends_with(&format!("+{l}"))))
+                    .filter(|p| {
+                        p.family() == name
+                            && layers.iter().any(|l| p.profile.strip_suffix(l).is_some_and(|h| h.ends_with('+')))
+                    })
                     .collect();
                 if let [p] = named.as_slice() { Ok(*p) } else { Err(e) }
             })

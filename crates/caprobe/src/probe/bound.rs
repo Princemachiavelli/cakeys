@@ -3,10 +3,9 @@
 //! covers.
 
 use super::{
-    Attribute, Capability, Curve, Draft, GenerateRow, KeyKind, Made, Mechanism, On, Refusal, ckr, keygen_mechanism,
-    montgomery, operate, secrets, token,
+    Attribute, BTreeMap, Capability, Curve, Draft, GenerateRow, KeyKind, Made, Mechanism, On, Refusal, ckr,
+    keygen_mechanism, montgomery, operate, secrets, token,
 };
-use std::collections::BTreeSet;
 
 /// Probes a module that binds every key to one purpose when it creates the key ([`BoundKey`],
 /// Google Cloud KMS). The function generates one key for each binding from the provider's exact
@@ -26,10 +25,10 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
             made.tok.provider.name()
         ),
     );
-    let mut ec = GenerateRow::default();
-    let mut rsa = profile.generate.remove(&KeyKind::Rsa).unwrap_or_default();
-    let mut aes = GenerateRow::default();
-    let mut oaep: Option<BTreeSet<String>> = None;
+    let mut rows = BTreeMap::from([
+        (KeyKind::Ec, GenerateRow::default()),
+        (KeyKind::Rsa, profile.generate.remove(&KeyKind::Rsa).unwrap_or_default()),
+    ]);
     for key in std::mem::take(&mut made.bound_keys) {
         let Some((mech, pair)) = keygen_mechanism(key.keygen) else {
             profile.note(key.name.clone(), format!("no generation probe: {} takes parameters", key.keygen));
@@ -47,20 +46,20 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
                 profile.note(key.name.clone(), why.clone());
                 // The binding's own template names its curve or size, so its refusal answers for
                 // that curve or size.
-                let row = match (&key.kind, &key.on) {
-                    (KeyKind::Ec, On::Item(_)) => &mut ec,
-                    (KeyKind::Rsa, On::Bits(_)) => &mut rsa,
-                    (KeyKind::Aes, On::Bytes(_)) => &mut aes,
-                    _ => continue,
-                };
-                let at = (&key.kind, key.on.clone());
-                profile.generation_refused(&mut made.undetermined, row, at, token::rv_of(&e), why);
+                if matches!(
+                    (&key.kind, &key.on),
+                    (KeyKind::Ec, On::Item(_)) | (KeyKind::Rsa, On::Bits(_)) | (KeyKind::Aes, On::Bytes(_))
+                ) {
+                    let row = rows.entry(key.kind.clone()).or_default();
+                    let at = (&key.kind, key.on.clone());
+                    profile.generation_refused(&mut made.undetermined, row, at, token::rv_of(&e), why);
+                }
                 continue;
             }
         };
         made.scratch.handles.extend(public);
         made.scratch.track(&[private], &key.label);
-        record_generated(&key.kind, &key.on, &mut ec, &mut rsa, &mut aes);
+        record_generated(&key.kind, &key.on, rows.entry(key.kind.clone()).or_default());
         // A bound secret key: the probe tests its modes with the mechanisms that its binding
         // serves.
         if let (None, KeyKind::Aes, On::Bytes(n)) = (&public, &key.kind, &key.on) {
@@ -74,24 +73,20 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
         let on = operate_on(&key.kind, &key.on, &key.name);
         operate(made, profile, &key.kind, &on, public, private);
         made.bound = None;
-        // Each OAEP key decrypts with its own hash, so the row holds every hash with which any
-        // of these keys decrypted.
-        if let Some(works) = profile.decrypt_oaep.take() {
-            oaep.get_or_insert_with(BTreeSet::new).extend(works);
+    }
+    // A size or curve that generated under one binding but not under another counts as `can`, and
+    // the refusal stays a note.
+    for row in rows.values_mut() {
+        row.cannot.retain(|c| !row.can.contains(c));
+        row.cannot_bits.retain(|b| !row.can_bits.contains(b));
+        row.cannot_bytes.retain(|n| !row.can_bytes.contains(n));
+    }
+    probe_unbound(made, profile, &rows[&KeyKind::Ec], &rows[&KeyKind::Rsa]);
+    for (kt, row) in rows {
+        if matches!(kt, KeyKind::Ec | KeyKind::Rsa) || !row.can_bytes.is_empty() || !row.cannot_bytes.is_empty() {
+            profile.generate.insert(kt, row);
         }
     }
-    profile.decrypt_oaep = oaep.map(|o| o.into_iter().collect());
-    // A size that generated under one binding but not under another counts as `can`, and the
-    // refusal stays a note.
-    rsa.cannot_bits.retain(|b| !rsa.can_bits.contains(b));
-    ec.cannot.retain(|c| !ec.can.contains(c));
-    probe_unbound(made, profile, &mut ec, &mut rsa);
-    aes.cannot_bytes.retain(|n| !aes.can_bytes.contains(n));
-    if !aes.can_bytes.is_empty() || !aes.cannot_bytes.is_empty() {
-        profile.generate.insert(KeyKind::Aes, aes);
-    }
-    profile.generate.insert(KeyKind::Ec, ec);
-    profile.generate.insert(KeyKind::Rsa, rsa);
 }
 
 /// Tries the curves and sizes that no binding covers, with a template that holds only a label.
@@ -103,7 +98,7 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
 /// no row either, because it names no curve or size and so answers for none of them. Each of those
 /// curves and sizes gets an `[untested]` entry with the reason `cakeys`, because cakeys' table of
 /// bindings limits what was tried.
-pub(super) fn probe_unbound(made: &mut Made, profile: &mut Draft, ec: &mut GenerateRow, rsa: &mut GenerateRow) {
+pub(super) fn probe_unbound(made: &mut Made, profile: &mut Draft, ec: &GenerateRow, rsa: &GenerateRow) {
     let session = made.session;
     let bare = [Attribute::Label(b"cakeys-probe-unbound".to_vec())];
     // The refusal, or None when the module generated.
@@ -153,11 +148,11 @@ pub(super) fn probe_unbound(made: &mut Made, profile: &mut Draft, ec: &mut Gener
 }
 
 /// Records one generated bound key in its key-type generation row.
-fn record_generated(kind: &KeyKind, on: &On, ec: &mut GenerateRow, rsa: &mut GenerateRow, aes: &mut GenerateRow) {
+fn record_generated(kind: &KeyKind, on: &On, row: &mut GenerateRow) {
     match (kind, on) {
-        (KeyKind::Ec, On::Item(curve)) => ec.can.insert(curve.clone()),
-        (KeyKind::Rsa, On::Bits(b)) => rsa.can_bits.insert(*b),
-        (KeyKind::Aes, On::Bytes(n)) => aes.can_bytes.insert(*n),
+        (KeyKind::Ec, On::Item(curve)) => row.can.insert(curve.clone()),
+        (KeyKind::Rsa, On::Bits(b)) => row.can_bits.insert(*b),
+        (KeyKind::Aes, On::Bytes(n)) => row.can_bytes.insert(*n),
         _ => false,
     };
 }
@@ -179,14 +174,16 @@ mod tests {
     /// EC keys by curve and all other keys by binding name.
     #[test]
     fn bound_key_rows_and_operate_names_match_key_kind() {
-        let (mut ec, mut rsa, mut aes) = (GenerateRow::default(), GenerateRow::default(), GenerateRow::default());
-        record_generated(&KeyKind::Ec, &On::Item("secp256r1".into()), &mut ec, &mut rsa, &mut aes);
-        record_generated(&KeyKind::Rsa, &On::Bits(2048), &mut ec, &mut rsa, &mut aes);
-        record_generated(&KeyKind::Aes, &On::Bytes(32), &mut ec, &mut rsa, &mut aes);
-        record_generated(&KeyKind::EcEdwards, &On::Item("edwards25519".into()), &mut ec, &mut rsa, &mut aes);
+        let (mut ec, mut rsa, mut aes, mut ed) =
+            (GenerateRow::default(), GenerateRow::default(), GenerateRow::default(), GenerateRow::default());
+        record_generated(&KeyKind::Ec, &On::Item("secp256r1".into()), &mut ec);
+        record_generated(&KeyKind::Rsa, &On::Bits(2048), &mut rsa);
+        record_generated(&KeyKind::Aes, &On::Bytes(32), &mut aes);
+        record_generated(&KeyKind::EcEdwards, &On::Item("edwards25519".into()), &mut ed);
         assert!(ec.can.contains("secp256r1"));
         assert!(rsa.can_bits.contains(&2048));
         assert!(aes.can_bytes.contains(&32));
+        assert!(ed.can.is_empty());
         assert_eq!(operate_on(&KeyKind::Ec, &On::Item("secp384r1".into()), "ec-sign"), "secp384r1");
         assert_eq!(operate_on(&KeyKind::Rsa, &On::Bits(2048), "rsa-2048-oaep"), "rsa-2048-oaep");
     }

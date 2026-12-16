@@ -1,12 +1,33 @@
 //! The wrap probes (docs/CAPROBE.md): key wrapping and unwrapping under the transport key, and
 //! the check that the module also unwraps blobs that the host made.
 
+use cakeys_pkcs11::token::SessionObject;
 use cryptoki::mechanism::aead::GcmParams;
 
 use super::{
     Attribute, Capability, Checked, CkError, Draft, KeyType, KmError, Kt, Made, Mechanism, OaepHash, ObjectClass,
     ObjectHandle, RsaPadding, RvError, Session, ckr, evidence, moves, pop, refused, secret_template, token,
 };
+
+/// Unwraps a scratch AES token key under `unwraps` with `mech`, returning its handle and scratch
+/// label.
+fn unwrap_aes(
+    made: &mut Made,
+    mech: &Mechanism,
+    unwraps: ObjectHandle,
+    wrapped: &[u8],
+) -> std::result::Result<(ObjectHandle, String), CkError> {
+    let label = made.scratch.label();
+    let template = [
+        Attribute::Token(true),
+        Attribute::Label(label.as_bytes().to_vec()),
+        Attribute::Class(ObjectClass::SECRET_KEY),
+        Attribute::KeyType(KeyType::AES),
+    ];
+    let h = made.session.unwrap_key(mech, unwraps, wrapped, &template)?;
+    made.scratch.track(&[h], &label);
+    Ok((h, label))
+}
 
 /// Finds the OAEP hashes that the module actually implements, and probes the unwrap-template
 /// rule. For each hash, the probe wraps the new AES key under the public half of the new RSA
@@ -49,16 +70,8 @@ pub(super) fn probe_wrapping(
                 continue;
             }
         };
-        let label = made.scratch.label();
-        let template = [
-            Attribute::Token(true),
-            Attribute::Label(label.as_bytes().to_vec()),
-            Attribute::Class(ObjectClass::SECRET_KEY),
-            Attribute::KeyType(KeyType::AES),
-        ];
-        match session.unwrap_key(&mech, unwraps, &wrapped, &template) {
-            Ok(h) => {
-                made.scratch.track(&[h], &label);
+        match unwrap_aes(made, &mech, unwraps, &wrapped) {
+            Ok((h, _)) => {
                 // Only the key that was wrapped counts as the key that came back. A module that
                 // wraps and unwraps with another hash than the one asked for passes its own round
                 // trip, so a blob that the host made with this hash must also decode.
@@ -90,17 +103,41 @@ pub(super) fn probe_wrapping(
     profile.wrap_oaep = Some(round_trips.iter().map(|(_, hash)| *hash).collect());
     // The unwrap-template rule is probed with the first hash that completed a round trip, and it
     // stays unprobed when there is none.
-    let Some((mech, _)) = round_trips.first().map(|(_, hash)| oaep_of(*hash)) else {
-        return;
-    };
-    let wrapped = match session.wrap_key(&mech, wraps, aes) {
-        Ok(wrapped) => wrapped,
-        // The key wrapped a moment ago, so this failure leaves the row unprobed, with a note that
-        // says why.
-        Err(e) => {
-            profile.note("unwrap-template".into(), format!("CKA_VALUE_LEN: wrapping the key again: {}", ckr(&e)));
-            return;
-        }
+    if let Some((_, hash)) = round_trips.first().copied() {
+        probe_unwrap_value_len(made, profile, transport, aes, hash);
+    }
+}
+
+/// Probes whether the module accepts `CKA_VALUE_LEN` in an RSA-OAEP unwrap template, verifying
+/// the unwrapped AES key on the host when possible.
+fn probe_unwrap_value_len(
+    made: &mut Made,
+    profile: &mut Draft,
+    (wraps, unwraps): (ObjectHandle, ObjectHandle),
+    aes: ObjectHandle,
+    hash: OaepHash,
+) {
+    let session = made.session;
+    let (params, _) = token::oaep_of(hash);
+    let mech = Mechanism::RsaPkcsOaep(params);
+    let host_value = moves::AES_KEYS[2];
+    let host_wrapped = made
+        .tok
+        .material_spki(wraps)
+        .ok()
+        .flatten()
+        .and_then(|spki| pop::rsa_encrypt(&spki, RsaPadding::Oaep(hash), host_value).ok());
+    let (wrapped, from_host) = match host_wrapped {
+        Some(blob) => (blob, true),
+        None => match session.wrap_key(&mech, wraps, aes) {
+            Ok(wrapped) => (wrapped, false),
+            // The key wrapped a moment ago, so this failure leaves the row unprobed, with a note
+            // that says why.
+            Err(e) => {
+                profile.note("unwrap-template".into(), format!("CKA_VALUE_LEN: wrapping the key again: {}", ckr(&e)));
+                return;
+            }
+        },
     };
     // The unwrapped key is a session key. SoftHSM refuses the template (CKR_ATTRIBUTE_READ_ONLY)
     // but keeps the token object that it started to create, without a label, so no cleanup can
@@ -115,17 +152,36 @@ pub(super) fn probe_wrapping(
             Attribute::Label(label.as_bytes().to_vec()),
             Attribute::Class(ObjectClass::SECRET_KEY),
             Attribute::KeyType(KeyType::AES),
+            Attribute::Encrypt(true),
             Attribute::ValueLen(32.into()),
         ],
     );
+    let cap = Capability::UnwrapTemplate("CKA_VALUE_LEN".into());
     match with_len {
         Ok(h) => {
-            profile.unwrap_refused = Some(Vec::new());
             made.scratch.track(&[h], &label);
+            let verified = if from_host {
+                match Checked::verified(moves::same_aes(made, h, host_value)) {
+                    Ok(checked) => Some(Ok(checked)),
+                    Err(KmError::Conflict(_)) => Some(Err(())),
+                    Err(_) => None,
+                }
+            } else {
+                same_key_checked(session, aes, h)
+            };
+            match verified {
+                Some(Ok(checked)) => profile.yes(cap, checked, None),
+                Some(Err(())) => profile.wrong(cap, "unwraps with CKA_VALUE_LEN to another key".into()),
+                None => profile.yes(cap, Checked::unverified(), None),
+            }
         }
-        Err(CkError::Pkcs11(RvError::AttributeReadOnly, _)) => {
-            profile.unwrap_refused = Some(vec!["CKA_VALUE_LEN".into()]);
-            profile.note("CKA_VALUE_LEN".into(), "CKR_ATTRIBUTE_READ_ONLY in an unwrap template".into());
+        Err(e @ CkError::Pkcs11(RvError::AttributeReadOnly, _)) => {
+            profile.refused(
+                &mut made.undetermined,
+                cap,
+                token::rv_of(&e),
+                "CKR_ATTRIBUTE_READ_ONLY in an unwrap template".into(),
+            );
         }
         // The module neither accepted the template nor gave the refusal that the rule names, so
         // the row stays unprobed.
@@ -169,13 +225,14 @@ pub(super) fn probe_key_wraps(
         wraps.push(("CKM_RSA_AES_KEY_WRAP", hashes.into(), transport.0, transport.1));
     }
     let advertised = made.tok.advertised();
-    let infos = made.tok.mechanism_infos();
     for (name, variants, wraps_with, unwraps_with) in wraps {
-        if !advertised.iter().any(|a| a == name) || (CIPHERS.contains(&name) && !flags_wrap(&infos, name)) {
+        if !advertised.iter().any(|a| a == name)
+            || (CIPHERS.contains(&name) && !flags_wrap(&profile.out.mechanism_info, name))
+        {
             continue;
         }
         let mut refusals = Vec::new();
-        let (mut round_trip, mut wrong_key) = (false, false);
+        let (mut round_trip, mut verified, mut wrong_key) = (false, false, false);
         for variant in variants {
             let oaep;
             let mech = match variant {
@@ -196,19 +253,14 @@ pub(super) fn probe_key_wraps(
                     continue;
                 }
             };
-            let label = made.scratch.label();
-            let template = [
-                Attribute::Token(true),
-                Attribute::Label(label.as_bytes().to_vec()),
-                Attribute::Class(ObjectClass::SECRET_KEY),
-                Attribute::KeyType(KeyType::AES),
-            ];
-            match session.unwrap_key(mech, unwraps_with, &wrapped, &template) {
-                Ok(h) => {
-                    made.scratch.track(&[h], &label);
+            match unwrap_aes(made, mech, unwraps_with, &wrapped) {
+                Ok((h, _)) => {
                     // The unwrapped key must be the key that was wrapped, not any key.
                     match same_key(session, aes, h) {
-                        Some(true) => round_trip = true,
+                        Some(true) => {
+                            round_trip = true;
+                            verified = true;
+                        }
                         Some(false) => wrong_key = true,
                         None => {
                             made.undetermined.push(format!(
@@ -223,9 +275,16 @@ pub(super) fn probe_key_wraps(
             }
         }
         if round_trip {
+            made.ops.worked.insert(name.to_owned());
+            if !verified {
+                profile.unchecked.insert(name.to_owned());
+            }
             continue;
         }
         if wrong_key {
+            if !CIPHERS.contains(&name) {
+                profile.out.subtract.mechanisms.insert(name.to_owned());
+            }
             profile.note(name.to_owned(), "wraps, but unwraps its own blob to another key".into());
             continue;
         }
@@ -245,7 +304,7 @@ pub(super) fn probe_key_wraps(
     }
     if let Some(kek) = kek
         && advertised.iter().any(|a| a == "CKM_AES_GCM")
-        && flags_wrap(&infos, "CKM_AES_GCM")
+        && flags_wrap(&profile.out.mechanism_info, "CKM_AES_GCM")
     {
         probe_gcm_wrap(made, profile, kek, aes);
     }
@@ -302,26 +361,16 @@ fn probe_gcm_wrap(made: &mut Made, profile: &mut Draft, kek: ObjectHandle, aes: 
             }
         }
     };
-    let label = made.scratch.label();
-    let template = [
-        Attribute::Token(true),
-        Attribute::Label(label.as_bytes().to_vec()),
-        Attribute::Class(ObjectClass::SECRET_KEY),
-        Attribute::KeyType(KeyType::AES),
-    ];
     let unwrapped = match GcmParams::new(&mut iv, &[], 128.into()) {
-        Ok(gcm) => session.unwrap_key(&Mechanism::AesGcm(gcm), kek, &wrapped, &template),
+        Ok(gcm) => unwrap_aes(made, &Mechanism::AesGcm(gcm), kek, &wrapped),
         Err(e) => Err(e),
     };
     let said = match unwrapped {
-        Ok(h) => {
-            made.scratch.track(&[h], &label);
-            match same_key(session, aes, h) {
-                Some(true) => format!("round trip; {source}"),
-                Some(false) => format!("wraps, but unwraps its own blob to another key; {source}"),
-                None => format!("round trip, the keys not compared (no CKM_AES_ECB check value); {source}"),
-            }
-        }
+        Ok((h, _)) => match same_key(session, aes, h) {
+            Some(true) => format!("round trip; {source}"),
+            Some(false) => format!("wraps, but unwraps its own blob to another key; {source}"),
+            None => format!("round trip, the keys not compared (no CKM_AES_ECB check value); {source}"),
+        },
         Err(e) => format!("wraps ({source}), but C_UnwrapKey: {}", ckr(&e)),
     };
     profile.note(key, said);
@@ -360,8 +409,13 @@ pub(super) fn wrapping_kek(made: &mut Made) -> Option<ObjectHandle> {
 /// check values (`CKM_AES_ECB` of a zero block). Returns `None` when a check value cannot be
 /// computed: the module has no ECB, or a key may not encrypt.
 pub(super) fn same_key(session: &Session, a: ObjectHandle, b: ObjectHandle) -> Option<bool> {
+    same_key_checked(session, a, b).map(|r| r.is_ok())
+}
+
+/// Like [`same_key`], returning a host [`Checked`] when the two check values match.
+fn same_key_checked(session: &Session, a: ObjectHandle, b: ObjectHandle) -> Option<std::result::Result<Checked, ()>> {
     let kcv = |h| session.encrypt(&Mechanism::AesEcb, h, &[0; 16]).ok();
-    Some(kcv(a)? == kcv(b)?)
+    Some(Checked::same(&kcv(a)?, &kcv(b)?).ok_or(()))
 }
 
 /// What a blob that the host made shows about the module's RSA-OAEP with one hash
@@ -409,7 +463,7 @@ pub(super) fn host_blob(
     // CKR_GENERAL_ERROR). The exception is a refusal of the template, because this template
     // differs from the template of the round trip.
     let h = match made.session.unwrap_key(mech, unwraps, &blob, &template) {
-        Ok(h) => h,
+        Ok(h) => SessionObject::new(made.session, h),
         Err(
             e @ CkError::Pkcs11(
                 RvError::TemplateIncomplete
@@ -425,13 +479,11 @@ pub(super) fn host_blob(
             return HostBlob::Refused(why, token::rv_of(&e));
         }
     };
-    let verdict = match Checked::verified(moves::same_aes(made, h, value)) {
+    match Checked::verified(moves::same_aes(made, h.handle(), value)) {
         Ok(checked) => HostBlob::Decodes(checked),
         Err(KmError::Conflict(_)) => HostBlob::Refused("unwraps a host-made blob to another key".into(), None),
         Err(e) => HostBlob::Untold(evidence(made.tok, &e)),
-    };
-    let _ = made.session.destroy_object(h);
-    verdict
+    }
 }
 
 /// One key wrap that [`probe_key_wraps`] tries: an AES key wrap, or `CKM_RSA_AES_KEY_WRAP` with

@@ -102,5 +102,5 @@ pub(super) unsafe fn gcm_params(mechanism: *const CK_MECHANISM) -> Option<(CK_ME
 /// zeros, and another for each call, as an HSM's generated IV would be.
 #[must_use]
 pub(super) fn module_iv(len: usize, n: u64) -> Vec<u8> {
-    (0u8..).take(len).map(|k| 0x3c ^ k ^ n.to_le_bytes()[0].rotate_left(4)).collect()
+    (0..len).map(|k| 0x3c ^ k.to_le_bytes()[0] ^ n.to_le_bytes()[0].rotate_left(4)).collect()
 }

@@ -59,7 +59,6 @@ advertise = [
 add = ["CKM_ECDSA_SHA224", "CKM_SHA224_RSA_PKCS"]
 
 [untested]
-CKM_RSA_AES_KEY_WRAP = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
 CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
@@ -107,9 +106,9 @@ firmware = "2.7"
 "wrap.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "wrap.rsa-oaep.SHA-256" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "wrapping fails: CKR_ARGUMENTS_BAD" }
 "decrypt.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
-"decrypt.rsa-oaep.SHA-256" = { answer = "no", by = "module" }
-"decrypt.rsa-oaep.SHA-512" = { answer = "no", by = "module" }
-"unwrap.template.CKA_VALUE_LEN" = { answer = "no", by = "module", evidence = "CKR_ATTRIBUTE_READ_ONLY in an unwrap template" }
+"decrypt.rsa-oaep.SHA-256" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "CKR_ARGUMENTS_BAD" }
+"decrypt.rsa-oaep.SHA-512" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "CKR_ARGUMENTS_BAD" }
+"unwrap.template.CKA_VALUE_LEN" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_READ_ONLY", evidence = "CKR_ATTRIBUTE_READ_ONLY in an unwrap template" }
 "derive.ecdh.sealed" = { answer = "yes", by = "host" }
 "derive.ecdh.read-only" = { answer = "yes", by = "host" }
 "move.secret-unwrap" = { answer = "no" }

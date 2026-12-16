@@ -95,7 +95,7 @@ mechanisms = ["CKM_AES_KEY_GEN"]
 "decrypt.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "decrypt.rsa-oaep.SHA-256" = { answer = "yes", by = "host" }
 "decrypt.rsa-oaep.SHA-512" = { answer = "yes", by = "host" }
-"derive.ecdh.read-only" = { answer = "no", by = "module", evidence = "secp256r1: in a read-only session: CKR_SESSION_READ_ONLY" }
+"derive.ecdh.read-only" = { answer = "no", by = "module", rv = "CKR_SESSION_READ_ONLY", evidence = "secp256r1: in a read-only session: CKR_SESSION_READ_ONLY" }
 "move.export" = { answer = "no" }
 "move.unwrap" = { answer = "no" }
 "prove.pop-decrypt.CKK_RSA.1024" = { answer = "yes", by = "host" }

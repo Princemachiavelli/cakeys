@@ -2,10 +2,8 @@
 # hold it: a test plan, checked by checks.claims (`cargo xtask claims`; docs/DEVELOPMENT.md).
 #
 # [claim.<name>]: `doc`, the `heading` it is under, `says` (a short phrase of the promise, found
-# once under that heading), a one-line `desc`, and `tests` (nextest names, or "checks.<name>").
-# A sentence that reads as a promise but is none has `descriptive = "<why>"` instead of `desc`
-# and `tests`. A line of those docs with never/always/the one way/only way/no other/nothing
-# can about a security subject needs an entry here, or a softer wording.
+# once under that heading outside fenced code), a one-line `desc`, and `tests` (active nextest
+# names, or "checks.<name>").
 
 # CAKEYS.md
 
@@ -154,12 +152,6 @@ says = "as every writing verb does (22)"
 desc = "`gc` says `updated <lock>` and exits 22 when it removed entries."
 tests = ["gc_says_what_it_did_through_the_notes", "gc_prints_then_removes_stale_entries"]
 
-[claim.retry-column-is-advice]
-doc = "docs/CAKEYS.md"
-heading = "Exit codes"
-says = "never without review"
-descriptive = "the Retry column is advice to whoever reads the exit code"
-
 [claim.written-lock-exits-24-when-a-pair-failed]
 doc = "docs/CAKEYS.md"
 heading = "Exit codes"
@@ -194,12 +186,6 @@ heading = "Pseudo-FOD check"
 says = "because `check` never writes"
 desc = "First use fails with `got:` (18): `check` never writes the lock."
 tests = ["fault_matrix_ok", "lock_is_written_by_default_and_refused_where_it_cannot_be"]
-
-[claim.token-database-never-allowed]
-doc = "docs/CAKEYS.md"
-heading = "What real builds may reach"
-says = "**Never** allowed: a token database"
-descriptive = "advice on what a deployment may grant; the module cannot tell a database from a socket"
 
 # CAMIGRATE.md
 
@@ -345,12 +331,6 @@ tests = [
 
 # CAPROBE.md
 
-[claim.supports-never-reads-the-lock]
-doc = "docs/CAPROBE.md"
-heading = "Command line"
-says = "never reads keys.lock"
-descriptive = "the inputs of `caprobe supports`: it answers for a kind of token and holds no key"
-
 [claim.probe-never-writes-unknown-rows]
 doc = "docs/CAPROBE.md"
 heading = "The format: deltas over a spec baseline"
@@ -410,24 +390,12 @@ tests = ["every_differing_row_is_a_named_line", "rows_only_one_side_has_are_name
 
 # DESIGN.md
 
-[claim.object-name-never-written]
-doc = "docs/DESIGN.md"
-heading = "2. Model"
-says = "It is never written to the token"
-descriptive = "defines the object name: the token's attributes are the locator's and the spec's"
-
 [claim.commitments-never-reveal-token-output]
 doc = "docs/DESIGN.md"
 heading = "3.1 Schemes"
 says = "Commitment schemes never reveal what the token computed"
 desc = "The lock stores hashes of token outputs, never the outputs."
 tests = ["aes_commitments_match_host_oracles", "a_lock_holds_no_token_output", "secret_commitments_match_host_hmac"]
-
-[claim.label-never-written]
-doc = "docs/DESIGN.md"
-heading = "3.3 Commitment label"
-says = "label is never written to a token"
-descriptive = "defines the commitment label, a public message (it is in the lock)"
 
 [claim.session-copy-computes-commitments]
 doc = "docs/DESIGN.md"

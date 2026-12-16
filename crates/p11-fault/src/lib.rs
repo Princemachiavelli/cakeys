@@ -36,8 +36,9 @@ pub struct Fatal(String);
 
 impl Fatal {
     fn report(&self) -> CK_RV {
+        use std::io::Write as _;
         if first_time(&self.0) {
-            eprintln!("p11-fault: {}", self.0);
+            let _ = writeln!(std::io::stderr(), "p11-fault: {}", self.0);
         }
         CKR_GENERAL_ERROR
     }
@@ -181,7 +182,7 @@ impl Shim {
         let trace =
             trace.map(|p| trace::Trace::open(&trace_var, Path::new(&p), own_tag().map(str::to_owned))).transpose()?;
         let (record_var, record) = setting("P11_FAULT_RECORD_VALUES");
-        let recorder = record::Recorder::new(&record_var, record, trace.is_some())?;
+        let recorder = record::Recorder::new(&record_var, record, &trace_var, trace.is_some())?;
         let module = |e: &dyn std::fmt::Display| Fatal(format!("{module_var} {}: {e}", path.display()));
         // SAFETY: loading a PKCS#11 module runs its initialisers, as a client loading it directly
         // would; that is what the client asked for by loading the shim.
@@ -244,6 +245,7 @@ impl Shim {
         if let Some(trace) = &self.trace {
             let mut detail = trace::Detail::default();
             detail.ok = filled;
+            detail.signature_room = about.signature_room;
             detail.fatal = fatal.as_ref().map(|f| f.0.clone());
             if let Some(recorder) = &self.recorder {
                 detail.record = recorder.recording(self, function, &about, filled);

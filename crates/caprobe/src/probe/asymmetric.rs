@@ -105,8 +105,8 @@ pub(super) fn probe_curves(made: &mut Made, profile: &mut Draft) -> Result<()> {
                         row.by_name.insert(curve.to_owned());
                     }
                     if !probed_ops {
-                        probed_ops = true;
                         if usable {
+                            probed_ops = true;
                             operate(made, profile, &kt, curve, public, private);
                         } else {
                             made.undetermined.push(format!(
@@ -179,8 +179,8 @@ pub(super) fn create_curves(
                 // The operation probes, which include the proofs, run on the first key that has
                 // its usage attributes. Each later key gets only the proofs.
                 if !probed_ops {
-                    probed_ops = true;
                     if usable {
+                        probed_ops = true;
                         operate(made, profile, kt, curve, public, private);
                     } else {
                         made.undetermined.push(format!(
@@ -326,8 +326,8 @@ pub(super) fn operate(
     private: ObjectHandle,
 ) {
     if matches!(kt, KeyKind::EcMontgomery) {
-        // cakeys has no Montgomery SPKI and no host X25519, so the probe runs ECDH between two
-        // key pairs on the token.
+        // Montgomery curves are probed via two-key ECDH on the token, plus a host-side X25519
+        // check in `extras::montgomery_ecdh`.
         match montgomery().into_iter().find(|m| m.0 == on) {
             Some((_, oid, name)) => {
                 let forms: Vec<&[u8]> = std::iter::once(oid).chain(name).collect();
@@ -492,17 +492,17 @@ pub(super) fn ec_ops(made: &mut Made, private: ObjectHandle, spki: &[u8], on: &s
     // order is used whole), so it is checked padded to the length of the curve's own digest.
     let sha1 = [vec![0u8; raw.len().saturating_sub(20)], sha1::Sha1::digest(MSG).to_vec()].concat();
     let tries = [
-        (Mechanism::Ecdsa, raw.clone(), Some(raw)),
-        (Mechanism::EcdsaSha1, MSG.to_vec(), Some(sha1)),
-        (Mechanism::EcdsaSha224, MSG.to_vec(), Some(Sha224::digest(MSG).to_vec())),
-        (Mechanism::EcdsaSha256, MSG.to_vec(), Some(sig::digest(HashAlg::Sha256, MSG))),
-        (Mechanism::EcdsaSha384, MSG.to_vec(), Some(sig::digest(HashAlg::Sha384, MSG))),
-        (Mechanism::EcdsaSha512, MSG.to_vec(), Some(sig::digest(HashAlg::Sha512, MSG))),
+        (Mechanism::Ecdsa, raw.clone(), raw),
+        (Mechanism::EcdsaSha1, MSG.to_vec(), sha1),
+        (Mechanism::EcdsaSha224, MSG.to_vec(), Sha224::digest(MSG).to_vec()),
+        (Mechanism::EcdsaSha256, MSG.to_vec(), sig::digest(HashAlg::Sha256, MSG)),
+        (Mechanism::EcdsaSha384, MSG.to_vec(), sig::digest(HashAlg::Sha384, MSG)),
+        (Mechanism::EcdsaSha512, MSG.to_vec(), sig::digest(HashAlg::Sha512, MSG)),
     ];
     for (mech, data, digest) in tries {
         let mt = mech.mechanism_type();
         if made.tries(mt) {
-            let check = |s: &[u8]| digest.as_deref().and_then(|d| sig::ecdsa_prehash(spki, d, s, Encoding::Raw));
+            let check = |s: &[u8]| sig::ecdsa_prehash(spki, &digest, s, Encoding::Raw);
             let outcome = sign(made.session, &mech, private, &data, check);
             made.record_signed(mt, on, outcome);
         }
@@ -515,7 +515,6 @@ pub(super) fn ec_ops(made: &mut Made, private: ObjectHandle, spki: &[u8], on: &s
 /// `derive.sealed` row records which path worked, and a refused sealed derivation becomes the
 /// row's note.
 pub(super) fn derive(made: &mut Made, profile: &mut Draft, private: ObjectHandle, spki: &[u8], on: &str) {
-    let s = made.session;
     let ch = match pop::ecdh_challenge(spki, MSG) {
         Ok(ch) => ch,
         Err(e) => {
@@ -537,25 +536,22 @@ pub(super) fn derive(made: &mut Made, profile: &mut Draft, private: ObjectHandle
     let mut sealed =
         [&base[..], &[Attribute::Sensitive(true), Attribute::Extractable(false), Attribute::Sign(true)]].concat();
     let mut open = [&base[..], &[Attribute::Sensitive(false), Attribute::Extractable(true)]].concat();
-    let outcome = match try_sealed(made, profile, &d, &mut sealed) {
-        SealedPath::Derives => {
-            profile.derive.sealed.get_or_insert(true);
-            Ok(())
+    let (outcome, used_sealed) = match try_sealed(made, profile, &d, &mut sealed) {
+        SealedPath::Derives(checked) => {
+            if !profile.has_yes(&Capability::DeriveSealed) {
+                profile.yes(Capability::DeriveSealed, checked, None);
+            }
+            (Ok(()), true)
         }
-        SealedPath::Wrong(m) => Err(m),
-        SealedPath::Fallback(why) => try_extractable(s, profile, &d, &mut open, why),
+        SealedPath::Wrong(m) => (Err(m), false),
+        SealedPath::Fallback(why) => (try_extractable(made, profile, &d, &mut open, why, true), false),
         // The sealed derivation was not refused, only unchecked, so it must not produce
         // `derive.sealed = no`.
-        SealedPath::Unchecked(why) => {
-            let before = profile.derive.sealed;
-            let outcome = try_extractable(s, profile, &d, &mut open, why);
-            profile.derive.sealed = before;
-            outcome
-        }
+        SealedPath::Unchecked(why) => (try_extractable(made, profile, &d, &mut open, why, false), false),
     };
     if outcome.is_ok() {
-        let template = if profile.derive.sealed == Some(true) { &sealed } else { &open };
-        derived_once(made, profile, &d.mech, private, template, on);
+        let template = if used_sealed { &sealed } else { &open };
+        derived_once(made, profile, &d, template, used_sealed);
     }
     made.record(MechanismType::ECDH1_DERIVE, on, outcome);
 }
@@ -572,7 +568,7 @@ pub(super) struct Derivation<'a> {
 /// The outcome of a derivation into a sealed secret.
 pub(super) enum SealedPath {
     /// The module derives the shared secret into a sealed secret, and its HMAC is correct.
-    Derives,
+    Derives(Checked),
     /// The module derives a sealed secret, but it has no HMAC to check the secret with, and the
     /// message says so. `pop-ecdh` then takes the extractable path, so the extractable path
     /// proves the mechanism's row, and the sealed derivation is only a note.
@@ -613,8 +609,10 @@ pub(super) fn try_sealed(
     note_template(profile, d.on, fallback);
     *template = used;
     match mac {
-        Some(Ok(tag)) if pop::ct_eq(&d.ch.mac, &tag) => SealedPath::Derives,
-        Some(Ok(_)) => SealedPath::Wrong(Msg::from("the derived secret is not the shared secret")),
+        Some(Ok(tag)) => match Checked::verified(pop::ct_eq(&d.ch.mac, &tag).then_some(()).ok_or(())) {
+            Ok(checked) => SealedPath::Derives(checked),
+            Err(()) => SealedPath::Wrong(Msg::from("the derived secret is not the shared secret")),
+        },
         Some(Err(e)) => SealedPath::Fallback(ck_said("derives into a sealed secret, but HMAC with it fails", &e)),
         // Without an HMAC mechanism, the secret's own attributes show whether it is sealed. A
         // template that the module accepted only without its sealing attributes made an
@@ -630,14 +628,17 @@ pub(super) fn try_sealed(
 
 /// Derives into an extractable secret, reads it and compares it with the shared secret, after
 /// the sealed path failed for the reason `why`. When the derivation succeeds, `template` becomes
-/// the template that the module accepted.
+/// the template that the module accepted. When `record_sealed` is true, the failure of the sealed
+/// path is recorded on `derive.ecdh.sealed`.
 pub(super) fn try_extractable(
-    s: &Session,
+    made: &mut Made,
     profile: &mut Draft,
     d: &Derivation,
     template: &mut Vec<Attribute>,
     why: Msg,
+    record_sealed: bool,
 ) -> std::result::Result<(), Msg> {
+    let s = made.session;
     let token::Derived { handle: h, template: used, fallback } =
         match derive_any(s, &d.mech, d.private, template, d.ch.secret.len()) {
             Ok(derived) => derived,
@@ -653,15 +654,28 @@ pub(super) fn try_extractable(
     destroy_derived(s, h, "extractable", d.on, profile);
     match value {
         Some(v) if pop::ct_eq(&d.ch.secret, &v) => {
-            // The failure of the sealed path is the module's no when the module refused the
-            // derivation. A secret that was derived but is not sealed (no return value) is also
-            // the module's answer, because the module reports those attributes of the secret.
-            match Refusal::of(why.rv()) {
-                Refusal::Module | Refusal::Cakeys => {
-                    profile.derive.sealed = Some(false);
-                    profile.note("derive.sealed".into(), why.into_text());
+            if record_sealed && !profile.has_yes(&Capability::DeriveSealed) {
+                // The failure of the sealed path is the module's no when the module refused the
+                // derivation. A secret that was derived but is not sealed (no return value) is
+                // also the module's answer, because the module reports those attributes of the
+                // secret.
+                match Refusal::of(why.rv()) {
+                    Refusal::Module => {
+                        profile.refused(&mut made.undetermined, Capability::DeriveSealed, why.rv(), why.into_text());
+                    }
+                    Refusal::Cakeys => {
+                        profile.module_no(Capability::DeriveSealed, why.into_text());
+                    }
+                    class => {
+                        let text = why.into_text();
+                        made.undetermined.push(format!(
+                            "no {} row: {text}{}",
+                            Capability::DeriveSealed,
+                            super::draft::undecided_why(class)
+                        ));
+                        profile.undecide(Capability::DeriveSealed, class, text);
+                    }
                 }
-                class => profile.undecide(Capability::DeriveSealed, class, why.into_text()),
             }
             Ok(())
         }
@@ -695,48 +709,61 @@ pub(super) fn destroy_derived(session: &Session, h: ObjectHandle, path: &str, on
 
 /// Runs after a derivation succeeded with `template`. The function checks whether the key
 /// derives in the same way in a read-only session, where the read-only verbs (`check`,
-/// `resolve`) prove possession. It also records what the key that derived reports about itself,
-/// because a spec that asks for `CKA_DERIVE = true` is checked against the reported attribute
-/// and not against what the key does.
+/// `resolve`) prove possession, and verifies the derived secret on the host. It also records what
+/// the key that derived reports about itself, because a spec that asks for `CKA_DERIVE = true` is
+/// checked against the reported attribute and not against what the key does.
 pub(super) fn derived_once(
     made: &mut Made,
     profile: &mut Draft,
-    mech: &Mechanism,
-    private: ObjectHandle,
+    d: &Derivation,
     template: &[Attribute],
-    on: &str,
+    used_sealed: bool,
 ) {
-    match made.tok.probe_ro_session().map(|ro| (ro.derive_key(mech, private, template), ro)) {
+    let cap = Capability::DeriveReadOnly;
+    match made.tok.probe_ro_session().map(|ro| (ro.derive_key(&d.mech, d.private, template), ro)) {
         Ok((Ok(h), ro)) => {
-            destroy_derived(&ro, h, "read-only", on, profile);
-            profile.derive.read_only.get_or_insert(true);
-        }
-        Ok((Err(e), _)) => {
-            let why = format!("{on}: in a read-only session: {}", ckr(&e));
-            match Refusal::of(token::rv_of(&e)) {
-                Refusal::Module => {
-                    profile.derive.read_only = Some(false);
-                    profile.note("derive.read-only".into(), why);
-                }
-                class => {
-                    made.undetermined.push(format!("no derive.read-only row: {why}"));
-                    profile.undecide(Capability::DeriveReadOnly, class, why);
+            let check = if used_sealed {
+                ro.sign(&Mechanism::Sha256Hmac, h, MSG)
+                    .ok()
+                    .map(|tag| Checked::verified(pop::ct_eq(&d.ch.mac, &tag).then_some(()).ok_or(())))
+            } else {
+                super::read_value(&ro, h)
+                    .ok()
+                    .flatten()
+                    .map(|v| Checked::verified(pop::ct_eq(&d.ch.secret, &v).then_some(()).ok_or(())))
+            };
+            destroy_derived(&ro, h, "read-only", d.on, profile);
+            if !profile.has_yes(&cap) {
+                match check {
+                    Some(Ok(checked)) => profile.yes(cap, checked, None),
+                    Some(Err(())) => profile.wrong(
+                        cap,
+                        format!("{}: in a read-only session: the derived secret is not the shared secret", d.on),
+                    ),
+                    None => profile.yes(cap, Checked::unverified(), None),
                 }
             }
         }
-        Err(e) => made.undetermined.push(format!("no read-only ECDH probe on {on}: {e}")),
+        Ok((Err(e), _)) => {
+            if !profile.has_yes(&cap) {
+                let why = format!("{}: in a read-only session: {}", d.on, ckr(&e));
+                profile.refused(&mut made.undetermined, cap, token::rv_of(&e), why);
+            }
+        }
+        Err(e) => made.undetermined.push(format!("no read-only ECDH probe on {}: {e}", d.on)),
     }
-    if let Ok(attrs) = made.session.get_attributes(private, &[AttributeType::Derive])
+    if let Ok(attrs) = made.session.get_attributes(d.private, &[AttributeType::Derive])
         && let Some(Attribute::Derive(false)) = attrs.into_iter().next()
     {
-        profile
-            .note("derive.key-attribute".into(), format!("{on}: derives although the key reports CKA_DERIVE = false"));
+        profile.note(
+            "derive.key-attribute".into(),
+            format!("{}: derives although the key reports CKA_DERIVE = false", d.on),
+        );
     }
 }
 
-/// A host verifier of an RSA signature over the message (`sig::rsa_pkcs1v15`, `sig::rsa_pss`),
-/// or `None` where the host does not compute the hash.
-pub(super) type RsaCheck = Option<fn(&[u8], &[u8], &[u8]) -> sig::Verdict>;
+/// A host verifier of an RSA signature over the message (`sig::rsa_pkcs1v15`, `sig::rsa_pss`).
+pub(super) type RsaCheck = fn(&[u8], &[u8], &[u8]) -> sig::Verdict;
 
 /// Verifies a raw RSA signature (`CKM_RSA_X_509`) of `block` on the host: RSAVP1 (RFC 8017
 /// §5.2.2) of a signature below the modulus must give `block` back. Returns `None` when `spki` is
@@ -779,90 +806,134 @@ pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandl
     // forms sign the message's SHA-256 digest). The SHA-1 verifiers are instantiated here, so
     // that the verbs, which use `sig` too, are not offered SHA-1.
     let signs: [(Mechanism, Vec<u8>, RsaCheck); 11] = [
-        (Mechanism::RsaPkcs, digest_info, Some(sig::rsa_pkcs1v15::<Sha256>)),
-        (Mechanism::Sha1RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<sha1::Sha1>)),
-        (Mechanism::Sha224RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<Sha224>)),
-        (Mechanism::Sha256RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<Sha256>)),
-        (Mechanism::Sha384RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<Sha384>)),
-        (Mechanism::Sha512RsaPkcs, MSG.to_vec(), Some(sig::rsa_pkcs1v15::<Sha512>)),
+        (Mechanism::RsaPkcs, digest_info, sig::rsa_pkcs1v15::<Sha256>),
+        (Mechanism::Sha1RsaPkcs, MSG.to_vec(), sig::rsa_pkcs1v15::<sha1::Sha1>),
+        (Mechanism::Sha224RsaPkcs, MSG.to_vec(), sig::rsa_pkcs1v15::<Sha224>),
+        (Mechanism::Sha256RsaPkcs, MSG.to_vec(), sig::rsa_pkcs1v15::<Sha256>),
+        (Mechanism::Sha384RsaPkcs, MSG.to_vec(), sig::rsa_pkcs1v15::<Sha384>),
+        (Mechanism::Sha512RsaPkcs, MSG.to_vec(), sig::rsa_pkcs1v15::<Sha512>),
         (
             Mechanism::RsaPkcsPss(pss(MechanismType::SHA256, PkcsMgfType::MGF1_SHA256, 32)),
             sha256,
-            Some(sig::rsa_pss::<Sha256>),
+            sig::rsa_pss::<Sha256>,
         ),
         (
             Mechanism::Sha1RsaPkcsPss(pss(MechanismType::SHA1, PkcsMgfType::MGF1_SHA1, 20)),
             MSG.to_vec(),
-            Some(sig::rsa_pss::<sha1::Sha1>),
+            sig::rsa_pss::<sha1::Sha1>,
         ),
         (
             Mechanism::Sha256RsaPkcsPss(pss(MechanismType::SHA256, PkcsMgfType::MGF1_SHA256, 32)),
             MSG.to_vec(),
-            Some(sig::rsa_pss::<Sha256>),
+            sig::rsa_pss::<Sha256>,
         ),
         (
             Mechanism::Sha384RsaPkcsPss(pss(MechanismType::SHA384, PkcsMgfType::MGF1_SHA384, 48)),
             MSG.to_vec(),
-            Some(sig::rsa_pss::<Sha384>),
+            sig::rsa_pss::<Sha384>,
         ),
         (
             Mechanism::Sha512RsaPkcsPss(pss(MechanismType::SHA512, PkcsMgfType::MGF1_SHA512, 64)),
             MSG.to_vec(),
-            Some(sig::rsa_pss::<Sha512>),
+            sig::rsa_pss::<Sha512>,
         ),
     ];
     for (mech, data, check) in signs {
         let mt = mech.mechanism_type();
         if made.tries(mt) {
-            let outcome = sign(made.session, &mech, private, &data, |s| check.and_then(|v| v(spki, MSG, s)));
+            let outcome = sign(made.session, &mech, private, &data, |s| check(spki, MSG, s));
             made.record_signed(mt, on, outcome);
         }
     }
     if made.tries(MechanismType::RSA_X_509) {
-        let outcome = match &block {
-            Ok(block) => sign(made.session, &Mechanism::RsaX509, private, block, |s| rsa_raw(spki, block, s)),
-            Err(e) => Err(e.to_string().into()),
-        };
-        made.record_signed(MechanismType::RSA_X_509, on, outcome);
+        match &block {
+            Ok(block) => {
+                let outcome = sign(made.session, &Mechanism::RsaX509, private, block, |s| rsa_raw(spki, block, s));
+                made.record_signed(MechanismType::RSA_X_509, on, outcome);
+            }
+            Err(e) => made.undetermined.push(format!("no CKM_RSA_X_509 probe on {on}: {e}")),
+        }
     }
-    // Decryption: the host encrypts a new random secret to the key, and the token must recover
-    // it.
-    let decrypts = |made: &mut Made, mech: &Mechanism, padding| -> std::result::Result<(), Msg> {
-        let mut secret = [0u8; 32];
-        getrandom::fill(&mut secret).map_err(|e| e.to_string())?;
-        let cipher = pop::rsa_encrypt(spki, padding, &secret).map_err(|e| e.to_string())?;
-        let plain = made.session.decrypt(mech, private, &cipher).map_err(|e| ck_refusal(&e))?;
-        if pop::ct_eq(&secret, &plain) { Ok(()) } else { Err("decrypts to something else".into()) }
+    rsa_decrypt_ops(made, profile, private, spki, on);
+}
+
+enum DecryptOutcome {
+    Ok(Checked),
+    HostSetup(String),
+    WrongPlaintext,
+    Module(Msg),
+}
+
+fn rsa_decrypt_once(
+    made: &mut Made,
+    private: ObjectHandle,
+    spki: &[u8],
+    mech: &Mechanism,
+    padding: RsaPadding,
+) -> DecryptOutcome {
+    let mut secret = [0u8; 32];
+    if let Err(e) = getrandom::fill(&mut secret) {
+        return DecryptOutcome::HostSetup(e.to_string());
+    }
+    let cipher = match pop::rsa_encrypt(spki, padding, &secret) {
+        Ok(c) => c,
+        Err(e) => return DecryptOutcome::HostSetup(e.to_string()),
     };
+    let plain = match made.session.decrypt(mech, private, &cipher) {
+        Ok(p) => p,
+        Err(e) => return DecryptOutcome::Module(ck_refusal(&e)),
+    };
+    match Checked::verified(pop::ct_eq(&secret, &plain).then_some(()).ok_or(())) {
+        Ok(checked) => DecryptOutcome::Ok(checked),
+        Err(()) => DecryptOutcome::WrongPlaintext,
+    }
+}
+
+/// Runs RSA PKCS#1 v1.5 and OAEP decryption probes on `private`. Host-side setup errors (RNG or
+/// encryption) are recorded as undetermined and never blame the module.
+fn rsa_decrypt_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandle, spki: &[u8], on: &str) {
     if made.tries(MechanismType::RSA_PKCS) {
-        let outcome = decrypts(made, &Mechanism::RsaPkcs, RsaPadding::Pkcs1v15);
-        made.record(MechanismType::RSA_PKCS, &format!("{on} decrypt"), outcome);
+        match rsa_decrypt_once(made, private, spki, &Mechanism::RsaPkcs, RsaPadding::Pkcs1v15) {
+            DecryptOutcome::Ok(_) => made.record(MechanismType::RSA_PKCS, &format!("{on} decrypt"), Ok(())),
+            DecryptOutcome::WrongPlaintext => {
+                made.record(MechanismType::RSA_PKCS, &format!("{on} decrypt"), Err("decrypts to something else".into()));
+            }
+            DecryptOutcome::Module(e) => made.record(MechanismType::RSA_PKCS, &format!("{on} decrypt"), Err(e)),
+            DecryptOutcome::HostSetup(e) => {
+                made.undetermined.push(format!("no CKM_RSA_PKCS decrypt probe on {on}: {e}"));
+            }
+        }
     }
     if made.tries(MechanismType::RSA_PKCS_OAEP) {
-        let mut works = Vec::new();
         // The probe tries each hash that a decryption proof tries (`token::OAEP`), one at a time.
         for padding in token::OAEP {
             let Some((params, name)) = token::oaep_params(padding) else { continue };
-            let outcome = decrypts(made, &Mechanism::RsaPkcsOaep(params), padding);
             let cap = Capability::DecryptOaep(name.to_owned());
-            match &outcome {
-                Ok(()) => works.push(name.to_owned()),
-                // An error without a return value is the host's own finding (another
-                // plaintext) or the host's own failure to ask, and both are recorded as the
-                // host's no.
-                Err(e) if e.rv().is_none() => profile.found_wrong(cap),
-                Err(e) => {
-                    let class = Refusal::of(e.rv());
-                    if class != Refusal::Module {
-                        profile.undecide(cap, class, e.to_string());
+            let label = format!("{on} decrypt {name}");
+            match rsa_decrypt_once(made, private, spki, &Mechanism::RsaPkcsOaep(params), padding) {
+                DecryptOutcome::Ok(checked) => {
+                    profile.yes(cap, checked, None);
+                    made.record(MechanismType::RSA_PKCS_OAEP, &label, Ok(()));
+                }
+                DecryptOutcome::HostSetup(why) => {
+                    made.undetermined.push(format!("no {cap} row: {why}"));
+                    profile.undecide(cap, Refusal::Cakeys, why);
+                }
+                DecryptOutcome::WrongPlaintext => {
+                    let why = "decrypts to something else";
+                    if !profile.has_yes(&cap) {
+                        profile.wrong(cap, why.into());
                     }
+                    made.record(MechanismType::RSA_PKCS_OAEP, &label, Err(why.into()));
+                }
+                DecryptOutcome::Module(e) => {
+                    if !profile.has_yes(&cap) {
+                        profile.refused(&mut made.undetermined, cap, e.rv(), e.to_string());
+                    }
+                    made.record(MechanismType::RSA_PKCS_OAEP, &label, Err(e));
                 }
             }
-            made.record(MechanismType::RSA_PKCS_OAEP, &format!("{on} decrypt {name}"), outcome);
         }
-        // An empty list means that the probe ran and no hash decrypts, which differs from
-        // `None` (never probed).
-        profile.decrypt_oaep = Some(works);
     }
 }
 

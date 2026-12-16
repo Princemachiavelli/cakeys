@@ -70,7 +70,7 @@ pub(crate) unsafe fn attribute_value(
                 AttributeChange::FromLabel(label) => {
                     let class = class_of(shim, session, object);
                     let mut others = named(shim, session, label, class)?;
-                    if others.is_empty() {
+                    if others.is_empty() && class.is_some() {
                         others = named(shim, session, label, None)?;
                     }
                     let other = others.first().ok_or_else(|| {
@@ -137,13 +137,17 @@ unsafe fn value_of(
         if rv != CKR_OK || entry.ulValueLen == UNAVAILABLE {
             return Err(if rv == CKR_OK { CKR_ATTRIBUTE_TYPE_INVALID } else { rv });
         }
-        let mut value = vec![0u8; usize::try_from(entry.ulValueLen).unwrap_or(0)];
+        let len = usize::try_from(entry.ulValueLen).unwrap_or(0);
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let mut value = vec![0u8; len];
         entry.pValue = value.as_mut_ptr().cast::<c_void>();
         let rv = get(session, object, &raw mut entry, 1);
-        if rv != CKR_OK {
-            return Err(rv);
+        if rv != CKR_OK || entry.ulValueLen == UNAVAILABLE {
+            return Err(if rv == CKR_OK { CKR_ATTRIBUTE_TYPE_INVALID } else { rv });
         }
-        value.truncate(usize::try_from(entry.ulValueLen).unwrap_or(0));
+        value.truncate(usize::try_from(entry.ulValueLen).unwrap_or(0).min(len));
         Ok(value)
     }
 }
@@ -204,14 +208,20 @@ pub(super) unsafe fn named(
             ulValueLen: size_of::<CK_OBJECT_CLASS>() as CK_ULONG,
         });
     }
+    // Resolve every function pointer before opening a session so a missing pointer never leaks one.
+    let get_info = real!(shim, C_GetSessionInfo);
+    let open = real!(shim, C_OpenSession);
+    let find_init = real!(shim, C_FindObjectsInit);
+    let find = real!(shim, C_FindObjects);
+    let find_final = real!(shim, C_FindObjectsFinal);
+    let close = real!(shim, C_CloseSession);
     // SAFETY: real-module calls with arguments of ours, on a session opened and closed here.
     unsafe {
         let mut info = std::mem::zeroed::<CK_SESSION_INFO>();
-        if real!(shim, C_GetSessionInfo)(session, &raw mut info) != CKR_OK {
+        if get_info(session, &raw mut info) != CKR_OK {
             return Ok(Vec::new());
         }
         let mut own = 0;
-        let open = real!(shim, C_OpenSession);
         let mut rv = open(info.slotID, CKF_SERIAL_SESSION, std::ptr::null_mut(), None, &raw mut own);
         // A read-only session is refused while the caller holds an SO session (PKCS #11,
         // C_OpenSession), and a read-write session reads the same objects.
@@ -224,13 +234,13 @@ pub(super) unsafe fn named(
         let mut found = Vec::new();
         let mut what = "C_FindObjectsInit";
         let mut overrun = None;
-        let mut rv = real!(shim, C_FindObjectsInit)(own, template.as_mut_ptr(), template.len() as CK_ULONG);
+        let mut rv = find_init(own, template.as_mut_ptr(), template.len() as CK_ULONG);
         if rv == CKR_OK {
             what = "C_FindObjects";
             loop {
                 let mut batch = [0 as CK_OBJECT_HANDLE; 16];
                 let mut n = 0;
-                rv = real!(shim, C_FindObjects)(own, batch.as_mut_ptr(), batch.len() as CK_ULONG, &raw mut n);
+                rv = find(own, batch.as_mut_ptr(), batch.len() as CK_ULONG, &raw mut n);
                 if rv != CKR_OK || n == 0 {
                     break;
                 }
@@ -242,9 +252,9 @@ pub(super) unsafe fn named(
                 };
                 found.extend_from_slice(got);
             }
-            real!(shim, C_FindObjectsFinal)(own);
+            find_final(own);
         }
-        real!(shim, C_CloseSession)(own);
+        close(own);
         if let Some(n) = overrun {
             return Err(Fatal(format!("resolving a label: C_FindObjects returned {n} handles into room for 16")));
         }

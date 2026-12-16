@@ -228,7 +228,8 @@ fn host_transport(made: &mut Made) -> Option<Transport> {
         let usage = spec(&["CKA_DECRYPT", "CKA_UNWRAP"], &["CKA_ENCRYPT", "CKA_WRAP"]);
         let declared = Declared { object: o, spec: &usage, locator: &loc };
         let mut t = vec![Attribute::Token(true), Attribute::Encrypt(true), Attribute::Wrap(true)];
-        t.extend(host_encoding(&loc, &ObjectCfg { class: Class::PublicKey, ..object.clone() }, &spki)?);
+        let public_cfg = ObjectCfg { class: Class::PublicKey, ..object.clone() };
+        t.extend(host_encoding(&loc, &public_cfg, &spki)?.1);
         let t = made.tok.provider.adjusted(&Template::PublicHalf(declared), t)?;
         let public = made.session.create_object(&t).map_err(|e| {
             made.tok.refused_for(Topic::Create, &e, format!("its public half: C_CreateObject: {}", ckr(&e)))
@@ -277,8 +278,9 @@ fn mark_slot(made: &mut Made) -> Result<()> {
         let mark = slot_mark(spki)
             .ok_or_else(|| KmError::Unsupported("the probe's certificate cannot carry the slot's key".into()))?;
         let mut t = vec![Attribute::Token(true)];
-        t.extend(host_encoding(&loc, &object, &mark)?);
-        let on = Declared { object: Object::parse(&object)?, spec: &probe_spec, locator: &loc };
+        let (parsed, attrs) = host_encoding(&loc, &object, &mark)?;
+        t.extend(attrs);
+        let on = Declared { object: parsed, spec: &probe_spec, locator: &loc };
         let t = made.tok.provider.adjusted(&Template::Object(on), t)?;
         made.tok.managing("marking the scratch slot", || {
             session
@@ -464,7 +466,11 @@ fn import_private(
     if labels {
         public_half(made, profile, key, declared, label.as_ref(), &spki);
     }
-    let kt = token::key_type_of(object)?;
+    let Ok(kt) = token::key_type_of(object).inspect_err(|e| {
+        made.undetermined.push(format!("no {cap} row: the host cannot encode its key type: {e}"));
+    }) else {
+        return Ok(());
+    };
     let mut base = vec![
         Attribute::Token(true),
         Attribute::Class(ObjectClass::PRIVATE_KEY),
@@ -473,19 +479,22 @@ fn import_private(
         Attribute::Sensitive(true),
     ];
     base.extend(at);
-    let import = |t| adjusted(Template::Import(declared, Via::CreateObject), t);
+    let create = |t| {
+        adjusted(Template::Import(declared, Via::CreateObject), t)
+            .and_then(|t| made.tok.create_private(object, t, &parts))
+    };
     // On a scratch token, the key is imported as extractable, so that the same key also proves
     // the exports. If the module refuses an extractable key, the probe imports the key without
     // `CKA_EXTRACTABLE` and does not probe its exports.
     let made_key = if labels {
         let extractable = [&base[..], &[Attribute::Extractable(true)]].concat();
-        match import(extractable).and_then(|t| made.tok.create_private(object, t, &parts)) {
+        match create(extractable) {
             Ok(h) => Ok((h, true)),
             Err(e) if so_login(&e) => return Err(e),
-            Err(_) => import(base).and_then(|t| made.tok.create_private(object, t, &parts)).map(|h| (h, false)),
+            Err(_) => create(base).map(|h| (h, false)),
         }
     } else {
-        import(base).and_then(|t| made.tok.create_private(object, t, &parts)).map(|h| (h, false))
+        create(base).map(|h| (h, false))
     };
     let (h, extractable) = match made_key {
         Ok(made_key) => made_key,
@@ -499,8 +508,12 @@ fn import_private(
     match Checked::verified(made.tok.prove_binding(h, object, &spki, Binding::PopSign)) {
         Ok(checked) => profile.yes(cap, checked, Some(kind.name().into())),
         Err(e) => {
-            made.undetermined
-                .push(format!("no {cap} row: imported, but no proof of possession: {}", evidence(made.tok, &e)));
+            let ev = evidence(made.tok, &e);
+            if matches!(e, KmError::Conflict(_)) {
+                profile.wrong(cap, format!("imported, but proof of possession failed: {ev}"));
+            } else {
+                made.undetermined.push(format!("no {cap} row: imported, but no proof of possession: {ev}"));
+            }
             return Ok(());
         }
     }
@@ -510,8 +523,25 @@ fn import_private(
         }
         return Ok(());
     }
+    export_private(made, profile, key, h, declared, kt, &spki, transport);
+    Ok(())
+}
+
+/// Probes exports of an imported extractable private key handle `h`.
+#[allow(clippy::too_many_arguments)]
+fn export_private(
+    made: &mut Made,
+    profile: &mut Draft,
+    key: &PrivateKey,
+    h: ObjectHandle,
+    declared: Declared<'_>,
+    kt: KeyType,
+    spki: &[u8],
+    transport: Option<&Transport>,
+) {
+    let provider = made.tok.provider.clone();
     let host_same = |plain: &[u8]| {
-        spki_of_pkcs8(plain).and_then(|s| id::spki_canonical(&s)).ok().and_then(|s| Checked::same(&s, &spki))
+        spki_of_pkcs8(plain).and_then(|s| id::spki_canonical(&s)).ok().and_then(|s| Checked::same(s.as_slice(), spki))
     };
     let template = |label: &str| {
         let t = vec![
@@ -523,9 +553,9 @@ fn import_private(
             Attribute::Sensitive(true),
         ];
         let locator = Locator::Label(label.to_owned());
-        adjusted(Template::Import(Declared { locator: &locator, ..declared }, Via::Unwrap), t)
+        provider.adjusted(&Template::Import(Declared { locator: &locator, ..declared }, Via::Unwrap), t)
     };
-    let same = |m: &Made, h2| Checked::verified(m.tok.prove_binding(h2, object, &spki, Binding::PopSign));
+    let same = |m: &Made, h2| Checked::verified(m.tok.prove_binding(h2, declared.object, spki, Binding::PopSign));
     let test_key = TestKey {
         key_type: &key.key_type,
         on: &key.on,
@@ -536,7 +566,6 @@ fn import_private(
         host_same: &host_same,
     };
     exports(made, profile, &test_key, transport);
-    Ok(())
 }
 
 /// Creates the public half of `key` from its canonical `spki` under the locator of `on`, and
@@ -555,7 +584,7 @@ fn public_half(
     let cap = Capability::Create { class: "CKO_PUBLIC_KEY".into(), key: Some((key.key_type.clone(), key.on.clone())) };
     let mut t = vec![Attribute::Token(true), Attribute::Verify(true)];
     match host_encoding(on.locator, &public, spki) {
-        Ok(attrs) => t.extend(attrs),
+        Ok((_, attrs)) => t.extend(attrs),
         Err(e) => return made.undetermined.push(format!("no {cap} row: the host cannot encode it: {e}")),
     }
     let created =
@@ -590,10 +619,11 @@ fn public_object(class: Class) -> ObjectCfg {
 ///
 /// Returns an error when the host cannot encode the object: when cakeys has no attributes for the
 /// locator or the value.
-fn host_encoding(locator: &Locator, object: &ObjectCfg, value: &[u8]) -> Result<Vec<Attribute>> {
+fn host_encoding<'a>(locator: &Locator, object: &'a ObjectCfg, value: &[u8]) -> Result<(Object<'a>, Vec<Attribute>)> {
+    let parsed = Object::parse(object)?;
     let mut t = locator_attrs(locator);
-    t.extend(public_object_attrs(Object::parse(object)?, value)?);
-    Ok(t)
+    t.extend(public_object_attrs(parsed, value)?);
+    Ok((parsed, t))
 }
 
 /// Returns the RFC 5649 key-wrap mechanisms with which `Token::extract` hands a key to the host:
@@ -715,6 +745,11 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
     };
     let checked = match same(made, h) {
         Ok(checked) => checked,
+        Err(e @ KmError::Conflict(_)) => {
+            let what = if want.is_some() { "commitment" } else { "check value" };
+            profile.wrong(cap, format!("imported, but its {what}: {}", evidence(made.tok, &e)));
+            return;
+        }
         Err(e) => {
             let what = if want.is_some() { "commitment" } else { "check value" };
             made.undetermined.push(format!("no {cap} row: imported, but its {what}: {}", evidence(made.tok, &e)));
@@ -783,19 +818,22 @@ fn create_public(made: &mut Made, profile: &mut Draft, class: Class, bytes: &[u8
     let cap = Capability::Create { class: class.to_string(), key: None };
     let (loc, label) = made.locator();
     let mut t = vec![Attribute::Token(true)];
-    match host_encoding(&loc, &object, bytes) {
-        Ok(attrs) => t.extend(attrs),
+    let parsed = match host_encoding(&loc, &object, bytes) {
+        Ok((parsed, attrs)) => {
+            t.extend(attrs);
+            parsed
+        }
         Err(e) => {
             made.undetermined.push(format!("no {cap} row: the host cannot encode it: {e}"));
             return Ok(());
         }
-    }
+    };
     if class == Class::Data {
         t.push(Attribute::Private(false));
     }
     let probe_spec = spec(&[], &[]);
     let session = made.session;
-    let on = Declared { object: Object::parse(&object)?, spec: &probe_spec, locator: &loc };
+    let on = Declared { object: parsed, spec: &probe_spec, locator: &loc };
     let created = made.tok.provider.adjusted(&Template::Object(on), t).and_then(|t| {
         made.tok.managing("the create probe", || {
             session

@@ -53,26 +53,6 @@ impl Scratch {
         }
     }
 
-    /// Returns the probe labels that are still on the token, which shows what `C_DestroyObject`
-    /// really deleted.
-    ///
-    /// # Errors
-    ///
-    /// Returns the failed lookup, because a label that could not be looked up is not known to be
-    /// gone.
-    pub(super) fn leftovers(&self, session: &Session) -> std::result::Result<Vec<String>, String> {
-        let mut left = Vec::new();
-        for l in &self.labels {
-            let found = session
-                .find_objects(&[Attribute::Label(l.as_bytes().to_vec())])
-                .map_err(|e| format!("finding {l}: C_FindObjects: {}", ckr(&e)))?;
-            if !found.is_empty() {
-                left.push(l.clone());
-            }
-        }
-        Ok(left)
-    }
-
     /// Destroys what an earlier, interrupted run left: the objects under the probe's own
     /// `cakeys-probe-NN` labels on a scratch token, and a purpose-bound module's keys under the
     /// bound labels. This run's leftover check then reports only this run's objects. Returns the
@@ -126,7 +106,15 @@ pub(super) fn write_probes(made: &mut Made, profile: &mut Draft) -> Result<()> {
     probed?;
     extras::check_reported_ranges(profile);
     let ops = std::mem::take(&mut made.ops);
-    profile.tried = Some(ops.worked.iter().chain(ops.failed.keys()).chain(ops.unlisted.iter()).cloned().collect());
+    profile.tried = Some(
+        ops.worked
+            .iter()
+            .chain(ops.failed.keys())
+            .chain(ops.unlisted.iter())
+            .chain(ops.busy_mechs.iter())
+            .cloned()
+            .collect(),
+    );
     profile.slot = matches!(made.scratch.target, Target::Slot(_));
     let busy = ops.finish(profile);
     made.undetermined.extend(busy);
@@ -192,10 +180,14 @@ pub(super) fn probe_writes(made: &mut Made, profile: &mut Draft, labels: bool) -
 /// is there, so the probe writes no `delete` row from it, only an undetermined line. A row
 /// written from a failed lookup would report a yes (deleted) that only an error produced.
 pub(super) fn destroy_all(made: &mut Made, profile: &mut Draft) {
-    let before = count_by_class(made);
+    let before = count_by_class(made).map(|(by_class, _)| by_class);
     made.scratch.destroy_all(made.session);
     let after = count_by_class(made);
-    match delete_rows(!made.scratch.labels.is_empty(), before, after) {
+    let (after_counts, leftovers) = match after {
+        Ok((counts, left)) => (Ok(counts), Ok(left)),
+        Err(e) => (Err(e.clone()), Err(e)),
+    };
+    match delete_rows(!made.scratch.labels.is_empty(), before, after_counts) {
         Ok(rows) => {
             // The host counted what is left after `C_DestroyObject`, so the row is the host's
             // finding whether it is yes or no.
@@ -212,7 +204,7 @@ pub(super) fn destroy_all(made: &mut Made, profile: &mut Draft) {
         }
         Err(why) => made.undetermined.push(format!("no delete rows: {why}")),
     }
-    match made.scratch.leftovers(made.session) {
+    match leftovers {
         Ok(left) if left.is_empty() => {}
         Ok(left) => {
             profile.note("destroy".into(), format!("C_DestroyObject leaves objects behind: {}", left.join(", ")));
@@ -249,18 +241,23 @@ pub(super) fn delete_rows(
         .collect())
 }
 
-/// Returns, for each class, the number of objects under the probe's labels.
+/// Returns, for each class, the number of objects under the probe's labels, and every label that
+/// still has at least one object.
 ///
 /// # Errors
 ///
 /// Returns the failure of a lookup, because a count that could not be made is not zero.
-pub(super) fn count_by_class(made: &Made) -> std::result::Result<BTreeMap<String, usize>, String> {
+pub(super) fn count_by_class(made: &Made) -> std::result::Result<(BTreeMap<String, usize>, Vec<String>), String> {
     let mut by_class = BTreeMap::<String, usize>::new();
+    let mut left = Vec::new();
     for label in &made.scratch.labels {
         let found = made
             .session
             .find_objects(&[Attribute::Label(label.as_bytes().to_vec())])
             .map_err(|e| format!("finding {label}: C_FindObjects: {}", ckr(&e)))?;
+        if !found.is_empty() {
+            left.push(label.clone());
+        }
         for h in found {
             match made.session.get_attributes(h, &[AttributeType::Class]).as_deref() {
                 Ok([Attribute::Class(c)]) => *by_class.entry(c.to_string()).or_default() += 1,
@@ -269,5 +266,5 @@ pub(super) fn count_by_class(made: &Made) -> std::result::Result<BTreeMap<String
             }
         }
     }
-    Ok(by_class)
+    Ok((by_class, left))
 }

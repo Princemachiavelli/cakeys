@@ -313,7 +313,7 @@ fn the_derive_and_decrypt_rows_are_the_modules_answers() {
             (
                 "an OAEP decryption to another plaintext",
                 rule(&format!("fn = \"C_Decrypt\"\ncall = {oaep}\ncorrupt = true")),
-                &["\"decrypt.rsa-oaep.SHA-1\" = { answer = \"no\", by = \"host\" }"],
+                &["\"decrypt.rsa-oaep.SHA-1\" = { answer = \"no\", by = \"host\", evidence = \"decrypts to something else\" }"],
                 &[],
                 "",
             ),

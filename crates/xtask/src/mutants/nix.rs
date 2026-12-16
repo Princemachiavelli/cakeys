@@ -21,6 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -28,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use rnix::{NodeOrToken, SyntaxKind as K, SyntaxNode};
 
-use super::baseline::{Baseline, bad, load_baseline, read, rewrite, today};
+use super::baseline::{Baseline, bad, load_baseline, read, rewrite};
 use crate::{Findings, Unreadable};
 
 /// The files mutated when none are named. PKCS#11 specification data tables
@@ -81,12 +82,8 @@ pub(crate) struct Args {
     #[arg(long)]
     baseline: Option<PathBuf>,
     /// Remove the entries that are no longer survivors and lower `max` to the entry count.
-    #[arg(long, conflicts_with = "seed")]
-    write: bool,
-    /// In report mode only (`enforce = false`): also list every survivor not listed, as
-    /// `{ why = "seeded <date>", reviewed = false }`, and set `max` to the count.
     #[arg(long)]
-    seed: bool,
+    write: bool,
 }
 
 /// One change to one file.
@@ -216,12 +213,19 @@ fn changes(node: &SyntaxNode, found: &mut Vec<Change>) {
         K::NODE_LITERAL => {
             let Some(int) = node.first_token().filter(|t| t.kind() == K::TOKEN_INTEGER) else { return };
             let Ok(n) = int.text().parse::<i64>() else { return };
-            found.push((start, end, (n + 1).to_string(), format!("replace {n} with {} in {at}", n + 1)));
+            if let Some(next) = n.checked_add(1) {
+                found.push((start, end, next.to_string(), format!("replace {n} with {next} in {at}")));
+            }
             if n != 0 {
                 found.push((start, end, "0".to_owned(), format!("replace {n} with 0 in {at}")));
             }
         }
         K::NODE_IDENT => {
+            if node.parent().is_some_and(|p| {
+                matches!(p.kind(), K::NODE_ATTRPATH | K::NODE_PAT_ENTRY | K::NODE_INHERIT | K::NODE_IDENT_PARAM)
+            }) {
+                return;
+            }
             let t = node.text().to_string();
             let swap = match t.as_str() {
                 "true" => "false",
@@ -322,40 +326,55 @@ fn evaluate(src: &Path, eval: &Path, args: &Args) -> Result<Outcome, Unreadable>
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| bad(format!("nix-instantiate: {e}")))?;
+    // Drain stdout and stderr concurrently so large output cannot fill a 64 KiB pipe buffer and
+    // deadlock `try_wait` until the timeout fires.
+    let mut stdout_pipe = child.stdout.take().ok_or_else(|| bad("nix-instantiate: no stdout pipe"))?;
+    let mut stderr_pipe = child.stderr.take().ok_or_else(|| bad("nix-instantiate: no stderr pipe"))?;
+    let stdout_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout_pipe.read_to_end(&mut buf);
+        buf
+    });
+    let stderr_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stderr_pipe.read_to_end(&mut buf);
+        buf
+    });
     let deadline = Instant::now() + Duration::from_secs(args.timeout);
-    loop {
-        if child.try_wait().map_err(bad)?.is_some() {
-            break;
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(bad)? {
+            break status;
         }
         if Instant::now() > deadline {
             let _ = child.kill();
             let _ = child.wait();
+            let _ = stdout_reader.join();
+            let _ = stderr_reader.join();
             return Ok(Outcome::Timeout);
         }
         std::thread::sleep(Duration::from_millis(20));
-    }
-    let out = child.wait_with_output().map_err(bad)?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
+    };
+    let stdout = stdout_reader.join().map_err(|_| bad("nix-instantiate stdout reader panicked"))?;
+    let stderr = stderr_reader.join().map_err(|_| bad("nix-instantiate stderr reader panicked"))?;
+    if !status.success() {
+        let err = String::from_utf8_lossy(&stderr);
         let line = err.lines().rev().find(|l| l.trim_start().starts_with("error:")).unwrap_or("evaluation failed");
         return Ok(Outcome::Caught(short(line, 200)));
     }
     let failed: Vec<String> =
-        serde_json::from_slice(&out.stdout).map_err(|e| bad(format!("the tests' output: {e}")))?;
+        serde_json::from_slice(&stdout).map_err(|e| bad(format!("the tests' output: {e}")))?;
     Ok(if failed.is_empty() { Outcome::Missed } else { Outcome::Caught(short(&failed.join("; "), 200)) })
 }
 
 /// Runs every mutant in `jobs` copies of the tree, and returns each one's outcome.
-fn run_all(root: &Path, work: &Path, mutants: &[Mutant], args: &Args) -> Result<Vec<Outcome>, Unreadable> {
-    let eval = work.join("eval.nix");
-    std::fs::write(&eval, EVAL).map_err(|e| bad(format!("{}: {e}", eval.display())))?;
+fn run_all(root: &Path, work: &Path, eval: &Path, mutants: &[Mutant], args: &Args) -> Result<Vec<Outcome>, Unreadable> {
     let jobs = args.jobs.clamp(1, mutants.len().max(1));
     let queue = Mutex::new(mutants.iter().enumerate().collect::<VecDeque<_>>());
     let results = Mutex::new(vec![None; mutants.len()]);
     let failure: Mutex<Option<Unreadable>> = Mutex::new(None);
     std::thread::scope(|s| {
         for j in 0..jobs {
-            let (queue, results, failure, eval) = (&queue, &results, &failure, &eval);
+            let (queue, results, failure) = (&queue, &results, &failure);
             s.spawn(move || {
                 let job = || -> Result<(), Unreadable> {
                     let tree = work.join(format!("job-{j}"));
@@ -427,10 +446,7 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
         return Ok(vec![]);
     }
     let baseline_path = args.baseline.clone().unwrap_or_else(|| root.join("nix/nix-mutants-baseline.toml"));
-    let b = load_baseline(&baseline_path)?;
-    if args.seed && b.enforce {
-        return Err(bad("--seed: only a baseline in report mode (enforce = false) is seeded"));
-    }
+    let mut b = load_baseline(&baseline_path)?;
     let work = root.join("target/nix-mutants");
     std::fs::create_dir_all(&work).map_err(|e| bad(format!("{}: {e}", work.display())))?;
 
@@ -448,7 +464,7 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
         Outcome::Timeout => return Err(bad("the unmutated tree's tests time out")),
     }
 
-    let outcomes = run_all(root, &work, &all, args)?;
+    let outcomes = run_all(root, &work, &eval, &all, args)?;
     let report_path = work.join("outcomes.txt");
     std::fs::write(&report_path, report(&all, &outcomes))
         .map_err(|e| bad(format!("{}: {e}", report_path.display())))?;
@@ -466,26 +482,19 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
     }
 
     let mutated: BTreeSet<&str> = files.iter().map(String::as_str).collect();
-    let Verdict { unlisted, stale, findings, entries } = judge(&b, &mutated, &all, &outcomes);
-    if args.write || args.seed {
-        let add: Vec<(String, String)> = if args.seed { unlisted } else { vec![] };
-        let max = entries + add.len();
-        rewrite(&baseline_path, &stale, &add, &today(), max)?;
+    let mut verdict = judge(&b, &mutated, &all, &outcomes);
+    if args.write {
+        let max = b.max.min(verdict.entries);
+        rewrite(&baseline_path, &verdict.stale, max)?;
         eprintln!(
-            "nix-mutants: {} rewritten: {} removed, {} added, max = {max}",
+            "nix-mutants: {} rewritten: {} removed, max = {max}",
             baseline_path.display(),
-            stale.len(),
-            add.len()
+            verdict.stale.len(),
         );
-        return Ok(vec![]);
+        b = load_baseline(&baseline_path)?;
+        verdict = judge(&b, &mutated, &all, &outcomes);
     }
-    if !b.enforce {
-        for f in &findings {
-            eprintln!("nix-mutants (report mode): {f}");
-        }
-        return Ok(vec![]);
-    }
-    Ok(findings)
+    Ok(verdict.findings)
 }
 
 /// Each mutant's line, key and outcome, one per line.
@@ -505,6 +514,7 @@ fn report(all: &[Mutant], outcomes: &[Outcome]) -> String {
 /// What a run finds against the baseline.
 struct Verdict {
     /// The survivors the baseline does not list.
+    #[cfg(test)]
     unlisted: Vec<(String, String)>,
     /// The entries of the mutated files whose mutant was caught or is gone; a mutant that timed
     /// out is neither caught nor a survivor, so its entry stays.
@@ -545,7 +555,13 @@ fn judge(b: &Baseline, mutated: &BTreeSet<&str>, all: &[Mutant], outcomes: &[Out
     if entries > b.max {
         findings.push(format!("{entries} entries, more than max = {}", b.max));
     }
-    Verdict { unlisted, stale, findings, entries }
+    Verdict {
+        #[cfg(test)]
+        unlisted,
+        stale,
+        findings,
+        entries,
+    }
 }
 
 #[cfg(test)]
@@ -605,7 +621,6 @@ mod tests {
 
     #[test]
     fn the_gate_flags_unlisted_survivors_and_stale_entries_but_never_a_timeout() {
-        use super::super::baseline::Entry;
         let m = |file: &str, key: &str| Mutant {
             file: file.to_owned(),
             line: 1,
@@ -614,15 +629,13 @@ mod tests {
             end: 0,
             replacement: String::new(),
         };
-        let entry = || Entry { why: "why".to_owned(), reviewed: true };
         let b = Baseline {
-            enforce: true,
             max: 3,
             entries: [
-                (("a.nix".to_owned(), "listed".to_owned()), entry()),
-                (("a.nix".to_owned(), "caught now".to_owned()), entry()),
-                (("a.nix".to_owned(), "slow".to_owned()), entry()),
-                (("b.nix".to_owned(), "not run".to_owned()), entry()),
+                (("a.nix".to_owned(), "listed".to_owned()), "why".to_owned()),
+                (("a.nix".to_owned(), "caught now".to_owned()), "why".to_owned()),
+                (("a.nix".to_owned(), "slow".to_owned()), "why".to_owned()),
+                (("b.nix".to_owned(), "not run".to_owned()), "why".to_owned()),
             ]
             .into(),
         };

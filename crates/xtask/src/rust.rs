@@ -172,6 +172,15 @@ pub(crate) fn without_cfg_test(items: &[syn::Item]) -> Vec<syn::Item> {
                 syn::Item::Impl(i) => i.items.retain(|ii| match ii {
                     syn::ImplItem::Fn(f) => !is_cfg_test(&f.attrs),
                     syn::ImplItem::Const(c) => !is_cfg_test(&c.attrs),
+                    syn::ImplItem::Type(t) => !is_cfg_test(&t.attrs),
+                    syn::ImplItem::Macro(m) => !is_cfg_test(&m.attrs),
+                    _ => true,
+                }),
+                syn::Item::Trait(t) => t.items.retain(|ti| match ti {
+                    syn::TraitItem::Fn(f) => !is_cfg_test(&f.attrs),
+                    syn::TraitItem::Const(c) => !is_cfg_test(&c.attrs),
+                    syn::TraitItem::Type(t) => !is_cfg_test(&t.attrs),
+                    syn::TraitItem::Macro(m) => !is_cfg_test(&m.attrs),
                     _ => true,
                 }),
                 _ => {}
@@ -222,7 +231,7 @@ pub(crate) enum Leaf {
     Punct(String),
     /// A literal: its value for a string (`str`), its text otherwise.
     Lit(Lit, usize),
-    /// A group's opening delimiter (`(`, `[`, `{`; nothing for an invisible group).
+    /// A group's opening delimiter (`(`, `[`, `{`; space for an invisible group).
     Open(char),
     /// A group's closing delimiter.
     Close(char),
@@ -302,7 +311,10 @@ fn flatten(tokens: TokenStream, out: &mut Vec<Leaf>) {
         match tt {
             TokenTree::Ident(i) => {
                 let s = i.to_string();
-                let s = s.strip_prefix("r#").map_or(s.clone(), str::to_owned);
+                let s = match s.strip_prefix("r#") {
+                    Some(stripped) => stripped.to_owned(),
+                    None => s,
+                };
                 out.push(Leaf::Ident(s, i.span().start().line));
             }
             TokenTree::Literal(l) => {
@@ -315,8 +327,14 @@ fn flatten(tokens: TokenStream, out: &mut Vec<Leaf>) {
                 out.push(Leaf::Lit(lit, line));
             }
             TokenTree::Group(g) if g.delimiter() == Delimiter::Bracket && doc_comment(&g).is_some() => {
-                // A doc comment is a comment, not code: its `#` (and `!`) go with it.
-                while matches!(out.last(), Some(Leaf::Punct(p)) if p == "#" || p == "!") {
+                // A doc comment is a comment, not code: pop only its `#` (or `#` `!`) prefix.
+                if out.last().is_some_and(|l| l.is("!"))
+                    && out.len() >= 2
+                    && out[out.len() - 2].is("#")
+                {
+                    out.pop();
+                    out.pop();
+                } else if out.last().is_some_and(|l| l.is("#")) {
                     out.pop();
                 }
             }
