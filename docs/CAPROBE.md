@@ -290,16 +290,20 @@ This section lists what the probe measures. The work that is still open is in
   reported range is recorded as a note. The probe also measures `attr.read.*` and
   `attr.set.CKA_ALLOWED_MECHANISMS` (`via = "enforced"`) as capability rows.
 - **Operations**: `crypt.*` rows test AES CBC, CBC-PAD, CTR and GCM, and Triple DES CBC and
-  CBC-PAD, each as a round trip on the token. The key wraps are round trips too: AES key wrap
-  (with and without padding, and KWP), and, where `C_GetMechanismInfo` flags them to wrap and
-  unwrap, AES-CBC-PAD and AES-GCM, the ciphers that wrap-rebind falls back to. A cipher that does
-  not wrap gets a `wrap.<mechanism>` note, never a subtraction, because it may still encrypt.
-  The GCM note also says where the IV came from: the module took the caller's IV, or it wrote
-  its own into `pIv`, as FIPS-mode HSMs do. Some of those refuse a `pIv` that is not zeros, so
-  when the probe's patterned IV is refused, it tries again with zeros, as wrap-rebind passes
-  them, and a zero IV that comes back changed is the module's own. `derive.CKM_*` rows test
-  HKDF, the three concatenations, XOR, extract-key-from-key and AES-CBC-encrypt-data, each
-  compared with the host's result. The probe also tests Montgomery ECDH, the generation of
+  CBC-PAD, each as a round trip on the token and checked against the host. For AES-GCM, both
+  `crypt.CKM_AES_GCM` (encrypt/decrypt) and `wrap.CKM_AES_GCM` (wrap/unwrap, where
+  `C_GetMechanismInfo` flags it to wrap and unwrap) probe where the IV comes from: they try a
+  patterned caller IV first and, if refused, retry with a zeroed `pIv` as FIPS-mode HSMs require,
+  decrypting or unwrapping with whatever IV the module left in `pIv` and recording whether the
+  module took the caller's IV or wrote its own into `pIv`. The key wraps are round trips too: AES
+  key wrap (with and without padding, and KWP), and, where `C_GetMechanismInfo` flags them to wrap
+  and unwrap, AES-CBC-PAD and AES-GCM, the ciphers that wrap-rebind falls back to. A cipher that
+  does not wrap gets a `wrap.<mechanism>` note, never a subtraction, because it may still encrypt.
+  Every write-probe run assigns a fresh random 16-byte nonce `CKA_ID` (run nonce plus object
+  counter) to its `cakeys-probe-*` keys and certificates so concurrent runs do not collide and
+  modules that reject empty `CKA_ID`s are satisfied (`CKO_DATA` omits `CKA_ID`). `derive.CKM_*`
+  rows test HKDF, the three concatenations, XOR, extract-key-from-key and AES-CBC-encrypt-data,
+  each compared with the host's result. The probe also tests Montgomery ECDH, the generation of
   `CKK_DES2` and `CKK_HKDF` keys, and ML-DSA, ML-KEM and SLH-DSA per parameter set. For these, it
   tests every listed pure and hashed signing variant, verified on the token, and encapsulation
   and decapsulation.

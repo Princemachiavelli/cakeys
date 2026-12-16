@@ -410,11 +410,14 @@ fn accept_of(row: &cakeys_profile::AcceptRow, stack: &Resolved) -> std::result::
     }))
 }
 
-/// Converts the name `SHA-1` or `SHA-256` to an [`OaepHash`].
+/// Converts a `wrap.rsa-oaep.*` hash name (`SHA-1`, `SHA-256`, `SHA-384`, `SHA-512`) to an
+/// [`OaepHash`].
 fn oaep_hash(name: &str) -> std::result::Result<OaepHash, String> {
     match name {
         "SHA-1" => Ok(OaepHash::Sha1),
         "SHA-256" => Ok(OaepHash::Sha256),
+        "SHA-384" => Ok(OaepHash::Sha384),
+        "SHA-512" => Ok(OaepHash::Sha512),
         other => Err(format!("unknown OAEP hash: {other}")),
     }
 }

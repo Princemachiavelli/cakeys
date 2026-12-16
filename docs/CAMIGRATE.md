@@ -190,8 +190,9 @@ must record the key as allowed to unwrap and as not extractable. A realisation t
 intersection of the source's export capabilities and the target's import capabilities. It takes
 the target's capabilities from the target's live mechanisms. When those are not available, it
 takes them from the mechanisms that the lock observed for the target, and otherwise from a
-transport file. The OAEP hash is the strongest hash that both sides support (SHA-256 between
-kryoptic tokens, SHA-1 with SoftHSM). A probed row (`import.*`, `create.*`, `export.*`,
+transport file. The OAEP hash is the preferred hash that both sides support, in order SHA-384,
+SHA-512, SHA-256, SHA-1 (SHA-384 between probed kryoptic tokens, SHA-256 for unprobed defaults,
+SHA-1 with SoftHSM). A probed row (`import.*`, `create.*`, `export.*`,
 `unwrap.*`) decides for the type that it covers. A row that the probe could not decide (a no whose
 evidence is a device failure, or an `[untested]` entry with the reason `device` or `cakeys`) is
 unknown. The plan refuses such a row (15) as an unsupported capability, and it names the re-probe
@@ -200,8 +201,8 @@ that is needed.
 | Method | Material | How |
 |---|---|---|
 | `public` | certificates, public keys, data | The bytes are copied, and the target creates the object with `C_CreateObject`. |
-| `rsa-oaep-sha1+aes-kwp`, `rsa-oaep-sha256+aes-kwp` | private and secret keys | The source makes a fresh AES-256 KEK and wraps it to the transport key with RSA-OAEP. It wraps the key under the KEK with RFC 5649 (`AES_KEY_WRAP_PAD` or `_KWP`, whichever name each side uses). For `enforced`, and on a side that has no AES key wrap of its own (AWS CloudHSM's profile subtracts both), `CKM_RSA_AES_KEY_WRAP` does both steps and produces the same bytes: the KEK blob, then the key blob [run]. |
-| `rsa-oaep-sha1`, `rsa-oaep-sha256` | small secret keys | The key is wrapped to the transport key directly. This is the path through p11-kit, whose RPC protocol drops AES key wrap. |
+| `rsa-oaep-{sha1,sha256,sha384,sha512}+aes-kwp` | private and secret keys | The source makes a fresh AES-256 KEK and wraps it to the transport key with RSA-OAEP. It wraps the key under the KEK with RFC 5649 (`AES_KEY_WRAP_PAD` or `_KWP`, whichever name each side uses). For `enforced`, and on a side that has no AES key wrap of its own (AWS CloudHSM's profile subtracts both), `CKM_RSA_AES_KEY_WRAP` does both steps and produces the same bytes: the KEK blob, then the key blob [run]. |
+| `rsa-oaep-{sha1,sha256,sha384,sha512}` | small secret keys | The key is wrapped to the transport key directly. This is the path through p11-kit, whose RPC protocol drops AES key wrap. |
 | `host-pkcs8`, `host-raw` | private, secret keys | The source wraps the key under a session KEK that camigrate made, camigrate unwraps it in memory on the host, and the target creates it with `C_CreateObject`. The exposure is `host`. |
 | `tpm2-ptool` | EC (not P-521), RSA, HMAC | The host path, followed by `tpm2_ptool import`. |
 | `piv-import` | RSA, EC P-256/384, Ed25519 | The host path, followed by ykcs11's `C_CreateObject` as the SO, into the slot that the locator names. |

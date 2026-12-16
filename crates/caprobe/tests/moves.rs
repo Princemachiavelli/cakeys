@@ -57,11 +57,19 @@ impl Provider for Declares {
                 Some(Attribute::Label(l)) => String::from_utf8(l.clone()).ok(),
                 _ => None,
             };
-            let declared = match d.locator {
-                Locator::Label(l) => Some(l.clone()),
+            let id = match attrs.get(AttributeType::Id) {
+                Some(Attribute::Id(i)) => Some(i.as_slice()),
                 _ => None,
             };
-            seen.push(format!("unwrap under its own label: {}", label.is_some() && label == declared));
+            let declared = match d.locator {
+                Locator::Both { label: l, id: decl_id } => Some((l.as_str(), decl_id.as_bytes())),
+                _ => None,
+            };
+            let ok = matches!(
+                (label.as_deref(), id, declared),
+                (Some(l), Some(i), Some((dl, di))) if l == dl && i == di && !i.is_empty()
+            );
+            seen.push(format!("unwrap under its own label: {ok}"));
         }
         match req {
             Template::Import(d, Via::Unwrap) if aes(d, 24) => {
@@ -129,4 +137,90 @@ fn without_the_transport_key_a_sealed_export_is_the_modules_word() {
     assert_eq!(answer(&profile, "export.sealed.CKK_AES.16"), unverified);
     assert_eq!(answer(&profile, "unwrap.CKK_AES.16"), unverified);
     assert_eq!(answer(&profile, "export.sealed.CKK_AES.32"), Some((Answer::No, Some(By::Module))));
+}
+
+/// Every write-probe run assigns a fresh 16-byte nonce `CKA_ID` to its `cakeys-probe-*` keys and
+/// certificates (leaving `CKO_DATA` without `CKA_ID`, which PKCS#11 does not define for data
+/// objects), so concurrent probe runs do not collide and modules that dislike empty `CKA_ID`s are
+/// satisfied.
+#[test]
+fn each_probe_run_uses_a_fresh_nonce_cka_id() {
+    use cakeys_core::types::ObjectClass;
+    use std::collections::BTreeSet;
+
+    type SeenIds = std::sync::Arc<Mutex<Vec<(ObjectClass, Option<Vec<u8>>)>>>;
+    struct RecordIds {
+        ids: SeenIds,
+    }
+    impl Provider for RecordIds {
+        fn name(&self) -> &'static str {
+            "record-ids"
+        }
+        fn matches(&self, _: &ModuleInfo) -> bool {
+            false
+        }
+        fn template(&self, req: &Template<'_>, attrs: &mut Attributes) -> cakeys_core::Result<()> {
+            let class = match req {
+                Template::Generate(d, _) | Template::Import(d, _) | Template::PublicHalf(d) | Template::Object(d) => {
+                    d.object.class()
+                }
+                Template::TrustedCopy | Template::Session(_) => return Ok(()),
+            };
+            let id = match attrs.get(AttributeType::Id) {
+                Some(Attribute::Id(v)) => Some(v.clone()),
+                _ => None,
+            };
+            self.ids.lock().unwrap().push((class, id));
+            Ok(())
+        }
+    }
+
+    let Some(module) = suite_var(SOFTHSM.module_var, SOFTHSM.require_var, "probe-nonce-id") else { return };
+    let run = |tag: &str| {
+        let w = Workdir::new(tag);
+        let mut tokens: toml::Table = toml::from_str(&reference_tokens(&module, &w.dir)).unwrap();
+        tokens["tokens"]["ref"].as_table_mut().unwrap().insert("provider".into(), "record-ids".into());
+        w.write_config(&toml::to_string(&tokens).unwrap());
+        let (config, out) = (w.dir.join("keys.toml"), w.dir.join("profile.toml"));
+        let ids = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let registry = caprobe::default_registry().with(RecordIds { ids: ids.clone() });
+        let args = [
+            "caprobe",
+            "--config",
+            config.to_str().unwrap(),
+            "probe",
+            "--token",
+            "ref",
+            "--write-probes",
+            "--rsa-max-bits",
+            "2048",
+            "--out",
+            out.to_str().unwrap(),
+        ];
+        assert_eq!(caprobe::main_from(&registry, args), ExitCode::SUCCESS);
+        ids.lock().unwrap().clone()
+    };
+
+    let first = run("probe-nonce-id-1");
+    let second = run("probe-nonce-id-2");
+    let collect = |records: &[(ObjectClass, Option<Vec<u8>>)]| {
+        let mut ids = BTreeSet::new();
+        let mut saw_data = false;
+        for (class, id) in records {
+            if *class == ObjectClass::Data {
+                assert_eq!(id, &None, "CKO_DATA must not carry CKA_ID");
+                saw_data = true;
+            } else {
+                let bytes = id.as_ref().expect("every probe key and certificate must carry a non-empty CKA_ID");
+                assert_eq!(bytes.len(), 16, "expected 16-byte nonce CKA_ID, got {bytes:?}");
+                ids.insert(bytes.clone());
+            }
+        }
+        assert!(saw_data, "expected CKO_DATA create probe to run");
+        ids
+    };
+    let first_ids = collect(&first);
+    let second_ids = collect(&second);
+    assert!(first_ids.len() > 10, "expected many distinct object CKA_IDs, got {}", first_ids.len());
+    assert!(first_ids.is_disjoint(&second_ids), "two probe runs must not reuse any CKA_ID");
 }

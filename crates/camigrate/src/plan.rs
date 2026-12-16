@@ -482,10 +482,12 @@ fn sealed(m: &Material, from: &Side, dst: &Side, trusted_only: bool, allow: Allo
             return;
         }
     };
-    let oaep = [OaepHash::Sha256, OaepHash::Sha1].into_iter().find(|h| {
-        from.has("CKM_RSA_PKCS_OAEP") && dst.has("CKM_RSA_PKCS_OAEP") && from.oaep.contains(h) && dst.oaep.contains(h)
-    });
-    let Some(hash) = oaep else {
+    let shared_oaep: Vec<OaepHash> = if from.has("CKM_RSA_PKCS_OAEP") && dst.has("CKM_RSA_PKCS_OAEP") {
+        OaepHash::PREFERRED.into_iter().filter(|h| from.oaep.contains(h) && dst.oaep.contains(h)).collect()
+    } else {
+        Vec::new()
+    };
+    let Some(&hash) = shared_oaep.first() else {
         ways.block(format!("no RSA-OAEP hash both {} and {} implement", from.token, dst.token));
         return;
     };
@@ -502,8 +504,11 @@ fn sealed(m: &Material, from: &Side, dst: &Side, trusted_only: bool, allow: Allo
     };
     if composed {
         ways.offer_unless(Method::RsaOaepAesKwp(hash), exposure, unverified);
-    } else if m.ty.class == ObjectClass::SecretKey && m.ty.value_len.is_some_and(|n| n <= OAEP_DIRECT_MAX) {
-        ways.offer_unless(Method::RsaOaep(hash), exposure, unverified);
+    } else if m.ty.class == ObjectClass::SecretKey
+        && let Some(direct_hash) =
+            shared_oaep.iter().copied().find(|h| m.ty.value_len.is_some_and(|n| n <= h.direct_max_2048()))
+    {
+        ways.offer_unless(Method::RsaOaep(direct_hash), exposure, unverified);
     } else {
         ways.block(if trusted_only {
             format!(
@@ -580,11 +585,6 @@ fn sealed_exposure(from: &Side, trusted_only: bool, allow: Allow) -> Result<Expo
     }
     Ok(Exposure::Enforced)
 }
-
-/// The largest secret key, in bytes, that RSA-OAEP with SHA-256 carries directly under a 2048-bit
-/// transport key (256 - 2 × 32 - 2 bytes). Larger transport keys carry more, and no transport key
-/// is smaller (`sealed::check_transport_size`).
-const OAEP_DIRECT_MAX: u64 = 190;
 
 /// Returns whether the source can hand the material to the host. The source wraps the material
 /// under a session key that cakeys knows, and cakeys unwraps it in memory. Every class uses RFC
@@ -754,6 +754,53 @@ mod tests {
         );
         let p = plan_of(&p256(), &ext, &kryoptic(), &To::Token(&kryoptic()), Allow::default());
         assert_eq!(p.method().cloned(), Some(Method::RsaOaepAesKwp(OaepHash::Sha256)));
+        // When both sides are probed to support SHA-384 and SHA-512, SHA-384 is preferred first,
+        // then SHA-512, then SHA-256, then SHA-1.
+        let all = Side { oaep: OaepHash::ALL.to_vec(), ..kryoptic() };
+        let no_384 = Side { oaep: vec![OaepHash::Sha1, OaepHash::Sha256, OaepHash::Sha512], ..kryoptic() };
+        assert_eq!(
+            plan_of(&p256(), &ext, &all, &To::Token(&all), Allow::default()).method().cloned(),
+            Some(Method::RsaOaepAesKwp(OaepHash::Sha384))
+        );
+        assert_eq!(
+            plan_of(&p256(), &ext, &all, &To::Token(&no_384), Allow::default()).method().cloned(),
+            Some(Method::RsaOaepAesKwp(OaepHash::Sha512))
+        );
+        // For direct OAEP (no RFC 5649), a key longer than SHA-384's 158-byte RSA-2048 limit falls
+        // back to a mutually supported hash that fits it (SHA-256 up to 190 bytes).
+        let direct = |oaep: Vec<OaepHash>| Side { oaep, ..Side::pkcs11("p", "p", ["CKM_RSA_PKCS_OAEP".into()]) };
+        let mut secret = obj(ObjectClass::SecretKey, Some(KeyType::GenericSecret));
+        secret.value_len = Some(158);
+        assert_eq!(
+            plan_of(
+                &secret,
+                &ext,
+                &direct(OaepHash::ALL.to_vec()),
+                &To::Token(&direct(OaepHash::ALL.to_vec())),
+                Allow::default()
+            )
+            .method()
+            .cloned(),
+            Some(Method::RsaOaep(OaepHash::Sha384))
+        );
+        secret.value_len = Some(160);
+        assert_eq!(
+            plan_of(
+                &secret,
+                &ext,
+                &direct(OaepHash::ALL.to_vec()),
+                &To::Token(&direct(OaepHash::ALL.to_vec())),
+                Allow::default()
+            )
+            .method()
+            .cloned(),
+            Some(Method::RsaOaep(OaepHash::Sha256))
+        );
+        // When both sides only support SHA-512 (max 126 bytes on RSA-2048), a 128-byte secret
+        // cannot move by direct OAEP.
+        secret.value_len = Some(128);
+        let only_512 = direct(vec![OaepHash::Sha512]);
+        assert!(!plan_of(&secret, &ext, &only_512, &To::Token(&only_512), Allow::default()).is_ready());
     }
 
     /// Checks the order of a blocked plan's reasons. A reason that keeps the object on its token

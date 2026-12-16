@@ -1,6 +1,5 @@
 ---
 source: crates/profile/tests/answers.rs
-assertion_line: 161
 expression: "answers(&Set::embedded().unwrap())"
 ---
 # swtpm
@@ -1034,8 +1033,8 @@ expression: "answers(&Set::embedded().unwrap())"
   curve secp521r1: no — kmsp11/1.9+hsm: unknown, not the module's no: the probe could not decide it (cakeys: no binding for it; a template naming none is refused: CKR_TEMPLATE_INCOMPLETE); re-probe it on the device (docs/CAPROBE.md#provenance names the command)
   oaep OAEP: unknown — module profile kmsp11/1.9+hsm records no OAEP probe
 # kryoptic/1.5.5
-  wrap.oaep Some("[\"SHA-1\", \"SHA-256\"]")
-  decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-512\"]")
+  wrap.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-384\", \"SHA-512\"]")
+  decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-384\", \"SHA-512\"]")
   unwrap.refuse Some("[]")
   derive.sealed Some(true)
   derive.read-only Some(true)
@@ -1289,6 +1288,8 @@ expression: "answers(&Set::embedded().unwrap())"
   curve secp521r1: yes (kryoptic/1.5.5)
   oaep SHA-1: yes (kryoptic/1.5.5)
   oaep SHA-256: yes (kryoptic/1.5.5)
+  oaep SHA-384: yes (kryoptic/1.5.5)
+  oaep SHA-512: yes (kryoptic/1.5.5)
   commit cmac CKK_AES: unknown — module profile kryoptic/1.5.5 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile kryoptic/1.5.5 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile kryoptic/1.5.5 probed cmac at 16, 24, 32 bytes only
@@ -2345,7 +2346,7 @@ expression: "answers(&Set::embedded().unwrap())"
   curve secp256r1: yes (softhsm/2.7)
   curve secp384r1: yes (softhsm/2.7)
   curve secp521r1: yes (softhsm/2.7)
-  oaep SHA-1: yes (softhsm/2.7): SHA-256: wrapping fails: CKR_ARGUMENTS_BAD
+  oaep SHA-1: yes (softhsm/2.7): SHA-256: wrapping fails: CKR_ARGUMENTS_BAD; SHA-384: wrapping fails: CKR_ARGUMENTS_BAD; SHA-512: wrapping fails: CKR_ARGUMENTS_BAD
   commit cmac CKK_AES: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile softhsm/2.7 probed cmac at 16, 24, 32 bytes only
@@ -2644,7 +2645,7 @@ expression: "answers(&Set::embedded().unwrap())"
   oaep OAEP: unknown — module profile tpm2-pkcs11/1.10+amd-ftpm records no OAEP probe
 # tpm2-pkcs11/1.10+swtpm
   wrap.oaep None
-  decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-512\"]")
+  decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-384\", \"SHA-512\"]")
   unwrap.refuse None
   derive.sealed Some(false)
   derive.read-only Some(false)

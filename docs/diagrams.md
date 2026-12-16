@@ -98,7 +98,7 @@ flowchart TD
     D -- yes --> PE(["the host makes an ephemeral key and MACs the challenge<br/>with the ECDH secret; the token derives the secret with<br/>CKM_ECDH1_DERIVE into a non-extractable session key<br/>and MACs with CKM_SHA256_HMAC; the MACs are compared.<br/>A token that refuses this derives a readable secret,<br/>which the host compares with its own"])
     B -- pop-decrypt --> E{"CKK_RSA<br/>and CKA_DECRYPT = true?"}
     E -- no --> X
-    E -- yes --> PD(["the host encrypts a fresh secret with RSA-OAEP<br/>(SHA-1, then SHA-256, then SHA-512 when the token<br/>refuses the hash at init), or with RSA v1.5 padding<br/>when only CKM_RSA_PKCS is usable;<br/>the token decrypts it, and the plaintexts<br/>are compared in constant time"])
+    E -- yes --> PD(["the host encrypts a fresh secret with RSA-OAEP<br/>(SHA-1, then SHA-256, then SHA-384, then SHA-512 when the token<br/>refuses the hash at init), or with RSA v1.5 padding<br/>when only CKM_RSA_PKCS is usable;<br/>the token decrypts it, and the plaintexts<br/>are compared in constant time"])
     B -- token-asserted --> TA2(["no proof: only the token's report<br/>links the private key to the public key.<br/>A later change from any pop-* to this<br/>binding is refused (exit 14)"])
 ```
 

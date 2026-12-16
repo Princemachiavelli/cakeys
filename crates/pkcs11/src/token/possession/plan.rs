@@ -157,14 +157,15 @@ pub fn digest_info(h: pop::HashAlg) -> &'static [u8] {
 }
 
 /// The OAEP hashes that a decryption proof or an unwrap proof tries, in order. SHA-1 comes first,
-/// because it is the PKCS#11 baseline and the only hash that `SoftHSM` implements. SHA-256 and
-/// SHA-512 follow, for a key that is bound to one of them (Cloud KMS \[run\]). Each entry sets both
-/// the host's padding and the token's parameters. `CKA_ALLOWED_MECHANISMS` cannot say which hash a
-/// key needs, because it names `CKM_RSA_PKCS_OAEP` and never its hash.
-pub const OAEP: [pop::RsaPadding; 3] = [
+/// because it is the PKCS#11 baseline and the only hash that `SoftHSM` implements. SHA-256,
+/// SHA-384 and SHA-512 follow, for a key that is bound to one of them (Cloud KMS \[run\]). Each
+/// entry sets both the host's padding and the token's parameters. `CKA_ALLOWED_MECHANISMS` cannot
+/// say which hash a key needs, because it names `CKM_RSA_PKCS_OAEP` and never its hash.
+pub const OAEP: [pop::RsaPadding; 4] = [
     pop::RsaPadding::Oaep(cakeys_core::migrate::OaepHash::Sha1),
     pop::RsaPadding::Oaep(cakeys_core::migrate::OaepHash::Sha256),
-    pop::RsaPadding::OaepSha512,
+    pop::RsaPadding::Oaep(cakeys_core::migrate::OaepHash::Sha384),
+    pop::RsaPadding::Oaep(cakeys_core::migrate::OaepHash::Sha512),
 ];
 
 /// Returns the RSA-OAEP parameters with which a token runs the host's `padding`: the hash, MGF1
@@ -176,10 +177,6 @@ pub fn oaep_params(padding: pop::RsaPadding) -> Option<(PkcsOaepParams<'static>,
     match padding {
         pop::RsaPadding::Pkcs1v15 => None,
         pop::RsaPadding::Oaep(hash) => Some(oaep_of(hash)),
-        pop::RsaPadding::OaepSha512 => Some((
-            PkcsOaepParams::new(MechanismType::SHA512, PkcsMgfType::MGF1_SHA512, PkcsOaepSource::empty()),
-            "SHA-512",
-        )),
     }
 }
 
@@ -190,6 +187,8 @@ pub fn oaep_of(hash: cakeys_core::migrate::OaepHash) -> (PkcsOaepParams<'static>
     let (h, mgf, name) = match hash {
         cakeys_core::migrate::OaepHash::Sha1 => (MechanismType::SHA1, PkcsMgfType::MGF1_SHA1, "SHA-1"),
         cakeys_core::migrate::OaepHash::Sha256 => (MechanismType::SHA256, PkcsMgfType::MGF1_SHA256, "SHA-256"),
+        cakeys_core::migrate::OaepHash::Sha384 => (MechanismType::SHA384, PkcsMgfType::MGF1_SHA384, "SHA-384"),
+        cakeys_core::migrate::OaepHash::Sha512 => (MechanismType::SHA512, PkcsMgfType::MGF1_SHA512, "SHA-512"),
     };
     (PkcsOaepParams::new(h, mgf, PkcsOaepSource::empty()), name)
 }

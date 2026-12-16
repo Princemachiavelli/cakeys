@@ -3,34 +3,81 @@
 //! left.
 
 use super::{
-    Attribute, AttributeType, BTreeMap, BoundKey, Capability, Checked, Draft, Made, ObjectHandle, Result, Session,
-    Target, ckr, extras, moves, probe_bound, probe_curves, probe_key_wraps, probe_rsa, probe_secrets, probe_wrapping,
-    secrets,
+    Attribute, AttributeType, BTreeMap, BoundKey, Capability, Checked, CkaId, Draft, KmError, Made, ObjectHandle,
+    Result, Session, Target, ckr, extras, moves, probe_bound, probe_curves, probe_key_wraps, probe_rsa, probe_secrets,
+    probe_wrapping, secrets,
 };
 
+/// One probe object locator tracked by [`Scratch`] for cleanup and leftover checks: its label,
+/// and its run-scoped `CKA_ID` when its class carries `CKA_ID` (every class except `CKO_DATA`).
+pub(super) struct Tracked {
+    pub(super) label: String,
+    pub(super) id: Option<CkaId>,
+}
+
 /// The objects that the write probes make on their target: where the probes may write
-/// ([`Target`]), and what they made and under which labels, for the cleanup and the leftover
-/// check.
+/// ([`Target`]), a fresh per-run nonce for `CKA_ID` so concurrent runs do not collide and modules
+/// that refuse empty `CKA_ID`s are satisfied, and what the probes made for cleanup and the
+/// leftover check.
 pub(super) struct Scratch {
     pub(super) target: Target,
+    /// Fresh 12-byte random nonce for this run, combined with each object's sequence counter to
+    /// form a 16-byte `CKA_ID`.
+    pub(super) run_nonce: [u8; 12],
     pub(super) handles: Vec<ObjectHandle>,
-    pub(super) labels: Vec<String>,
+    pub(super) tracked: Vec<Tracked>,
     /// The last `cakeys-probe-NN` label handed out.
     pub(super) n: usize,
 }
 
 impl Scratch {
-    pub(super) fn label(&mut self) -> String {
+    /// Creates scratch state for a probe run with a fresh random `CKA_ID` nonce from the OS RNG.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Unavailable` when the OS random number generator fails.
+    pub(super) fn new(target: Target) -> Result<Scratch> {
+        let mut run_nonce = [0u8; 12];
+        getrandom::fill(&mut run_nonce)
+            .map_err(|e| KmError::Unavailable(format!("OS random number generator: {e}").into()))?;
+        Ok(Scratch { target, run_nonce, handles: Vec::new(), tracked: Vec::new(), n: 0 })
+    }
+
+    /// Returns the next `cakeys-probe-NN` label and a unique 16-byte `CKA_ID` (`run_nonce || NN`)
+    /// for a key or certificate created by this probe run.
+    pub(super) fn next_label_id(&mut self) -> (String, CkaId) {
+        self.n += 1;
+        let label = format!("cakeys-probe-{:02}", self.n);
+        let mut id = Vec::with_capacity(16);
+        id.extend_from_slice(&self.run_nonce);
+        id.extend_from_slice(&u32::try_from(self.n).unwrap_or(u32::MAX).to_be_bytes());
+        (label, CkaId::new(id))
+    }
+
+    /// Returns the next `cakeys-probe-NN` label without a `CKA_ID`, for object classes (`CKO_DATA`)
+    /// that do not define `CKA_ID` in PKCS#11.
+    pub(super) fn next_label_only(&mut self) -> String {
         self.n += 1;
         format!("cakeys-probe-{:02}", self.n)
     }
 
-    /// Track `handles`, made under `label`, for the cleanup and the leftover check.
-    pub(super) fn track(&mut self, handles: &[ObjectHandle], label: &str) {
+    /// Track `handles`, made under `label` (and optional `id`), for the cleanup and the leftover
+    /// check.
+    pub(super) fn track(&mut self, handles: &[ObjectHandle], label: &str, id: Option<&CkaId>) {
         self.handles.extend_from_slice(handles);
-        if !self.labels.iter().any(|l| l == label) {
-            self.labels.push(label.to_owned());
+        if !self.tracked.iter().any(|t| t.label == label && t.id.as_ref() == id) {
+            self.tracked.push(Tracked { label: label.to_owned(), id: id.cloned() });
         }
+    }
+
+    /// Returns the `C_FindObjects` filter attributes for a tracked probe entry: `CKA_LABEL` and,
+    /// when present, this run's `CKA_ID` so concurrent probe runs do not see each other's objects.
+    fn find_attrs(t: &Tracked) -> Vec<Attribute> {
+        let mut attrs = vec![Attribute::Label(t.label.as_bytes().to_vec())];
+        if let Some(id) = &t.id {
+            attrs.push(Attribute::Id(id.as_bytes().to_vec()));
+        }
+        attrs
     }
 
     pub(super) fn destroy_all(&self, session: &Session) {
@@ -41,13 +88,13 @@ impl Scratch {
     }
 
     /// Runs after a probe failed. The function destroys what the run made, first by handle and
-    /// then by finding anything that is still under the run's labels (a key pair whose lookup
-    /// failed is tracked only by its label). Nothing is measured, because a run that writes no
-    /// profile records no `delete` row.
+    /// then by finding anything that is still under the run's locators (a key pair whose lookup
+    /// failed is tracked only by its label and `CKA_ID`). Nothing is measured, because a run that
+    /// writes no profile records no `delete` row.
     pub(super) fn destroy_after_failure(&self, session: &Session) {
         self.destroy_all(session);
-        for l in &self.labels {
-            for h in session.find_objects(&[Attribute::Label(l.as_bytes().to_vec())]).unwrap_or_default() {
+        for t in &self.tracked {
+            for h in session.find_objects(&Self::find_attrs(t)).unwrap_or_default() {
                 let _ = session.destroy_object(h);
             }
         }
@@ -187,7 +234,7 @@ pub(super) fn destroy_all(made: &mut Made, profile: &mut Draft) {
         Ok((counts, left)) => (Ok(counts), Ok(left)),
         Err(e) => (Err(e.clone()), Err(e)),
     };
-    match delete_rows(!made.scratch.labels.is_empty(), before, after_counts) {
+    match delete_rows(!made.scratch.tracked.is_empty(), before, after_counts) {
         Ok(rows) => {
             // The host counted what is left after `C_DestroyObject`, so the row is the host's
             // finding whether it is yes or no.
@@ -250,21 +297,55 @@ pub(super) fn delete_rows(
 pub(super) fn count_by_class(made: &Made) -> std::result::Result<(BTreeMap<String, usize>, Vec<String>), String> {
     let mut by_class = BTreeMap::<String, usize>::new();
     let mut left = Vec::new();
-    for label in &made.scratch.labels {
+    for t in &made.scratch.tracked {
         let found = made
             .session
-            .find_objects(&[Attribute::Label(label.as_bytes().to_vec())])
-            .map_err(|e| format!("finding {label}: C_FindObjects: {}", ckr(&e)))?;
+            .find_objects(&Scratch::find_attrs(t))
+            .map_err(|e| format!("finding {}: C_FindObjects: {}", t.label, ckr(&e)))?;
         if !found.is_empty() {
-            left.push(label.clone());
+            left.push(t.label.clone());
         }
         for h in found {
             match made.session.get_attributes(h, &[AttributeType::Class]).as_deref() {
                 Ok([Attribute::Class(c)]) => *by_class.entry(c.to_string()).or_default() += 1,
-                Ok(_) => return Err(format!("an object under {label} reports no CKA_CLASS")),
-                Err(e) => return Err(format!("reading the class of {label}: C_GetAttributeValue: {}", ckr(e))),
+                Ok(_) => return Err(format!("an object under {} reports no CKA_CLASS", t.label)),
+                Err(e) => return Err(format!("reading the class of {}: C_GetAttributeValue: {}", t.label, ckr(e))),
             }
         }
     }
     Ok((by_class, left))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each probe run generates a fresh non-empty `CKA_ID` nonce, and each object in the run gets
+    /// a distinct 16-byte `CKA_ID` so concurrent probe runs do not collide and modules that reject
+    /// empty `CKA_ID`s are satisfied.
+    #[test]
+    fn scratch_generates_distinct_non_empty_cka_ids_per_run_and_object() {
+        let mut first_run = Scratch::new(Target::Labels).unwrap();
+        let mut second_run = Scratch::new(Target::Labels).unwrap();
+        let (first_label, first_id) = first_run.next_label_id();
+        let (next_label, next_id) = first_run.next_label_id();
+        let (other_label, other_id) = second_run.next_label_id();
+        assert_eq!(
+            (first_label.as_str(), next_label.as_str(), other_label.as_str()),
+            ("cakeys-probe-01", "cakeys-probe-02", "cakeys-probe-01")
+        );
+        assert_eq!((first_id.as_bytes().len(), next_id.as_bytes().len(), other_id.as_bytes().len()), (16, 16, 16));
+        assert_ne!(first_id, next_id, "objects within a run get distinct CKA_IDs");
+        assert_ne!(first_id, other_id, "concurrent runs get distinct CKA_IDs for the same label");
+        assert_eq!(&first_id.as_bytes()[..12], &next_id.as_bytes()[..12], "objects in one run share the run nonce");
+        assert_ne!(&first_id.as_bytes()[..12], &other_id.as_bytes()[..12], "different runs get different nonces");
+
+        let with_id = Scratch::find_attrs(&Tracked { label: first_label.clone(), id: Some(first_id.clone()) });
+        assert_eq!(
+            with_id,
+            [Attribute::Label(first_label.as_bytes().to_vec()), Attribute::Id(first_id.as_bytes().to_vec())]
+        );
+        let without_id = Scratch::find_attrs(&Tracked { label: first_label.clone(), id: None });
+        assert_eq!(without_id, [Attribute::Label(first_label.as_bytes().to_vec())]);
+    }
 }

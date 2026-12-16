@@ -94,6 +94,7 @@ mechanisms = ["CKM_AES_KEY_GEN"]
 "generate.CKK_RSA.4096" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_VALUE_INVALID", evidence = "modulusBits = 4096: CKR_ATTRIBUTE_VALUE_INVALID" }
 "decrypt.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "decrypt.rsa-oaep.SHA-256" = { answer = "yes", by = "host" }
+"decrypt.rsa-oaep.SHA-384" = { answer = "yes", by = "host" }
 "decrypt.rsa-oaep.SHA-512" = { answer = "yes", by = "host" }
 "derive.ecdh.read-only" = { answer = "no", by = "module", rv = "CKR_SESSION_READ_ONLY", evidence = "secp256r1: in a read-only session: CKR_SESSION_READ_ONLY" }
 "move.export" = { answer = "no" }

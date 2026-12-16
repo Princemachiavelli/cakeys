@@ -200,7 +200,7 @@ fn export_plans_follow_each_sides_capabilities() {
     assert_eq!(v["capabilities"]["to"], "token");
     if named("kryoptic-der").is_some() {
         let (c, v) = plan(kry, &["movable-k", "--to", "kryoptic-der"]);
-        assert_eq!((c, first(&v).0), (23, some("rsa-oaep-sha256+aes-kwp")), "{v}");
+        assert_eq!((c, first(&v).0), (23, some("rsa-oaep-sha384+aes-kwp")), "{v}");
     }
     let (c, v) = plan(soft, &["fixed", "--to", "kryoptic"]);
     assert_eq!((c, first(&v).0), (15, None), "{v}");

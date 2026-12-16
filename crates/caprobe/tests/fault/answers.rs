@@ -616,8 +616,9 @@ fn kryoptics_montgomery_and_kem_rows_are_its_answers() {
 }
 
 /// A module that expects a zeroed `pIv` and fills it with its own IV (p11-fault's `module_iv`
-/// in front of kryoptic) refuses the GCM wrap probe's patterned IV. The probe tries again with
-/// zeros, unwraps with the IV that the module wrote, and notes that the IV is the module's.
+/// in front of kryoptic) refuses the GCM probes' patterned IV. Both the wrap/unwrap probe and the
+/// encrypt/decrypt probe try again with zeros, decrypt/unwrap with the IV that the module wrote,
+/// verify encrypt/decrypt against the host, and note that the IV is the module's.
 #[test]
 fn a_module_that_fills_a_zeroed_gcm_iv_is_noted_so() {
     let Some((w, module)) = kryoptic("fault-probe-module-iv") else { return };
@@ -625,12 +626,31 @@ fn a_module_that_fills_a_zeroed_gcm_iv_is_noted_so() {
     answers(
         &w,
         env,
-        &[(
-            "the module makes the GCM IV",
-            rule("fn = \"C_WrapKey\"\nmechanism = \"CKM_AES_GCM\"\nmodule_iv = true"),
-            &["the module writes its own IV into a zeroed pIv (another: CKR_MECHANISM_PARAM_INVALID"],
-            &["the module takes the caller's IV"],
-            "",
-        )],
+        &[
+            (
+                "the module makes the GCM wrap IV",
+                rule("fn = \"C_WrapKey\"\nmechanism = \"CKM_AES_GCM\"\nmodule_iv = true"),
+                &[
+                    "\"wrap.CKM_AES_GCM\" = \"round trip, the keys not compared (no CKM_AES_ECB check value); \
+                     the module writes its own IV into a zeroed pIv (another: CKR_MECHANISM_PARAM_INVALID)\"",
+                    "\"crypt.CKM_AES_GCM\" = \"the module takes the caller's IV\"",
+                ],
+                &[
+                    "\"wrap.CKM_AES_GCM\" = \"round trip, the keys not compared (no CKM_AES_ECB check value); the module takes the caller's IV\"",
+                ],
+                "",
+            ),
+            (
+                "the module makes the GCM encrypt IV",
+                rule("fn = \"C_EncryptInit\"\nmechanism = \"CKM_AES_GCM\"\nmodule_iv = true"),
+                &[
+                    "\"crypt.CKM_AES_GCM.CKK_AES.32\" = { answer = \"yes\", by = \"host\" }",
+                    "\"crypt.CKM_AES_GCM\" = \"the module writes its own IV into a zeroed pIv (another: CKR_MECHANISM_PARAM_INVALID)\"",
+                    "\"wrap.CKM_AES_GCM\" = \"round trip, the keys not compared (no CKM_AES_ECB check value); the module takes the caller's IV\"",
+                ],
+                &["\"crypt.CKM_AES_GCM\" = \"the module takes the caller's IV\""],
+                "",
+            ),
+        ],
     );
 }

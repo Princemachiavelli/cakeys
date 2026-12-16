@@ -26,6 +26,7 @@ note: probe: no CKM_RSA_X_509 probe on RSA-2048: unsupported: an RSA key in this
 note: probe: no CKM_RSA_PKCS decrypt probe on RSA-2048: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no decrypt.rsa-oaep.SHA-1 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no decrypt.rsa-oaep.SHA-256 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
+note: probe: no decrypt.rsa-oaep.SHA-384 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no decrypt.rsa-oaep.SHA-512 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no proofs on RSA-3072: the host computes with no RSA key of that size
 note: probe: no proofs on RSA-4096: the host computes with no RSA key of that size
@@ -40,6 +41,7 @@ note: probe: no CKM_RSA_X_509 probe on RSA-2048: unsupported: an RSA key in this
 note: probe: no CKM_RSA_PKCS decrypt probe on RSA-2048: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no decrypt.rsa-oaep.SHA-1 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no decrypt.rsa-oaep.SHA-256 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
+note: probe: no decrypt.rsa-oaep.SHA-384 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no decrypt.rsa-oaep.SHA-512 row: unsupported: RSA encryption to this SPKI: unknown/unsupported algorithm OID: 1.2.840.10045.2.1
 note: probe: no proofs on RSA-3072: the host computes with no RSA key of that size
 note: probe: no proofs on RSA-4096: the host computes with no RSA key of that size
