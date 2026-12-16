@@ -503,11 +503,7 @@ fn all_yes_verified(p: &Profile) -> Result<(), String> {
         .filter(|(_, r)| r.answer.yes() && r.by == Some(By::Unverified))
         .map(|(c, _)| c.to_string())
         .collect();
-    if unverified.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("unverified yes rows: {}", unverified.join(", ")))
-    }
+    if unverified.is_empty() { Ok(()) } else { Err(format!("unverified yes rows: {}", unverified.join(", "))) }
 }
 
 /// The properties every software profile keeps.
@@ -531,8 +527,10 @@ const EVERY: &[(&str, &str, Check, Flip)] = &[
             let caps = t.get_mut("capabilities").and_then(toml::Value::as_table_mut).unwrap();
             let (_, row) = caps
                 .iter_mut()
-                .find(|(_, v)| v.get("by").and_then(toml::Value::as_str) == Some("host")
-                    && v.get("answer").and_then(toml::Value::as_str) == Some("yes"))
+                .find(|(_, v)| {
+                    v.get("by").and_then(toml::Value::as_str) == Some("host")
+                        && v.get("answer").and_then(toml::Value::as_str) == Some("yes")
+                })
                 .expect("a host-verified yes row");
             row.as_table_mut().unwrap().insert("by".into(), toml::Value::String("unverified".into()));
         },

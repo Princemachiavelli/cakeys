@@ -178,9 +178,9 @@ impl Token {
                     (other, _) => other.map(|d| note(d, None)).map_err(refused),
                 }
             }
-            (KeyType::RSA | KeyType::EC | KeyType::EC_EDWARDS, _, _) => {
-                Err(KmError::Validation(format!("asymmetric key {} is missing its public template", object.cfg()).into()))
-            }
+            (KeyType::RSA | KeyType::EC | KeyType::EC_EDWARDS, _, _) => Err(KmError::Validation(
+                format!("asymmetric key {} is missing its public template", object.cfg()).into(),
+            )),
             // A secret key is generated with the mechanism that its key type names.
             _ => {
                 let mech = object.key_type().map_or(Mechanism::GenericSecretKeyGen, secret_key_gen);

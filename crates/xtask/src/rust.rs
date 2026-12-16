@@ -328,10 +328,7 @@ fn flatten(tokens: TokenStream, out: &mut Vec<Leaf>) {
             }
             TokenTree::Group(g) if g.delimiter() == Delimiter::Bracket && doc_comment(&g).is_some() => {
                 // A doc comment is a comment, not code: pop only its `#` (or `#` `!`) prefix.
-                if out.last().is_some_and(|l| l.is("!"))
-                    && out.len() >= 2
-                    && out[out.len() - 2].is("#")
-                {
+                if out.last().is_some_and(|l| l.is("!")) && out.len() >= 2 && out[out.len() - 2].is("#") {
                     out.pop();
                     out.pop();
                 } else if out.last().is_some_and(|l| l.is("#")) {

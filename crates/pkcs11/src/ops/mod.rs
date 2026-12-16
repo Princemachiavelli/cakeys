@@ -61,10 +61,8 @@ fn commits(t: &Target, tok: &Token, mode: Mode) -> Result<Vec<Commit>> {
     let usable: Vec<Commit> =
         wanted.iter().copied().filter(|c| hal::commit_mechanisms(*c).iter().all(|m| tok.has(*m))).collect();
     if usable.is_empty() {
-        let mechs: Vec<String> = wanted
-            .iter()
-            .flat_map(|c| hal::commit_mechanisms(*c).iter().map(ToString::to_string))
-            .collect();
+        let mechs: Vec<String> =
+            wanted.iter().flat_map(|c| hal::commit_mechanisms(*c).iter().map(ToString::to_string)).collect();
         return Err(tok.unsupported_for(
             Topic::Mechanism,
             format!("token '{}' implements none of {} needed for mode '{mode}' of {}", tok.name, mechs.join(", "), t),

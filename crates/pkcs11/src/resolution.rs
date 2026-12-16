@@ -427,9 +427,8 @@ fn choose<'a>(
     token: Option<&TokenInfo>,
 ) -> Option<(&'a Profile, Vec<&'a Profile>, bool)> {
     let fit = |p: &Profile| Fit::of(p, module, token);
-    let named_hardware = |p: &Profile| {
-        p.profile.rsplit_once('+').is_some_and(|(_, hw)| layers.iter().any(|l| l.profile == hw))
-    };
+    let named_hardware =
+        |p: &Profile| p.profile.rsplit_once('+').is_some_and(|(_, hw)| layers.iter().any(|l| l.profile == hw));
     match candidates {
         [] => None,
         [p] => Some((*p, vec![*p], false)),

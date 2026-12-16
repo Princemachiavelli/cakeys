@@ -440,13 +440,7 @@ enum HostBlob {
 /// RSA-OAEP and `hash`, and the token must unwrap the blob with `mech` and `unwraps` to that key (a
 /// module that used another hash than the one asked for passed its own round trip). The function
 /// destroys the unwrapped session key afterwards.
-fn host_blob(
-    made: &Made,
-    mech: &Mechanism,
-    public: ObjectHandle,
-    unwraps: ObjectHandle,
-    hash: OaepHash,
-) -> HostBlob {
+fn host_blob(made: &Made, mech: &Mechanism, public: ObjectHandle, unwraps: ObjectHandle, hash: OaepHash) -> HostBlob {
     let value = moves::AES_KEYS[2];
     let spki = match made.tok.material_spki(public) {
         Ok(Some(spki)) => spki,

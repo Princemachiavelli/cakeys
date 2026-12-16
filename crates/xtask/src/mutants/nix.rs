@@ -361,8 +361,7 @@ fn evaluate(src: &Path, eval: &Path, args: &Args) -> Result<Outcome, Unreadable>
         let line = err.lines().rev().find(|l| l.trim_start().starts_with("error:")).unwrap_or("evaluation failed");
         return Ok(Outcome::Caught(short(line, 200)));
     }
-    let failed: Vec<String> =
-        serde_json::from_slice(&stdout).map_err(|e| bad(format!("the tests' output: {e}")))?;
+    let failed: Vec<String> = serde_json::from_slice(&stdout).map_err(|e| bad(format!("the tests' output: {e}")))?;
     Ok(if failed.is_empty() { Outcome::Missed } else { Outcome::Caught(short(&failed.join("; "), 200)) })
 }
 
@@ -486,11 +485,7 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
     if args.write {
         let max = b.max.min(verdict.entries);
         rewrite(&baseline_path, &verdict.stale, max)?;
-        eprintln!(
-            "nix-mutants: {} rewritten: {} removed, max = {max}",
-            baseline_path.display(),
-            verdict.stale.len(),
-        );
+        eprintln!("nix-mutants: {} rewritten: {} removed, max = {max}", baseline_path.display(), verdict.stale.len());
         b = load_baseline(&baseline_path)?;
         verdict = judge(&b, &mutated, &all, &outcomes);
     }

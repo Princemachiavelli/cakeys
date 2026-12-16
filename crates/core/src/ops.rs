@@ -30,11 +30,8 @@ pub fn scheme_locked(t: &Target, lock: &Lock, s: Scheme, r: &Resolved) -> Result
             .realisation(t.spec_name, t.token_name)
             .and_then(|r| r.attestation.as_ref())
             .is_some_and(|a| Some(a.kind.as_str()) == s.attestation_kind());
-        let got = r
-            .attestation
-            .as_ref()
-            .filter(|a| Some(a.kind.as_str()) == s.attestation_kind())
-            .map(|a| a.id.to_string());
+        let got =
+            r.attestation.as_ref().filter(|a| Some(a.kind.as_str()) == s.attestation_kind()).map(|a| a.id.to_string());
         (locked, got)
     } else {
         (

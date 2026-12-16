@@ -286,7 +286,8 @@ fn a_test_of_four_words() {}
 
     #[test]
     fn a_test_name_of_four_words_in_the_docs_is_a_fn() {
-        let got = misses("", "`a_test_of_four_words`, `macro_made_four_words`, `no_test_of_four_words`, `some_field`.\n");
+        let got =
+            misses("", "`a_test_of_four_words`, `macro_made_four_words`, `no_test_of_four_words`, `some_field`.\n");
         assert_eq!(got, ["docs/A.md:3: `no_test_of_four_words` is no fn in crates/ or fuzz/"]);
     }
 

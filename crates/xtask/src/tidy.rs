@@ -72,8 +72,7 @@ static EXIT_TABLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:1\d|2[0-
 /// A comparison of a value with 22, the exit code that says the lock was written. A script that
 /// accepts that code reads it from the `--help` table of the build it runs, because a copy of the
 /// code in the script does not follow the build.
-static LOCK_WRITTEN_COMPARED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?:=|-eq|-ne)\s*["']?22\b"#).unwrap());
+static LOCK_WRITTEN_COMPARED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?:=|-eq|-ne)\s*["']?22\b"#).unwrap());
 
 /// The workspace's sources under crates/ (this crate's left out), each parsed once.
 struct Tree<'a> {

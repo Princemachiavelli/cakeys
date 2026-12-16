@@ -336,9 +336,7 @@ impl Run<'_> {
         let found = files::check(&self.opener.cfg, reference, Some(spec), Some(token), &self.lock, notes)?;
         if format.value_of().is_some() {
             let value = found.value.as_deref().ok_or_else(|| {
-                KmError::Unsupported(
-                    format!("--format {}: file token object has no value bytes", format.name()).into(),
-                )
+                KmError::Unsupported(format!("--format {}: file token object has no value bytes", format.name()).into())
             })?;
             return print_value(format, value);
         }

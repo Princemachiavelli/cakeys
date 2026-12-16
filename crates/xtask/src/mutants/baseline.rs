@@ -485,8 +485,7 @@ pub(crate) fn run(root: &Path, args: &Args) -> Result<Findings, Unreadable> {
     let keys_of = |names: &[&String]| -> BTreeSet<(String, String)> { names.iter().map(|n| key[*n].clone()).collect() };
     let missed = named(Status::Missed);
     let survivors = keys_of(&missed);
-    let earlier_keys: BTreeSet<(String, String)> =
-        run.earlier.iter().filter_map(|n| key.get(n).cloned()).collect();
+    let earlier_keys: BTreeSet<(String, String)> = run.earlier.iter().filter_map(|n| key.get(n).cloned()).collect();
     let caught: BTreeSet<_> = keys_of(&named(Status::Caught))
         .union(&keys_of(&named(Status::Unviable)))
         .cloned()
@@ -832,8 +831,7 @@ mod tests {
         c.baseline(&[SAME_TRUE, SAME_EQ], Some(5));
         let r = c.report(&[("same=true", "MissedMutant"), ("same==", "CaughtMutant")]);
         assert!(c.gate(Mode::Sweep, &[&r], &["--write"]).unwrap());
-        let want: toml::Table =
-            toml::from_str(&format!("max = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n")).unwrap();
+        let want: toml::Table = toml::from_str(&format!("max = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n")).unwrap();
         assert_eq!(c.read_baseline(), want);
     }
 
@@ -843,10 +841,9 @@ mod tests {
         c.baseline(&[SAME_TRUE, SAME_EQ], Some(1));
         let r = c.report(&[("same=true", "MissedMutant"), ("same==", "MissedMutant"), ("small==1", "MissedMutant")]);
         assert!(!c.gate(Mode::Sweep, &[&r], &["--write"]).unwrap());
-        let want: toml::Table = toml::from_str(&format!(
-            "max = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n\"{SAME_EQ}\" = \"why\"\n"
-        ))
-        .unwrap();
+        let want: toml::Table =
+            toml::from_str(&format!("max = 1\n[\"{FILE}\"]\n\"{SAME_TRUE}\" = \"why\"\n\"{SAME_EQ}\" = \"why\"\n"))
+                .unwrap();
         assert_eq!(c.read_baseline(), want);
     }
 
