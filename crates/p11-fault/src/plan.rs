@@ -122,9 +122,9 @@ pub(crate) enum Action {
     /// transcoding, so the blob round-trips through the module but is not the blob that the
     /// module made.
     Transcode,
-    /// For a `C_WrapKey` with `CKM_AES_GCM`: the module makes the IV, as some HSMs do. It refuses
-    /// an IV that is not zeros with `CKR_MECHANISM_PARAM_INVALID`, wraps under an IV of its own,
-    /// and writes that IV into the caller's `pIv`.
+    /// For `C_WrapKey` or `C_EncryptInit` with `CKM_AES_GCM`: the module makes the IV, as some
+    /// HSMs do. It refuses an IV that is not zeros with `CKR_MECHANISM_PARAM_INVALID`, uses an IV
+    /// of its own, and writes that IV into the caller's `pIv`.
     ModuleIv,
     /// For `C_GetMechanismList`: these mechanisms are not listed.
     HideMechanisms(Vec<CK_MECHANISM_TYPE>),
@@ -587,7 +587,7 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
         action.give(Action::AddLabel(label.into_bytes()))?;
     }
     if let Some(label) = r.use_label {
-        only(&hooked(&[Hook::substitute_key, Hook::wrap_key, Hook::unwrap_key]), "use_label")?;
+        only(&hooked(&[Hook::substitute_key, Hook::encrypt_init, Hook::wrap_key, Hook::unwrap_key]), "use_label")?;
         action.give(Action::UseLabel(label.into_bytes()))?;
     }
     if let Some(label) = r.wrap_label {
@@ -604,7 +604,7 @@ fn rule(mut r: RuleText) -> Result<Rule, String> {
         action.give(Action::ReplaceLabel { of: of.into_bytes(), by: by.into_bytes() })?;
     }
     if r.module_iv {
-        only(&[Fn::C_WrapKey], "module_iv")?;
+        only(&[Fn::C_WrapKey, Fn::C_EncryptInit], "module_iv")?;
         action.give(Action::ModuleIv)?;
     }
     let narrowed = [r.call, r.nth, r.from, r.from_seq, mechanism, class, key_type].iter().any(Option::is_some);

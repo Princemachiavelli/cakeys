@@ -105,8 +105,11 @@ firmware = "2.7"
 "generate.CKK_RSA.4096" = { answer = "yes", by = "host" }
 "wrap.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "wrap.rsa-oaep.SHA-256" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "wrapping fails: CKR_ARGUMENTS_BAD" }
+"wrap.rsa-oaep.SHA-384" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "wrapping fails: CKR_ARGUMENTS_BAD" }
+"wrap.rsa-oaep.SHA-512" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "wrapping fails: CKR_ARGUMENTS_BAD" }
 "decrypt.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "decrypt.rsa-oaep.SHA-256" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "CKR_ARGUMENTS_BAD" }
+"decrypt.rsa-oaep.SHA-384" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "CKR_ARGUMENTS_BAD" }
 "decrypt.rsa-oaep.SHA-512" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "CKR_ARGUMENTS_BAD" }
 "unwrap.template.CKA_VALUE_LEN" = { answer = "no", by = "module", rv = "CKR_ATTRIBUTE_READ_ONLY", evidence = "CKR_ATTRIBUTE_READ_ONLY in an unwrap template" }
 "derive.ecdh.sealed" = { answer = "yes", by = "host" }
@@ -356,8 +359,9 @@ interface = "Cryptoki 3.2"
 
 [notes]
 CKM_ECDSA_SHA224 = "not listed; works"
-CKM_RSA_PKCS_OAEP = "RSA-2048 decrypt SHA-256: CKR_ARGUMENTS_BAD; RSA-2048 decrypt SHA-512: CKR_ARGUMENTS_BAD"
+CKM_RSA_PKCS_OAEP = "RSA-2048 decrypt SHA-256: CKR_ARGUMENTS_BAD; RSA-2048 decrypt SHA-384: CKR_ARGUMENTS_BAD; RSA-2048 decrypt SHA-512: CKR_ARGUMENTS_BAD"
 CKM_SHA224_RSA_PKCS = "not listed; works"
+"crypt.CKM_AES_GCM" = "the module takes the caller's IV"
 cryptoki = "the module reports Cryptoki 3.2"
 
 [manual.secret-unwraps]

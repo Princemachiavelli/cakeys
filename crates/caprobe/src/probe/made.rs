@@ -235,9 +235,17 @@ impl Made<'_> {
             Target::Slot(id) => Some(Attribute::Id(id.as_bytes().to_vec())),
         };
         let Some(id) = locator else {
-            let label = self.scratch.label();
+            let (label, run_id) = self.scratch.next_label_id();
             let tag = |t: &[Attribute]| {
-                [&[Attribute::Token(true), Attribute::Label(label.as_bytes().to_vec())][..], t].concat()
+                [
+                    &[
+                        Attribute::Token(true),
+                        Attribute::Label(label.as_bytes().to_vec()),
+                        Attribute::Id(run_id.as_bytes().to_vec()),
+                    ][..],
+                    t,
+                ]
+                .concat()
             };
             let mut made = session.generate_key_pair(mech, &tag(public), &tag(private));
             // A template refusal may be caused by one of the probe's own policy defaults and not
@@ -263,7 +271,7 @@ impl Made<'_> {
                 }
             }
             if let Ok((public, private)) = made {
-                self.scratch.track(&[private, public], &label);
+                self.scratch.track(&[private, public], &label, Some(&run_id));
             }
             return Ok(made);
         };
@@ -306,10 +314,10 @@ impl Made<'_> {
             Ok(o) => o,
             Err(e) => return Ok(Created::Undecided(e)),
         };
-        let (loc, label) = match &self.scratch.target {
+        let (loc, tracked) = match &self.scratch.target {
             Target::Labels => {
-                let label = self.scratch.label();
-                (Locator::Label(label.clone()), Some(label))
+                let (label, id) = self.scratch.next_label_id();
+                (Locator::Both { label: label.clone(), id: id.clone() }, Some((label, id)))
             }
             Target::Slot(id) => (Locator::Id(id.clone()), None),
         };
@@ -319,15 +327,15 @@ impl Made<'_> {
             Err(e) if e.rv().is_none() => return Ok(Created::Undecided(e)),
             Err(e) => return Ok(Created::Refused(e)),
         };
-        // The module made the object, so its label is tracked for the cleanup and the leftover
+        // The module made the object, so its locator is tracked for the cleanup and the leftover
         // check from here on, whatever the lookups below find.
-        if let Some(label) = &label {
-            self.scratch.track(&[], label);
+        if let Some((label, id)) = &tracked {
+            self.scratch.track(&[], label, Some(id));
         }
         let one = |class| self.tok.find(class, &loc).map(|found| found.first().copied());
         let (public, private) = (one(ObjectClass::PUBLIC_KEY)?, one(ObjectClass::PRIVATE_KEY)?);
-        if let Some(label) = &label {
-            self.scratch.track(&[public, private].into_iter().flatten().collect::<Vec<_>>(), label);
+        if let Some((label, id)) = &tracked {
+            self.scratch.track(&[public, private].into_iter().flatten().collect::<Vec<_>>(), label, Some(id));
         }
         Ok(match (public, private) {
             (Some(public), Some(private)) => Created::Made(public, private, note),
@@ -336,11 +344,11 @@ impl Made<'_> {
     }
 
     /// Like [`Self::create`], for a secret key. The function generates `object` under a new probe
-    /// label through the verbs' own create operation, and returns the key that it finds under
-    /// that label. The inner error is the module's refusal when it carries a `CKR_*` value
-    /// ([`KmError::rv`]). An inner error without one means that the probe could not ask (a
-    /// provider's refusal, or a cryptoki without the HMAC key types), which says nothing about
-    /// the module. The outer error is a failed SO login, which stops the probe.
+    /// label and run-scoped `CKA_ID` through the verbs' own create operation, and returns the key
+    /// that it finds under that locator. The inner error is the module's refusal when it carries a
+    /// `CKR_*` value ([`KmError::rv`]). An inner error without one means that the probe could not
+    /// ask (a provider's refusal, or a cryptoki without the HMAC key types), which says nothing
+    /// about the module. The outer error is a failed SO login, which stops the probe.
     pub(super) fn create_secret(
         &mut self,
         object: &ObjectCfg,
@@ -350,20 +358,20 @@ impl Made<'_> {
             Ok(o) => o,
             Err(e) => return Ok(Err(e)),
         };
-        let label = self.scratch.label();
-        let loc = Locator::Label(label.clone());
+        let (label, id) = self.scratch.next_label_id();
+        let loc = Locator::Both { label: label.clone(), id: id.clone() };
         match self.tok.create(object, spec, &loc, None) {
             Ok(_) => {}
             Err(e) if so_login(&e) => return Err(e),
             Err(e) => return Ok(Err(e)),
         }
-        // The module made the key, so its label is tracked for the cleanup from here on, whatever
-        // the lookup finds.
-        self.scratch.track(&[], &label);
+        // The module made the key, so its locator is tracked for the cleanup from here on,
+        // whatever the lookup finds.
+        self.scratch.track(&[], &label, Some(&id));
         let found = self.tok.find(ObjectClass::SECRET_KEY, &loc)?;
         Ok(match found.first().copied() {
             Some(h) => {
-                self.scratch.track(&[h], &label);
+                self.scratch.track(&[h], &label, Some(&id));
                 Ok(h)
             }
             None => Err(KmError::NotFound("the key it reported made is not under its locator".into())),

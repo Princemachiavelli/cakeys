@@ -1702,14 +1702,14 @@ fn exports_to_a_token_need_only_the_lock() {
     ");
 }
 
-/// Checks the sealed path with OAEP SHA-256, which `SoftHSM` cannot do. The move runs between two
+/// Checks the sealed path with OAEP SHA-384, which `SoftHSM` cannot do. The move runs between two
 /// kryoptic tokens, and this test initialises the second token in its own slot. Both tokens are
 /// reached through one kryoptic configuration that names both slots, and every run here uses that
 /// configuration.
 #[test]
-fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
-    let Some(mut e) = env("oaep-sha256") else { return };
-    let Some([kry]) = e.needs("oaep-sha256", ["kryoptic"]) else { return };
+fn sealed_moves_wrap_with_oaep_sha384_between_kryoptic_tokens() {
+    let Some(mut e) = env("oaep-sha384") else { return };
+    let Some([kry]) = e.needs("oaep-sha384", ["kryoptic"]) else { return };
     let module = kry.module.clone();
     // Write slot 2 before slot 1, because the suites append to the last table, which must stay the
     // first token's table.
@@ -1767,7 +1767,7 @@ fn sealed_moves_wrap_with_oaep_sha256_between_kryoptic_tokens() {
     let plan: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     // The dry run's exit code is its plan's exit code.
     assert_eq!((code(&o), plan["plans"][0]["ready"].as_bool()), (23, Some(true)), "{plan}");
-    assert_eq!(plan["plans"][0]["method"].as_str(), Some("rsa-oaep-sha256+aes-kwp"), "{plan}");
+    assert_eq!(plan["plans"][0]["method"].as_str(), Some("rsa-oaep-sha384+aes-kwp"), "{plan}");
     let o = e.run(kry, &args);
     assert_eq!(code(&o), 22, "{}", stderr(&o));
     assert_eq!(code(&e.cakeys(two, &["check", "--spec", "k-two", "--token", "kryoptic2"])), 0);

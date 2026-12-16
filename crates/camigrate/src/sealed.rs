@@ -765,7 +765,7 @@ fn rsa_aes_key_wrap(tok: &Token) -> bool {
 
 /// The smallest size of an RSA transport key, in bits. A key that the transport key protects is
 /// only as safe as the transport key, and the planner's limit for direct OAEP
-/// (`plan::OAEP_DIRECT_MAX`) assumes at least this size.
+/// (`OaepHash::direct_max_2048`) assumes at least this size.
 const TRANSPORT_MIN_BITS: u64 = 2048;
 
 /// Refuses a transport key smaller than [`TRANSPORT_MIN_BITS`].

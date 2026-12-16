@@ -10,11 +10,11 @@ use std::collections::BTreeMap;
 
 /// The OAEP hashes that the wrap probe tries. They are the `wrap.rsa-oaep.*` rows that this
 /// version of cakeys reads.
-pub(crate) const WRAP_OAEP: [&str; 2] = ["SHA-1", "SHA-256"];
+pub(crate) const WRAP_OAEP: [&str; 4] = ["SHA-1", "SHA-256", "SHA-384", "SHA-512"];
 
 /// The OAEP hashes that the decryption probe tries. They are the `decrypt.rsa-oaep.*` rows that
 /// this version of cakeys reads.
-pub const DECRYPT_OAEP: [&str; 3] = ["SHA-1", "SHA-256", "SHA-512"];
+pub const DECRYPT_OAEP: [&str; 4] = ["SHA-1", "SHA-256", "SHA-384", "SHA-512"];
 
 /// The attributes that the unwrap probe puts in a template. They are the `unwrap.template.*` rows
 /// that this version of cakeys reads.

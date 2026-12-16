@@ -16,7 +16,7 @@
 mod sealed;
 
 use super::{Checked, Created, Draft, Made, Target, ckr, evidence, read_value, refused, so_login, spec, worst};
-use cakeys_core::config::{Binding, Locator, Object, ObjectCfg};
+use cakeys_core::config::{Binding, CkaId, Locator, Object, ObjectCfg};
 use cakeys_core::plaintext::{private_from_pkcs8, spki_of_pkcs8};
 use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
 use cakeys_core::{Check, KmError, Reason, Result, id};
@@ -224,7 +224,7 @@ fn host_transport(made: &mut Made) -> Option<Transport> {
         let o = Object::parse(&object)?;
         let spki = spki_of_pkcs8(TRANSPORT_KEY)?;
         let parts = private_from_pkcs8(TRANSPORT_KEY, Kt::Rsa, None)?;
-        let (loc, label) = made.locator();
+        let (loc, label) = made.locator(true);
         let usage = spec(&["CKA_DECRYPT", "CKA_UNWRAP"], &["CKA_ENCRYPT", "CKA_WRAP"]);
         let declared = Declared { object: o, spec: &usage, locator: &loc };
         let mut t = vec![Attribute::Token(true), Attribute::Encrypt(true), Attribute::Wrap(true)];
@@ -272,7 +272,7 @@ fn host_transport(made: &mut Made) -> Option<Transport> {
 /// says so to its undetermined list.
 fn mark_slot(made: &mut Made) -> Result<()> {
     let object = public_object(Class::Certificate);
-    let (loc, _) = made.locator();
+    let (loc, _) = made.locator(true);
     let (probe_spec, session) = (spec(&[], &[]), made.session);
     let mark = |spki: &[u8]| {
         let mark = slot_mark(spki)
@@ -377,30 +377,39 @@ fn private_keys(rsa_sizes: &[u32]) -> Vec<PrivateKey> {
     curves.chain(rsa).collect()
 }
 
+/// Tracking tag for a scratch token object created by the move probes: its `cakeys-probe-NN`
+/// label and its run-scoped `CKA_ID` (absent for `CKO_DATA`, which has no `CKA_ID` in PKCS#11).
+type TrackTag = (String, Option<CkaId>);
+
 impl Made<'_> {
-    /// Returns the locator for the next object: a new probe label on a scratch token, or the
-    /// scratch slot's `CKA_ID`. Also returns the label, if there is one, so that the caller can
-    /// track what it makes under that label.
-    fn locator(&mut self) -> (Locator, Option<String>) {
+    /// Returns the locator for the next object: a new probe label and run-scoped `CKA_ID` on a
+    /// scratch token (or label only when `with_id` is false, for `CKO_DATA`), or the scratch
+    /// slot's `CKA_ID`. Also returns the tracking tag when on a scratch token.
+    fn locator(&mut self, with_id: bool) -> (Locator, Option<TrackTag>) {
         match &self.scratch.target {
+            Target::Labels if with_id => {
+                let (label, id) = self.scratch.next_label_id();
+                (Locator::Both { label: label.clone(), id: id.clone() }, Some((label, Some(id))))
+            }
             Target::Labels => {
-                let label = self.scratch.label();
-                (Locator::Label(label.clone()), Some(label))
+                let label = self.scratch.next_label_only();
+                (Locator::Label(label.clone()), Some((label, None)))
             }
             Target::Slot(id) => (Locator::Id(id.clone()), None),
         }
     }
 
-    /// Track `h`, made under `label`, for the cleanup and the leftover check.
-    fn track(&mut self, h: ObjectHandle, label: Option<&String>) {
-        if let Some(label) = label {
-            self.scratch.track(&[h], label);
+    /// Track `h`, made under `tag`, for the cleanup and the leftover check.
+    fn track(&mut self, h: ObjectHandle, tag: Option<&TrackTag>) {
+        if let Some((label, id)) = tag {
+            self.scratch.track(&[h], label, id.as_ref());
         }
     }
 
     /// Creates the secret key `object` with the value `value` (`C_CreateObject`) under a new probe
-    /// label, with the attributes `extra` after its class and type. The provider adjusts the
-    /// template in the same way as it does for the verbs (`Provider::template`).
+    /// label and run-scoped `CKA_ID`, with the attributes `extra` after its class and type. The
+    /// provider adjusts the template in the same way as it does for the verbs
+    /// (`Provider::template`).
     ///
     /// # Errors
     ///
@@ -412,20 +421,21 @@ impl Made<'_> {
         extra: Vec<Attribute>,
         value: &[u8],
     ) -> Result<ObjectHandle> {
-        let label = self.scratch.label();
+        let (label, id) = self.scratch.next_label_id();
         let mut template = vec![
             Attribute::Token(true),
             Attribute::Label(label.as_bytes().to_vec()),
+            Attribute::Id(id.as_bytes().to_vec()),
             Attribute::Class(ObjectClass::SECRET_KEY),
             Attribute::KeyType(token::key_type_of(object)?),
         ];
         template.extend(extra);
         let probe_spec = spec(&[], &[]);
-        let locator = Locator::Label(label.clone());
+        let locator = Locator::Both { label: label.clone(), id: id.clone() };
         let declared = Declared { object, spec: &probe_spec, locator: &locator };
         let template = self.tok.provider.adjusted(&Template::Import(declared, Via::CreateObject), template)?;
         let h = self.tok.create_secret(template, value)?;
-        self.track(h, Some(&label));
+        self.scratch.track(&[h], &label, Some(&id));
         Ok(h)
     }
 }
@@ -455,7 +465,7 @@ fn import_private(
         }
     };
     let labels = matches!(made.scratch.target, Target::Labels);
-    let (loc, label) = made.locator();
+    let (loc, label) = made.locator(true);
     let at = locator_attrs(&loc);
     // The provider adjusts every template here in the same way as it does for the verbs
     // (`Provider::template`).
@@ -541,16 +551,17 @@ fn export_private(
 ) {
     let provider = made.tok.provider.clone();
     let host_same = |plain: &[u8]| spki_of_pkcs8(plain).ok().and_then(|s| Checked::same(s.as_slice(), spki));
-    let template = |label: &str| {
+    let template = |label: &str, id: &CkaId| {
         let t = vec![
             Attribute::Token(true),
             Attribute::Label(label.as_bytes().to_vec()),
+            Attribute::Id(id.as_bytes().to_vec()),
             Attribute::Class(ObjectClass::PRIVATE_KEY),
             Attribute::KeyType(kt),
             Attribute::Sign(true),
             Attribute::Sensitive(true),
         ];
-        let locator = Locator::Label(label.to_owned());
+        let locator = Locator::Both { label: label.to_owned(), id: id.clone() };
         provider.adjusted(&Template::Import(Declared { locator: &locator, ..declared }, Via::Unwrap), t)
     };
     let same = |m: &Made, h2| Checked::verified(m.tok.prove_binding(h2, declared.object, spki, Binding::PopSign));
@@ -575,7 +586,7 @@ fn public_half(
     profile: &mut Draft,
     key: &PrivateKey,
     on: Declared<'_>,
-    label: Option<&String>,
+    label: Option<&TrackTag>,
     spki: &[u8],
 ) {
     let public = ObjectCfg { class: Class::PublicKey, ..key.object.clone() };
@@ -729,8 +740,8 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
     };
     let probe_spec = spec(&[], &[]);
     let provider = made.tok.provider.clone();
-    let adjusted = |label: &str, via, t| {
-        let locator = Locator::Label(label.to_owned());
+    let adjusted = |label: &str, id: &CkaId, via, t| {
+        let locator = Locator::Both { label: label.to_owned(), id: id.clone() };
         provider.adjusted(&Template::Import(Declared { object, spec: &probe_spec, locator: &locator }, via), t)
     };
     // The imported key, and each copy of it that comes back, must give the check value or the
@@ -755,15 +766,16 @@ fn import_secret(made: &mut Made, profile: &mut Draft, kt: Kt, value: &[u8], tra
         }
     };
     profile.yes(cap, checked, Some(PlaintextKind::CreateObject.name().into()));
-    let template = |label: &str| {
+    let template = |label: &str, id: &CkaId| {
         let t = vec![
             Attribute::Token(true),
             Attribute::Label(label.as_bytes().to_vec()),
+            Attribute::Id(id.as_bytes().to_vec()),
             Attribute::Class(ObjectClass::SECRET_KEY),
             Attribute::KeyType(key_type),
             usage.clone(),
         ];
-        adjusted(label, Via::Unwrap, t)
+        adjusted(label, id, Via::Unwrap, t)
     };
     let test_key = TestKey {
         key_type: &key_kind,
@@ -814,7 +826,8 @@ pub(super) fn secret_value(n: u32) -> Vec<u8> {
 fn create_public(made: &mut Made, profile: &mut Draft, class: Class, bytes: &[u8]) -> Result<()> {
     let object = public_object(class);
     let cap = Capability::Create { class: class.to_string(), key: None };
-    let (loc, label) = made.locator();
+    // PKCS#11 defines `CKA_ID` for certificates and keys, not `CKO_DATA`.
+    let (loc, label) = made.locator(class != Class::Data);
     let mut t = vec![Attribute::Token(true)];
     let parsed = match host_encoding(&loc, &object, bytes) {
         Ok((parsed, attrs)) => {

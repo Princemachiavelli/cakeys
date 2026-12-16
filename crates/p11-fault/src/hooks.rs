@@ -335,6 +335,46 @@ pub(crate) unsafe fn substitute_key(
     unsafe { substitute(shim, call, session, key, "use_label", used) }
 }
 
+/// `C_EncryptInit`: applies `use_label` key substitution, and for `CKM_AES_GCM` with a `module_iv`
+/// rule, refuses a non-zero caller IV with `CKR_MECHANISM_PARAM_INVALID` and writes a freshly
+/// generated IV into `params.pIv` before calling the real module (zeroing it back on failure so
+/// the caller's live buffer always holds the IV the module used).
+pub(crate) unsafe fn encrypt_init(
+    shim: &Shim,
+    call: &Call,
+    session: CK_SESSION_HANDLE,
+    mechanism: *mut CK_MECHANISM,
+    key: CK_OBJECT_HANDLE,
+) -> Outcome {
+    // SAFETY: real-module calls on the caller's session and key handle.
+    let (key, used) = unsafe { substitute_key(shim, call, session, key)? };
+    let rule = shim.plan.matching(call).find_map(|(i, r)| (r.action == Action::ModuleIv).then_some(i));
+    // SAFETY: the caller's mechanism, as `C_EncryptInit` requires it.
+    let gcm = rule.and_then(|i| unsafe { gcm_params(mechanism) }.map(|(_, p)| (i, p)));
+    let Some((i, params)) = gcm else {
+        // SAFETY: the caller's arguments, with the substituted key if any.
+        return Ok((unsafe { real!(shim, C_EncryptInit)(session, mechanism, key) }, used));
+    };
+    let iv_len = usize::try_from(params.ulIvLen).unwrap_or(0);
+    // SAFETY: read `params.pIv` only in a short-lived borrow dropped before writing or calling C.
+    let nonzero = unsafe { std::slice::from_raw_parts(params.pIv, iv_len) }.iter().any(|b| *b != 0);
+    if nonzero {
+        return Ok((CKR_MECHANISM_PARAM_INVALID, Some(i)));
+    }
+    let own = module_iv(iv_len, call.n);
+    // SAFETY: `params.pIv` is writable for `iv_len` bytes, and writing into the caller's live
+    // buffer avoids any dangling pointer if the real module retains `pIv` until `C_Encrypt`.
+    let rv = unsafe {
+        std::ptr::copy_nonoverlapping(own.as_ptr(), params.pIv, iv_len);
+        let rv = real!(shim, C_EncryptInit)(session, mechanism, key);
+        if rv != CKR_OK {
+            std::ptr::write_bytes(params.pIv, 0, iv_len);
+        }
+        rv
+    };
+    Ok((rv, used.or(Some(i))))
+}
+
 /// `C_WrapKey`: uses the wrapping key that a `use_label` rule names, and wraps the key that a
 /// `wrap_label` rule names, each of the class of the caller's key, in place of the caller's keys.
 /// A `wrap_label` rule's `of_label` names the key that is wrapped, and the blob then holds a

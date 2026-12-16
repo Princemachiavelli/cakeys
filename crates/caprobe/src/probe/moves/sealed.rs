@@ -4,6 +4,7 @@
 use super::{Transport, export_host, host_wraps};
 use crate::probe::checked::Checked;
 use crate::probe::{Draft, Made, ckr, evidence, worst};
+use cakeys_core::config::CkaId;
 use cakeys_core::migrate::{Method, OaepHash};
 use cakeys_core::{KmError, Result};
 use cakeys_pkcs11::SessionKey;
@@ -44,13 +45,13 @@ impl Sealed {
 /// ways use only the OAEP hashes with which a wrap completed a round trip in
 /// [`super::super::wraps::probe_wrapping`].
 fn sealed_ways(profile: &Draft, secret: bool) -> Vec<Sealed> {
-    let oaep: Vec<OaepHash> = [OaepHash::Sha256, OaepHash::Sha1]
+    let oaep: Vec<OaepHash> = OaepHash::PREFERRED
         .into_iter()
         .filter(|h| profile.wrap_oaep.as_deref().is_some_and(|w| w.contains(h)))
         .collect();
     let direct = oaep.iter().filter(|_| secret).map(|h| Sealed::Direct(*h));
     let composed = oaep.iter().map(|h| Sealed::Composed(*h));
-    direct.chain(composed).chain([Sealed::RsaAes(OaepHash::Sha256), Sealed::RsaAes(OaepHash::Sha1)]).collect()
+    direct.chain(composed).chain(OaepHash::PREFERRED.map(Sealed::RsaAes)).collect()
 }
 
 /// The outcome of one sealed round trip.
@@ -171,10 +172,10 @@ fn export_sealed(made: &mut Made, profile: &mut Draft, key: &TestKey, transport:
     };
     let mut ways = Ways::default();
     for way in sealed_ways(profile, key.secret) {
-        let label = made.scratch.label();
+        let (label, id) = made.scratch.next_label_id();
         // When the provider refuses the unwrap template, that is not the module's answer,
         // because nothing was sent to C_WrapKey or C_UnwrapKey.
-        let template = match (key.template)(&label) {
+        let template = match (key.template)(&label, &id) {
             Ok(t) => t,
             Err(e) => {
                 ways.untried.push(format!("{}: {}", way.via(), evidence(made.tok, &e)));
@@ -203,7 +204,7 @@ fn export_sealed(made: &mut Made, profile: &mut Draft, key: &TestKey, transport:
                 ways.unwrap_rvs.push(rv);
             }
             Ok(h2) => {
-                made.track(h2, Some(&label));
+                made.scratch.track(&[h2], &label, Some(&id));
                 match (key.same)(made, h2) {
                     // When the host decoded the blob, the key check decides the row. When only
                     // the module's round trip shows the unwrap, the yes is unverified.
@@ -296,6 +297,8 @@ fn host_decode(way: Sealed, wrapped: &Wrapped, key: &rsa::PrivateKey) -> Option<
     let oaep = |hash, blob: &[u8]| match hash {
         OaepHash::Sha1 => key.decrypt(rsa::Oaep::<sha1::Sha1>::new(), blob).ok(),
         OaepHash::Sha256 => key.decrypt(rsa::Oaep::<sha2::Sha256>::new(), blob).ok(),
+        OaepHash::Sha384 => key.decrypt(rsa::Oaep::<sha2::Sha384>::new(), blob).ok(),
+        OaepHash::Sha512 => key.decrypt(rsa::Oaep::<sha2::Sha512>::new(), blob).ok(),
     };
     let kwp = |kek: &[u8], blob: &[u8]| {
         let mut out = vec![0u8; blob.len()];
@@ -333,7 +336,7 @@ pub(super) struct TestKey<'a> {
     pub(super) on: &'a On,
     pub(super) h: ObjectHandle,
     pub(super) secret: bool,
-    pub(super) template: &'a dyn Fn(&str) -> Result<Vec<Attribute>>,
+    pub(super) template: &'a dyn Fn(&str, &CkaId) -> Result<Vec<Attribute>>,
     pub(super) same: &'a dyn Fn(&Made, ObjectHandle) -> Result<Checked>,
     pub(super) host_same: &'a dyn Fn(&[u8]) -> Option<Checked>,
 }
@@ -429,6 +432,8 @@ mod tests {
         let oaep = |hash, m: &[u8]| match hash {
             OaepHash::Sha1 => public.encrypt(&mut getrandom::SysRng, rsa::Oaep::<sha1::Sha1>::new(), m).unwrap(),
             OaepHash::Sha256 => public.encrypt(&mut getrandom::SysRng, rsa::Oaep::<sha2::Sha256>::new(), m).unwrap(),
+            OaepHash::Sha384 => public.encrypt(&mut getrandom::SysRng, rsa::Oaep::<sha2::Sha384>::new(), m).unwrap(),
+            OaepHash::Sha512 => public.encrypt(&mut getrandom::SysRng, rsa::Oaep::<sha2::Sha512>::new(), m).unwrap(),
         };
         let kwp = |kek: &[u8], m: &[u8]| {
             let mut out = vec![0u8; m.len() + 16];
@@ -442,7 +447,7 @@ mod tests {
         };
         let value = secret_value(32);
         let decode = |way, kek, blob| host_decode(way, &Wrapped { kek, key: blob }, &key);
-        for hash in [OaepHash::Sha1, OaepHash::Sha256] {
+        for hash in OaepHash::ALL {
             assert_eq!(decode(Sealed::Direct(hash), None, oaep(hash, &value)), Some(value.clone()));
             for kek in AES_KEYS {
                 let composed = decode(Sealed::Composed(hash), Some(oaep(hash, kek)), kwp(kek, &value));
