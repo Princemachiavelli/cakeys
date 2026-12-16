@@ -98,7 +98,7 @@ pub(super) fn probe_bound(made: &mut Made, profile: &mut Draft) {
 /// no row either, because it names no curve or size and so answers for none of them. Each of those
 /// curves and sizes gets an `[untested]` entry with the reason `cakeys`, because cakeys' table of
 /// bindings limits what was tried.
-pub(super) fn probe_unbound(made: &mut Made, profile: &mut Draft, ec: &GenerateRow, rsa: &GenerateRow) {
+fn probe_unbound(made: &mut Made, profile: &mut Draft, ec: &GenerateRow, rsa: &GenerateRow) {
     let session = made.session;
     let bare = [Attribute::Label(b"cakeys-probe-unbound".to_vec())];
     // The refusal, or None when the module generated.

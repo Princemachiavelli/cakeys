@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use zeroize::Zeroizing;
 
 /// The provider name that a file token's observations record.
-pub const PROVIDER: &str = "file";
+const PROVIDER: &str = "file";
 
 /// A file token with its directory resolved.
 pub struct FileToken {
@@ -42,7 +42,7 @@ impl FileToken {
 
     /// The file of `t`'s pair on this token: its locator's file under the directory.
     #[must_use]
-    pub fn path(&self, t: &Target) -> PathBuf {
+    fn path(&self, t: &Target) -> PathBuf {
         self.directory.join(t.on_token.locator.file().unwrap_or_default())
     }
 }
@@ -240,7 +240,7 @@ fn absent(t: &Target, ft: &FileToken) -> KmError {
 ///
 /// Every error of [`resolve`]; `NotFound` (11) when there is no file; and every rejection of
 /// `reconcile::compare`.
-pub fn verify(cfg: &Config, t: &Target, ft: &FileToken, lock: &Lock, notes: &mut Notes) -> Result<Found> {
+fn verify(cfg: &Config, t: &Target, ft: &FileToken, lock: &Lock, notes: &mut Notes) -> Result<Found> {
     let found = resolve(cfg, t, ft)?.ok_or_else(|| absent(t, ft))?;
     reconcile::compare(t, &found.resolved, lock, &facts(&found.resolved), LockWrite::Compare, notes)?;
     Ok(found)
@@ -267,12 +267,12 @@ pub fn lock(
 }
 
 /// `ops::check` for a pair on a file token: the pseudo-FOD check before use. It selects the pair
-/// as `ops::check` does, and checks it with [`verify`]. A requested scheme must be one that the
+/// as `ops::check` does, and checks it with `verify`. A requested scheme must be one that the
 /// spec computes, and one that the lock records.
 ///
 /// # Errors
 ///
-/// The errors of `ops::check`, with [`verify`] for the token's.
+/// The errors of `ops::check`, with `verify` for the token's.
 pub fn check(
     cfg: &Config,
     reference: Option<&str>,
@@ -296,7 +296,7 @@ pub fn check(
     Ok(found)
 }
 
-/// `ops::check_token` for a file token: [`verify`] of every pair that keys.toml places on it. A
+/// `ops::check_token` for a file token: `verify` of every pair that keys.toml places on it. A
 /// pair that fails does not stop the checks of the other pairs.
 ///
 /// # Errors

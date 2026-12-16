@@ -93,8 +93,9 @@ impl<'a> Effective<'a> {
     }
 
     /// The baseline this stack resolves names against.
+    #[cfg(test)]
     #[must_use]
-    pub fn baseline(&self) -> &Baseline {
+    fn baseline(&self) -> &Baseline {
         self.baseline
     }
 

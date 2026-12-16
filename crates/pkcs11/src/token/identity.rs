@@ -23,7 +23,7 @@ impl Token {
     /// - `Unsupported` for an unimplemented mode, for material that cannot be read, or for a curve
     ///   or a mechanism that the token exposes but cakeys cannot use.
     #[expect(clippy::too_many_arguments, reason = "one caller (`ops::compute_ids`), the one place they meet")]
-    pub fn ids(
+    pub(crate) fn ids(
         &self,
         h: ObjectHandle,
         object: Object<'_>,
@@ -209,7 +209,7 @@ impl Token {
     ///
     /// `Conflict` (exit 13) for a public key object that holds another key, or that exposes no
     /// key material to compare. `Unavailable` when a read fails.
-    pub fn check_public_objects(&self, spki: &[u8], loc: &Locator) -> Result<()> {
+    pub(crate) fn check_public_objects(&self, spki: &[u8], loc: &Locator) -> Result<()> {
         for p in self.find(ObjectClass::PUBLIC_KEY, loc)? {
             match self.held_spki(p)? {
                 Some(held) if held == spki => {}
@@ -343,7 +343,7 @@ impl Token {
     ///
     /// `Unsupported`, with the module's `CK_RV`, when the module refuses the operation.
     /// `Unavailable` when the device, the token or the session failed
-    /// ([`refused_unless_device`]).
+    /// (`refused_unless_device`).
     pub fn commit(&self, h: ObjectHandle, object: &ObjectCfg, c: Commit, commitment_label: &str) -> Result<Vec<u8>> {
         let s = &self.session;
         let input = c.input(commitment_label, object);
@@ -502,7 +502,7 @@ impl Token {
 /// authenticated, so a damaged blob is refused at `C_UnwrapKey`. AES-CBC with padding is not: a
 /// damaged blob that still unwraps gives a copy whose commitments differ from the lock's (10)
 /// instead of a refusal. The KEK and the copy live in the session, so neither mode exposes the key.
-pub const REBIND_WRAPS: [MechanismType; 4] =
+pub(crate) const REBIND_WRAPS: [MechanismType; 4] =
     [MechanismType::AES_KEY_WRAP_PAD, MechanismType::AES_KEY_WRAP, MechanismType::AES_GCM, MechanismType::AES_CBC_PAD];
 
 /// Returns whether `rv` refuses a mechanism itself, or its parameters, rather than the key or

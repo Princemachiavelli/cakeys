@@ -196,7 +196,7 @@ fn tpm2_identity_failure_after_create_leaves_nothing() {
     WARNING: FAPI backend was not initialized.
     created 'p' (spec 'p') on token 'tpm'
     removed 2 object(s) just created for 'p' (spec 'p') on token 'tpm': its identity could not be established
-    error: conflict: CKA_EC_POINT is not a P256 point: crypto error
+    error: conflict: CKA_EC_POINT is not a P-256 point: crypto error
     "#);
     assert_eq!(labelled(&e.session(), "orphan-p256"), 0, "what the failed create made is still there");
 }

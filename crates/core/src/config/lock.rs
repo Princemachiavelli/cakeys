@@ -491,7 +491,7 @@ impl Immutables {
 
     /// Returns the flags that were `true` when the lock recorded them and are not `true` now.
     #[must_use]
-    pub fn weakened_since(&self, recorded: &Immutables) -> Vec<&'static str> {
+    pub(crate) fn weakened_since(&self, recorded: &Immutables) -> Vec<&'static str> {
         [
             ("CKA_LOCAL", recorded.local, self.local),
             ("CKA_NEVER_EXTRACTABLE", recorded.never_extractable, self.never_extractable),
@@ -636,7 +636,7 @@ impl Binding {
     /// for `host-plaintext`, which needs none: the first proves nothing, and the host read the
     /// second key itself.
     #[must_use]
-    pub fn proof(self) -> Option<cakeys_names::Proof> {
+    pub(crate) fn proof(self) -> Option<cakeys_names::Proof> {
         use cakeys_names::Proof;
         match self {
             Binding::PopSign => Some(Proof::PopSign),
@@ -649,7 +649,7 @@ impl Binding {
     }
 
     /// Returns the name that keys.toml and the lock use, which is the name of its proof
-    /// ([`Binding::proof`]).
+    /// (`Binding::proof`).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {

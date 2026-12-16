@@ -36,7 +36,7 @@ pub enum Curve {
 
 /// The named curves that tokens offer and for which no `RustCrypto` crate exists to validate and
 /// encode the keys.
-pub const CURVES_WITHOUT_CRATE: [&str; 1] = ["brainpoolP512r1"];
+pub(crate) const CURVES_WITHOUT_CRATE: [&str; 1] = ["brainpoolP512r1"];
 
 /// Converts a curve to its entry in the names table, which gives the curve's names and its ECDSA
 /// hash (`HashAlg::for_curve` uses this conversion for a curve of core).
@@ -74,7 +74,7 @@ impl Curve {
 
     /// Returns the curve's entry in the names table.
     #[must_use]
-    pub fn named(self) -> cakeys_names::Curve {
+    pub(crate) fn named(self) -> cakeys_names::Curve {
         self.into()
     }
 
@@ -185,7 +185,7 @@ impl KeyAlg {
     /// # Errors
     ///
     /// Returns the same errors as [`KeyAlg::of_spki`], for a `PrivateKeyInfo`.
-    pub fn of_pkcs8(der: &[u8]) -> Result<KeyAlg> {
+    pub(crate) fn of_pkcs8(der: &[u8]) -> Result<KeyAlg> {
         let info = pkcs8::PrivateKeyInfoRef::from_der(der)
             .map_err(|e| KmError::Unsupported(format!("not a PKCS#8 PrivateKeyInfo: {e}").into()))?;
         KeyAlg::of(&info.algorithm)

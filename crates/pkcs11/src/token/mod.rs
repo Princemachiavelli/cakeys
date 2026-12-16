@@ -43,10 +43,10 @@ mod rv;
 mod types;
 mod uri;
 
-pub use generate::{BY_NAME, CreateNote, PUBLIC_MADE_PRIVATE, with_public_default_dropped};
+pub use generate::{CreateNote, PUBLIC_MADE_PRIVATE, with_public_default_dropped};
 pub use host::accepts_public_keys;
-pub(crate) use identity::commit_mechanisms;
-pub use identity::{REBIND_WRAPS, commit_mechanism};
+pub(crate) use identity::{REBIND_WRAPS, commit_mechanisms};
+pub use identity::commit_mechanism;
 pub use library::unpadded;
 use library::{Library, Logins, library, module_info};
 pub use login::has_admin;
@@ -58,15 +58,14 @@ pub use possession::{
     proof_refusal, show, template_refusal,
 };
 pub use public::{public_key_attrs, public_object_attrs};
-pub use rv::{
-    SO_LOGIN, device_failed, device_failed_rv, read_attribute, refused_unless_device, rv_is, rv_name, rv_of, rv_value,
-    rv_value_name,
-};
+pub(crate) use rv::{device_failed, refused_unless_device};
+pub use rv::{SO_LOGIN, device_failed_rv, read_attribute, rv_is, rv_name, rv_of, rv_value, rv_value_name};
 use rv::{ck, if_readable};
 use types::managed_class;
-pub use types::{class_of, hmac_key_gen, key_type_of, secret_key_gen};
+pub(crate) use types::hmac_key_gen;
+pub use types::{class_of, key_type_of, secret_key_gen};
 use uri::pct_all;
-pub use uri::{PinRef, certificate_pem, locator_attrs, pin_ref, provider_pem, with_query};
+pub use uri::{PinRef, PinText, certificate_pem, locator_attrs, pin_ref, provider_pem, with_query};
 
 /// The kind of session that a verb opens. The verbs that only read open a read-only session,
 /// because a write-protected token (`CKF_WRITE_PROTECTED`) refuses read-write sessions, and
@@ -349,21 +348,15 @@ impl Token {
         })
     }
 
-    /// Returns an `Unsupported` error with `msg`, which keeps the return value that `msg`
-    /// carries, and with no advice from the provider.
-    pub fn unsupported(&self, msg: impl Into<Msg>) -> KmError {
-        KmError::Unsupported(msg.into())
-    }
-
-    /// Works as [`Self::unsupported`], and adds the provider's advice on `about` if the provider
-    /// has any.
+    /// Returns an `Unsupported` error with `msg` (keeping any return value on `msg`), with the
+    /// provider's advice on `about` if the provider has any.
     pub fn unsupported_for(&self, about: Topic, msg: impl Into<Msg>) -> KmError {
         self.provider.hinted(about, KmError::Unsupported(msg.into()))
     }
 
     /// Turns the module's failed call `e` into the error of [`Self::unsupported_for`], which
     /// carries the call's return value. A failure of the device, the token or the session becomes
-    /// `Unavailable` instead ([`refused_unless_device`]).
+    /// `Unavailable` instead (`refused_unless_device`).
     pub fn refused_for(&self, about: Topic, e: &CkError, msg: impl Into<Msg>) -> KmError {
         refused_unless_device(msg.into().with_rv(rv_of(e)), |m| self.unsupported_for(about, m))
     }
@@ -399,7 +392,7 @@ impl Token {
     /// # Errors
     ///
     /// `Unavailable` when the module refuses another session (`C_OpenSession`).
-    pub fn extra_session(&self, access: Access) -> Result<Session> {
+    pub(crate) fn extra_session(&self, access: Access) -> Result<Session> {
         let mode = session_mode(self.provider.as_ref(), &self.name, access, self.write_protected)?;
         open_session(&self.library.ctx, self.slot, mode)
     }
@@ -468,7 +461,7 @@ impl Token {
 
     /// Returns the provider's attestation capability for the class of `object`, for a spec that
     /// opted in. Returns `None` when this module attests nothing, or nothing of this class.
-    pub fn attestation_cap(&self, object: &ObjectCfg) -> Option<AttestationCap> {
+    pub(crate) fn attestation_cap(&self, object: &ObjectCfg) -> Option<AttestationCap> {
         self.provider.attestation().filter(|cap| cap.classes.contains(&object.class))
     }
 
@@ -485,7 +478,7 @@ impl Token {
     /// no class like this one, `Unavailable` when the token has no attestation to give (for an
     /// imported key, or for a session that could not attest), and `Conflict` when the attestation
     /// names material other than `spki` or `commitments`.
-    pub fn attest(
+    pub(crate) fn attest(
         &self,
         key: ObjectHandle,
         object: &ObjectCfg,
@@ -653,7 +646,7 @@ impl Token {
     /// # Errors
     ///
     /// `Ambiguous` (exit 12) when another private key on the token shares the `CKA_ID`.
-    pub fn check_unique_private_id(&self, h: ObjectHandle) -> Result<()> {
+    pub(crate) fn check_unique_private_id(&self, h: ObjectHandle) -> Result<()> {
         if !self.logged_in {
             return Ok(());
         }

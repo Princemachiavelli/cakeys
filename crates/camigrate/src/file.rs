@@ -20,7 +20,7 @@ use x509_cert::spki::AlgorithmIdentifierOwned;
 use zeroize::Zeroizing;
 
 /// The number of PBKDF2-HMAC-SHA256 iterations for the key (OWASP's 2023 recommendation).
-pub(crate) const PBKDF2_ITERATIONS: u32 = 600_000;
+const PBKDF2_ITERATIONS: u32 = 600_000;
 /// The number of PKCS#12 KDF iterations for the MAC key, which is the same as for the key. Both
 /// keys derive from the same passphrase, so the cheaper of the two KDFs sets the cost of a guess.
 const MAC_ITERATIONS: i32 = 600_000;
@@ -61,7 +61,7 @@ fn bad(what: impl std::fmt::Display) -> KmError {
 }
 
 /// The reason why [`decrypt`] did not open a key file.
-pub(crate) enum Unopened {
+enum Unopened {
     /// The passphrase does not open the file, or the file is damaged.
     Wrong,
     /// The file names more KDF work than this process will do, or a scheme other than PBES2.

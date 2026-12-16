@@ -547,7 +547,7 @@ impl Profile {
     }
 
     /// Returns why `c` is unknown although the profile mentions it. That is the case for a
-    /// legacy `no` that cites a device failure ([`Row::device_failed`]), and for an `[untested]`
+    /// legacy `no` that cites a device failure (`Row::device_failed`), and for an `[untested]`
     /// entry for the capability (the probe tried it and could not decide). Returns `None` for a
     /// row that answers, and when the profile does not mention `c` at all.
     #[must_use]
@@ -569,7 +569,7 @@ impl Profile {
     }
 
     /// Returns the evidence for the answer to `c`. That is the reason why it is unknown, if it
-    /// is. Otherwise, it is the row's evidence with its provenance ([`Self::provenance`]), or,
+    /// is. Otherwise, it is the row's evidence with its provenance (`Self::provenance`), or,
     /// failing that, the note that an older profile kept for it under the key `note` (the curve,
     /// or `"<key type> at <bits>"`).
     #[must_use]
@@ -590,7 +590,7 @@ impl Profile {
     /// unverified. Returns `None` for a row that the host checked or that the module refused, for a
     /// claim written by hand (`move.*`, or a layer's rows), and when there is no row.
     #[must_use]
-    pub fn provenance(&self, c: &Capability) -> Option<&'static str> {
+    pub(crate) fn provenance(&self, c: &Capability) -> Option<&'static str> {
         let row = self.capabilities.get(c).filter(|_| c.probed() && self.mode == Mode::Observed)?;
         match row.by {
             None => Some("a legacy row: provenance unknown"),
@@ -624,7 +624,7 @@ impl Profile {
     /// `<hash>: <evidence>` for each hash whose row is a no with evidence, or whose `[untested]`
     /// entry has a note, joined by `; `. Returns `None` when no such hash exists.
     #[must_use]
-    pub fn wrap_oaep_failures(&self) -> Option<String> {
+    pub(crate) fn wrap_oaep_failures(&self) -> Option<String> {
         let failures: Vec<String> = WRAP_OAEP
             .iter()
             .filter_map(|h| {

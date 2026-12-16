@@ -100,7 +100,7 @@ fn aes_key(s: &Session, extra: &[Attribute]) -> Option<ObjectHandle> {
 /// whether it accepts `CKA_ALLOWED_MECHANISMS` (`via = "enforced"` when it then refuses a
 /// mechanism outside the list). When the module cannot generate an AES key, the probe writes none
 /// of these rows and adds a line to the undetermined list.
-pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
+fn probe_attributes(made: &mut Made, profile: &mut Draft) {
     let (s, aes) = (made.session, KeyKind::Aes);
     let Some(key) = aes_key(s, &[Attribute::Encrypt(true), Attribute::Decrypt(true)]) else {
         made.undetermined.push("no attribute rows: the probe could not generate an AES key".into());
@@ -222,7 +222,7 @@ pub(super) fn probe_attributes(made: &mut Made, profile: &mut Draft) {
 /// cakeys does not manage. The probe generates each key with its own template and the key type's
 /// own mechanism, only when the module lists that mechanism, and records the result in the same
 /// kind of row that the secret-key probes write.
-pub(super) fn probe_unmanaged_keys(made: &mut Made, profile: &mut Draft) {
+fn probe_unmanaged_keys(made: &mut Made, profile: &mut Draft) {
     let s = made.session;
     for (kind, mech, key_type, bytes, extra) in [
         ("CKK_DES2", Mechanism::Des2KeyGen, KeyType::DES2, 16u32, vec![]),
@@ -437,7 +437,7 @@ fn pq_signers(key_type: &str) -> Vec<Mechanism<'static>> {
 /// and verified on the token), or the `encapsulate.CKK_ML_KEM.<set>` row (encapsulated and
 /// decapsulated, with the two secrets compared as readable keys). It tries only the key types
 /// whose key-pair mechanism the module lists.
-pub(super) fn probe_pq(made: &mut Made, profile: &mut Draft) {
+fn probe_pq(made: &mut Made, profile: &mut Draft) {
     let s = made.session;
     for family in pq_families() {
         if !made.tok.lists(family.keygen.mechanism_type()) {

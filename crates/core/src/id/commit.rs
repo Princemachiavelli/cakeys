@@ -49,8 +49,9 @@ pub enum BlockCipher {
 impl BlockCipher {
     /// Returns the block cipher of a secret key type, or `None` if the type is not a block
     /// cipher.
+    #[cfg(test)]
     #[must_use]
-    pub fn for_key_type(key_type: KeyType) -> Option<BlockCipher> {
+    pub(crate) fn for_key_type(key_type: KeyType) -> Option<BlockCipher> {
         match key_type {
             KeyType::Aes => Some(BlockCipher::Aes),
             KeyType::Des3 => Some(BlockCipher::Des3),
@@ -70,7 +71,7 @@ impl BlockCipher {
     /// Returns the block length in bytes, which is the length of the input that a key check value
     /// encrypts.
     #[must_use]
-    pub fn block_len(self) -> usize {
+    pub(crate) fn block_len(self) -> usize {
         match self {
             BlockCipher::Aes => 16,
             BlockCipher::Des3 => 8,
@@ -146,7 +147,7 @@ impl Commit {
     /// not determine the hash. The cipher of a check value is not in the kind, because it is the
     /// row's key type, as it is in the label.
     #[must_use]
-    pub fn kind(self) -> cakeys_names::CommitKind {
+    pub(crate) fn kind(self) -> cakeys_names::CommitKind {
         use cakeys_names::CommitKind as K;
         match self {
             Commit::Hmac(HmacHash::Sha1) => K::HmacSha1,
@@ -165,7 +166,7 @@ impl Commit {
     /// Returns the `CKM_` name of the mechanism that the commitment runs. A declared
     /// `CKA_ALLOWED_MECHANISMS` must include it, cakeys-pkcs11's `commit_mechanism` asks the token
     /// for it, and a `commit.*` row was measured with it. It is the mechanism of
-    /// [`Commit::kind`], with a check value's cipher.
+    /// `Commit::kind`, with a check value's cipher.
     #[must_use]
     pub fn mechanism(self) -> &'static str {
         let key_type = match self {
@@ -176,7 +177,7 @@ impl Commit {
         self.kind().mechanism(key_type)
     }
 
-    /// Returns the name of [`Commit::kind`], which is the name that a `commit.*` row uses. There is
+    /// Returns the name of `Commit::kind`, which is the name that a `commit.*` row uses. There is
     /// one table of names, and the profiles have no names of their own.
     #[must_use]
     pub fn profile_kind(self) -> &'static str {

@@ -316,12 +316,7 @@ impl Provider for Derives {
         if self.declared { &[(AttributeType::Derive, cryptoki::object::KeyType::EC)] } else { &[] }
     }
 
-    fn policy_flag(
-        &self,
-        attr: AttributeType,
-        reported: bool,
-        _: &dyn Fn() -> Option<cryptoki::object::KeyType>,
-    ) -> bool {
+    fn policy_flag(&self, attr: AttributeType, reported: bool, _: cryptoki::object::KeyType) -> bool {
         reported || attr == AttributeType::Derive
     }
 }

@@ -5,7 +5,7 @@
 //! documentation say that it does, and never from the profile. Each property is seen to fail when
 //! its row is flipped in a copy of the profile.
 
-use cakeys_profile::{Capability, Profile, Row};
+use cakeys_profile::{By, Capability, Profile, Row, Set};
 
 const SOFTHSM: &str = "profiles/modules/softhsm/2.7.toml";
 const KRYOPTIC: &str = "profiles/modules/kryoptic/1.5.5.toml";
@@ -495,17 +495,49 @@ const PROPERTIES: &[Property] = &[
     },
 ];
 
+/// Checks that no `yes` row in a live-probed software profile downgraded to `by = "unverified"`.
+fn all_yes_verified(p: &Profile) -> Result<(), String> {
+    let unverified: Vec<String> = p
+        .capabilities
+        .iter()
+        .filter(|(_, r)| r.answer.yes() && r.by == Some(By::Unverified))
+        .map(|(c, _)| c.to_string())
+        .collect();
+    if unverified.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("unverified yes rows: {}", unverified.join(", ")))
+    }
+}
+
 /// The properties every software profile keeps.
-const EVERY: &[(&str, &str, Check, Flip)] = &[(
-    "every-yes-uses-an-offered-mechanism",
-    "PKCS #11 v3.2 §5.5: C_GetMechanismList lists what the token supports; `add` names what it performs \
-     unlisted (CAPROBE.md)",
-    offered,
-    |t| {
-        let advertise = t.get_mut("advertise").and_then(toml::Value::as_array_mut).unwrap();
-        advertise.retain(|m| m.as_str() != Some("CKM_RSA_PKCS_OAEP"));
-    },
-)];
+const EVERY: &[(&str, &str, Check, Flip)] = &[
+    (
+        "every-yes-uses-an-offered-mechanism",
+        "PKCS #11 v3.2 §5.5: C_GetMechanismList lists what the token supports; `add` names what it performs \
+         unlisted (CAPROBE.md)",
+        offered,
+        |t| {
+            let advertise = t.get_mut("advertise").and_then(toml::Value::as_array_mut).unwrap();
+            advertise.retain(|m| m.as_str() != Some("CKM_RSA_PKCS_OAEP"));
+        },
+    ),
+    (
+        "no-unverified-yes-rows",
+        "CAPROBE.md: every yes row in the CI-probed software profiles is host-verified, never silently \
+         downgraded to by = \"unverified\"",
+        all_yes_verified,
+        |t| {
+            let caps = t.get_mut("capabilities").and_then(toml::Value::as_table_mut).unwrap();
+            let (_, row) = caps
+                .iter_mut()
+                .find(|(_, v)| v.get("by").and_then(toml::Value::as_str) == Some("host")
+                    && v.get("answer").and_then(toml::Value::as_str) == Some("yes"))
+                .expect("a host-verified yes row");
+            row.as_table_mut().unwrap().insert("by".into(), toml::Value::String("unverified".into()));
+        },
+    ),
+];
 
 fn committed(path: &str) -> String {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path);
@@ -546,4 +578,30 @@ fn each_property_fails_on_its_row_flipped() {
         let flipped = load(path, &toml::to_string(&table).unwrap());
         assert!(check(&flipped).is_err(), "{path}: {name} holds on its row flipped");
     }
+}
+
+/// Across every embedded observed profile, capabilities whose probes always have a host check
+/// (`prove.*`, `derive.ecdh.*`, `unwrap.template.*`, `wrap.rsa-oaep.*`) must never carry
+/// `by = "unverified"`.
+#[test]
+fn host_verified_capabilities_never_downgrade_in_any_embedded_profile() {
+    let set = Set::embedded().unwrap();
+    let mut bad = Vec::new();
+    for p in set.all() {
+        for (cap, row) in &p.capabilities {
+            if row.by == Some(By::Unverified)
+                && matches!(
+                    cap,
+                    Capability::Prove { .. }
+                        | Capability::DeriveSealed
+                        | Capability::DeriveReadOnly
+                        | Capability::UnwrapTemplate(_)
+                        | Capability::WrapOaep(_)
+                )
+            {
+                bad.push(format!("{}: {cap} is by = \"unverified\"", p.profile));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

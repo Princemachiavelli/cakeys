@@ -242,7 +242,7 @@ impl ModuleInfo {
     /// Returns whether the two modules are equal in every field except the file (`path` and
     /// `hash`).
     #[must_use]
-    pub fn same_build_identity(&self, other: &Self) -> bool {
+    pub(crate) fn same_build_identity(&self, other: &Self) -> bool {
         (&self.description, &self.manufacturer, &self.version, &self.cryptoki)
             == (&other.description, &other.manufacturer, &other.version, &other.cryptoki)
     }

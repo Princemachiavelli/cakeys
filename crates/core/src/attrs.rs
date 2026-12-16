@@ -88,13 +88,13 @@ pub fn observed(class: ObjectClass) -> impl Iterator<Item = &'static str> + use<
 
 /// Returns whether a spec may declare the boolean attribute `name` on an object of `class`.
 #[must_use]
-pub fn declarable(class: ObjectClass, name: &str) -> bool {
+pub(crate) fn declarable(class: ObjectClass, name: &str) -> bool {
     bools(class, |u| u != Use::Observed).any(|n| n == name)
 }
 
 /// Returns whether `name` is a boolean attribute that at least one class may declare.
 #[must_use]
-pub fn is_declarable_bool(name: &str) -> bool {
+pub(crate) fn is_declarable_bool(name: &str) -> bool {
     ObjectClass::ALL.iter().any(|c| declarable(*c, name))
 }
 

@@ -49,7 +49,7 @@ mod secrets;
 mod tests;
 mod wraps;
 
-pub(crate) use draft::Draft;
+use draft::Draft;
 use draft::{Refusal, worst};
 use made::{Created, MSG, Made, Ops, evidence, refused, spec};
 #[cfg(test)]
@@ -344,7 +344,7 @@ fn check_slot(tok: &Token, id: &[u8]) -> Result<()> {
 
 /// Reads `CKA_VALUE` from `h`. Returns `Ok(None)` when the module returns no `CKA_VALUE`
 /// attribute, and `Err` when `C_GetAttributeValue` fails.
-pub(super) fn read_value(s: &Session, h: ObjectHandle) -> std::result::Result<Option<Vec<u8>>, CkError> {
+fn read_value(s: &Session, h: ObjectHandle) -> std::result::Result<Option<Vec<u8>>, CkError> {
     Ok(match s.get_attributes(h, &[AttributeType::Value])?.into_iter().next() {
         Some(Attribute::Value(v)) => Some(v),
         _ => None,
@@ -355,12 +355,12 @@ pub(super) fn read_value(s: &Session, h: ObjectHandle) -> std::result::Result<Op
 /// AES defines (16, 24 and 32), and lengths that it does not define, which a module should
 /// refuse. The gate answers only for a length that was tried, because AES has no valid length
 /// between two lengths that generated.
-pub(crate) const AES_SIZES: [u32; 6] = [8, 16, 24, 32, 48, 64];
+const AES_SIZES: [u32; 6] = [8, 16, 24, 32, 48, 64];
 
 /// The lengths, in bytes, at which the write probes generate a secret key whose length is free
 /// (a generic secret or an HMAC key). The gate answers yes for a length between two lengths that
 /// generated, so these lengths cover the range that a module may accept.
-pub(crate) const SECRET_SIZES: [u32; 8] = [1, 16, 32, 64, 128, 256, 512, 1024];
+const SECRET_SIZES: [u32; 8] = [1, 16, 32, 64, 128, 256, 512, 1024];
 
 /// Returns the lengths, in bytes, at which the write probes generate a secret key of the type
 /// `kt`, each with the `valueLen` that the template carries. The `valueLen` is `None` for Triple

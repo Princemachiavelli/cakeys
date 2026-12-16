@@ -47,7 +47,7 @@ pub fn read(what: &str, var: Option<&str>, path: Option<&Path>) -> Result<Option
 ///
 /// Returns `Validation` (17) for a file in the Nix store, and `Unavailable` (16) when the file is
 /// there but cannot be read.
-pub fn read_file(what: &str, path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>> {
+pub(crate) fn read_file(what: &str, path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>> {
     if let Some(why) = crate::config::secret_in_store(&format_args!("{what} file"), path) {
         return Err(KmError::Validation(why.into()));
     }

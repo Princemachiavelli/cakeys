@@ -222,7 +222,7 @@ fn host_transport(made: &mut Made) -> Option<Transport> {
             .map_err(|e| KmError::Unsupported(format!("the host reads no RSA test key: {e}").into()))?;
         let object = ObjectCfg { modulus_bits: Some(2048), ..ObjectCfg::new(Class::PrivateKey, Some(Kt::Rsa)) };
         let o = Object::parse(&object)?;
-        let spki = id::spki_canonical(&spki_of_pkcs8(TRANSPORT_KEY)?)?;
+        let spki = spki_of_pkcs8(TRANSPORT_KEY)?;
         let parts = private_from_pkcs8(TRANSPORT_KEY, Kt::Rsa, None)?;
         let (loc, label) = made.locator();
         let usage = spec(&["CKA_DECRYPT", "CKA_UNWRAP"], &["CKA_ENCRYPT", "CKA_WRAP"]);
@@ -347,7 +347,7 @@ fn slot_keys(made: &Made) -> Result<Vec<Vec<u8>>> {
 /// does not hold a real key.
 pub(super) fn test_keys() -> Vec<Vec<u8>> {
     let ders = CURVE_KEYS.iter().map(|(_, _, der)| *der).chain(RSA_KEYS.iter().map(|(_, der)| *der));
-    ders.filter_map(|der| spki_of_pkcs8(der).and_then(|s| id::spki_canonical(&s)).ok()).collect()
+    ders.filter_map(|der| spki_of_pkcs8(der).ok()).collect()
 }
 
 /// Returns the curves that cakeys names (`id::Curve::ALL`) for which [`CURVE_KEYS`] has no test
@@ -444,7 +444,7 @@ fn import_private(
     let cap = Capability::Import { key_type: key.key_type.clone(), on: key.on.clone() };
     let read = || -> Result<_> {
         let object = Object::parse(&key.object)?;
-        let spki = id::spki_canonical(&spki_of_pkcs8(key.der)?)?;
+        let spki = spki_of_pkcs8(key.der)?;
         Ok((object, spki, private_from_pkcs8(key.der, key.kt, object.curve())?))
     };
     let (object, spki, parts) = match read() {
@@ -540,9 +540,7 @@ fn export_private(
     transport: Option<&Transport>,
 ) {
     let provider = made.tok.provider.clone();
-    let host_same = |plain: &[u8]| {
-        spki_of_pkcs8(plain).and_then(|s| id::spki_canonical(&s)).ok().and_then(|s| Checked::same(s.as_slice(), spki))
-    };
+    let host_same = |plain: &[u8]| spki_of_pkcs8(plain).ok().and_then(|s| Checked::same(s.as_slice(), spki));
     let template = |label: &str| {
         let t = vec![
             Attribute::Token(true),
@@ -871,7 +869,7 @@ mod tests {
     fn the_test_keys_are_what_their_rows_name() {
         assert!(RSA_KEYS.iter().all(|(bits, _)| super::super::RSA_SIZES.contains(bits)));
         for key in private_keys(&super::super::RSA_SIZES) {
-            let spki = spki_of_pkcs8(key.der).and_then(|s| id::spki_canonical(&s));
+            let spki = spki_of_pkcs8(key.der);
             let spki = spki.unwrap_or_else(|e| panic!("{} {}: {e}", key.key_type, key.on));
             match &key.on {
                 On::Bits(bits) => {
@@ -913,7 +911,7 @@ mod tests {
     fn the_slot_mark_names_its_key() {
         use cakeys_core::sig::{self, Encoding};
         let own = id::cert_spki(CERTIFICATE).unwrap();
-        let other = id::spki_canonical(&spki_of_pkcs8(CURVE_KEYS[1].2).unwrap()).unwrap();
+        let other = spki_of_pkcs8(CURVE_KEYS[1].2).unwrap();
         let (mark, another) = (slot_mark(&own).unwrap(), slot_mark(&other).unwrap());
         assert_eq!(slot_mark(&own).as_ref(), Some(&mark));
         assert_ne!(mark, another);

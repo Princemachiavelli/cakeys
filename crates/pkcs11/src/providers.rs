@@ -1,7 +1,7 @@
 //! Built-in providers for modules whose quirks need no code of their own except detection and
 //! advice. Modules with real fix-ups or native paths (ykcs11, tpm2-pkcs11, kmsp11, aws-cloudhsm)
 //! have their own provider crates. A module with no fix-ups and no advice needs neither, because
-//! its profiles name and detect it ([`crate::provider::Data`]).
+//! its profiles name and detect it (`crate::provider::Data`).
 //!
 //! `softhsm` and `kryoptic` are such data providers. The following was observed of them, and no
 //! code is needed for it:

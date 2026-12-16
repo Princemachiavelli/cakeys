@@ -325,7 +325,7 @@ impl From<Locator> for LocatorFields {
 /// [`Locator`].
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LocatorSource {
+pub(super) struct LocatorSource {
     #[serde(rename = "CKA_LABEL", default)]
     label: Option<LocatorValue<String>>,
     #[serde(rename = "CKA_ID", default)]

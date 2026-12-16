@@ -73,7 +73,7 @@ impl ObjectCfg {
     /// fixes the modulus, and the token check verifies a declared size, so a size that is declared
     /// later describes the same key. Two different declared sizes are different material.
     #[must_use]
-    pub fn same_type(&self, other: &ObjectCfg) -> bool {
+    pub(crate) fn same_type(&self, other: &ObjectCfg) -> bool {
         let ObjectCfg { class, key_type, certificate_type, curve, value_len, modulus_bits } = self;
         let bits = match (*modulus_bits, other.modulus_bits) {
             (Some(a), Some(b)) => a == b,

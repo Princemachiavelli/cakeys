@@ -48,7 +48,7 @@ pub use types::{
 /// The in-tree providers are crates of this workspace (`cakeys-ykcs11`, `cakeys-tpm2-pkcs11`,
 /// `cakeys-kmsp11`, `cakeys-aws-cloudhsm`). A crate outside the workspace adds its own provider
 /// to a [`Registry`](crate::Registry) (see the `custom-provider` example). A module with no
-/// fix-ups needs no provider crate, because its capability profile names it ([`Data`]).
+/// fix-ups needs no provider crate, because its capability profile names it (`Data`).
 pub trait Provider: Send + Sync {
     /// The name for `provider = "<name>"` in keys.toml and in messages.
     fn name(&self) -> &'static str;
@@ -137,11 +137,10 @@ pub trait Provider: Send + Sync {
 
     /// Returns the corrected value of the boolean policy attribute `attr` (`CKA_SIGN`,
     /// `CKA_DERIVE`, and so on) of a private key of type `private_key_type`, for the value
-    /// `reported`. It is called only for the pairs that [`Self::repairs`] declares, and the
-    /// closure always reads that type. ykcs11's fixed table reports `CKA_DERIVE` as false on keys
-    /// with which its `C_DeriveKey` derives (the profile keeps the raw observation,
-    /// `derive.key-attribute`).
-    fn policy_flag(&self, attr: AttributeType, reported: bool, private_key_type: &dyn Fn() -> Option<KeyType>) -> bool {
+    /// `reported`. It is called only for the pairs that [`Self::repairs`] declares. ykcs11's
+    /// fixed table reports `CKA_DERIVE` as false on keys with which its `C_DeriveKey` derives
+    /// (the profile keeps the raw observation, `derive.key-attribute`).
+    fn policy_flag(&self, attr: AttributeType, reported: bool, private_key_type: KeyType) -> bool {
         let _ = (attr, private_key_type);
         reported
     }
@@ -430,7 +429,7 @@ impl Provider for Generic {
 /// `kryoptic` are such providers (aws-cloudhsm has a crate of its own).
 ///
 /// The profiles change one hook: `read-write-reads` makes every session read-write.
-pub struct Data {
+pub(crate) struct Data {
     family: &'static str,
     read_write_reads: bool,
 }

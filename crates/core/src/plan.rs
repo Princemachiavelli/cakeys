@@ -27,7 +27,7 @@ pub struct Target<'a> {
     /// True when this spec is the transport key of its token (`transportWith`). The lock then
     /// records its public key.
     pub transport: bool,
-    /// The objects whose `rfc7093m4` ID must equal this object's ([`Config::same_key_as`]): a
+    /// The objects whose `rfc7093m4` ID must equal this object's (`Config::same_key_as`): a
     /// certificate's `privateKey` and `publicKey`, or the certificates that name this key.
     pub same_key: Vec<&'a str>,
 }
@@ -450,7 +450,7 @@ pub const AES_COMMITS: [Commit; 4] =
 /// The DES3 commitments in order of preference: the two check values. `CKM_DES3_CMAC` is not
 /// among them, because cryptoki 0.12 cannot name it (docs/OPEN.md). So a DES3 key that may only
 /// sign or wrap has no identity that can be verified again, unless it is extractable.
-pub const DES3_COMMITS: [Commit; 2] = [Commit::KcvEcb(BlockCipher::Des3), Commit::KcvEcbDecrypt(BlockCipher::Des3)];
+const DES3_COMMITS: [Commit; 2] = [Commit::KcvEcb(BlockCipher::Des3), Commit::KcvEcbDecrypt(BlockCipher::Des3)];
 
 #[cfg(test)]
 mod tests {

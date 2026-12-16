@@ -140,10 +140,8 @@ impl Provider for Ykcs11 {
     /// slot (`pvtkey_objects`, ykcs11/objects.c) \[src\], although its `C_DeriveKey` derives with
     /// any EC or X25519 key in any slot \[src\]\[run\]. A spec-compliant module reports what the
     /// key does, so the repair reports true.
-    fn policy_flag(&self, attr: AttributeType, reported: bool, private_key_type: &dyn Fn() -> Option<KeyType>) -> bool {
-        reported
-            || (attr == AttributeType::Derive
-                && matches!(private_key_type(), Some(KeyType::EC | KeyType::EC_MONTGOMERY)))
+    fn policy_flag(&self, attr: AttributeType, reported: bool, private_key_type: KeyType) -> bool {
+        reported || (attr == AttributeType::Derive && matches!(private_key_type, KeyType::EC | KeyType::EC_MONTGOMERY))
     }
 
     /// The only companion is the device's on-demand attestation certificate of the slot

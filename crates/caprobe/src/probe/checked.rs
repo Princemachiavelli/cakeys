@@ -8,7 +8,7 @@ use cakeys_profile::By;
 
 /// What checked a `yes` ([`super::Draft::yes`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Checked {
+pub(in crate::probe) struct Checked {
     by: By,
 }
 
@@ -16,7 +16,7 @@ impl Checked {
     /// Compares on the host what the module gave (`got`) with what the host knows (`want`): a
     /// value read back, a key's public key, a check value or a count. Returns a host check when
     /// they are equal, and `None` when they differ.
-    pub(crate) fn same<T: PartialEq + ?Sized>(got: &T, want: &T) -> Option<Checked> {
+    pub(in crate::probe) fn same<T: PartialEq + ?Sized>(got: &T, want: &T) -> Option<Checked> {
         (got == want).then_some(Checked { by: By::Host })
     }
 
@@ -26,18 +26,18 @@ impl Checked {
     /// # Errors
     ///
     /// Returns the error of `check` when the check did not pass.
-    pub(crate) fn verified<E>(check: Result<(), E>) -> Result<Checked, E> {
+    pub(in crate::probe) fn verified<E>(check: Result<(), E>) -> Result<Checked, E> {
         check.map(|()| Checked { by: By::Host })
     }
 
     /// Records that nothing outside the module checked the result, for example when only the
     /// module's own round trip or its own commitment shows it.
-    pub(crate) const fn unverified() -> Checked {
+    pub(in crate::probe) const fn unverified() -> Checked {
         Checked { by: By::Unverified }
     }
 
     /// Returns who checked the result, as the profile records it.
-    pub(crate) const fn by(self) -> By {
+    pub(in crate::probe) const fn by(self) -> By {
         self.by
     }
 }

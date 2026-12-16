@@ -170,8 +170,9 @@ impl Curve {
     }
 
     /// Returns the curve with this canonical [`Curve::name`].
+    #[cfg(test)]
     #[must_use]
-    pub fn from_name(name: &str) -> Option<Curve> {
+    fn from_name(name: &str) -> Option<Curve> {
         Curve::ALL.into_iter().find(|c| c.name() == name)
     }
 }
@@ -253,8 +254,9 @@ impl Proof {
     }
 
     /// Returns the proof with this [`Proof::name`].
+    #[cfg(test)]
     #[must_use]
-    pub fn from_name(name: &str) -> Option<Proof> {
+    fn from_name(name: &str) -> Option<Proof> {
         Proof::ALL.into_iter().find(|p| p.name() == name)
     }
 }

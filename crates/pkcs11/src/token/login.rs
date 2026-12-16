@@ -75,10 +75,13 @@ impl Token {
             return step();
         }
         let so = read_so_credential(&self.name, &self.cfg)?.ok_or_else(|| {
-            self.unsupported(format!(
-                "{what} on '{}' needs a Security Officer session: set tokens.{}.soCredentialFile or soCredentialEnv",
-                self.name, self.name
-            ))
+            KmError::Unsupported(
+                format!(
+                    "{what} on '{}' needs a Security Officer session: set tokens.{}.soCredentialFile or soCredentialEnv",
+                    self.name, self.name
+                )
+                .into(),
+            )
         })?;
         self.pins.so.guard(&self.name, "SO")?;
         if self.so_refused.load(Ordering::Relaxed) {

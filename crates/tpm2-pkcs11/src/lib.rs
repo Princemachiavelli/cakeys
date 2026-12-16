@@ -83,7 +83,7 @@ impl Provider for Tpm2Pkcs11 {
 /// includes `04 81 80 <128 bytes>`, which has the malformed form but is already the DER of 128
 /// bytes.
 #[must_use]
-pub fn fix_ec_point(raw: &[u8]) -> Cow<'_, [u8]> {
+fn fix_ec_point(raw: &[u8]) -> Cow<'_, [u8]> {
     match raw {
         [0x04, len, rest @ ..] if *len >= 0x80 && rest.len() == *len as usize && !is_der_octets(raw) => {
             let mut v = Vec::with_capacity(raw.len() + 1);

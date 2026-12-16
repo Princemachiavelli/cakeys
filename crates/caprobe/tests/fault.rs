@@ -740,7 +740,7 @@ fn a_slot_run_marks_the_slot_once() {
     std::fs::write(w.dir.join("so-pin"), "5678\n").unwrap();
     w.write_config(&slot_token(&w, "once", "07"));
     let p384 = include_bytes!("../fixtures/import/ec-secp384r1.der");
-    let spki = cakeys_core::id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(p384).unwrap()).unwrap();
+    let spki = cakeys_core::plaintext::spki_of_pkcs8(p384).unwrap();
     let object =
         ObjectCfg { curve: Some("secp384r1".into()), ..ObjectCfg::new(ObjectClass::PublicKey, Some(KeyType::Ec)) };
     let mut t = vec![Attribute::Token(true), Attribute::Id(vec![0x07])];

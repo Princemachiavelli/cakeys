@@ -23,8 +23,8 @@ pub(crate) struct Transport {
     pub mechanisms: Vec<String>,
 }
 
-pub(crate) const TRANSPORT_FORMAT: &str = "cakeys-transport";
-pub(crate) const TRANSPORT_VERSION: u32 = 1;
+const TRANSPORT_FORMAT: &str = "cakeys-transport";
+const TRANSPORT_VERSION: u32 = 1;
 
 impl Transport {
     /// Returns the transport file for `object`'s public key on `token`.

@@ -2,7 +2,7 @@
 //! golden file: a file that a build regenerates and compares with the committed copy
 //! (docs/DEVELOPMENT.md, "Golden files"). The code under test writes it, so a regeneration that
 //! replaces the committed file would change the expected result together with the code. caprobe
-//! therefore writes through [`write`](fn@write). It writes a file that does not exist yet. It
+//! therefore writes through [`write_with`]. It writes a file that does not exist yet. It
 //! replaces an existing file only when the regeneration is accepted (`caprobe probe --accept`).
 //! Otherwise it writes the text next to the file, as `<file>.new`, so that a person can review the
 //! changed rows before accepting the file. The tests that regenerate a golden file compare it
@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// What [`write`](fn@write) did.
+/// What [`write_with`] did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Written {
     /// The file already held the text: nothing was written.
@@ -24,10 +24,11 @@ pub enum Written {
     Pending(PathBuf),
 }
 
+#[cfg(test)]
 impl Written {
     /// Whether the file now holds the text.
     #[must_use]
-    pub fn holds(&self) -> bool {
+    fn holds(&self) -> bool {
         !matches!(self, Written::Pending(_))
     }
 }
@@ -51,7 +52,7 @@ impl std::fmt::Display for Written {
 /// Returns the path at which a regeneration of `path` is kept until it is accepted:
 /// `<path>.new`.
 #[must_use]
-pub fn pending(path: &Path) -> PathBuf {
+fn pending(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".new");
     path.with_file_name(name)
@@ -59,16 +60,13 @@ pub fn pending(path: &Path) -> PathBuf {
 
 /// Writes `text` as the regeneration of `path` with [`std::fs::write`]. [`write_with`] describes
 /// the rules.
-///
-/// # Errors
-///
-/// Returns the IO error from reading `path`, or from writing or removing a file.
-pub fn write(path: &Path, text: &str, accept: bool) -> std::io::Result<Written> {
+#[cfg(test)]
+fn write(path: &Path, text: &str, accept: bool) -> std::io::Result<Written> {
     write_with(path, text, accept, |p, t| std::fs::write(p, t))
 }
 
 /// Writes `text` as the regeneration of `path`, through `put`. It writes into `path` when the
-/// file does not exist or when `accept` is true. Otherwise, it writes into [`pending`]`(path)`,
+/// file does not exist or when `accept` is true. Otherwise, it writes into `<path>.new`,
 /// so it never writes over a file that holds other text unless the regeneration is accepted. A
 /// file that already holds `text` is left as it is. Once the file holds the text, a `.new` file
 /// that an earlier run left next to it is stale, and this function removes it.

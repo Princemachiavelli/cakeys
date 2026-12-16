@@ -136,7 +136,7 @@ impl Cert {
     /// # Errors
     ///
     /// Returns `Conflict`, which names the time and the period, when `at` is outside the period.
-    pub fn valid_at(&self, at: u64) -> Result<()> {
+    fn valid_at(&self, at: u64) -> Result<()> {
         let validity = self.parsed.tbs_certificate().validity();
         let (from, to) =
             (validity.not_before.to_unix_duration().as_secs(), validity.not_after.to_unix_duration().as_secs());
