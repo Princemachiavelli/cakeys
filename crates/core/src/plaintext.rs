@@ -229,11 +229,17 @@ mod tests {
             panic!("not RSA")
         };
         assert_eq!(parts.modulus, rsa.n().to_be_bytes_trimmed_vartime().to_vec());
-        // The public half of a key file, whatever its type, is the SPKI that the key's own
-        // encoder writes.
-        assert_eq!(spki_of_pkcs8(der.as_bytes()).unwrap(), rsa.to_public_key().to_public_key_der().unwrap().as_bytes());
+        // The public half of a key file, whatever its type, is already the canonical SPKI.
+        let rsa_spki = spki_of_pkcs8(der.as_bytes()).unwrap();
+        assert_eq!(rsa_spki, rsa.to_public_key().to_public_key_der().unwrap().as_bytes());
+        assert_eq!(crate::id::spki_canonical(&rsa_spki).unwrap(), rsa_spki);
         let ec_der = ec.to_pkcs8_der().unwrap();
-        assert_eq!(spki_of_pkcs8(ec_der.as_bytes()).unwrap(), ec.public_key().to_public_key_der().unwrap().as_bytes());
+        let ec_spki = spki_of_pkcs8(ec_der.as_bytes()).unwrap();
+        assert_eq!(ec_spki, ec.public_key().to_public_key_der().unwrap().as_bytes());
+        assert_eq!(crate::id::spki_canonical(&ec_spki).unwrap(), ec_spki);
+        let ed25519_der = ed.to_pkcs8_der().unwrap();
+        let ed25519_spki = spki_of_pkcs8(ed25519_der.as_bytes()).unwrap();
+        assert_eq!(crate::id::spki_canonical(&ed25519_spki).unwrap(), ed25519_spki);
         // The wrong type, or bytes that are not a key, are refused, and the error never repeats
         // the bytes.
         assert!(matches!(

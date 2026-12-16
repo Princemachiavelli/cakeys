@@ -9,6 +9,22 @@ use super::{
     ObjectHandle, RsaPadding, RvError, Session, ckr, evidence, moves, pop, refused, secret_template, token,
 };
 
+/// Builds the unwrap template for an AES session key whose value is verified on the host via
+/// `CKM_AES_ECB` / `same_aes`. Always sets `CKA_ENCRYPT = true` explicitly so modules that
+/// default `CKA_ENCRYPT` to `false` (such as Kryoptic) can verify the unwrapped key.
+fn verified_aes_unwrap_template(label: Option<&str>, extra: &[Attribute]) -> Vec<Attribute> {
+    let mut template = Vec::with_capacity(4 + usize::from(label.is_some()) + extra.len());
+    template.push(Attribute::Token(false));
+    if let Some(label) = label {
+        template.push(Attribute::Label(label.as_bytes().to_vec()));
+    }
+    template.push(Attribute::Class(ObjectClass::SECRET_KEY));
+    template.push(Attribute::KeyType(KeyType::AES));
+    template.push(Attribute::Encrypt(true));
+    template.extend_from_slice(extra);
+    template
+}
+
 /// Unwraps a scratch AES token key under `unwraps` with `mech`, returning its handle and scratch
 /// label.
 fn unwrap_aes(
@@ -143,19 +159,8 @@ fn probe_unwrap_value_len(
     // but keeps the token object that it started to create, without a label, so no cleanup can
     // find that object. A session object goes away with the session (caprobe's fault table).
     let label = made.scratch.label();
-    let with_len = session.unwrap_key(
-        &mech,
-        unwraps,
-        &wrapped,
-        &[
-            Attribute::Token(false),
-            Attribute::Label(label.as_bytes().to_vec()),
-            Attribute::Class(ObjectClass::SECRET_KEY),
-            Attribute::KeyType(KeyType::AES),
-            Attribute::Encrypt(true),
-            Attribute::ValueLen(32.into()),
-        ],
-    );
+    let template = verified_aes_unwrap_template(Some(&label), &[Attribute::ValueLen(32.into())]);
+    let with_len = session.unwrap_key(&mech, unwraps, &wrapped, &template);
     let cap = Capability::UnwrapTemplate("CKA_VALUE_LEN".into());
     match with_len {
         Ok(h) => {
@@ -379,7 +384,7 @@ fn probe_gcm_wrap(made: &mut Made, profile: &mut Draft, kek: ObjectHandle, aes: 
 /// Generates a scratch AES-256 key that wraps and unwraps, for the AES wraps of
 /// [`probe_key_wraps`]. Returns `None`, and adds a line to the undetermined list, when the token
 /// does not make one.
-pub(super) fn wrapping_kek(made: &mut Made) -> Option<ObjectHandle> {
+fn wrapping_kek(made: &mut Made) -> Option<ObjectHandle> {
     let label = made.scratch.label();
     let template = vec![
         Attribute::Token(true),
@@ -408,7 +413,7 @@ pub(super) fn wrapping_kek(made: &mut Made) -> Option<ObjectHandle> {
 /// Returns whether the AES keys `a` and `b` on the token are the same key, by comparing their
 /// check values (`CKM_AES_ECB` of a zero block). Returns `None` when a check value cannot be
 /// computed: the module has no ECB, or a key may not encrypt.
-pub(super) fn same_key(session: &Session, a: ObjectHandle, b: ObjectHandle) -> Option<bool> {
+fn same_key(session: &Session, a: ObjectHandle, b: ObjectHandle) -> Option<bool> {
     same_key_checked(session, a, b).map(|r| r.is_ok())
 }
 
@@ -420,7 +425,7 @@ fn same_key_checked(session: &Session, a: ObjectHandle, b: ObjectHandle) -> Opti
 
 /// What a blob that the host made shows about the module's RSA-OAEP with one hash
 /// ([`host_blob`]).
-pub(super) enum HostBlob {
+enum HostBlob {
     /// The blob unwrapped to the key that the host wrapped, as the host checked.
     Decodes(Checked),
     /// The blob did not unwrap to that key, so the module does not decode OAEP with this hash,
@@ -435,7 +440,7 @@ pub(super) enum HostBlob {
 /// RSA-OAEP and `hash`, and the token must unwrap the blob with `mech` and `unwraps` to that key (a
 /// module that used another hash than the one asked for passed its own round trip). The function
 /// destroys the unwrapped session key afterwards.
-pub(super) fn host_blob(
+fn host_blob(
     made: &Made,
     mech: &Mechanism,
     public: ObjectHandle,
@@ -452,12 +457,7 @@ pub(super) fn host_blob(
         Ok(blob) => blob,
         Err(e) => return HostBlob::Untold(evidence(made.tok, &e)),
     };
-    let template = [
-        Attribute::Token(false),
-        Attribute::Class(ObjectClass::SECRET_KEY),
-        Attribute::KeyType(KeyType::AES),
-        Attribute::Encrypt(true),
-    ];
+    let template = verified_aes_unwrap_template(None, &[]);
     // The module's own blob unwrapped a moment ago, so a refusal of this blob is caused by the
     // blob (modules report it as CKR_ENCRYPTED_DATA_INVALID, CKR_WRAPPED_KEY_INVALID or
     // CKR_GENERAL_ERROR). The exception is a refusal of the template, because this template
@@ -488,7 +488,29 @@ pub(super) fn host_blob(
 
 /// One key wrap that [`probe_key_wraps`] tries: an AES key wrap, or `CKM_RSA_AES_KEY_WRAP` with
 /// RSA-OAEP of the given hash and MGF1 with the same hash.
-pub(super) enum KeyWrap {
+enum KeyWrap {
     Aes(Mechanism<'static>),
     RsaAes(OaepHash),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every AES unwrap template whose unwrapped handle is verified on the host must explicitly
+    /// set `CKA_ENCRYPT = true` (and `CKA_TOKEN = false`, `CKA_CLASS = CKO_SECRET_KEY`,
+    /// `CKA_KEY_TYPE = CKK_AES`), because strict modules default `CKA_ENCRYPT` to `false`.
+    #[test]
+    fn verified_aes_unwrap_templates_set_encrypt_explicitly() {
+        for (label, extra) in [(None, &[][..]), (Some("lbl"), &[Attribute::ValueLen(32.into())][..])] {
+            let attrs = verified_aes_unwrap_template(label, extra);
+            assert!(attrs.iter().any(|a| matches!(a, Attribute::Token(false))), "{attrs:?}");
+            assert!(attrs.iter().any(|a| matches!(a, Attribute::Class(ObjectClass::SECRET_KEY))), "{attrs:?}");
+            assert!(attrs.iter().any(|a| matches!(a, Attribute::KeyType(KeyType::AES))), "{attrs:?}");
+            assert!(attrs.iter().any(|a| matches!(a, Attribute::Encrypt(true))), "{attrs:?}");
+            if let Some(l) = label {
+                assert!(attrs.iter().any(|a| matches!(a, Attribute::Label(v) if v == l.as_bytes())), "{attrs:?}");
+            }
+        }
+    }
 }

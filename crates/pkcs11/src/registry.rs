@@ -9,12 +9,12 @@ use cakeys_profile::Set;
 use std::sync::Arc;
 
 /// The module families whose provider is code (the names of the provider crates). Their
-/// profiles' [`Data`] alone never replaces that code, whatever this build links.
+/// profiles' `Data` alone never replaces that code, whatever this build links.
 pub const CODE_FAMILIES: [&str; 4] = ["ykcs11", "tpm2-pkcs11", "kmsp11", "aws-cloudhsm"];
 
 /// The registered providers. The CLI builds a registry from the provider crates that it links,
 /// and a downstream binary adds its own providers with [`Registry::with`] (see the
-/// `custom-provider` example). A module profile's family is also a provider ([`Data`]), with no
+/// `custom-provider` example). A module profile's family is also a provider (`Data`), with no
 /// code. The registry falls back to the profiles when no code provider is named or claims a
 /// module.
 #[derive(Clone, Default)]
@@ -23,7 +23,7 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// Returns an empty registry, which has no provider except [`Generic`] and the [`Data`]
+    /// Returns an empty registry, which has no provider except [`Generic`] and the `Data`
     /// providers of the profiles.
     #[must_use]
     pub fn new() -> Self {
@@ -55,7 +55,7 @@ impl Registry {
     }
 
     /// Returns the provider that is registered as `name` (or [`Generic`]), or otherwise the module
-    /// profile family of that name ([`Data`]), without loading any module. A family in
+    /// profile family of that name (`Data`), without loading any module. A family in
     /// [`CODE_FAMILIES`] resolves only to its code provider. Returns `None` when no provider or
     /// family has the name.
     ///
@@ -110,7 +110,7 @@ impl Registry {
 
     /// Returns the explicitly configured provider. Otherwise, it returns the first registered
     /// provider that recognizes the module. Otherwise, it returns the module profile family whose
-    /// `[match] manufacturer` the module reports ([`Data`]). Otherwise, it returns [`Generic`].
+    /// `[match] manufacturer` the module reports (`Data`). Otherwise, it returns [`Generic`].
     ///
     /// # Errors
     ///

@@ -22,7 +22,7 @@ use subtle::ConstantTimeEq;
 /// The domain separator. Because a challenge starts with this ASCII text, it is never a valid
 /// encoding of anything else that a key signs (certificates, CMS, SSH, ...), since none of those
 /// start with this text.
-pub const DOMAIN: &[u8] = b"cakeys/pop/v1\0";
+const DOMAIN: &[u8] = b"cakeys/pop/v1\0";
 
 /// Returns the challenge `DOMAIN ‖ SHA-256(spki) ‖ nonce`.
 #[must_use]

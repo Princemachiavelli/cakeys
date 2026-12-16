@@ -93,7 +93,7 @@ pub fn check_identity(t: &Target, lock: &Lock, key: Extracted) -> Result<Checked
     };
     match t.object.class() {
         Class::PrivateKey => {
-            let got = id::sri(&id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(&key.0)?)?);
+            let got = id::sri(&cakeys_core::plaintext::spki_of_pkcs8(&key.0)?);
             if pinned(Scheme::Rfc7093m4) != Some(&got) {
                 return Err(mismatch(Scheme::Rfc7093m4, got.to_string()));
             }

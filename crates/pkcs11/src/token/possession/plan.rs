@@ -10,7 +10,7 @@ use cakeys_core::sig::digest;
 use cryptoki::context::Function;
 use cryptoki::mechanism::rsa::PkcsPssParams;
 
-/// What a token offers a proof of possession, either from a live token ([`crate::Token::proof_side`])
+/// What a token offers a proof of possession, either from a live token (`crate::Token::proof_side`)
 /// or from the profile of a target in camigrate's plan. It is the only input about the token that
 /// [`proof_refusal`] takes.
 pub struct ProofSide<'a> {

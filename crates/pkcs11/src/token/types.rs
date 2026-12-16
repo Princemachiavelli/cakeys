@@ -51,7 +51,7 @@ pub fn key_type_of(object: Object<'_>) -> Result<KeyType> {
 /// `None` for any other key type. The function matches on the core crate's key type, because
 /// cryptoki's constants for these types collide without the patch of the Nix build.
 #[must_use]
-pub fn hmac_key_gen(kt: Kt) -> Option<Mechanism<'static>> {
+pub(crate) fn hmac_key_gen(kt: Kt) -> Option<Mechanism<'static>> {
     Some(match kt {
         Kt::Sha1Hmac => Mechanism::Sha1KeyGen,
         Kt::Sha224Hmac => Mechanism::Sha224KeyGen,
@@ -63,7 +63,7 @@ pub fn hmac_key_gen(kt: Kt) -> Option<Mechanism<'static>> {
 }
 
 /// Returns the mechanism that generates a secret key of type `kt`. That is the type's own
-/// `CKM_SHA*_KEY_GEN` for a hash-bound HMAC type ([`hmac_key_gen`]), `CKM_DES3_KEY_GEN` for DES3,
+/// `CKM_SHA*_KEY_GEN` for a hash-bound HMAC type (`hmac_key_gen`), `CKM_DES3_KEY_GEN` for DES3,
 /// `CKM_AES_KEY_GEN` for AES, and `CKM_GENERIC_SECRET_KEY_GEN` otherwise. `create` runs this
 /// mechanism, and the probe measures it.
 #[must_use]

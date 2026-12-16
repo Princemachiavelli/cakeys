@@ -1,11 +1,11 @@
 //! The choice of the endorsement key against which the AK is proven. It is the EK certificate that
 //! the token names (`ekCertificate`), or otherwise the certificate that the TPM keeps in NV,
 //! verified to a manufacturer root. With such a certificate, the attestation's anchor is that root,
-//! and every attestation activates a credential to the EK (`esys::activate`). Without one, the AK
+//! and every attestation activates a credential to the EK (`activate::activate`). Without one, the AK
 //! is trusted on first use, as before.
 
 use super::Tpm2Options;
-use super::esys;
+use super::activate;
 use cakeys_core::chain::{Cert, Start, TCG_KP_EK_CERTIFICATE, certs_of, chain_to_anchor, pem_certs};
 use cakeys_core::{Check, KmError, Reason, Result};
 use cakeys_pkcs11::ChainTime;
@@ -63,7 +63,7 @@ pub(crate) fn trusted(token: &str, opts: &Tpm2Options, time: ChainTime, esys: &m
             .map_err(|e| e.prefixed(format_args!("tokens.{token}.options.ekCertificate ({path})")));
     }
     let mut date_error = None;
-    for der in esys::nv_ek_certificates(esys)? {
+    for der in activate::nv_ek_certificates(esys)? {
         let Ok(leaf) = Cert::from_der(der) else { continue };
         match from_nv(&leaf, &anchors, time) {
             Ok(Some(t)) => return Ok(Some(t)),

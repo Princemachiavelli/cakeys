@@ -11,7 +11,7 @@ use super::{
 /// before anything is created (`check_capabilities`) and the static gate against the capability
 /// profiles ([`crate::gate::check`], docs/CAPROBE.md) take their list of needs from this struct,
 /// so the two checks cannot disagree.
-pub struct Needs {
+pub(crate) struct Needs {
     /// The mechanism groups, in the order in which they are checked. The token must implement at
     /// least one mechanism of each group.
     pub groups: Vec<Vec<MechanismType>>,
@@ -28,7 +28,7 @@ pub struct Needs {
 /// # Errors
 ///
 /// The provider's refusal.
-pub fn own_generation(t: &Target, provider: &dyn Provider) -> Result<bool> {
+pub(crate) fn own_generation(t: &Target, provider: &dyn Provider) -> Result<bool> {
     let binding = cakeys_core::plan::expected_binding(t);
     Ok(provider.generation(t.object, t.spec, &t.on_token.locator, binding)?.is_some())
 }
@@ -133,7 +133,7 @@ fn check_templates(t: &Target, tok: &Token, mode: Mode, generating: bool) -> Res
 /// # Errors
 ///
 /// The provider's refusal, and the error when a template cannot be built.
-pub fn plan_templates(
+pub(crate) fn plan_templates(
     t: &Target,
     mode: Mode,
     generating: bool,
@@ -193,7 +193,7 @@ pub fn check_import(t: &Target, tok: &Token) -> Result<()> {
 /// # Errors
 ///
 /// The text of the refusal.
-pub fn check_imported_attestation(
+pub(crate) fn check_imported_attestation(
     t: &Target,
     provider: &dyn crate::provider::Provider,
 ) -> std::result::Result<(), String> {
@@ -214,7 +214,7 @@ pub fn check_imported_attestation(
 /// # Errors
 ///
 /// `Unsupported` for a key type that cakeys does not manage.
-pub fn needs(t: &Target, mode: Mode, creating: Option<bool>) -> Result<Needs> {
+pub(crate) fn needs(t: &Target, mode: Mode, creating: Option<bool>) -> Result<Needs> {
     let mut groups = Vec::new();
     // The commitments come first, because a token that implements none of them gives the most
     // useful refusal.

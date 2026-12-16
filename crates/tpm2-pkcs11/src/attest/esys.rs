@@ -16,7 +16,7 @@
 //! `TPM2_ReadPublic`) with the object's SPKI. The qualifying data is a new random nonce, so the
 //! response proves that the object is *currently loaded in that TPM*.
 
-use super::credential;
+use super::activate::{activate, endorsement_key, salted_session, session_attributes};
 use super::store::{Parent, Store, TObject};
 use super::verify::{self, Certified, StatementCheck, attest_bytes, material_of, unmarshal_public};
 use cakeys_core::id;
@@ -24,22 +24,17 @@ use cakeys_core::{Check, KmError, Reason, Result};
 
 use aes_gcm::aead::{Aead, KeyInit};
 use tss_esapi::Context;
-use tss_esapi::abstraction::{AsymmetricAlgorithmSelection, ek};
-use tss_esapi::attributes::{ObjectAttributesBuilder, SessionAttributesBuilder};
-use tss_esapi::constants::SessionType;
-use tss_esapi::handles::{AuthHandle, KeyHandle, PersistentTpmHandle, SessionHandle, TpmHandle};
+use tss_esapi::attributes::ObjectAttributesBuilder;
+use tss_esapi::handles::{KeyHandle, PersistentTpmHandle, SessionHandle, TpmHandle};
 use tss_esapi::interface_types::algorithm::{HashingAlgorithm, PublicAlgorithm};
 use tss_esapi::interface_types::dynamic_handles::Persistent;
 use tss_esapi::interface_types::ecc::EccCurve;
-use tss_esapi::interface_types::key_bits::RsaKeyBits;
 use tss_esapi::interface_types::resource_handles::{Hierarchy, Provision};
-use tss_esapi::interface_types::session_handles::{AuthSession, PolicySession};
+use tss_esapi::interface_types::session_handles::AuthSession;
 use tss_esapi::structures::{
-    Attest, Auth, Data, Digest, EccPoint, EccScheme, EncryptedSecret, HashScheme, IdObject,
-    KeyDerivationFunctionScheme, MaxBuffer, Name, Nonce, Private, Public, PublicBuilder, PublicEccParametersBuilder,
-    Signature, SignatureScheme, SymmetricDefinition,
+    Attest, Auth, Data, Digest, EccPoint, EccScheme, HashScheme, KeyDerivationFunctionScheme, MaxBuffer, Name, Private,
+    Public, PublicBuilder, PublicEccParametersBuilder, Signature, SignatureScheme,
 };
-use tss_esapi::traits::Marshall;
 use zeroize::Zeroizing;
 
 /// Opens a context to the same TPM that the module uses.
@@ -235,7 +230,7 @@ fn seal_auth(pin: &[u8], salt: &str) -> Zeroizing<Vec<u8>> {
 /// because of a wrong PIN). Returns `Conflict` when the unsealed payload is not 32 bytes of hex
 /// text.
 #[expect(clippy::disallowed_methods, reason = "unsealed wrapping key parser: invalid hex or length is malformed")]
-pub(crate) fn wrapping_key(
+fn wrapping_key(
     ctx: &mut Context,
     store: &Store,
     pin: &[u8],
@@ -285,7 +280,7 @@ pub(crate) fn wrapping_key(
 /// Returns `Conflict` when the value is not `<iv>:<tag>:<ct>` with the right lengths, or does
 /// not decrypt under the token's wrapping key.
 #[expect(clippy::disallowed_methods, reason = "CKA_TPM2_OBJAUTH_ENC parser: framing/decrypt failures are malformed")]
-pub(crate) fn unwrap_objauth(wrapping_key: &[u8], wrapped: &str) -> Result<Zeroizing<Vec<u8>>> {
+fn unwrap_objauth(wrapping_key: &[u8], wrapped: &str) -> Result<Zeroizing<Vec<u8>>> {
     let bad = || KmError::Conflict(Reason::malformed("CKA_TPM2_OBJAUTH_ENC is not <iv>:<tag>:<ct>"));
     let mut parts = wrapped.split(':');
     let decode = |s: Option<&str>| s.and_then(cakeys_core::hex::decode).ok_or_else(bad);
@@ -350,7 +345,7 @@ fn blobs(priv_blob: &[u8], pub_blob: &[u8]) -> Result<(Private, Public)> {
 /// # Errors
 ///
 /// Returns `Unavailable` when the OS RNG, the auth setup or `TPM2_Certify` fails.
-pub(crate) fn certify(
+fn certify(
     ctx: &mut Context,
     key: KeyHandle,
     key_auth: &[u8],
@@ -619,239 +614,25 @@ fn verify_certified(
     })
 }
 
-/// Returns every EK certificate that the TPM keeps in NV (TCG EK Credential Profile §2.2.1.4):
-/// the P-256 certificate at 0x01c0000a and the RSA-2048 certificate at 0x01c00002, in that order.
-/// Returns an empty list when neither index is defined. The function only reads: cakeys never
-/// defines or writes an NV index.
-///
-/// # Errors
-///
-/// Returns `Unavailable` when the TPM cannot be queried or an index that exists cannot be read.
-pub(crate) fn nv_ek_certificates(ctx: &mut Context) -> Result<Vec<Vec<u8>>> {
-    use tss_esapi::constants::response_code::Tss2ResponseCodeKind;
-    let mut certs = Vec::new();
-    for (alg, index) in [
-        (AsymmetricAlgorithmSelection::Ecc(EccCurve::NistP256), "0x01c0000a"),
-        (AsymmetricAlgorithmSelection::Rsa(RsaKeyBits::Rsa2048), "0x01c00002"),
-    ] {
-        match ek::retrieve_ek_pubcert(ctx, alg) {
-            Ok(der) => certs.push(der),
-            Err(tss_esapi::Error::Tss2Error(rc)) if rc.kind() == Some(Tss2ResponseCodeKind::Handle) => {}
-            Err(e) => {
-                return Err(KmError::Unavailable(
-                    format!("reading the EK certificate at NV index {index}: {e}").into(),
-                ));
-            }
-        }
-    }
-    Ok(certs)
-}
-
-/// Creates the TPM's endorsement key again from the TCG default template (with an empty
-/// endorsement auth) for the key of a verified EK certificate, `ek_spki`. The public area must
-/// hold that key, because ESYS encrypts the session salt ([`salted_session`]) to the public
-/// area that `CreatePrimary` returned. A public area that the certificate does not name would
-/// salt the session to whichever party answered.
-///
-/// # Errors
-///
-/// Returns `Unsupported` for an EK that is neither RSA-2048 nor P-256, `Unavailable` when the
-/// EK cannot be created (the endorsement auth is not empty), and `Conflict` when its key is not
-/// the certificate's key.
-pub(crate) fn endorsement_key(ctx: &mut Context, ek_spki: &[u8]) -> Result<KeyHandle> {
-    use rsa::traits::PublicKeyParts as _;
-    let alg = match id::KeyAlg::of_spki(ek_spki) {
-        Ok(id::KeyAlg::Rsa)
-            if id::rsa_of_spki(ek_spki).is_ok_and(|k| id::modulus_bits(&k.n().to_be_bytes_trimmed_vartime()) == 2048) =>
-        {
-            AsymmetricAlgorithmSelection::Rsa(RsaKeyBits::Rsa2048)
-        }
-        Ok(id::KeyAlg::Ec(id::Curve::P256)) => AsymmetricAlgorithmSelection::Ecc(EccCurve::NistP256),
-        _ => {
-            return Err(KmError::Unsupported(
-                "an EK certificate for other than the default RSA-2048 or P-256 EK".into(),
-            ));
-        }
-    };
-    let template = ek::create_ek_public_from_default_template_2(alg, None)
-        .map_err(|e| KmError::Validation(format!("EK template: {e}").into()))?;
-    let created = ctx
-        .execute_with_session(Some(AuthSession::Password), |ctx| {
-            ctx.create_primary(Hierarchy::Endorsement, template, None, None, None, None)
-        })
-        .map_err(|e| {
-            KmError::Unavailable(format!("creating the endorsement key (is endorsement auth empty?): {e}").into())
-        })?;
-    let ek = created.key_handle;
-    if material_of(&created.out_public).map(|m| m.spki).ok().flatten().as_deref() != Some(ek_spki) {
-        let _ = ctx.flush_context(ek.into());
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmEkCertificate,
-            "the EK certificate names another key than this TPM's endorsement key",
-        )));
-    }
-    Ok(ek)
-}
-
-/// Starts an HMAC session salted to the endorsement key `ek` (from [`endorsement_key`], so the
-/// salt is encrypted to the certificate's key). Only the TPM that holds that EK learns the
-/// session key. The session's authorizations never send an auth value (neither the seal auth
-/// derived from the PIN nor the object's auth), and every response that it covers carries an
-/// HMAC that ESYS checks. With `encrypt` set (for the unseal), the response parameter is
-/// encrypted (AES-128-CFB). The caller flushes the session.
-///
-/// # Errors
-///
-/// Returns `Unavailable` when the TPM does not start the session (because it cannot decrypt
-/// the salt, which means it holds another EK).
-pub(crate) fn salted_session(ctx: &mut Context, ek: KeyHandle) -> Result<AuthSession> {
-    let session = ctx
-        .start_auth_session(
-            Some(ek),
-            None,
-            None,
-            SessionType::Hmac,
-            SymmetricDefinition::AES_128_CFB,
-            HashingAlgorithm::Sha256,
-        )
-        .map_err(|e| KmError::Unavailable(format!("starting the session salted to the EK: {e}").into()))?
-        .ok_or_else(|| KmError::Unavailable("the TPM started no session salted to the EK".into()))?;
-    if let Err(e) = session_attributes(ctx, session, false) {
-        let _ = ctx.flush_context(SessionHandle::from(session).into());
-        return Err(e);
-    }
-    Ok(session)
-}
-
-/// Sets the attributes of `session`: continueSession, and response encryption when `encrypt` is
-/// set (the unseal uses it, and a command with no response parameter to encrypt must not ask
-/// for it). A password session has no attributes to set.
-fn session_attributes(ctx: &mut Context, session: AuthSession, encrypt: bool) -> Result<()> {
-    if session == AuthSession::Password {
-        return Ok(());
-    }
-    let (attributes, mask) = SessionAttributesBuilder::new().with_continue_session(true).with_encrypt(encrypt).build();
-    ctx.tr_sess_set_attributes(session, attributes, mask)
-        .map_err(|e| KmError::Unavailable(format!("setting the salted session's attributes: {e}").into()))
-}
-
-/// Proves that the AK at `ak` (with the public area `ak_public`) resides in the TPM whose
-/// endorsement key is `ek_spki` (the key of a verified EK certificate), loaded at `ek`
-/// ([`endorsement_key`]). The host makes a credential to that EK, bound to the AK's Name
-/// ([`credential::make_credential`]), and has the TPM activate it. Only a TPM that holds both
-/// that EK and an object with that Name can recover the secret, and an AK that is fixedTPM (as
-/// [`check_ak`] requires) has never left that TPM.
-///
-/// # Errors
-///
-/// Returns `Unavailable` when the TPM cannot be reached, and `Conflict` when the TPM refuses
-/// the credential or returns a wrong secret.
-#[expect(clippy::disallowed_methods, reason = "AK TPMT_PUBLIC marshaling failure is malformed")]
-pub(crate) fn activate(
-    ctx: &mut Context,
-    ak: KeyHandle,
-    ak_public: &Public,
-    ek: KeyHandle,
-    ek_spki: &[u8],
-) -> Result<()> {
-    let ak_tpmt =
-        ak_public.marshall().map_err(|e| KmError::Conflict(Reason::malformed(format!("the AK's public area: {e}"))))?;
-    let mut secret = Zeroizing::new(vec![0u8; 32]);
-    getrandom::fill(&mut secret).map_err(|e| KmError::Unavailable(format!("OS RNG: {e}").into()))?;
-    let cred = credential::make_credential(ek_spki, &ak_tpmt, &secret)?;
-    let recovered = activate_with_ek(ctx, ak, ek, cred)?;
-    if !cakeys_core::pop::ct_eq(&recovered, &secret) {
-        return Err(KmError::Conflict(Reason::check(
-            Check::AttestTpmCredential,
-            "the TPM activated the credential to another secret",
-        )));
-    }
-    Ok(())
-}
-
-/// Runs `TPM2_ActivateCredential` with the AK (empty auth) and the EK. The EK's default policy
-/// is `PolicySecret(TPM_RH_ENDORSEMENT)`, so the function satisfies a policy session with the
-/// endorsement hierarchy's (empty) auth, and flushes the session whatever happens.
-fn activate_with_ek(
-    ctx: &mut Context,
-    ak: KeyHandle,
-    ek: KeyHandle,
-    cred: credential::Credential,
-) -> Result<Zeroizing<Vec<u8>>> {
-    use tss_esapi::constants::response_code::Tss2ResponseCodeKind;
-    let unavailable = |what: &str, e: tss_esapi::Error| KmError::Unavailable(format!("{what}: {e}").into());
-    let blob = IdObject::try_from(cred.blob).map_err(|e| unavailable("the credential blob", e))?;
-    let secret = EncryptedSecret::try_from(cred.secret).map_err(|e| unavailable("the credential's secret", e))?;
-    let session = ctx
-        .start_auth_session(
-            None,
-            None,
-            None,
-            SessionType::Policy,
-            SymmetricDefinition::AES_128_CFB,
-            HashingAlgorithm::Sha256,
-        )
-        .map_err(|e| unavailable("starting the EK's policy session", e))?
-        .ok_or_else(|| KmError::Unavailable("the TPM started no policy session for the EK".into()))?;
-    let out = (|| {
-        let policy = PolicySession::try_from(session).map_err(|e| unavailable("the EK's policy session", e))?;
-        ctx.execute_with_session(Some(AuthSession::Password), |ctx| {
-            ctx.policy_secret(
-                policy,
-                AuthHandle::Endorsement,
-                Nonce::default(),
-                Digest::default(),
-                Nonce::default(),
-                None,
-            )
-        })
-        .map_err(|e| unavailable("PolicySecret(endorsement) for the EK (is endorsement auth empty?)", e))?;
-        ctx.execute_with_sessions((Some(AuthSession::Password), Some(session), None), |ctx| {
-            ctx.activate_credential(ak, ek, blob, secret)
-        })
-        .map(|digest| Zeroizing::new(digest.value().to_vec()))
-        .map_err(|e| match e {
-            // The TPM checked the credential and refused it: either its HMAC does not match the
-            // AK's Name, or its seed was not encrypted to this EK.
-            tss_esapi::Error::Tss2Error(rc)
-                if matches!(
-                    rc.kind(),
-                    Some(
-                        Tss2ResponseCodeKind::Integrity
-                            | Tss2ResponseCodeKind::Value
-                            | Tss2ResponseCodeKind::Size
-                            | Tss2ResponseCodeKind::EccPoint
-                    )
-                ) =>
-            {
-                KmError::Conflict(Reason::check(
-                    Check::AttestTpmCredential,
-                    format!("the TPM refused the credential: the AK is not in the TPM the EK certificate names ({e})"),
-                ))
-            }
-            e => unavailable("TPM2_ActivateCredential", e),
-        })
-    })();
-    let _ = ctx.flush_context(SessionHandle::from(session).into());
-    out
-}
-
 /// The unit tests of this module. The helpers `blob_of` and `certify_statement` are `pub(crate)`
 /// because the tests in vendor.rs use them to build certify statements too.
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::verify::{Material, certified, recompute_name, verify_signature};
+    use super::super::activate::nv_ek_certificates;
+    use super::verify::recompute_name;
     use super::*;
     use cakeys_core::testing::assert_fires;
+    use tss_esapi::abstraction::{AsymmetricAlgorithmSelection, ek};
     use tss_esapi::attributes::ObjectAttributes;
-    use tss_esapi::structures::{EccParameter, EccSignature, PublicKeyRsa, RsaSignature};
+    use tss_esapi::interface_types::key_bits::RsaKeyBits;
+    use tss_esapi::structures::{EccParameter, EccSignature};
     use tss_esapi::traits::UnMarshall;
 
     /// The `TPM2B_PUBLIC` of a P-256 key from the store fixture
     /// (tests/fixtures/tobject-private.yaml).
     const PUB_BLOB: &str = "00560023000b000600720000001000100003001000204fabc9186000e8016add3f0bd535700c7b7cab33c93f6c65271254321d58e4c200207a0468724ee74b1cf1496b782172a37bd56f583e4866963a76640c74a7891e90";
 
-    fn pub_blob() -> Vec<u8> {
+    pub(crate) fn pub_blob() -> Vec<u8> {
         crate::attest::store::hex(PUB_BLOB).unwrap()
     }
 
@@ -894,26 +675,6 @@ pub(crate) mod tests {
         assert!(matches!(&failed, Err(KmError::Unavailable(m)) if m.contains("TPM2_HMAC")), "{failed:?}");
     }
 
-    /// The Name is the `nameAlg` followed by the digest of the public area with that algorithm,
-    /// for each hash that tpm2-pkcs11 may use. Any other algorithm and a truncated blob are
-    /// refused.
-    #[test]
-    fn names_are_recomputed_by_their_name_alg() {
-        use tss_esapi::constants::tss::{TPM2_ALG_NULL, TPM2_ALG_SHA256, TPM2_ALG_SHA384, TPM2_ALG_SHA512};
-        let with_alg = |alg: u16| {
-            let mut blob = pub_blob();
-            blob[4..6].copy_from_slice(&alg.to_be_bytes());
-            verify::recompute_name(&blob)
-        };
-        for (alg, len) in [(TPM2_ALG_SHA256, 32), (TPM2_ALG_SHA384, 48), (TPM2_ALG_SHA512, 64)] {
-            let name = with_alg(alg).unwrap();
-            assert_eq!((&name[..2], name.len()), (&alg.to_be_bytes()[..], 2 + len), "{alg:#06x}");
-        }
-        assert!(matches!(with_alg(TPM2_ALG_NULL), Err(KmError::Unsupported(_))));
-        assert!(matches!(with_alg(0x0004), Err(KmError::Unsupported(m)) if m.contains("0x0004")));
-        assert!(matches!(verify::recompute_name(&pub_blob()[..40]), Err(KmError::Conflict(_))));
-    }
-
     /// The wrapped object auth is `<iv>:<tag>:<ct>` under the token's wrapping key. It decrypts
     /// to the value that was encrypted, and another shape or another key is refused (13).
     #[test]
@@ -935,50 +696,6 @@ pub(crate) mod tests {
         assert!(
             matches!(unwrap_objauth(&[8u8; 32], &wrapped), Err(KmError::Conflict(m)) if m.contains("does not decrypt"))
         );
-    }
-
-    /// The host checks the AK's signature. Each of these is refused: an ECDSA signature that does
-    /// not verify, a signature that is too long for P-256, an AK that is not an EC key, and a
-    /// signature of another scheme.
-    #[test]
-    fn attestation_signatures_are_verified_on_the_host() {
-        let ak = material_of(&unmarshal_public(&pub_blob()).unwrap()).unwrap().spki.unwrap();
-        let ecdsa = |r: Vec<u8>, s: Vec<u8>| {
-            Signature::EcDsa(
-                EccSignature::create(
-                    HashingAlgorithm::Sha256,
-                    EccParameter::try_from(r).unwrap(),
-                    EccParameter::try_from(s).unwrap(),
-                )
-                .unwrap(),
-            )
-        };
-        let forged = verify_signature(&ecdsa(vec![1; 32], vec![1; 32]), &ak, b"attest");
-        assert!(matches!(forged, Err(KmError::Conflict(m)) if m.contains("does not verify")));
-        let long = verify_signature(&ecdsa(vec![1; 33], vec![1; 32]), &ak, b"attest");
-        assert!(matches!(long, Err(KmError::Conflict(m)) if m.contains("33-byte component")));
-        let rsa_ak = id::rsa_spki(&[0xc5; 256], &[1, 0, 1]).unwrap();
-        let not_ec = verify_signature(&ecdsa(vec![1; 32], vec![1; 32]), &rsa_ak, b"attest");
-        assert!(matches!(not_ec, Err(KmError::Conflict(m)) if m.contains("not an ECDSA key")));
-        // ECDSA over a hash other than the AK's SHA-256 gets an error that names the hash, not
-        // only "does not verify".
-        let sha384 = Signature::EcDsa(
-            EccSignature::create(
-                HashingAlgorithm::Sha384,
-                EccParameter::try_from(vec![1; 32]).unwrap(),
-                EccParameter::try_from(vec![1; 32]).unwrap(),
-            )
-            .unwrap(),
-        );
-        let other_hash = verify_signature(&sha384, &ak, b"attest");
-        assert!(
-            matches!(&other_hash, Err(KmError::Unsupported(m)) if m.contains("Sha384") && m.contains("not ECDSA-SHA256")),
-            "{:?}",
-            other_hash.err()
-        );
-        let rsa_sig = RsaSignature::create(HashingAlgorithm::Sha256, PublicKeyRsa::try_from(vec![1; 256]).unwrap());
-        let other = verify_signature(&Signature::RsaSsa(rsa_sig.unwrap()), &ak, b"attest");
-        assert!(matches!(other, Err(KmError::Unsupported(m)) if m.contains("not ECDSA-SHA256")));
     }
 
     /// The seal auth matches the one tpm2-pkcs11 computes: the hex text of the first 16 bytes of
@@ -1149,27 +866,6 @@ pub(crate) mod tests {
         assert_fires(&verify(&other, &qn), Check::AttestTpmName);
     }
 
-    /// The module derives `CKA_EXTRACTABLE` as neither fixedTPM nor fixedParent, and `CKA_LOCAL`
-    /// as sensitiveDataOrigin. A key with either fixed attribute is not extractable.
-    #[test]
-    fn certified_attributes_are_the_modules() {
-        for (fixed_tpm, fixed_parent, origin, extractable) in [
-            (true, true, true, false),
-            (true, false, false, false),
-            (false, true, true, false),
-            (false, false, false, true),
-        ] {
-            let attributes = ObjectAttributesBuilder::new()
-                .with_fixed_tpm(fixed_tpm)
-                .with_fixed_parent(fixed_parent)
-                .with_sensitive_data_origin(origin)
-                .build()
-                .unwrap();
-            let c = certified(vec![1], vec![2], vec![3], &Material { spki: None, attributes });
-            assert_eq!((c.local, c.extractable), (origin, extractable), "{attributes:?}");
-        }
-    }
-
     /// A key at the AK handle is the AK only with every part of cakeys' template except `unique`:
     /// another key of the template passes, and a change of any one part, or a key of another
     /// type, is refused (13, `attest.tpm.ak`).
@@ -1271,18 +967,6 @@ pub(crate) mod tests {
         unavailable(activate(&mut mute_tpm(), KeyHandle::Null, &ak, KeyHandle::Null, &p256), "EK's policy session");
     }
 
-    /// A password session has no attributes to set. A salted session's attributes are set in ESYS,
-    /// which refuses a session that it does not hold.
-    #[test]
-    fn only_a_salted_session_has_attributes_to_set() {
-        let mut ctx = mute_tpm();
-        session_attributes(&mut ctx, AuthSession::Password, true).unwrap();
-        let unknown = SessionHandle::from(tss_esapi::handles::ObjectHandle::from(0x00ff_0000));
-        let salted = AuthSession::create(SessionType::Hmac, unknown, HashingAlgorithm::Sha256).unwrap();
-        let e = session_attributes(&mut ctx, salted, true).unwrap_err();
-        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("salted session's attributes")), "{e}");
-    }
-
     /// On the software TPM: no Attestation Key is made outside `lock` (`provision`), and a read
     /// that finds none is unavailable (16) and leaves the handle free. Under `lock` the key is made,
     /// and a later read finds the same key without `provision`.
@@ -1300,50 +984,5 @@ pub(crate) mod tests {
         let (_, made, name) = attestation_key(&mut ctx, handle, true).unwrap();
         let (_, read, again) = attestation_key(&mut ctx, handle, false).unwrap();
         assert_eq!((read, again), (made, name));
-    }
-
-    /// The swtpm keeps no EK certificate in NV: the read finds neither index and says so (`None`),
-    /// so the AK is trusted on first use.
-    #[test]
-    fn swtpm_nv_holds_no_ek_certificate() {
-        let Some(tpm) = super::super::swtpm::tpm("swtpm_nv_holds_no_ek_certificate", false) else { return };
-        assert_eq!(nv_ek_certificates(&mut tpm.esys()).unwrap(), Vec::<Vec<u8>>::new());
-    }
-
-    /// On the software TPM, the AK activates a credential made to the TPM's own EK and bound to the
-    /// AK's Name. The EK is created again only for the key that the certificate names. A
-    /// credential bound to another Name is refused by the TPM (13), and an activation that fails
-    /// for another reason (an `ek` that is no decryption key) is unavailable (16).
-    #[test]
-    fn swtpm_an_ak_activates_a_credential_to_its_ek() {
-        let Some(tpm) = super::super::swtpm::tpm("swtpm_an_ak_activates_a_credential_to_its_ek", false) else {
-            return;
-        };
-        let mut ctx = tpm.esys();
-        let (ak, ak_public, _) = attestation_key(&mut ctx, 0x8100_0021, true).unwrap();
-        let template =
-            ek::create_ek_public_from_default_template_2(AsymmetricAlgorithmSelection::Ecc(EccCurve::NistP256), None)
-                .unwrap();
-        let created = ctx
-            .execute_with_session(Some(AuthSession::Password), |c| {
-                c.create_primary(Hierarchy::Endorsement, template, None, None, None, None)
-            })
-            .unwrap();
-        ctx.flush_context(created.key_handle.into()).unwrap();
-        let ek_spki = material_of(&created.out_public).unwrap().spki.unwrap();
-        let ak_spki = material_of(&ak_public).unwrap().spki.unwrap();
-        let e = endorsement_key(&mut ctx, &ak_spki).unwrap_err();
-        assert_eq!(e.exit_code(), 13, "{e}");
-        let ek = endorsement_key(&mut ctx, &ek_spki).unwrap();
-        activate(&mut ctx, ak, &ak_public, ek, &ek_spki).unwrap();
-        let secret = [7u8; 32];
-        let other = created.out_public.marshall().unwrap();
-        let cred = credential::make_credential(&ek_spki, &other, &secret).unwrap();
-        let e = activate_with_ek(&mut ctx, ak, ek, cred).unwrap_err();
-        assert!(matches!(&e, KmError::Conflict(m) if m.contains("refused the credential")), "{e}");
-        let cred = credential::make_credential(&ek_spki, &ak_public.marshall().unwrap(), &secret).unwrap();
-        let e = activate_with_ek(&mut ctx, ak, ak, cred).unwrap_err();
-        assert!(matches!(&e, KmError::Unavailable(m) if m.contains("TPM2_ActivateCredential")), "{e}");
-        ctx.flush_context(ek.into()).unwrap();
     }
 }

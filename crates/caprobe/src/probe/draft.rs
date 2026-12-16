@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What the probes record while they run: the profile, and the working rows that become the
 /// profile's capabilities when the probes are done ([`Draft::finish`]). The probes reach the rest
 /// of the profile through this struct.
-pub(crate) struct Draft {
+pub(in crate::probe) struct Draft {
     /// The profile as far as the probes have measured it. The probes write their rows and notes
     /// here.
     pub(super) out: Profile,
@@ -235,7 +235,7 @@ pub(super) fn worst(rvs: &[Option<u64>]) -> Option<u64> {
 }
 
 /// Returns the `CKR_*` name of the return value `rv`, which a row of the module's refusal records.
-pub(super) fn rv_name(rv: Option<u64>) -> Option<String> {
+fn rv_name(rv: Option<u64>) -> Option<String> {
     rv.map(token::rv_value_name)
 }
 
@@ -274,7 +274,7 @@ const DIGESTS: [&str; 18] = [
 
 /// Returns the reason why no probe tried an advertised mechanism, and the note text for that
 /// reason.
-pub(super) fn untested_why(mechanism: &str, slot: bool) -> (Why, &'static str) {
+fn untested_why(mechanism: &str, slot: bool) -> (Why, &'static str) {
     if mechanism.starts_with("unknown ") {
         (Why::Vendor, "a vendor mechanism the baseline does not name: no known parameters or semantics to call it with")
     } else if DIGESTS.contains(&mechanism) {

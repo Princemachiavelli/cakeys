@@ -217,7 +217,7 @@ pub fn token_cfg<'a>(cfg: &'a Config, name: &str) -> Result<&'a TokenCfg, KmErro
 ///
 /// # Errors
 ///
-/// Returns every error of [`open_quiet`].
+/// Returns every error of `open_quiet`.
 pub fn open_token(
     cfg: &Config,
     modules: &BTreeMap<String, String>,
@@ -241,7 +241,7 @@ pub fn open_token(
 ///
 /// Returns `Validation` for a token that keys.toml does not name, and every error of
 /// [`Token::open`].
-pub fn open_quiet(
+fn open_quiet(
     cfg: &Config,
     modules: &BTreeMap<String, String>,
     registry: &Registry,
@@ -322,12 +322,12 @@ impl<'a> Opener<'a> {
             .map(|tok| self.recalled(tok))
     }
 
-    /// Opens the token `name` with [`open_quiet`], and checks its attestation chains at
+    /// Opens the token `name` with `open_quiet`, and checks its attestation chains at
     /// `chain_time` (for `check`).
     ///
     /// # Errors
     ///
-    /// Returns every error of [`open_quiet`].
+    /// Returns every error of `open_quiet`.
     pub fn open_quiet(&self, name: &str, access: Access, chain_time: ChainTime) -> Result<Token, KmError> {
         open_quiet(&self.cfg, &self.modules, self.registry, name, access, chain_time).map(|tok| self.recalled(tok))
     }

@@ -12,7 +12,7 @@ use super::{Deserialize, KmError, PathBuf, Result, env_ref, secret_path};
 pub struct TokenCfg {
     /// Makes this a file token: the directory that holds its objects' files, a path or `$NAME`
     /// or `${NAME}`, which is read from the environment when a file is read
-    /// ([`TokenCfg::directory_path`]). Each pair's locator names its file in it
+    /// (`TokenCfg::directory_path`). Each pair's locator names its file in it
     /// (`{ fromFile = "web.pem" }`). cakeys only reads these files, and never writes one.
     #[serde(default)]
     pub directory: Option<String>,
@@ -210,7 +210,7 @@ impl TokenCfg {
     /// # Errors
     ///
     /// Returns `Unavailable` (16) when `directory` names an unset variable.
-    pub fn directory_path(&self, token: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<Option<PathBuf>> {
+    pub(crate) fn directory_path(&self, token: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<Option<PathBuf>> {
         self.directory
             .as_deref()
             .map(|d| env_ref(d, &format!("token '{token}': directory"), env).map(PathBuf::from))

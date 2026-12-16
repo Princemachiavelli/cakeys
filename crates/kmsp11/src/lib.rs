@@ -22,12 +22,12 @@ use cryptoki::object::{Attribute, AttributeType};
 use serde::Deserialize;
 
 /// `CKA_KMS_ALGORITHM` (kmsp11.h: `CKA_VENDOR_DEFINED | 0x1E100 | 0x01`), a `CK_ULONG`.
-pub const CKA_KMS_ALGORITHM: u64 = 0x8001_E101;
+const CKA_KMS_ALGORITHM: u64 = 0x8001_E101;
 
 /// The prefix of every bound key's label. It is not the probe's `cakeys-probe-` prefix, because
 /// these labels are the `CryptoKey` IDs that `scripts/cloud/gcp/main.tf` has already created.
 /// Cloud KMS never deletes a key, so a rename would leave the old set of keys behind.
-pub const LABEL_PREFIX: &str = "caprobe-";
+const LABEL_PREFIX: &str = "caprobe-";
 
 /// A mechanism of the table, read from its PKCS#11 name via `p11_names::mechanism`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

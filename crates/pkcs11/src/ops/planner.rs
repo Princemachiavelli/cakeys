@@ -49,7 +49,7 @@ pub(super) fn pinned(t: &Target, lock: &Lock) -> Option<String> {
 /// lock does not record the object yet. The static gate checks the generation only for such an
 /// object.
 #[must_use]
-pub fn creates(t: &Target, lock: &Lock) -> bool {
+pub(crate) fn creates(t: &Target, lock: &Lock) -> bool {
     not_created(t, lock).is_none()
 }
 
@@ -60,7 +60,7 @@ pub fn creates(t: &Target, lock: &Lock) -> bool {
 /// # Errors
 ///
 /// `Validation` (exit 17), from [`Config::select`] or [`Config::address`].
-pub fn create_pairs<'a>(
+pub(crate) fn create_pairs<'a>(
     cfg: &'a Config,
     object: Option<&str>,
     spec: Option<&str>,
@@ -85,7 +85,7 @@ pub enum Action {
     /// The run leaves the pair alone, because its origin is not `create`.
     Skip,
     /// A rule refuses the pair. The rule is either a rule of the capability profiles, checked
-    /// before any token is opened, or a rule of the token ([`token_rules`], which
+    /// before any token is opened, or a rule of the token (`token_rules`, which
     /// `create --dry-run` checks).
     Refuse,
 }
@@ -127,7 +127,7 @@ pub struct Planned<'a> {
     /// The other reasons: why the pair is skipped, or why it is verified.
     pub notes: Vec<String>,
     /// Whether the refusals come from the open token ([`plan_on_tokens`]). The run ends at such a
-    /// refusal, as the write's own [`token_rules`] would end it. `--skip-unsupported` skips only
+    /// refusal, as the write's own `token_rules` would end it. `--skip-unsupported` skips only
     /// the refusals of the profiles.
     pub on_token: bool,
     /// The failure that ended [`plan_on_tokens`] at this pair. The same failure would end the run
@@ -172,7 +172,7 @@ impl Planned<'_> {
     }
 }
 
-/// Decides what `create` does with each selected pair ([`create_pairs`]). The decision uses only
+/// Decides what `create` does with each selected pair (`create_pairs`). The decision uses only
 /// keys.toml, the lock and the capability profiles, and it is made before any token is opened:
 ///
 /// - A pair whose origin is not `create` is skipped, unless the address names that one pair (an
@@ -187,7 +187,7 @@ impl Planned<'_> {
 ///
 /// # Errors
 ///
-/// The refusals of [`create_pairs`]. `Validation` (exit 17) for a named pair whose origin is not
+/// The refusals of `create_pairs`. `Validation` (exit 17) for a named pair whose origin is not
 /// `create`, or for a spec that `plan_mode` refuses. The errors of the gate itself.
 pub fn plan_create<'a>(
     cfg: &'a Config,
@@ -242,7 +242,7 @@ pub fn plan_create<'a>(
 
 /// The second half of `create --dry-run`. For each pair that the run would create or verify
 /// ([`Planned::ready`]), the function opens the pair's token with `open` and checks the token's
-/// rules ([`token_rules`]) as the write checks them. `open` opens the token read-only, and it
+/// rules (`token_rules`) as the write checks them. `open` opens the token read-only, and it
 /// refuses a write-protected token as the write's open refuses it. The pairs are checked in the
 /// run's order, with one token open at a time.
 ///

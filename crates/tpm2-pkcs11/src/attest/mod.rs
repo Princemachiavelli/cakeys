@@ -2,14 +2,15 @@
 //! the store row behind the PKCS#11 object, certifies the object directly with the TPM, and
 //! compares everything that the module reports with what the TPM signed.
 
-pub(crate) mod credential;
-pub(crate) mod ek;
-pub(crate) mod esys;
-pub(crate) mod store;
+mod activate;
+mod credential;
+mod ek;
+mod esys;
+mod store;
 #[cfg(test)]
-pub(crate) mod swtpm;
-pub(crate) mod vendor;
-pub(crate) mod verify;
+mod swtpm;
+mod vendor;
+mod verify;
 
 /// Entry points for the fuzz targets (`fuzz/fuzz_targets/tpm_store_row.rs` and
 /// `tpms_attest.rs`). They run the parsers that the attestation path uses on data from the store
@@ -65,7 +66,7 @@ use std::path::PathBuf;
 /// when `tokens.<t>.options.akHandle` does not name a handle. The value is deliberately outside
 /// the range 0x81000001 to 0x8100000A that common tools use (the primary of tpm2-pkcs11 is at
 /// 0x81000001). Change it if it collides with a handle on your TPM.
-pub(crate) const DEFAULT_AK_HANDLE: u32 = 0x8100_0016;
+const DEFAULT_AK_HANDLE: u32 = 0x8100_0016;
 
 /// The `[tokens.<t>.options]` of the tpm2-pkcs11 provider, for the native attestation path.
 #[derive(Debug, Default, Deserialize)]
@@ -145,7 +146,7 @@ impl Tpm2Options {
     /// # Errors
     ///
     /// Returns `Unsupported` when either option is set.
-    pub(crate) fn refuse_ek_for_module(&self, token: &str) -> Result<()> {
+    fn refuse_ek_for_module(&self, token: &str) -> Result<()> {
         if self.ek_certificate.is_some() || self.ek_roots.is_some() {
             return Err(KmError::Unsupported(
                 format!(
@@ -447,7 +448,7 @@ fn expected<'a>(ctx: &'a AttestCtx<'_>) -> Result<esys::Expected<'a>> {
 /// The tpm2-pkcs11 versions with which the store reader was tested. The sqlite schema and the YAML
 /// of its rows belong to the module and carry no version, so another release is refused instead of
 /// being read as if it were one of these versions.
-pub(crate) const TESTED_VERSIONS: &[&str] = &["1.10"];
+const TESTED_VERSIONS: &[&str] = &["1.10"];
 
 /// Refuses (15) a module version with which the store reader was not tested, and names the
 /// version.
@@ -456,7 +457,7 @@ pub(crate) const TESTED_VERSIONS: &[&str] = &["1.10"];
 ///
 /// Returns `Unsupported` for any version other than [`TESTED_VERSIONS`] (compared as
 /// major.minor, as `C_GetInfo` reports it).
-pub(crate) fn check_version(version: &str) -> Result<()> {
+fn check_version(version: &str) -> Result<()> {
     let minor = version.split('.').take(2).collect::<Vec<_>>().join(".");
     if TESTED_VERSIONS.contains(&minor.as_str()) {
         return Ok(());

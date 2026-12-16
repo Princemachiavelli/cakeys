@@ -1,6 +1,6 @@
 //! The static gate (docs/CAPROBE.md). It checks what each spec needs of its token against the
 //! token's capability profiles, without a token attached. It is the second half of `validate`,
-//! and it is what `create` checks before it opens any token. The needs come from [`ops::needs`],
+//! and it is what `create` checks before it opens any token. The needs come from `ops::needs`,
 //! which the live check also uses to refuse before anything is created, and the provider's static
 //! rules come from the same module ([`ops::static_rules`]). Here, a profile's *no* refuses (exit
 //! 15, with the name of the profile that decided it), and its *unknown* is deferred to the open
@@ -122,7 +122,7 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<Lookup> {
 /// Checks `t` in `mode`, for the write `verb` ([`ops::Verb::of`]), against `stack` (the result
 /// of [`stack`] for its token). The check applies the static rules ([`ops::static_rules`]) with
 /// the provider that `stack` names and with its profiles. The rules cover placement, an
-/// attestation that the provider must produce, every mechanism group that [`ops::needs`] lists,
+/// attestation that the provider must produce, every mechanism group that `ops::needs` lists,
 /// and, when `create` generates the key, its generation: the mechanism, and the type, curve and
 /// size. When the stack does not resolve, or when this build lacks the provider, every rule that
 /// only the open token could decide is deferred by name.

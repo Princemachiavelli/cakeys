@@ -110,7 +110,7 @@ pub enum Verb {
 
 impl Verb {
     /// Returns the verb that the pair of `t` needs, given `lock`. The verb is `Create` when the
-    /// origin is `create` and the lock does not record the object ([`creates`]). It is `Import`
+    /// origin is `create` and the lock does not record the object (`creates`). It is `Import`
     /// when the origin is `import` or `file`, because camigrate imports the object. In every other
     /// case, it is `Lock`, because the object is expected to be on the token already.
     #[must_use]
@@ -186,7 +186,7 @@ impl Verdicts {
 ///
 /// A failure that belongs to no rule: a failure of the module (exit 16), several keys under the
 /// locator (exit 12), or an error that a check raised without naming its rule.
-pub fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<Vec<Refusal>> {
+pub(crate) fn token_rules(t: &Target, tok: &Token, lock: &Lock, verb: Verb) -> Result<Vec<Refusal>> {
     if verb != Verb::Create {
         return Ok(Vec::new());
     }

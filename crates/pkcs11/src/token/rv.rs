@@ -83,8 +83,21 @@ pub(super) fn ck(context: &str) -> impl FnOnce(CkError) -> KmError + '_ {
 /// Returns whether `e` says that the device, the token or the session failed, as opposed to a
 /// problem with the requested object or attribute: [`device_failed_rv`] of its return value.
 #[must_use]
-pub fn device_failed(e: &CkError) -> bool {
+pub(crate) fn device_failed(e: &CkError) -> bool {
     rv_of(e).is_some_and(device_failed_rv)
+}
+
+/// Returns whether a failed `C_SignInit` on a sealed derived secret should fall back to an
+/// extractable derived secret. `tpm2-pkcs11` reports `CKR_GENERAL_ERROR` when asked to compute an
+/// HMAC with a sealed derived secret (docs/DESIGN.md §3.2), so `CKR_GENERAL_ERROR` falls back;
+/// every other device, token, or session failure ([`device_failed`]) is fatal and never falls
+/// back, and failures after `C_SignInit` never fall back.
+pub(super) fn fallback_on_sealed_sign_init(e: &CkError) -> bool {
+    matches!(
+        e,
+        CkError::Pkcs11(rv, cryptoki::context::Function::SignInit)
+            if matches!(rv, RvError::GeneralError) || !device_failed(e)
+    )
 }
 
 /// Returns whether the return value `rv`, as an error carries it ([`KmError::rv`]), is one of
@@ -104,7 +117,7 @@ pub fn device_failed_rv(rv: u64) -> bool {
 /// Such a failure gives no answer to the request, so the result is then unavailable (exit 16),
 /// as the row's `device` field says. Every refusal that is made from a module's error goes
 /// through this one mapping, a commitment's included.
-pub fn refused_unless_device(msg: Msg, refused: impl FnOnce(Msg) -> KmError) -> KmError {
+pub(crate) fn refused_unless_device(msg: Msg, refused: impl FnOnce(Msg) -> KmError) -> KmError {
     if msg.rv().is_some_and(device_failed_rv) { KmError::Unavailable(msg) } else { refused(msg) }
 }
 
@@ -233,5 +246,37 @@ mod tests {
         assert_eq!(rv_value_name(0x208), "CKR_TOKEN_NOT_INITIALIZED");
         assert_eq!(rv_value_name(0x30), "CKR_DEVICE_ERROR");
         assert_eq!(rv_value_name(0), "CKR_OK");
+    }
+
+    /// Exhaustively checks the `RvError` dispatch invariants across every `CKR_*` variant:
+    /// - `device_failed` and `template_refusal` are strictly disjoint (a device/session failure
+    ///   never triggers a template fallback, and no template refusal is misclassified as a device
+    ///   failure);
+    /// - `fallback_on_sealed_sign_init` falls back on `CKR_GENERAL_ERROR` (tpm2-pkcs11) and on
+    ///   every non-device `C_SignInit` refusal, never falls back on any other device/session
+    ///   failure, and never falls back after `C_SignInit` (e.g. `C_Sign`).
+    #[test]
+    fn rv_dispatch_classifications_are_consistent_across_every_variant() {
+        for v in 1..0x1000 {
+            let Rv::Error(rv) = Rv::from(v) else { continue };
+            let derive_err = CkError::Pkcs11(rv, Function::DeriveKey);
+            let sign_init_err = CkError::Pkcs11(rv, Function::SignInit);
+            let sign_err = CkError::Pkcs11(rv, Function::Sign);
+            let is_device = device_failed(&derive_err);
+            assert!(
+                !(is_device && super::super::template_refusal(&derive_err)),
+                "{rv:?} ({v:#x}) classified as both device_failed and template_refusal"
+            );
+            let want_fallback = matches!(rv, RvError::GeneralError) || !is_device;
+            assert_eq!(
+                fallback_on_sealed_sign_init(&sign_init_err),
+                want_fallback,
+                "C_SignInit fallback mismatch for {rv:?} ({v:#x})"
+            );
+            assert!(
+                !fallback_on_sealed_sign_init(&sign_err),
+                "C_Sign must never trigger sealed fallback for {rv:?} ({v:#x})"
+            );
+        }
     }
 }

@@ -114,7 +114,7 @@ pub(crate) fn attest_bytes(attest: &Attest) -> Result<Vec<u8>> {
 /// Returns `Unsupported` when the AK signed with something other than ECDSA-SHA256 (another
 /// scheme, or ECDSA over another hash). Returns `Conflict` when the signature does not verify
 /// against the pinned AK, or when a component is too long for P-256.
-pub(crate) fn verify_signature(signature: &Signature, ak_spki: &[u8], bytes: &[u8]) -> Result<()> {
+fn verify_signature(signature: &Signature, ak_spki: &[u8], bytes: &[u8]) -> Result<()> {
     use cakeys_core::sig::{self, Encoding, HashAlg};
     let (r, s) = match signature {
         // The AK's restricted scheme makes the TPM sign with SHA-256. A signature that names
@@ -320,7 +320,7 @@ pub(crate) fn verify_statement(check: StatementCheck<'_>) -> Result<Certified> {
 ///
 /// Returns `Conflict` when the attested material is a key other than `spki`, or a key of
 /// another kind.
-pub(crate) fn cross_check(material: &Material, spki: Option<&[u8]>) -> Result<()> {
+fn cross_check(material: &Material, spki: Option<&[u8]>) -> Result<()> {
     match (spki, &material.spki) {
         (Some(want), Some(attested)) if want != attested.as_slice() => Err(KmError::Conflict(Reason::check(
             Check::AttestTpmMaterial,
@@ -347,7 +347,7 @@ pub(crate) fn cross_check(material: &Material, spki: Option<&[u8]>) -> Result<()
 /// them (tpm2-pkcs11: `CKA_LOCAL` = sensitiveDataOrigin, `CKA_EXTRACTABLE` =
 /// !(fixedTPM|fixedParent)).
 #[must_use]
-pub(crate) fn certified(name: Vec<u8>, qualified_name: Vec<u8>, ak_spki: Vec<u8>, material: &Material) -> Certified {
+fn certified(name: Vec<u8>, qualified_name: Vec<u8>, ak_spki: Vec<u8>, material: &Material) -> Certified {
     let attributes = material.attributes;
     Certified {
         name,
@@ -355,5 +355,98 @@ pub(crate) fn certified(name: Vec<u8>, qualified_name: Vec<u8>, ak_spki: Vec<u8>
         ak_spki,
         local: attributes.sensitive_data_origin(),
         extractable: !(attributes.fixed_tpm() || attributes.fixed_parent()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::esys;
+    use super::*;
+    use tss_esapi::attributes::ObjectAttributesBuilder;
+    use tss_esapi::structures::{EccParameter, EccSignature, PublicKeyRsa, RsaSignature};
+
+    /// The Name is the `nameAlg` followed by the digest of the public area with that algorithm,
+    /// for each hash that tpm2-pkcs11 may use. Any other algorithm and a truncated blob are
+    /// refused.
+    #[test]
+    fn names_are_recomputed_by_their_name_alg() {
+        use tss_esapi::constants::tss::{TPM2_ALG_NULL, TPM2_ALG_SHA256, TPM2_ALG_SHA384, TPM2_ALG_SHA512};
+        let with_alg = |alg: u16| {
+            let mut blob = esys::tests::pub_blob();
+            blob[4..6].copy_from_slice(&alg.to_be_bytes());
+            recompute_name(&blob)
+        };
+        for (alg, len) in [(TPM2_ALG_SHA256, 32), (TPM2_ALG_SHA384, 48), (TPM2_ALG_SHA512, 64)] {
+            let name = with_alg(alg).unwrap();
+            assert_eq!((&name[..2], name.len()), (&alg.to_be_bytes()[..], 2 + len), "{alg:#06x}");
+        }
+        assert!(matches!(with_alg(TPM2_ALG_NULL), Err(KmError::Unsupported(_))));
+        assert!(matches!(with_alg(0x0004), Err(KmError::Unsupported(m)) if m.contains("0x0004")));
+        assert!(matches!(recompute_name(&esys::tests::pub_blob()[..40]), Err(KmError::Conflict(_))));
+    }
+
+    /// The host checks the AK's signature. Each of these is refused: an ECDSA signature that does
+    /// not verify, a signature that is too long for P-256, an AK that is not an EC key, and a
+    /// signature of another scheme.
+    #[test]
+    fn attestation_signatures_are_verified_on_the_host() {
+        let ak = material_of(&unmarshal_public(&esys::tests::pub_blob()).unwrap()).unwrap().spki.unwrap();
+        let ecdsa = |r: Vec<u8>, s: Vec<u8>| {
+            Signature::EcDsa(
+                EccSignature::create(
+                    HashingAlgorithm::Sha256,
+                    EccParameter::try_from(r).unwrap(),
+                    EccParameter::try_from(s).unwrap(),
+                )
+                .unwrap(),
+            )
+        };
+        let forged = verify_signature(&ecdsa(vec![1; 32], vec![1; 32]), &ak, b"attest");
+        assert!(matches!(forged, Err(KmError::Conflict(m)) if m.contains("does not verify")));
+        let long = verify_signature(&ecdsa(vec![1; 33], vec![1; 32]), &ak, b"attest");
+        assert!(matches!(long, Err(KmError::Conflict(m)) if m.contains("33-byte component")));
+        let rsa_ak = id::rsa_spki(&[0xc5; 256], &[1, 0, 1]).unwrap();
+        let not_ec = verify_signature(&ecdsa(vec![1; 32], vec![1; 32]), &rsa_ak, b"attest");
+        assert!(matches!(not_ec, Err(KmError::Conflict(m)) if m.contains("not an ECDSA key")));
+        // ECDSA over a hash other than the AK's SHA-256 gets an error that names the hash, not
+        // only "does not verify".
+        let sha384 = Signature::EcDsa(
+            EccSignature::create(
+                HashingAlgorithm::Sha384,
+                EccParameter::try_from(vec![1; 32]).unwrap(),
+                EccParameter::try_from(vec![1; 32]).unwrap(),
+            )
+            .unwrap(),
+        );
+        let other_hash = verify_signature(&sha384, &ak, b"attest");
+        assert!(
+            matches!(&other_hash, Err(KmError::Unsupported(m)) if m.contains("Sha384") && m.contains("not ECDSA-SHA256")),
+            "{:?}",
+            other_hash.err()
+        );
+        let rsa_sig = RsaSignature::create(HashingAlgorithm::Sha256, PublicKeyRsa::try_from(vec![1; 256]).unwrap());
+        let other = verify_signature(&Signature::RsaSsa(rsa_sig.unwrap()), &ak, b"attest");
+        assert!(matches!(other, Err(KmError::Unsupported(m)) if m.contains("not ECDSA-SHA256")));
+    }
+
+    /// The module derives `CKA_EXTRACTABLE` as neither fixedTPM nor fixedParent, and `CKA_LOCAL`
+    /// as sensitiveDataOrigin. A key with either fixed attribute is not extractable.
+    #[test]
+    fn certified_attributes_are_the_modules() {
+        for (fixed_tpm, fixed_parent, origin, extractable) in [
+            (true, true, true, false),
+            (true, false, false, false),
+            (false, true, true, false),
+            (false, false, false, true),
+        ] {
+            let attributes = ObjectAttributesBuilder::new()
+                .with_fixed_tpm(fixed_tpm)
+                .with_fixed_parent(fixed_parent)
+                .with_sensitive_data_origin(origin)
+                .build()
+                .unwrap();
+            let c = certified(vec![1], vec![2], vec![3], &Material { spki: None, attributes });
+            assert_eq!((c.local, c.extractable), (origin, extractable), "{attributes:?}");
+        }
     }
 }

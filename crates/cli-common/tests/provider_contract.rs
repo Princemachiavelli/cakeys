@@ -171,7 +171,7 @@ impl Provider for Spy {
         self.saw(Hook::Repairs);
         self.inner.repairs()
     }
-    fn policy_flag(&self, attr: AttributeType, reported: bool, private_key_type: &dyn Fn() -> Option<KeyType>) -> bool {
+    fn policy_flag(&self, attr: AttributeType, reported: bool, private_key_type: KeyType) -> bool {
         self.saw(Hook::PolicyFlag);
         self.inner.policy_flag(attr, reported, private_key_type)
     }
@@ -646,12 +646,12 @@ fn k3_repairs_are_declared_and_idempotent() {
         for attr in FLAGS {
             for kt in KEY_TYPES {
                 for r in [false, true] {
-                    let once = p.policy_flag(attr, r, &|| Some(kt));
+                    let once = p.policy_flag(attr, r, kt);
                     assert!(
                         once == r || repairs.contains(&(attr, kt)),
                         "{name}: {attr:?} of {kt:?}: undeclared repair"
                     );
-                    assert_eq!(p.policy_flag(attr, once, &|| Some(kt)), once, "{name}: {attr:?} of {kt:?}: twice");
+                    assert_eq!(p.policy_flag(attr, once, kt), once, "{name}: {attr:?} of {kt:?}: twice");
                 }
             }
         }

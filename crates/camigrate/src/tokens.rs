@@ -53,7 +53,7 @@ pub(crate) fn side(tok: &Token) -> Result<Side> {
 /// the observation records no provider, no module or no token, or a provider that this build does
 /// not link.
 #[must_use]
-pub(crate) fn side_from_lock(
+fn side_from_lock(
     token: &str,
     observed: &Observation,
     registry: &Registry,
@@ -104,7 +104,7 @@ fn warn_hidden(token: &str, resolved: &Resolved, notes: &mut Notes) {
 /// the mechanisms that the file lists. Returns `None` for a provider that this build does not
 /// link.
 #[must_use]
-pub(crate) fn side_from_transport(t: &Transport, registry: &Registry) -> Option<Result<Side>> {
+fn side_from_transport(t: &Transport, registry: &Registry) -> Option<Result<Side>> {
     let resolved =
         match resolved(&t.token, resolution::resolve(&lockless_token_cfg(), &moduleless_info(), None, &t.provider)) {
             Ok(r) => r,

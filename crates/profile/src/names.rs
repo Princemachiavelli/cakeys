@@ -12,10 +12,11 @@
 #[derive(Debug, Clone)]
 pub struct Unknown(String);
 
+#[cfg(test)]
 impl Unknown {
     /// The name, as read.
     #[must_use]
-    pub fn as_str(&self) -> &str {
+    fn as_str(&self) -> &str {
         &self.0
     }
 }

@@ -12,7 +12,7 @@ use serde::Deserialize;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The rules, in file order, and the calls counted so far.
-pub struct Plan {
+pub(crate) struct Plan {
     rules: Vec<Rule>,
     /// The number of calls of each function.
     counts: Vec<AtomicU64>,
@@ -25,29 +25,29 @@ pub struct Plan {
 
 /// One rule: the calls that it matches, and what it does to them.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Rule {
+pub(crate) struct Rule {
     /// The function whose calls the rule matches, or every function when `None` (`fn = "*"`).
     pub(crate) function: Option<Fn>,
     /// Matches only the n-th call of the function in the process (counted from 1), or every call
     /// when `None`.
-    pub call: Option<u64>,
+    pub(crate) call: Option<u64>,
     /// Matches only the n-th call that meets the rule's other matchers (counted from 1).
-    pub nth: Option<u64>,
+    pub(crate) nth: Option<u64>,
     /// Matches only the n-th call that meets the rule's other matchers and the calls after it.
-    pub from: Option<u64>,
+    pub(crate) from: Option<u64>,
     /// Matches only the process's n-th call of any function (the trace's `seq`) and the calls
     /// after it.
-    pub from_seq: Option<u64>,
+    pub(crate) from_seq: Option<u64>,
     /// Matches only calls on an object with this `CKA_LABEL`. The object is the key that a
     /// `use_label` rule replaces, the key that is wrapped under `wrap_label`, and otherwise any
     /// object that the call names.
-    pub of_label: Option<Vec<u8>>,
+    pub(crate) of_label: Option<Vec<u8>>,
     /// Matches only calls with this mechanism.
-    pub mechanism: Option<CK_MECHANISM_TYPE>,
+    pub(crate) mechanism: Option<CK_MECHANISM_TYPE>,
     /// Matches only calls whose input template names this class.
-    pub class: Option<CK_OBJECT_CLASS>,
+    pub(crate) class: Option<CK_OBJECT_CLASS>,
     /// Matches only calls whose input template names this key type.
-    pub key_type: Option<CK_KEY_TYPE>,
+    pub(crate) key_type: Option<CK_KEY_TYPE>,
     /// What the rule does to the calls that it matches.
     pub(crate) action: Action,
 }
@@ -68,7 +68,7 @@ impl Rule {
 
 /// What a rule does to the calls it matches.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Action {
+pub(crate) enum Action {
     /// The call returns this value, either instead of reaching the real module or after it.
     Rv {
         /// The value returned (`CKR_*`).
@@ -136,7 +136,7 @@ pub enum Action {
 
 /// What an attribute rule reports for its attribute.
 #[derive(Debug, PartialEq, Eq)]
-pub enum AttributeChange {
+pub(crate) enum AttributeChange {
     /// The object has no such attribute (`CKR_ATTRIBUTE_TYPE_INVALID`).
     Drop,
     /// This value.
@@ -153,7 +153,7 @@ pub enum AttributeChange {
 /// Whether a return-value rule answers instead of the real module, or after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum When {
+pub(crate) enum When {
     /// The real function is not called, as if the module had refused the call outright.
     #[default]
     Before,
@@ -164,7 +164,7 @@ pub enum When {
 /// One call: the function, the call's number among the function's calls in this process, and
 /// the rules that the call meets.
 #[derive(Debug, Clone)]
-pub struct Call {
+pub(crate) struct Call {
     /// The function called.
     pub(crate) function: Fn,
     /// The call's number among the function's calls in this process (counted from 1).
@@ -267,7 +267,7 @@ impl Plan {
     /// Returns the TOML error, or the error of the first rule that names an unknown function,
     /// field or value, counts calls from 0, does nothing, does two things, or does something
     /// that its function cannot do. A plan that tests nothing is refused and never run.
-    pub fn parse(text: &str) -> Result<Plan, String> {
+    pub(crate) fn parse(text: &str) -> Result<Plan, String> {
         let file: FileText = toml::from_str(text).map_err(|e| e.to_string())?;
         let rules = file
             .rule
@@ -283,7 +283,7 @@ impl Plan {
 
     /// Returns the rules, in file order.
     #[must_use]
-    pub fn rules(&self) -> &[Rule] {
+    pub(crate) fn rules(&self) -> &[Rule] {
         &self.rules
     }
 
@@ -298,7 +298,7 @@ impl Plan {
     /// arguments, so a rule with a matcher on the arguments never meets the call.
     #[cfg(test)]
     #[must_use]
-    pub fn count(&self, function: Fn) -> Call {
+    pub(crate) fn count(&self, function: Fn) -> Call {
         let mut call = self.counted(function);
         let _ = self.select(&mut call, &Detail::default(), |_, _| Ok(false));
         call
@@ -346,7 +346,7 @@ impl Plan {
     }
 
     /// Returns the rules that `call` meets, each with its number in the plan (counted from 1).
-    pub fn matching<'a>(&'a self, call: &'a Call) -> impl Iterator<Item = (usize, &'a Rule)> {
+    pub(crate) fn matching<'a>(&'a self, call: &'a Call) -> impl Iterator<Item = (usize, &'a Rule)> {
         call.rules.iter().map(|&i| (i + 1, &self.rules[i]))
     }
 
@@ -367,21 +367,21 @@ impl Plan {
     /// Returns what `call` returns instead of reaching the real module, and the number of the
     /// rule (counted from 1) that says so. Returns `None` when the call is forwarded.
     #[must_use]
-    pub fn before(&self, call: &Call) -> Option<(CK_RV, usize)> {
+    pub(crate) fn before(&self, call: &Call) -> Option<(CK_RV, usize)> {
         self.rv(call, When::Before)
     }
 
     /// Returns what `call` returns in place of the real module's answer, and the number of the
     /// rule (counted from 1). Returns `None` when the real answer is returned.
     #[must_use]
-    pub fn after(&self, call: &Call) -> Option<(CK_RV, usize)> {
+    pub(crate) fn after(&self, call: &Call) -> Option<(CK_RV, usize)> {
         self.rv(call, When::After)
     }
 
     /// Returns the number of the rule (counted from 1) that ends the process at `call`, if
     /// any.
     #[must_use]
-    pub fn aborts(&self, call: &Call) -> Option<usize> {
+    pub(crate) fn aborts(&self, call: &Call) -> Option<usize> {
         self.matching(call).find_map(|(i, r)| (r.action == Action::Abort).then_some(i))
     }
 

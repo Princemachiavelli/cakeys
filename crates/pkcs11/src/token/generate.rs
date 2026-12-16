@@ -312,7 +312,7 @@ impl Token {
 /// The text of the note of [`Token::create`] when the module generated the curve only from its
 /// name (the `PrintableString` form of `CKA_EC_PARAMS` in PKCS#11 3.0) and not by its OID, as
 /// ykcs11 does for edwards25519.
-pub const BY_NAME: &str = "the module takes the curve only by name, as a PrintableString CKA_EC_PARAMS";
+const BY_NAME: &str = "the module takes the curve only by name, as a PrintableString CKA_EC_PARAMS";
 
 /// The text of the note of [`Token::create`] when the module refused the public half's default
 /// `CKA_PRIVATE = false` and the pair was generated without it (AWS `CloudHSM`).
@@ -327,7 +327,7 @@ pub struct CreateNote {
     /// Whether the public half was generated without `CKA_PRIVATE = false`
     /// ([`PUBLIC_MADE_PRIVATE`]).
     pub public_made_private: bool,
-    /// The curve that the module accepted only by its name ([`BY_NAME`]).
+    /// The curve that the module accepted only by its name (`BY_NAME`).
     pub by_name: Option<String>,
 }
 

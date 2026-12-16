@@ -102,17 +102,17 @@ macro_rules! forward {
         /// A forwarded function, which a plan names, and the index of its call counter.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         #[expect(non_camel_case_types, reason = "the PKCS#11 function names")]
-        pub enum Fn {
+        pub(crate) enum Fn {
             $(#[doc = concat!("`", stringify!($name), "`.")] $name),*
         }
 
         impl Fn {
             /// Every forwarded function, in table order.
-            pub const ALL: &[Fn] = &[$(Fn::$name),*];
+            pub(crate) const ALL: &[Fn] = &[$(Fn::$name),*];
 
             /// The PKCS#11 name.
             #[must_use]
-            pub fn name(self) -> &'static str {
+            pub(crate) fn name(self) -> &'static str {
                 match self {
                     $(Fn::$name => stringify!($name)),*
                 }

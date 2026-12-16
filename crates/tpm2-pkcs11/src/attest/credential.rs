@@ -1,7 +1,7 @@
 //! `TPM2_MakeCredential` on the host (TPM 2.0 Part 1 §24, Part 3 §12.6, Part 1 §11.4.9-10). The
 //! credential carries a secret that only the TPM that holds the endorsement key can recover, and
 //! only for the object whose Name the credential is bound to. `TPM2_ActivateCredential` with the
-//! AK and the EK returns the secret (`esys::activate`), which proves that the AK resides in the
+//! AK and the EK returns the secret (`activate::activate`), which proves that the AK resides in the
 //! TPM that the EK certificate names. This proof removes the need to trust the AK on first use.
 //!
 //! The host makes the credential, never the TPM under test, because a TPM that made the
@@ -38,7 +38,7 @@ pub(crate) struct Credential {
 ///
 /// Returns `Conflict` when the bytes are too short to name an algorithm, and `Unsupported` for a
 /// nameAlg other than SHA-256.
-pub(crate) fn name_of(tpmt_public: &[u8]) -> Result<Vec<u8>> {
+fn name_of(tpmt_public: &[u8]) -> Result<Vec<u8>> {
     let name = super::verify::tpmt_name(tpmt_public)?;
     let alg = u16::from_be_bytes([name[0], name[1]]);
     if alg != SHA256_ALG {

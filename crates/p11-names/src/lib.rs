@@ -7,14 +7,20 @@
 
 use cryptoki_sys::{CK_ATTRIBUTE_TYPE, CK_FLAGS, CK_KEY_TYPE, CK_MECHANISM_TYPE, CK_OBJECT_CLASS, CK_RV};
 
-macro_rules! rv_names {
-    ($($name:ident),* $(,)?) => {
-        /// Every `CKR_*` value of PKCS#11 3.2 that `cryptoki-sys` defines, by name.
-        pub const RV: &[(&str, CK_RV)] = &[$((stringify!($name), cryptoki_sys::$name)),*];
+macro_rules! table {
+    ($(#[$meta:meta])* $vis:vis $table:ident : $ty:ty = $($name:ident),* $(,)?) => {
+        $(#[$meta])*
+        $vis const $table: &[(&str, $ty)] = &[$((stringify!($name), cryptoki_sys::$name)),*];
     };
 }
 
-rv_names!(
+fn lookup<T: Copy>(entries: &[(&str, T)], name: &str) -> Option<T> {
+    entries.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+}
+
+table!(
+    /// Every `CKR_*` value of PKCS#11 3.2 that `cryptoki-sys` defines, by name.
+    pub RV: CK_RV =
     CKR_OK,
     CKR_CANCEL,
     CKR_HOST_MEMORY,
@@ -122,14 +128,9 @@ rv_names!(
     CKR_VENDOR_DEFINED,
 );
 
-macro_rules! attribute_names {
-    ($($name:ident),* $(,)?) => {
-        /// Every `CKA_*` that `cryptoki-sys` defines, by name.
-        pub const ATTRIBUTE: &[(&str, CK_ATTRIBUTE_TYPE)] = &[$((stringify!($name), cryptoki_sys::$name)),*];
-    };
-}
-
-attribute_names!(
+table!(
+    /// Every `CKA_*` that `cryptoki-sys` defines, by name.
+    pub ATTRIBUTE: CK_ATTRIBUTE_TYPE =
     CKA_CLASS,
     CKA_TOKEN,
     CKA_PRIVATE,
@@ -292,26 +293,19 @@ attribute_names!(
     CKA_AUTH_PIN_FLAGS,
 );
 
-macro_rules! flag_names {
-    ($table:ident, $doc:literal, $($name:ident),* $(,)?) => {
-        #[doc = $doc]
-        pub const $table: &[(&str, CK_FLAGS)] = &[$((stringify!($name), cryptoki_sys::$name)),*];
-    };
-}
-
 // There are two tables, because the two flag words reuse bit values (`CKF_HW_SLOT` and
 // `CKF_LOGIN_REQUIRED` are both 4). So a name is a flag of one structure only.
-flag_names!(
-    SLOT_FLAG,
-    "The slot flags (`C_GetSlotInfo`), by name. Other `CKF_*` reuse their bit values.",
+table!(
+    /// The slot flags (`C_GetSlotInfo`), by name. Other `CKF_*` reuse their bit values.
+    SLOT_FLAG: CK_FLAGS =
     CKF_TOKEN_PRESENT,
     CKF_REMOVABLE_DEVICE,
     CKF_HW_SLOT,
 );
 
-flag_names!(
-    TOKEN_FLAG,
-    "The token flags (`C_GetTokenInfo`), by name. Other `CKF_*` reuse their bit values.",
+table!(
+    /// The token flags (`C_GetTokenInfo`), by name. Other `CKF_*` reuse their bit values.
+    TOKEN_FLAG: CK_FLAGS =
     CKF_RNG,
     CKF_WRITE_PROTECTED,
     CKF_LOGIN_REQUIRED,
@@ -336,29 +330,24 @@ flag_names!(
 /// Returns the value of the attribute type `name` (`CKA_...`).
 #[must_use]
 pub fn attribute(name: &str) -> Option<CK_ATTRIBUTE_TYPE> {
-    ATTRIBUTE.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    lookup(ATTRIBUTE, name)
 }
 
 /// Returns the value of the slot flag `name` (`CKF_...`).
 #[must_use]
 pub fn slot_flag(name: &str) -> Option<CK_FLAGS> {
-    SLOT_FLAG.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    lookup(SLOT_FLAG, name)
 }
 
 /// Returns the value of the token flag `name` (`CKF_...`).
 #[must_use]
 pub fn token_flag(name: &str) -> Option<CK_FLAGS> {
-    TOKEN_FLAG.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    lookup(TOKEN_FLAG, name)
 }
 
-macro_rules! mechanism_names {
-    ($($name:ident),* $(,)?) => {
-        /// Every `CKM_*` that `cryptoki-sys` defines, by name.
-        pub const MECHANISM: &[(&str, CK_MECHANISM_TYPE)] = &[$((stringify!($name), cryptoki_sys::$name)),*];
-    };
-}
-
-mechanism_names!(
+table!(
+    /// Every `CKM_*` that `cryptoki-sys` defines, by name.
+    MECHANISM: CK_MECHANISM_TYPE =
     CKM_RSA_PKCS_KEY_PAIR_GEN,
     CKM_RSA_PKCS,
     CKM_RSA_9796,
@@ -844,17 +833,12 @@ mechanism_names!(
 /// Returns the value of the mechanism `name` (`CKM_...`).
 #[must_use]
 pub fn mechanism(name: &str) -> Option<CK_MECHANISM_TYPE> {
-    MECHANISM.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    lookup(MECHANISM, name)
 }
 
-macro_rules! class_names {
-    ($($name:ident),* $(,)?) => {
-        /// Every `CKO_*` that `cryptoki-sys` defines, by name.
-        pub const CLASS: &[(&str, CK_OBJECT_CLASS)] = &[$((stringify!($name), cryptoki_sys::$name)),*];
-    };
-}
-
-class_names!(
+table!(
+    /// Every `CKO_*` that `cryptoki-sys` defines, by name.
+    pub CLASS: CK_OBJECT_CLASS =
     CKO_DATA,
     CKO_CERTIFICATE,
     CKO_PUBLIC_KEY,
@@ -870,15 +854,10 @@ class_names!(
     CKO_VENDOR_DEFINED,
 );
 
-macro_rules! key_type_names {
-    ($($name:ident),* $(,)?) => {
-        /// Every `CKK_*` that `cryptoki-sys` defines, by name. An alias is listed next to the name
-        /// that it stands for.
-        pub const KEY_TYPE: &[(&str, CK_KEY_TYPE)] = &[$((stringify!($name), cryptoki_sys::$name)),*];
-    };
-}
-
-key_type_names!(
+table!(
+    /// Every `CKK_*` that `cryptoki-sys` defines, by name. An alias is listed next to the name
+    /// that it stands for.
+    KEY_TYPE: CK_KEY_TYPE =
     CKK_ACTI,
     CKK_AES,
     CKK_AES_XTS,
@@ -953,19 +932,19 @@ key_type_names!(
 /// Returns the value of the object class `name` (`CKO_...`).
 #[must_use]
 pub fn class(name: &str) -> Option<CK_OBJECT_CLASS> {
-    CLASS.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    lookup(CLASS, name)
 }
 
 /// Returns the value of the key type `name` (`CKK_...`).
 #[must_use]
 pub fn key_type(name: &str) -> Option<CK_KEY_TYPE> {
-    KEY_TYPE.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    lookup(KEY_TYPE, name)
 }
 
 /// Returns the value of the return code `name` (`CKR_...`).
 #[must_use]
 pub fn rv(name: &str) -> Option<CK_RV> {
-    RV.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    lookup(RV, name)
 }
 
 /// Returns the first name of the return code `value`, or `None` when it has no name.

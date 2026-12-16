@@ -473,7 +473,7 @@ fn unprovable(dst: &Target, target: &crate::side::Side) -> Option<String> {
 /// transport key is already non-extractable (keys.toml refuses one that does not say so), so it
 /// cannot move. This function states that reason plainly, and it lets a move without names skip
 /// the key instead of stopping at it.
-pub(crate) fn no_export(cfg: &Config, object: &str, from: &str) -> Option<String> {
+fn no_export(cfg: &Config, object: &str, from: &str) -> Option<String> {
     let realises = |s: &SpecCfg| s.object == object && s.tokens.contains_key(from);
     if let Some((name, _)) = cfg.specs().iter().find(|(_, s)| s.migrate.no_export && realises(s)) {
         return Some(format!("migrate.noExport in spec '{name}'"));

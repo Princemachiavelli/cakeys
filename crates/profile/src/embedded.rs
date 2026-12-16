@@ -4,7 +4,7 @@
 //! and nothing else.
 
 /// The embedded baseline, the only one that a set uses: (path for messages, content).
-pub const BASELINE_FILE: (&str, &str) =
+pub(crate) const BASELINE_FILE: (&str, &str) =
     ("profiles/baselines/pkcs11-3.2.toml", include_str!("../../../profiles/baselines/pkcs11-3.2.toml"));
 
 /// The embedded profiles (layers, hardware, modules): (path for messages, content).

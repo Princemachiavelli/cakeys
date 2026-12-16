@@ -282,7 +282,7 @@ fn certificate(entries: Vec<Entry>) -> Result<Vec<u8>> {
         return Err(bad("it holds no certificate"));
     }
     if let Some(k) = key {
-        let spki = id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(&k)?)?;
+        let spki = cakeys_core::plaintext::spki_of_pkcs8(&k)?;
         return key_certificate(&certs, &spki)
             .ok_or_else(|| bad("none of its certificates is for the private key beside it"));
     }

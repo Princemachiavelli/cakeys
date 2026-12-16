@@ -25,7 +25,7 @@ use cryptoki::object::KeyType;
 use std::borrow::Cow;
 
 /// `CKM_CLOUDHSM_EDDSA`: pure `EdDSA` with no parameters (`CKM_VENDOR_DEFINED | 0x1057`).
-pub const CKM_CLOUDHSM_EDDSA: u64 = 0x8000_1057;
+const CKM_CLOUDHSM_EDDSA: u64 = 0x8000_1057;
 
 /// The bytes that precede the 32-byte point in an Ed25519 `SubjectPublicKeyInfo` (RFC 8410).
 const ED25519_SPKI_PREFIX: [u8; 12] = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];

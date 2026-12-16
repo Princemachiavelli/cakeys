@@ -103,7 +103,7 @@ impl Run<'_> {
             keyfile::private_key(&bytes, pass.as_ref().map(|p| p.as_str())).map_err(|e| e.prefixed(input.display()))?;
         drop(pass);
         drop(bytes);
-        let spki = cakeys_core::id::spki_canonical(&cakeys_core::plaintext::spki_of_pkcs8(&pkcs8)?)?;
+        let spki = cakeys_core::plaintext::spki_of_pkcs8(&pkcs8)?;
         let id = cakeys_core::id::sri(&spki);
         let object = locked_private_key(&self.lock, &id, input)?;
         let (cfg, opener) = (&self.opener.cfg, &self.opener);

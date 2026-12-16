@@ -223,7 +223,7 @@ struct ProbeArgs {
 /// The largest RSA key that a regeneration generates, in bits. Every path that regenerates a
 /// committed profile probes the same sizes, because the sizes belong to the `regenerate` command. A
 /// software token takes over a minute for each 16384-bit key.
-pub const REGENERATE_RSA_MAX_BITS: u32 = 4096;
+const REGENERATE_RSA_MAX_BITS: u32 = 4096;
 
 /// What `regenerate` regenerates: one committed module profile, from one token, into one file.
 #[derive(clap::Args)]

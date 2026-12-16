@@ -279,7 +279,7 @@ impl Token {
             _ => None,
         };
         Ok(Some(match key_type {
-            Some(kt) if repairs.contains(&(t, kt)) => self.provider.policy_flag(t, reported, &|| Some(kt)),
+            Some(kt) if repairs.contains(&(t, kt)) => self.provider.policy_flag(t, reported, kt),
             _ => reported,
         }))
     }

@@ -100,13 +100,13 @@ impl Config {
     /// `publicKey` in its `[objects.<o>]` table: a certificate's keys, or a public key's private
     /// half), with the class each field names. Like the `migrate` table, they are kept apart from
     /// [`ObjectCfg`]: they relate two objects, and are no part of either's material.
-    pub fn named_keys(&self, object: &str) -> impl Iterator<Item = (ObjectClass, &str)> {
+    pub(crate) fn named_keys(&self, object: &str) -> impl Iterator<Item = (ObjectClass, &str)> {
         self.named_keys.get(object).into_iter().flat_map(NamedKeys::iter)
     }
 
     /// The objects whose `rfc7093m4` ID must be `object`'s: the keys that it names, and every
     /// object that names it. Two keys that one certificate names are held together through it.
-    pub fn same_key_as<'a>(&'a self, object: &'a str) -> impl Iterator<Item = &'a str> {
+    pub(crate) fn same_key_as<'a>(&'a self, object: &'a str) -> impl Iterator<Item = &'a str> {
         self.named_keys.iter().flat_map(move |(namer, keys)| {
             keys.iter().filter_map(move |(_, key)| {
                 if namer == object {
@@ -262,7 +262,7 @@ impl std::fmt::Display for Locator {
 ///
 /// # Errors
 ///
-/// Returns every error of [`load_config_with`]: `Io` if the file cannot be read, and `Validation`
+/// Returns every error of `load_config_with`: `Io` if the file cannot be read, and `Validation`
 /// for a schema violation, a malformed `$NAME` path reference (or an unset one that the load
 /// resolves), an admin credential without a user PIN with which to log in again, or a spec that
 /// refers to an unknown object.
@@ -279,7 +279,7 @@ pub fn load_config(path: &Path) -> Result<Config> {
 /// malformed `$NAME` path reference (or an unset one that the load resolves), an admin credential
 /// without a user PIN with which to log in again, or a spec that refers to an object or a token
 /// that keys.toml does not define.
-pub fn load_config_with(path: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<Config> {
+pub(crate) fn load_config_with(path: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<Config> {
     let text = std::fs::read_to_string(path).map_err(KmError::io(format_args!("reading {}", path.display())))?;
     parse_config_with(&text, path, env)
 }
@@ -347,12 +347,12 @@ fn env_ref_validation(value: &str, what: &str, env: &dyn Fn(&str) -> Option<Stri
     })
 }
 
-/// Works as [`load_config_with`] on text that was already read. `path` is used only to name the
+/// Works as `load_config_with` on text that was already read. `path` is used only to name the
 /// file in messages.
 ///
 /// # Errors
 ///
-/// Returns `Validation`, as [`load_config_with`] does.
+/// Returns `Validation`, as `load_config_with` does.
 pub fn parse_config_with(text: &str, path: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<Config> {
     let invalid = |e: &dyn std::fmt::Display| KmError::Validation(format!("{}: {e}", path.display()).into());
     // The error of a `$NAME` reference starts with the file's name, as every other load error
@@ -467,7 +467,7 @@ impl Config {
     /// # Errors
     ///
     /// Returns `Unavailable` (16) for an unset `$NAME`. Returns `Validation` (17) for a secret
-    /// file that resolves into `/nix/store` ([`Self::secret_material`], `secret_in_store`),
+    /// file that resolves into `/nix/store` (`Self::secret_material`, `secret_in_store`),
     /// because everyone can read the store.
     pub fn object_file(&self, object: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<Option<PathBuf>> {
         let Some(file) = self.object_migrate.get(object).and_then(|m| m.file.as_deref()) else { return Ok(None) };
@@ -502,7 +502,7 @@ impl Config {
     /// data object unless every spec of it declares `CKA_PRIVATE = false`. A data object without a
     /// declaration is private, and so is a data object that no spec names.
     #[must_use]
-    pub fn secret_material(&self, object: &str) -> bool {
+    pub(crate) fn secret_material(&self, object: &str) -> bool {
         match self.objects.get(object).map(|o| o.cfg.class) {
             Some(ObjectClass::PrivateKey | ObjectClass::SecretKey) => true,
             Some(ObjectClass::Data) => {

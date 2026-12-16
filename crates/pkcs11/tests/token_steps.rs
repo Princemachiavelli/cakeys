@@ -161,7 +161,7 @@ impl Provider for Probe {
     fn repairs(&self) -> &'static [(AttributeType, KeyType)] {
         if self.repairs { &[(AttributeType::Derive, KeyType::EC)] } else { &[] }
     }
-    fn policy_flag(&self, _: AttributeType, reported: bool, _: &dyn Fn() -> Option<KeyType>) -> bool {
+    fn policy_flag(&self, _: AttributeType, reported: bool, _: KeyType) -> bool {
         reported || self.repairs
     }
 }

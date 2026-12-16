@@ -135,7 +135,7 @@ pub(super) fn probe_curves(made: &mut Made, profile: &mut Draft) -> Result<()> {
 
 /// Records a generation mechanism that the module does not list and for which the provider has
 /// no stand-in. The mechanism goes into `add` when a curve generated with it anyway.
-pub(super) fn record_unlisted(profile: &mut Draft, unlisted: bool, keygen: MechanismType, row: &GenerateRow) {
+fn record_unlisted(profile: &mut Draft, unlisted: bool, keygen: MechanismType, row: &GenerateRow) {
     if unlisted && !row.can.is_empty() {
         profile.out.add.insert(keygen.to_string());
         profile.note(keygen.to_string(), "not listed; generates".into());
@@ -147,7 +147,7 @@ pub(super) fn record_unlisted(profile: &mut Draft, unlisted: bool, keygen: Mecha
 /// `can`, or as `cannot` with the refusal as the row's evidence, and as `by-name` when the module
 /// accepts the curve only by name. The operation probes run immediately on the first key that
 /// has its usage attributes, because in a scratch slot the next generation replaces that key.
-pub(super) fn create_curves(
+fn create_curves(
     made: &mut Made,
     profile: &mut Draft,
     kt: &KeyKind,
@@ -216,7 +216,7 @@ pub(super) fn create_curves(
 /// Records a generation mechanism that the module does not list but for which the provider has
 /// a stand-in (`ran`). The mechanism goes into `add` when a curve generated through the stand-in,
 /// and it gets a note in both cases.
-pub(super) fn record_stand_in(
+fn record_stand_in(
     profile: &mut Draft,
     stood_in: bool,
     keygen: MechanismType,
@@ -396,7 +396,7 @@ pub(super) fn operate(
 
 /// Runs [`prove`] on a key pair on which the operation probes do not run, after it reads the
 /// SPKI of the pair's public half.
-pub(super) fn prove_key(
+fn prove_key(
     made: &mut Made,
     profile: &mut Draft,
     kt: &KeyKind,
@@ -417,7 +417,7 @@ pub(super) fn prove_key(
 /// can. A proof refused because an earlier operation left the session busy says nothing about
 /// the key, so it is undetermined and never a row (tpm2-pkcs11 leaves a failed operation active
 /// \[run\]).
-pub(super) fn prove(made: &mut Made, profile: &mut Draft, kt: &KeyKind, on: &str, private: ObjectHandle, spki: &[u8]) {
+fn prove(made: &mut Made, profile: &mut Draft, kt: &KeyKind, on: &str, private: ObjectHandle, spki: &[u8]) {
     let (key_type, bindings): (Kt, &[Binding]) = match kt {
         KeyKind::Ec => (Kt::Ec, &[Binding::PopSign, Binding::PopEcdh]),
         KeyKind::EcEdwards => (Kt::EcEdwards, &[Binding::PopSign]),
@@ -483,7 +483,7 @@ pub(super) fn sign(
 
 /// Runs ECDSA, raw and with each hash, and verifies each signature on the host against the
 /// digest that it signs.
-pub(super) fn ec_ops(made: &mut Made, private: ObjectHandle, spki: &[u8], on: &str, hash: Option<HashAlg>) {
+fn ec_ops(made: &mut Made, private: ObjectHandle, spki: &[u8], on: &str, hash: Option<HashAlg>) {
     // Raw ECDSA signs the message's digest with the curve's hash (SHA-256 when the curve has
     // none).
     let raw = sig::digest(hash.unwrap_or(HashAlg::Sha256), MSG);
@@ -514,7 +514,7 @@ pub(super) fn ec_ops(made: &mut Made, private: ObjectHandle, spki: &[u8], on: &s
 /// one. Otherwise it derives into an extractable secret, reads it and compares it. The
 /// `derive.sealed` row records which path worked, and a refused sealed derivation becomes the
 /// row's note.
-pub(super) fn derive(made: &mut Made, profile: &mut Draft, private: ObjectHandle, spki: &[u8], on: &str) {
+fn derive(made: &mut Made, profile: &mut Draft, private: ObjectHandle, spki: &[u8], on: &str) {
     let ch = match pop::ecdh_challenge(spki, MSG) {
         Ok(ch) => ch,
         Err(e) => {
@@ -558,7 +558,7 @@ pub(super) fn derive(made: &mut Made, profile: &mut Draft, private: ObjectHandle
 
 /// One ECDH derivation the probe tries: against the host's ephemeral key, with the private key
 /// on the token, for the key named `on`.
-pub(super) struct Derivation<'a> {
+struct Derivation<'a> {
     mech: Mechanism<'a>,
     private: ObjectHandle,
     ch: &'a pop::EcdhChallenge,
@@ -566,7 +566,7 @@ pub(super) struct Derivation<'a> {
 }
 
 /// The outcome of a derivation into a sealed secret.
-pub(super) enum SealedPath {
+enum SealedPath {
     /// The module derives the shared secret into a sealed secret, and its HMAC is correct.
     Derives(Checked),
     /// The module derives a sealed secret, but it has no HMAC to check the secret with, and the
@@ -586,7 +586,7 @@ pub(super) enum SealedPath {
 /// possession. When the derivation succeeds, `template` becomes the template that the module
 /// accepted. When the secret reports other attributes than the ones asked for, they become a
 /// note (AWS `CloudHSM`: sensitive, but extractable \[run\]).
-pub(super) fn try_sealed(
+fn try_sealed(
     made: &Made,
     profile: &mut Draft,
     d: &Derivation,
@@ -630,7 +630,7 @@ pub(super) fn try_sealed(
 /// the sealed path failed for the reason `why`. When the derivation succeeds, `template` becomes
 /// the template that the module accepted. When `record_sealed` is true, the failure of the sealed
 /// path is recorded on `derive.ecdh.sealed`.
-pub(super) fn try_extractable(
+fn try_extractable(
     made: &mut Made,
     profile: &mut Draft,
     d: &Derivation,
@@ -688,7 +688,7 @@ pub(super) fn try_extractable(
 
 /// Records a note for a derivation that the module accepted only with a changed template: what
 /// changed, and the first refusal.
-pub(super) fn note_template(profile: &mut Draft, on: &str, fallback: Option<token::Fallback>) {
+fn note_template(profile: &mut Draft, on: &str, fallback: Option<token::Fallback>) {
     if let Some(token::Fallback { change, refusal }) = fallback {
         profile.note(
             "derive.template".into(),
@@ -700,7 +700,7 @@ pub(super) fn note_template(profile: &mut Draft, on: &str, fallback: Option<toke
 /// Destroys the secret `h` that a derivation on the path `path` made in `session`. A secret that
 /// the module does not destroy stays on the token (tpm2-pkcs11 persists it). The probe then
 /// records a note, because `pop-ecdh` derives one secret for each proof.
-pub(super) fn destroy_derived(session: &Session, h: ObjectHandle, path: &str, on: &str, profile: &mut Draft) {
+fn destroy_derived(session: &Session, h: ObjectHandle, path: &str, on: &str, profile: &mut Draft) {
     if let Err(e) = session.destroy_object(h) {
         profile
             .note("derive.destroy".into(), format!("{on}: the {path} derived secret cannot be destroyed: {}", ckr(&e)));
@@ -712,7 +712,7 @@ pub(super) fn destroy_derived(session: &Session, h: ObjectHandle, path: &str, on
 /// `resolve`) prove possession, and verifies the derived secret on the host. It also records what
 /// the key that derived reports about itself, because a spec that asks for `CKA_DERIVE = true` is
 /// checked against the reported attribute and not against what the key does.
-pub(super) fn derived_once(
+fn derived_once(
     made: &mut Made,
     profile: &mut Draft,
     d: &Derivation,
@@ -763,7 +763,7 @@ pub(super) fn derived_once(
 }
 
 /// A host verifier of an RSA signature over the message (`sig::rsa_pkcs1v15`, `sig::rsa_pss`).
-pub(super) type RsaCheck = fn(&[u8], &[u8], &[u8]) -> sig::Verdict;
+type RsaCheck = fn(&[u8], &[u8], &[u8]) -> sig::Verdict;
 
 /// Verifies a raw RSA signature (`CKM_RSA_X_509`) of `block` on the host: RSAVP1 (RFC 8017
 /// §5.2.2) of a signature below the modulus must give `block` back. Returns `None` when `spki` is
@@ -792,7 +792,7 @@ fn rsa_raw(spki: &[u8], block: &[u8], signature: &[u8]) -> sig::Verdict {
 /// Runs RSA signing (PKCS#1 v1.5 raw and hashed, PSS raw and hashed, and raw X.509) and
 /// decryption (PKCS#1 v1.5, and OAEP with each hash: `decrypt.oaep`) on the operation key, which
 /// has 2048 bits or, when that key is not usable, the next larger usable size ([`operates_on`]).
-pub(super) fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandle, spki: &[u8], on: &str) {
+fn rsa_ops(made: &mut Made, profile: &mut Draft, private: ObjectHandle, spki: &[u8], on: &str) {
     let pss = |hash, mgf, len: usize| PkcsPssParams { hash_alg: hash, mgf, s_len: (len as u64).into() };
     // Raw `CKM_RSA_PKCS` signs the SHA-256 `DigestInfo` prefix followed by the message's
     // digest.

@@ -147,7 +147,7 @@ impl Method {
     }
 
     /// Every built-in method, for the name lookups and for the test that pins the names.
-    pub const BUILTIN: [Method; 16] = [
+    const BUILTIN: [Method; 16] = [
         Method::Public,
         Method::RsaOaepAesKwp(OaepHash::Sha256),
         Method::RsaOaepAesKwp(OaepHash::Sha1),

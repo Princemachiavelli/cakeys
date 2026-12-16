@@ -13,12 +13,12 @@
 
 mod forward;
 mod hooks;
-pub use p11_names as names;
-pub mod plan;
+pub(crate) use p11_names as names;
+mod plan;
 mod record;
 mod trace;
 
-pub use forward::Fn;
+use forward::Fn;
 
 use cryptoki_sys::{CK_FUNCTION_LIST, CK_RV, CKR_ARGUMENTS_BAD, CKR_GENERAL_ERROR, CKR_OK};
 use std::cell::Cell;
@@ -32,7 +32,7 @@ use std::sync::{Mutex, OnceLock};
 /// and the call fails with `CKR_GENERAL_ERROR` (every call fails, when the shim could not load).
 /// A plan with a typo must never turn into a test that tests nothing.
 #[derive(Debug, Clone)]
-pub struct Fatal(String);
+pub(crate) struct Fatal(String);
 
 impl Fatal {
     fn report(&self) -> CK_RV {

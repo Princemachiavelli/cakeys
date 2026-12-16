@@ -31,7 +31,7 @@ impl Token {
     ///
     /// `Unavailable` for `pop-ecdh`, `pop-decrypt` or `pop-unwrap` on a `CKA_ALWAYS_AUTHENTICATE`
     /// key, because only the sign path performs the login for each use.
-    pub fn recorded_binding(&self, h: ObjectHandle, planned: Option<Binding>) -> Result<Option<Binding>> {
+    pub(crate) fn recorded_binding(&self, h: ObjectHandle, planned: Option<Binding>) -> Result<Option<Binding>> {
         let Some(b) = planned.filter(|b| b != &Binding::TokenAsserted) else { return Ok(planned) };
         let always =
             matches!(self.attr(h, AttributeType::AlwaysAuthenticate)?, Some(Attribute::AlwaysAuthenticate(true)));
@@ -52,8 +52,8 @@ impl Token {
         }))
     }
 
-    /// Runs the proof of possession (`cakeys_core::pop`, docs/DESIGN.md §3.6) with the [recorded
-    /// binding](Self::recorded_binding). The proof shows that the private key `h` holds the
+    /// Runs the proof of possession (`cakeys_core::pop`, docs/DESIGN.md §3.6) with the recorded
+    /// binding (`Self::recorded_binding`). The proof shows that the private key `h` holds the
     /// private half of `spki`, which is the public key that the identity hashes, and it uses the
     /// capability that the binding names. A proof that does not verify is a `Conflict`. A token
     /// that cannot give the proof returns `Unsupported` or `Unavailable`, and the proof never
@@ -63,7 +63,7 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::check_proof`]. `Conflict` for a proof that does not verify.
+    /// The errors of `Self::check_proof`. `Conflict` for a proof that does not verify.
     /// `Unsupported` or `Unavailable` for a proof that the token cannot give.
     pub fn prove_binding(&self, h: ObjectHandle, object: Object<'_>, spki: &[u8], binding: Binding) -> Result<()> {
         self.check_proof(object, binding)?;
@@ -212,9 +212,7 @@ impl Token {
             // The module does not compute a MAC with a sealed secret (tpm2-pkcs11 [run], which
             // reports `CKR_GENERAL_ERROR`). No operation began, so the extractable form is tried,
             // as for a refused derivation, unless the device or session itself failed.
-            Err(e @ CkError::Pkcs11(rv, cryptoki::context::Function::SignInit))
-                if matches!(rv, RvError::GeneralError) || !super::device_failed(&e) =>
-            {
+            Err(e) if super::rv::fallback_on_sealed_sign_init(&e) => {
                 drop(derived);
                 return extractable_after(format!("C_SignInit with the sealed secret: {e}"));
             }
@@ -438,7 +436,7 @@ impl Token {
 
     /// Returns what this token offers a proof of possession ([`proof_refusal`]): its usable
     /// mechanisms, and whether it unwraps at all (the `[migration] unwraps` row of its profile).
-    pub fn proof_side(&self) -> ProofSide<'_> {
+    pub(crate) fn proof_side(&self) -> ProofSide<'_> {
         let profile = self.profiles.module.as_ref();
         ProofSide {
             token: &self.name,
@@ -455,7 +453,7 @@ impl Token {
     ///
     /// `Unsupported` (exit 15), with the provider's hint, when the token cannot give the proof.
     /// `Unsupported` for a key type for which no proof is defined.
-    pub fn check_proof(&self, object: Object<'_>, binding: Binding) -> Result<()> {
+    pub(crate) fn check_proof(&self, object: Object<'_>, binding: Binding) -> Result<()> {
         match proof_refusal(object, binding, &self.proof_side())? {
             Some(why) => Err(self.unsupported_for(Topic::Mechanism, why)),
             None => Ok(()),

@@ -83,7 +83,7 @@ fn commits(t: &Target, tok: &Token, mode: Mode) -> Result<Vec<Commit>> {
 ///
 /// `Unsupported` if the token implements none of the spec's commitments, and the error of
 /// `plan_mode` when `plan_mode` rejects the spec.
-pub fn schemes_on(t: &Target, tok: &Token) -> Result<Vec<Scheme>> {
+pub(crate) fn schemes_on(t: &Target, tok: &Token) -> Result<Vec<Scheme>> {
     let mut v = if t.object.class() == Class::SecretKey {
         commits(t, tok, plan_mode(t)?)?.iter().map(|c| c.scheme()).collect()
     } else {
@@ -685,8 +685,9 @@ pub(crate) use cakeys_core::ops::{requested_scheme, scheme_locked};
 
 /// The pseudo-FOD check before use. `reference` has the form `<object>` or
 /// `<object>.id.<scheme>`, and it is `None` when `spec` selects the pair. The function selects the
-/// (spec, token) pair and checks it with [`verify`] in a read-only session. `open` opens the
-/// token.
+/// (spec, token) pair, checks it with [`verify`] in a read-only session (`open` opens the token),
+/// and returns both the resolved record and the opened token so the caller can read more of the
+/// verified object (for example, the CLI's key-file output reads the object's `CKA_ID`).
 ///
 /// The function never writes to the lock, to the token, or to a TPM's persistent handles. An
 /// object that is not there is `NotFound`, and the message names the command that makes it, such
@@ -704,25 +705,6 @@ pub(crate) use cakeys_core::ops::{requested_scheme, scheme_locked};
 ///   Its `got:` shows the computed ID.
 /// - The errors of `Config::address`, `Target::new` and `verify`: the reference and the pair must
 ///   exist, and the realisation must match the lock.
-pub fn check(
-    cfg: &Config,
-    reference: Option<&str>,
-    spec: Option<&str>,
-    token: Option<&str>,
-    open: impl FnOnce(&str, hal::Access) -> Result<Token>,
-    lock: &Lock,
-    notes: &mut Notes,
-) -> Result<Resolved> {
-    check_open(cfg, reference, spec, token, open, lock, notes).map(|(r, _)| r)
-}
-
-/// Works as [`check`] does, and also returns the token that it opened. A caller uses the token to
-/// read more of the verified object. For example, the CLI's key-file output reads the object's
-/// `CKA_ID`.
-///
-/// # Errors
-///
-/// The same errors as [`check`].
 pub fn check_open(
     cfg: &Config,
     reference: Option<&str>,
@@ -756,7 +738,7 @@ pub fn check_open(
     Ok((r, tok))
 }
 
-/// Runs [`check`] on every (spec, token) pair that keys.toml places on `token`, in one read-only
+/// Runs [`check_open`] on every (spec, token) pair that keys.toml places on `token`, in one read-only
 /// session. A pair that fails does not stop the checks of the other pairs, and the function
 /// returns the result of each pair. It never writes. `open` opens the token.
 ///

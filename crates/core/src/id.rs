@@ -13,8 +13,9 @@ mod commit;
 mod spki;
 
 pub use commit::{BlockCipher, Commit, HmacHash};
+pub(crate) use spki::CURVES_WITHOUT_CRATE;
 pub use spki::{
-    CURVES_WITHOUT_CRATE, Curve, KeyAlg, cert_spki, modulus_bits, rsa_of_spki, rsa_spki, spki_canonical, spki_fits,
+    Curve, KeyAlg, cert_spki, modulus_bits, rsa_of_spki, rsa_spki, spki_canonical, spki_fits,
 };
 
 /// Returns the SRI digest of `bytes`: the SHA-256 of `bytes`, in the form `sha256-<base64>`. A Nix
@@ -267,7 +268,7 @@ impl Scheme {
 
     /// The aliases that only the input accepts (the command line and the Nix library). A lock
     /// always uses the scheme name.
-    pub const ALIASES: [(&str, Scheme); 1] = [("pubkeyhash", Scheme::Rfc7093m4)];
+    pub(crate) const ALIASES: [(&str, Scheme); 1] = [("pubkeyhash", Scheme::Rfc7093m4)];
 
     /// Returns the name that the lock records.
     #[must_use]
@@ -338,7 +339,7 @@ impl Scheme {
 
     /// Returns the attestation scheme that an `attestation.kind` in the lock names.
     #[must_use]
-    pub fn from_attestation_kind(kind: &str) -> Option<Scheme> {
+    pub(crate) fn from_attestation_kind(kind: &str) -> Option<Scheme> {
         Scheme::ALL.into_iter().find(|s| s.attestation_kind() == Some(kind))
     }
 }

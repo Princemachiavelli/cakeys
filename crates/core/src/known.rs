@@ -36,7 +36,7 @@ impl<T> Known<T> {
 
     /// Returns the first of `self` and `then` that is known. When neither is known, it returns the
     /// reason of `self`.
-    pub fn or_else(self, then: impl FnOnce() -> Known<T>) -> Known<T> {
+    pub(crate) fn or_else(self, then: impl FnOnce() -> Known<T>) -> Known<T> {
         match self {
             Known::Is(v) => Known::Is(v),
             Known::Unknown(why) => match then() {

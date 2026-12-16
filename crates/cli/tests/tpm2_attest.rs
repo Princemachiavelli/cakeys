@@ -99,7 +99,7 @@ fn tpm2_keys_attest_their_tpm_residence() {
     Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
-    error: conflict: the object at akHandle 0x81000018 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.akHandle to another
+    error: conflict: the object at akHandle 0x81000018 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.options.akHandle to another
     "#);
     std::fs::write(e.dir.join("keys.toml"), &base).unwrap();
 
@@ -878,7 +878,7 @@ fn tpm2_attestation_says_what_it_lacks() {
     Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.
     ERROR: Mechanism not supported, got: 0x8f000001
-    error: conflict: the object at akHandle 0x81000017 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.akHandle to another
+    error: conflict: the object at akHandle 0x81000017 is not a cakeys Attestation Key (a restricted P-256 ECDSA-SHA256 signing key, fixedTPM, empty policy): an unrestricted key could sign forged attestations; free the handle or set tokens.<t>.options.akHandle to another
     creating the Attestation Key in the owner hierarchy (is owner auth empty?): WARNING: Listing FAPI token objects failed: "fapi:[..]"
     Please see https://github.com/tpm2-software/tpm2-pkcs11/blob/[TPM2_VER]/docs/FAPI.md for more details
     WARNING: FAPI backend was not initialized.

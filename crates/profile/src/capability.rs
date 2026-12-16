@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 /// The OAEP hashes that the wrap probe tries. They are the `wrap.rsa-oaep.*` rows that this
 /// version of cakeys reads.
-pub const WRAP_OAEP: [&str; 2] = ["SHA-1", "SHA-256"];
+pub(crate) const WRAP_OAEP: [&str; 2] = ["SHA-1", "SHA-256"];
 
 /// The OAEP hashes that the decryption probe tries. They are the `decrypt.rsa-oaep.*` rows that
 /// this version of cakeys reads.
@@ -54,7 +54,7 @@ impl On {
     /// (`CKA_MODULUS_BITS`), and bytes for any other key type (`CKA_VALUE_LEN`). A row's size is
     /// read back as this value.
     #[must_use]
-    pub fn size(key_type: &KeyKind, n: u32) -> On {
+    pub(crate) fn size(key_type: &KeyKind, n: u32) -> On {
         if matches!(key_type, KeyKind::Rsa) { On::Bits(n) } else { On::Bytes(n) }
     }
 }
@@ -91,7 +91,7 @@ impl Way {
 }
 
 /// The public object classes that `create.*` rows name without a key type.
-pub const CREATE_CLASSES: [&str; 2] = ["CKO_CERTIFICATE", "CKO_DATA"];
+const CREATE_CLASSES: [&str; 2] = ["CKO_CERTIFICATE", "CKO_DATA"];
 
 /// A way in which keys move between tokens (docs/CAMIGRATE.md D2, D10). These rows are claims
 /// that this repository makes, and the probe never writes them. The probe therefore keeps them
@@ -338,7 +338,7 @@ pub fn generation_mechanism(key_type: &str) -> Option<&'static str> {
 /// `Commit::mechanism` also reads. Returns `None` for a kind that this version of cakeys does not
 /// know.
 #[must_use]
-pub fn commit_mechanism(kind: &str, key_type: &str) -> Option<&'static str> {
+pub(crate) fn commit_mechanism(kind: &str, key_type: &str) -> Option<&'static str> {
     cakeys_names::CommitKind::from_name(kind).map(|k| k.mechanism(key_type))
 }
 
@@ -567,10 +567,11 @@ pub enum By {
     Unverified,
 }
 
+#[cfg(test)]
 impl By {
     /// The word the row writes.
     #[must_use]
-    pub fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             By::Module => "module",
             By::Host => "host",
@@ -624,7 +625,7 @@ impl Row {
     /// not a real answer from the module, so it is read as unknown, and an unknown answer causes
     /// a refusal.
     #[must_use]
-    pub fn device_failed(&self) -> Option<&str> {
+    pub(crate) fn device_failed(&self) -> Option<&str> {
         (self.by.is_none() && self.answer == Answer::No).then(|| self.cited_failure())?
     }
 
