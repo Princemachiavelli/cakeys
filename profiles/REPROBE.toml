@@ -19,11 +19,6 @@ since = "cdcd6cb"
 reason = "the AES wrap and encrypt/decrypt probes now test CKM_AES_GCM IVs, and OAEP probes now include SHA-384 and SHA-512"
 
 [[reprobe]]
-path = "profiles/modules/optee-pkcs11/4.7.toml"
-since = "uncommitted"
-reason = "the AES encrypt/decrypt probe now notes CKM_AES_GCM IV handling, and OAEP probes now include SHA-384 and SHA-512"
-
-[[reprobe]]
 path = "profiles/modules/kmsp11/1.9+hsm-fips.toml"
 since = "uncommitted"
 reason = "the OAEP decryption probe now also tests SHA-384"

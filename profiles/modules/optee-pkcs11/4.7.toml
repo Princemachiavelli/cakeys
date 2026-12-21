@@ -52,14 +52,14 @@ add = ["CKM_ECDSA_SHA224", "CKM_SHA224_RSA_PKCS"]
 
 [untested]
 CKM_EDDSA = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
-CKM_RSA_AES_KEY_WRAP = { why = "unprobed", note = "advertised, and its limits reported by C_GetMechanismInfo (see [mechanism-info]), but no probe exercised it on this token" }
+CKM_RSA_AES_KEY_WRAP = { why = "unverified", note = "signs, but the host has no verifier for its signatures: only the module says it works" }
 CKM_SHA256 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA384 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA512 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
 CKM_SHA_1 = { why = "scope", note = "the tools hash on the host, so a module's digest is never asked of it" }
-"export.sealed.CKK_EC.secp256r1" = { why = "device", note = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR" }
-"export.sealed.CKK_EC.secp384r1" = { why = "device", note = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR" }
-"export.sealed.CKK_EC.secp521r1" = { why = "device", note = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR" }
+"export.sealed.CKK_EC.secp256r1" = { why = "device", note = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR" }
+"export.sealed.CKK_EC.secp384r1" = { why = "device", note = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR" }
+"export.sealed.CKK_EC.secp521r1" = { why = "device", note = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_GENERAL_ERROR" }
 
 [match]
 manufacturer = "Linaro"
@@ -103,8 +103,11 @@ mechanisms = ["CKM_ECDH1_DERIVE"]
 "generate.CKK_RSA.4096" = { answer = "yes", by = "host" }
 "wrap.rsa-oaep.SHA-1" = { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "wrapping fails: CKR_MECHANISM_INVALID" }
 "wrap.rsa-oaep.SHA-256" = { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "wrapping fails: CKR_MECHANISM_INVALID" }
+"wrap.rsa-oaep.SHA-384" = { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "wrapping fails: CKR_MECHANISM_INVALID" }
+"wrap.rsa-oaep.SHA-512" = { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "wrapping fails: CKR_MECHANISM_INVALID" }
 "decrypt.rsa-oaep.SHA-1" = { answer = "yes", by = "host" }
 "decrypt.rsa-oaep.SHA-256" = { answer = "yes", by = "host" }
+"decrypt.rsa-oaep.SHA-384" = { answer = "yes", by = "host" }
 "decrypt.rsa-oaep.SHA-512" = { answer = "yes", by = "host" }
 "prove.pop-decrypt.CKK_RSA.1024" = { answer = "yes", by = "host" }
 "prove.pop-decrypt.CKK_RSA.1536" = { answer = "yes", by = "host" }
@@ -179,30 +182,30 @@ mechanisms = ["CKM_ECDH1_DERIVE"]
 "export.host.CKK_SHA384_HMAC.48" = { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "CKM_AES_KEY_WRAP_PAD: unsupported: wrapping the key for the host on 'optee': CKR_MECHANISM_INVALID: Function::WrapKey; CKM_AES_KEY_WRAP_KWP: unsupported: wrapping the key for the host on 'optee': CKR_MECHANISM_INVALID: Function::WrapKey" }
 "export.host.CKK_SHA512_HMAC.64" = { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "CKM_AES_KEY_WRAP_PAD: unsupported: wrapping the key for the host on 'optee': CKR_MECHANISM_INVALID: Function::WrapKey; CKM_AES_KEY_WRAP_KWP: unsupported: wrapping the key for the host on 'optee': CKR_MECHANISM_INVALID: Function::WrapKey" }
 "export.host.CKK_SHA_1_HMAC.32" = { answer = "no", by = "module", rv = "CKR_MECHANISM_INVALID", evidence = "CKM_AES_KEY_WRAP_PAD: unsupported: wrapping the key for the host on 'optee': CKR_MECHANISM_INVALID: Function::WrapKey; CKM_AES_KEY_WRAP_KWP: unsupported: wrapping the key for the host on 'optee': CKR_MECHANISM_INVALID: Function::WrapKey" }
-"export.sealed.CKK_AES.16" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_AES.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_AES.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_RSA.1024" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
-"export.sealed.CKK_RSA.1536" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
-"export.sealed.CKK_RSA.2048" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
-"export.sealed.CKK_RSA.3072" = { answer = "no", by = "host", evidence = "the host decodes none of what it wraps to the key: rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_RSA.4096" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
-"export.sealed.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"export.sealed.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_AES.16" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_AES.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_AES.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_RSA.3072" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
-"unwrap.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_AES.16" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_AES.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_AES.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_RSA.1024" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
+"export.sealed.CKK_RSA.1536" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
+"export.sealed.CKK_RSA.2048" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
+"export.sealed.CKK_RSA.3072" = { answer = "no", by = "host", evidence = "the host decodes none of what it wraps to the key: rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_RSA.4096" = { answer = "no", by = "module", rv = "CKR_ARGUMENTS_BAD", evidence = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha512+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha256+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD; rsa-oaep-sha1+aes-kwp by CKM_RSA_AES_KEY_WRAP: C_WrapKey: CKR_ARGUMENTS_BAD" }
+"export.sealed.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"export.sealed.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_AES.16" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_AES.24" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_AES.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_GENERIC_SECRET.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_RSA.3072" = { answer = "yes", by = "unverified", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_SHA224_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_SHA256_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_SHA384_HMAC.48" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_SHA512_HMAC.64" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
+"unwrap.CKK_SHA_1_HMAC.32" = { answer = "yes", by = "host", via = "rsa-oaep-sha384+aes-kwp by CKM_RSA_AES_KEY_WRAP" }
 "delete.CKO_CERTIFICATE" = { answer = "yes", by = "host" }
 "delete.CKO_DATA" = { answer = "yes", by = "host" }
 "delete.CKO_PRIVATE_KEY" = { answer = "yes", by = "host" }
@@ -299,6 +302,7 @@ interface = "Cryptoki 2.40"
 CKM_ECDH1_DERIVE = "secp256r1: a sealed (non-extractable) derived secret is refused: CKR_VENDOR_DEFINED; extractable: CKR_VENDOR_DEFINED"
 CKM_ECDSA_SHA224 = "not listed; works"
 CKM_SHA224_RSA_PKCS = "not listed; works"
+"crypt.CKM_AES_GCM" = "the module takes the caller's IV"
 cryptoki = "the module reports Cryptoki 2.40"
 
 [manual.ta-heap]
