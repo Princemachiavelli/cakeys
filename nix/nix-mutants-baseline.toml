@@ -14,8 +14,6 @@ max = 20
 ["nix/pkcs11/default.nix"]
 "replace 0 with 1 in arrayAttributes" = "equivalent: every attribute has a header value, so the default is never read"
 "replace if condition with false in uriOf.need" = "equivalent: a null value throws either way, the message aside"
-"replace if condition with false in uriOf.object.id" = "equivalent: `null.x or null` is null, so no locator gives null either way"
-"replace if condition with false in uriOf.object.label" = "equivalent: `null.x or null` is null, so no locator gives null either way"
 
 ["nix/pkcs11/header.nix"]
 "replace if condition with false in parse" = "equivalent: an unreadable define throws either way, the message aside"
