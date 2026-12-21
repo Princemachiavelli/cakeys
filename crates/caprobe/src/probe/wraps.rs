@@ -334,7 +334,7 @@ fn flags_wrap(infos: &std::collections::BTreeMap<String, cakeys_profile::Mechani
 
 /// The IV that the GCM probes hand the module first, which a module that makes its own IV
 /// overwrites.
-pub(super) const GCM_PROBE_IV: [u8; 12] = [0xA5; 12];
+const GCM_PROBE_IV: [u8; 12] = [0xA5; 12];
 
 /// The outcome of a `CKM_AES_GCM` wrap or encrypt attempt that distinguishes caller-supplied IVs
 /// from HSM-generated IVs written into `pIv`.
