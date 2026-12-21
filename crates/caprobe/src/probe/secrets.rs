@@ -8,7 +8,7 @@ use super::{Checked, Draft, Made, ck_said, ckr, evidence, read_value, refused, s
 use cakeys_core::config::{Object, ObjectCfg};
 use cakeys_core::id::{BlockCipher, Commit, HmacHash};
 use cakeys_core::types::{KeyType as Kt, ObjectClass as Class};
-use cakeys_core::{Msg, Result};
+use cakeys_core::{KmError, Msg, Result};
 use cakeys_pkcs11::ops::host_commit;
 use cakeys_pkcs11::templates::commit_usage;
 use cakeys_pkcs11::token::{self, SessionObject};
@@ -213,7 +213,7 @@ fn aes_modes<'a>(iv: [u8; 16]) -> Vec<(Variants<'a>, usize)> {
 /// first and falls back to a zeroed `pIv` for HSMs that generate their own IV, recording where the
 /// IV came from in the `crypt.CKM_AES_GCM` note.
 pub(super) fn probe_modes(made: &mut Made, profile: &mut Draft) -> Result<()> {
-    let iv16 = [7u8; 16];
+    let iv16 = random_iv16()?;
     let iv8 = [7u8; 8];
     let modes: Vec<(Kt, u32, Variants, usize)> = aes_modes(iv16)
         .into_iter()
@@ -468,6 +468,14 @@ fn probe_gcm_crypt(
             profile.refused(&mut made.undetermined, cap, token::rv_of(&e), format!("C_Decrypt: {}", ckr(&e)));
         }
     }
+}
+
+/// Generates a fresh 16-byte random IV from the OS RNG.
+fn random_iv16() -> Result<[u8; 16]> {
+    let err = |e| KmError::Unavailable(format!("OS random number generator: {e}").into());
+    let hi = getrandom::u64().map_err(err)?.to_ne_bytes();
+    let lo = getrandom::u64().map_err(err)?.to_ne_bytes();
+    Ok([hi[0], hi[1], hi[2], hi[3], hi[4], hi[5], hi[6], hi[7], lo[0], lo[1], lo[2], lo[3], lo[4], lo[5], lo[6], lo[7]])
 }
 
 /// Generates a fresh 12-byte random GCM IV from the OS RNG.
@@ -771,10 +779,14 @@ mod tests {
     }
 
     #[test]
-    fn random_gcm_iv_is_fresh_and_nonzero() {
+    fn random_ivs_are_fresh_and_nonzero() {
         let a = random_gcm_iv().unwrap();
         let b = random_gcm_iv().unwrap();
         assert_ne!(a, [0u8; 12]);
         assert_ne!(a, b);
+        let c = random_iv16().unwrap();
+        let d = random_iv16().unwrap();
+        assert_ne!(c, [0u8; 16]);
+        assert_ne!(c, d);
     }
 }
