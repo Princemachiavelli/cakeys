@@ -203,29 +203,11 @@ let
 
   # ── Specs: [specs.<name>] ────────────────────────────────────────────────────────────
 
-  # A locator field's value in a file (crates/core/src/config/spec.rs, LocatorSource), which cakeys
-  # reads when it loads keys.toml: a value a build produces, named by its store path. A path or a
-  # derivation is written as its store path, and nothing here reads it (no IFD). A string is
-  # written as given: a path on the host, or `$NAME`.
-  valueInFile = types.submodule {
-    options.file = mkOption {
-      type = types.either types.path types.str;
-      apply = x: "${x}";
-      description = "The file that holds the value; one trailing newline is dropped.";
-    };
-  };
-
-  # Every field is optional: a pair takes what it leaves out from its spec's `tokenDefault`, and
-  # the checks require a locator once it is filled in.
   specTokenOptions = {
-    # CKA_LABEL and CKA_ID as lib.pkcs11's locator has them, each a value or `{ file = ...; }`,
-    # and on a file token the object's file instead.
     locator =
       opt
         (types.submodule {
-          options = {
-            CKA_LABEL = opt (types.either types.str valueInFile) "The object's `CKA_LABEL`, or `{ file = ...; }`.";
-            CKA_ID = opt (types.either pkcs11.types.hex valueInFile) "The object's `CKA_ID` as hex, or `{ file = ...; }`.";
+          options = pkcs11.locatorOptions { allowFile = true; } // {
             fromFile = opt types.str "On a file token: the object's file, relative to its directory.";
           };
         })
@@ -767,12 +749,6 @@ in
         && !lib.hasPrefix "$" pinFile
         && !lib.hasPrefix "/" pinFile
         -> fail "pinFile ${pinFile} is relative; cakeys makes it absolute against its working directory";
-      assert
-        builtins.all (f: !builtins.isAttrs (pair.locator.${f} or null)) [
-          "CKA_LABEL"
-          "CKA_ID"
-        ]
-        || fail "the locator is read from a file, which only cakeys reads: its URI is the one `check` prints";
       pkcs11.uriOf {
         token = tok // {
           tokenSerial = serial;

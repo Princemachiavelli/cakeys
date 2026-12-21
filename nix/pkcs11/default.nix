@@ -236,7 +236,15 @@ rec {
           throw "pkcs11.uriOf: ${what} ${v} is resolved only at run time"
         else
           v;
-      locator = get object "locator";
+      literalLocator =
+        field:
+        let
+          v = (get object "locator").${field} or null;
+        in
+        if builtins.isAttrs v then
+          throw "pkcs11.uriOf: locator.${field} is read from a file and resolved only at run time"
+        else
+          v;
     in
     uri.build {
       slot.id = get token "slotId";
@@ -247,8 +255,8 @@ rec {
         model = get token "tokenModel";
       };
       object = {
-        label = if locator == null then null else get locator "CKA_LABEL";
-        id = if locator == null then null else get locator "CKA_ID";
+        label = literalLocator "CKA_LABEL";
+        id = literalLocator "CKA_ID";
         class = get object "class";
       };
       query = {
@@ -285,23 +293,40 @@ rec {
     # tokenType below). Neither checks across fields: mkObjectOption and mkTokenOption do.
     object = objectType;
     token = tokenType;
-    # How an object is found on a token: its CKA_LABEL, its CKA_ID or both (checkLocator says at
-    # least one).
-    locator = lib.types.submodule {
-      options = {
-        CKA_LABEL = mkOption {
-          type = lib.types.nullOr lib.types.str;
-          default = null;
-          description = "The object's `CKA_LABEL`.";
-        };
-        CKA_ID = mkOption {
-          type = lib.types.nullOr (lib.types.strMatching hexBytes);
-          default = null;
-          description = "The object's `CKA_ID`, as hex.";
-        };
+    valueInFile = lib.types.submodule {
+      options.file = mkOption {
+        type = lib.types.either lib.types.path lib.types.str;
+        apply = x: "${x}";
+        description = "The file that holds the value; one trailing newline is dropped.";
       };
     };
+    locator = lib.types.submodule {
+      options = locatorOptions { };
+    };
+    fileLocator = lib.types.submodule {
+      options = locatorOptions { allowFile = true; };
+    };
   };
+
+  locatorOptions =
+    {
+      allowFile ? false,
+    }:
+    let
+      field = t: if allowFile then lib.types.either t types.valueInFile else t;
+    in
+    {
+      CKA_LABEL = mkOption {
+        type = lib.types.nullOr (field lib.types.str);
+        default = null;
+        description = "The object's `CKA_LABEL`.";
+      };
+      CKA_ID = mkOption {
+        type = lib.types.nullOr (field (lib.types.strMatching hexBytes));
+        default = null;
+        description = "The object's `CKA_ID`, as hex.";
+      };
+    };
 
   # ── Option sets to build submodules from ─────────────────────────────────────────────
 
@@ -374,21 +399,35 @@ rec {
 
   # ── Composed: an object on a token, and a token with its objects ─────────────────────
 
-  # An object as a token holds it: its type (objectOptions), where it is (locator) and its
-  # policy (attributes).
-  objectOnTokenOptions = objectOptions { } // {
-    locator = mkOption {
-      type = lib.types.nullOr types.locator;
-      default = null;
-      description = "Where the object is on its token: `CKA_LABEL`, `CKA_ID` (hex) or both.";
+  objectOnTokenOptions =
+    {
+      classes ? names.classes,
+      keyTypes ? names.keyTypes,
+      params ? allParams,
+      certificateTypes ? names.certificateTypes,
+      allowFileLocator ? false,
+    }:
+    objectOptions {
+      inherit
+        classes
+        keyTypes
+        params
+        certificateTypes
+        ;
+    }
+    // {
+      locator = mkOption {
+        type = lib.types.nullOr (if allowFileLocator then types.fileLocator else types.locator);
+        default = null;
+        description = "Where the object is on its token: `CKA_LABEL`, `CKA_ID` (hex) or both.";
+      };
+      attributes = mkOption {
+        type = lib.types.nullOr types.attributes;
+        default = null;
+        description = "Policy attributes: booleans by `CKA_*` name, and `CKA_ALLOWED_MECHANISMS`.";
+      };
     };
-    attributes = mkOption {
-      type = lib.types.nullOr types.attributes;
-      default = null;
-      description = "Policy attributes: booleans by `CKA_*` name, and `CKA_ALLOWED_MECHANISMS`.";
-    };
-  };
-  objectType = lib.types.submodule { options = objectOnTokenOptions; };
+  objectType = lib.types.submodule { options = objectOnTokenOptions { }; };
   tokenType = lib.types.submodule {
     options = tokenOptions { } // {
       objects = mkOption {

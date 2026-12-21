@@ -44,8 +44,8 @@ pkcs11.uri.build {
 | `keyTypes.<CKK>` | Every key type: the classes it may be and its type parameters, or `aliasOf` |
 | `curves.<name>` | The named curves: family, display name, other accepted names, OID |
 | `booleanAttributes.<CKO>` | The boolean attributes of each class |
-| `types.{object,token,objectClass,keyType,certificateType,hex,attributes,locator}` | Option types; `token` holds its `objects` |
-| `objectOptions { ... }`, `tokenOptions { ... }` | The options of those types, for a layer to narrow and extend |
+| `types.{object,token,objectClass,keyType,certificateType,hex,attributes,valueInFile,locator,fileLocator}` | Option types; `token` holds its `objects`, `fileLocator` allows `{ file = ...; }` |
+| `objectOptions { ... }`, `objectOnTokenOptions { ... }`, `locatorOptions { ... }`, `tokenOptions { ... }` | Option sets of those types, for a layer to narrow and extend |
 | `mkObjectOption`, `mkTokenOption` | Options of `types.object` and `types.token` that throw, listing every error, when read |
 | `checkObject`, `checkToken`, `checkAttributes`, `checkLocator` | What the option types cannot check alone |
 | `uri.build { library ?, slot ?, token ?, object ?, query ? }` | An RFC 7512 URI as a string, from values known while Nix evaluates |

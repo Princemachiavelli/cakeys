@@ -320,6 +320,85 @@ let
           modulePath = true;
         }
       )
+      && fails (
+        pkcs11.uriOf {
+          token.tokenLabel = "main";
+          object = {
+            class = "CKO_SECRET_KEY";
+            locator.CKA_LABEL.file = "/run/label";
+          };
+        }
+      )
+      && fails (
+        pkcs11.uriOf {
+          token.tokenLabel = "main";
+          object = {
+            class = "CKO_SECRET_KEY";
+            locator.CKA_ID.file = "/run/id";
+          };
+        }
+      )
+    ))
+    (run "locatorOptions and objectOnTokenOptions narrow classes and allow file-backed locators" (
+      let
+        evalWith =
+          options: value:
+          (lib.evalModules {
+            modules = [
+              {
+                options.x = lib.mkOption {
+                  type = lib.types.submodule { inherit options; };
+                };
+                config.x = value;
+              }
+            ];
+          }).config.x;
+        literalOpts = pkcs11.locatorOptions { };
+        fileOpts = pkcs11.locatorOptions { allowFile = true; };
+        narrowedOpts = pkcs11.objectOnTokenOptions {
+          classes = [
+            "CKO_SECRET_KEY"
+            "CKO_PUBLIC_KEY"
+          ];
+          allowFileLocator = true;
+        };
+        narrowed = pkcs11.render (
+          evalWith narrowedOpts {
+            class = "CKO_SECRET_KEY";
+            keyType = "CKK_GENERIC_SECRET";
+            valueLen = 32;
+            locator = {
+              CKA_LABEL.file = "${unbuildable}/label";
+              CKA_ID.file = "${unbuildable}/id";
+            };
+            attributes.CKA_DERIVE = true;
+          }
+        );
+      in
+      (evalWith fileOpts {
+        CKA_LABEL.file = "/run/label";
+        CKA_ID = "0a0b";
+      }).CKA_LABEL.file == "/run/label"
+      &&
+        fails
+          (evalWith literalOpts {
+            CKA_LABEL.file = "/run/label";
+          }).CKA_LABEL
+      && narrowed.class == "CKO_SECRET_KEY"
+      && narrowed.locator.CKA_LABEL.file == "${unbuildable}/label"
+      && narrowed.locator.CKA_ID.file == "${unbuildable}/id"
+      && narrowed.attributes.CKA_DERIVE
+      &&
+        fails
+          (evalWith narrowedOpts {
+            class = "CKO_PRIVATE_KEY";
+          }).class
+      &&
+        fails
+          (evalWith (pkcs11.objectOnTokenOptions { }) {
+            class = "CKO_SECRET_KEY";
+            locator.CKA_LABEL.file = "/run/label";
+          }).locator.CKA_LABEL
     ))
     # Values from derivations. `unbuildable` fails to build, so an evaluation that read it (IFD)
     # would abort this check's instantiation; these tests only evaluate.
