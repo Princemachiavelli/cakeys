@@ -1072,9 +1072,15 @@ mod tests {
         assert_eq!(sealed_to(&p256(), &both, &lengthless).method().cloned(), composed);
         let p = sealed_to(&aes, &both, &lengthless);
         assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("without its length")), "{p:?}");
+        let no_import = |s: Side| Side { plaintext_import: None, ..s };
+        // Both sides must advertise CKM_RSA_PKCS_OAEP for any sealed OAEP method.
+        let no_oaep = side("no_oaep", &["CKM_AES_KEY_WRAP_KWP", "CKM_AES_KEY_GEN"]);
+        for (from, to) in [(&no_oaep, &both), (&both, &no_oaep)] {
+            let p = sealed_to(&p256(), from, &no_import(to.clone()));
+            assert!(!p.is_ready() && p.reasons().iter().any(|r| r.contains("no RSA-OAEP hash")), "{p:?}");
+        }
         // The composed method needs RFC 5649 on the source and on the target, and a KEK that the
         // source can generate.
-        let no_import = |s: Side| Side { plaintext_import: None, ..s };
         for (from, to) in [
             (side("src", &["CKM_RSA_PKCS_OAEP", "CKM_AES_KEY_GEN"]), both.clone()),
             (both.clone(), side("dst", &["CKM_RSA_PKCS_OAEP", "CKM_AES_KEY_GEN"])),

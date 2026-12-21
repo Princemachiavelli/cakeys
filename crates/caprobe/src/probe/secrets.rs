@@ -3,7 +3,7 @@
 //! yes or no, for each key type that it tried. A mechanism that the module does not list is not
 //! tried, so it is left to the `[untested]` table.
 
-use super::wraps::{GCM_PROBE_IV, try_gcm_iv};
+use super::wraps::try_gcm_iv;
 use super::{Checked, Draft, Made, ck_said, ckr, evidence, read_value, refused, spec, worst};
 use cakeys_core::config::{Object, ObjectCfg};
 use cakeys_core::id::{BlockCipher, Commit, HmacHash};
@@ -470,23 +470,33 @@ fn probe_gcm_crypt(
     }
 }
 
+/// Generates a fresh 12-byte random GCM IV from the OS RNG.
+fn random_gcm_iv() -> Option<[u8; 12]> {
+    let hi = getrandom::u64().ok()?.to_ne_bytes();
+    let lo = getrandom::u32().ok()?.to_ne_bytes();
+    Some([hi[0], hi[1], hi[2], hi[3], hi[4], hi[5], hi[6], hi[7], lo[0], lo[1], lo[2], lo[3]])
+}
+
 /// Checks `CKM_AES_GCM` against the host on the imported key `h` with known value `value`:
 /// encrypts on the token using the IV form that worked (`used_zero`), computes the expected
 /// ciphertext + tag on the host with the IV left in `pIv`, and checks that the token decrypts a
-/// host-encrypted ciphertext under a known non-zero IV.
+/// host-encrypted ciphertext under a fresh random IV.
 fn host_gcm(
     s: &Session,
     (h, value): (ObjectHandle, &[u8]),
     used_zero: bool,
     plain: &[u8],
 ) -> Option<std::result::Result<Checked, String>> {
-    let mut enc_iv = if used_zero { [0u8; 12] } else { GCM_PROBE_IV };
+    let mut enc_iv = random_gcm_iv()?;
+    if used_zero {
+        enc_iv.fill(0);
+    }
     let got = {
         let gcm = GcmParams::new(&mut enc_iv, GCM_AAD, 128.into()).ok()?;
         s.encrypt(&Mechanism::AesGcm(gcm), h, plain).ok()?
     };
     let want = host_encrypt(HostMode::AesGcm { iv: enc_iv, aad: GCM_AAD }, value, plain)?;
-    let mut dec_iv = GCM_PROBE_IV;
+    let mut dec_iv = random_gcm_iv()?;
     let host_ct = host_encrypt(HostMode::AesGcm { iv: dec_iv, aad: GCM_AAD }, value, plain)?;
     let back = {
         let gcm = GcmParams::new(&mut dec_iv, GCM_AAD, 128.into()).ok()?;
@@ -758,5 +768,13 @@ mod tests {
         assert_eq!(gcm.len(), 5 + 16);
         assert_eq!(host_encrypt(HostMode::Des3Cbc([7; 8]), &key, &plain), None, "a 32-byte key is no DES3 key");
         assert_eq!(host_encrypt(HostMode::Des3CbcPad([7; 8]), &key[..24], &plain).map(|c| c.len()), Some(24));
+    }
+
+    #[test]
+    fn random_gcm_iv_is_fresh_and_nonzero() {
+        let a = random_gcm_iv().unwrap();
+        let b = random_gcm_iv().unwrap();
+        assert_ne!(a, [0u8; 12]);
+        assert_ne!(a, b);
     }
 }
