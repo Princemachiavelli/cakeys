@@ -1878,7 +1878,7 @@ expression: "answers(&Set::embedded().unwrap())"
   commit kw CKK_AES 4096 bytes: unknown — module profile kryoptic/1.5.4 probed kw at 16, 24, 32 bytes only
 # optee-pkcs11/4.7
   wrap.oaep Some("[]")
-  decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-512\"]")
+  decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-384\", \"SHA-512\"]")
   unwrap.refuse None
   derive.sealed None
   derive.read-only None
@@ -2061,7 +2061,7 @@ expression: "answers(&Set::embedded().unwrap())"
   curve secp256r1: yes (optee-pkcs11/4.7)
   curve secp384r1: yes (optee-pkcs11/4.7)
   curve secp521r1: yes (optee-pkcs11/4.7)
-  oaep OAEP: no — optee-pkcs11/4.7: SHA-1: wrapping fails: CKR_MECHANISM_INVALID; SHA-256: wrapping fails: CKR_MECHANISM_INVALID
+  oaep OAEP: no — optee-pkcs11/4.7: SHA-1: wrapping fails: CKR_MECHANISM_INVALID; SHA-256: wrapping fails: CKR_MECHANISM_INVALID; SHA-384: wrapping fails: CKR_MECHANISM_INVALID; SHA-512: wrapping fails: CKR_MECHANISM_INVALID
   commit cmac CKK_AES: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 1 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only
   commit cmac CKK_AES 8 bytes: unknown — module profile optee-pkcs11/4.7 probed cmac at 16, 24, 32 bytes only

@@ -4,15 +4,15 @@
     {
       "name": "profiles/modules/optee-pkcs11/4.7.toml",
       "digest": {
-        "sha256": "2bc62f8ff6f9cf43aebaa911da6994279d44a30ef1fe4439aae9ed8bf88c016d"
+        "sha256": "ee1006b9931ffef2adacbde9b944c2eb7b1d916d12e2b948468b9da5b38c595a"
       }
     }
   ],
   "predicateType": "https://github.com/Princemachiavelli/cakeys/blob/main/docs/CAPROBE.md#provenance",
   "predicate": {
     "command": "scripts/regen-optee-profile.sh: caprobe regenerate optee-pkcs11/4.7 --token optee --accept in nix/optee-profile.nix's guest, probe = { scratch = true }",
-    "commit": "b14cb47b0ea34217049286cb2308f8d7d233cdb1-dirty",
-    "date": "2026-12-14",
+    "commit": "3c9d11f549255e2c4ccfa711f6582a3616fb9a81-dirty",
+    "date": "2026-12-21",
     "tool": {
       "caprobe": "0.1.0",
       "cryptoki": "0.12.0 (rust-cryptoki 5d07d89)",
@@ -20,7 +20,6 @@
         "cryptoki-aes-key-wrap-kwp.patch",
         "cryptoki-rsa-aes-key-wrap.patch",
         "cryptoki-allowed-mechanisms-unnamed.patch",
-        "0003-Add-RvError-to-CK_RV-and-its-name.patch",
         "cryptoki-nonzero-info-flags.patch"
       ]
     },
