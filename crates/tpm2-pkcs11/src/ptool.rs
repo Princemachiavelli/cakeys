@@ -29,7 +29,7 @@ use zeroize::Zeroizing;
 /// message, from which the PIN is removed).
 pub(crate) fn import(ctx: &ImportCtx<'_>) -> Result<()> {
     let opts = Tpm2Options::of(ctx.token_name, &ctx.cfg.options)?;
-    let store = store_dir_of(ctx.token_name, &opts)?;
+    let store = store_dir_of(ctx.token_name, ctx.cfg, &opts)?;
     let pin = ctx.pin.ok_or_else(|| {
         KmError::Unavailable(
             format!("tpm2_ptool import into '{}' needs the user PIN: configure pinFile or pinEnv", ctx.token_name)
@@ -70,6 +70,8 @@ pub(crate) fn import(ctx: &ImportCtx<'_>) -> Result<()> {
     if let Some(i) = id {
         cmd.arg(format!("--id={i}"));
     }
+    // The tool finds the TPM as the module does.
+    cmd.envs(&ctx.cfg.module_environment);
     if let Some(tcti) = opts.tcti() {
         cmd.env("TPM2_PKCS11_TCTI", tcti).env("TPM2TOOLS_TCTI", tcti);
     }

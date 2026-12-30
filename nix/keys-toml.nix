@@ -151,6 +151,7 @@ let
       tokenLabel = opt types.str "`CK_TOKEN_INFO.label`: selects the module's token. Every token but a file token has one.";
       directory = opt types.str "Makes this a file token (docs/FILE.md, \"File tokens\"): the directory, or `$NAME`, that holds its objects' files. It has no module, label or PIN.";
       hostPlaintext = opt types.bool "A file token's private files (a private key, a private data object) may be read as plaintext on the host.";
+      moduleEnvironment = opt (types.attrsOf types.str) "Environment variables the module reads to find this token, with literal values (`P11_KIT_SERVER_ADDRESS`, `SOFTHSM2_CONF`, `KRYOPTIC_CONF`, `TPM2_PKCS11_STORE`): cakeys sets them while it loads the module, so tokens of one module can be at several locations. The tools and the keyring's commands export them too.";
       placeDefaults = opt types.bool "Realise every spec that has a `tokenDefault` on this token, with that pair (docs/CONFIG.md, \"Token defaults\").";
       createDefaults = opt types.bool "Place the defaults, and create the keys among them here: a placed pair without an origin of its own says `create` when its object can be created. At most one token.";
       pinFile = secretFile "A file holding the user PIN, or `$NAME`. Without it and `pinEnv`, the token is used without a login.";
@@ -169,7 +170,7 @@ let
       }) "Settings only camigrate reads.";
       nix = opt (sub {
         systemFeature = opt types.str "The Nix system feature a build requires for this token (default `<featurePrefix><name>`).";
-        environment = opt (types.attrsOf types.str) "Environment variables a build needs to reach this token (`P11_KIT_SERVER_ADDRESS`, a variable that names a PIN file); the tools and the keyring's commands export them.";
+        environment = opt (types.attrsOf types.str) "More environment variables a build needs to use this token (a variable that names a PIN file); the tools and the keyring's commands export them. `moduleEnvironment` wins over one of the same name.";
       }) "Settings only the Nix library reads.";
     };
 
@@ -505,6 +506,7 @@ let
           tw = tok.migrate.transportWith or null;
           pkcs11Fields = builtins.filter (f: (tok.${f} or { }) != { } && (tok.${f} or { }) != [ ]) [
             "module"
+            "moduleEnvironment"
             "provider"
             "moduleProfile"
             "profiles"
@@ -529,6 +531,15 @@ let
             else
               lib.optional (!(tok ? tokenLabel)) "tokenLabel is required (a file token has a directory instead)"
               ++ lib.optional (tok.hostPlaintext or false) "hostPlaintext is a file token's setting (directory)"
+          )
+          ++ lib.concatLists (
+            lib.mapAttrsToList (
+              n: v:
+              lib.optional (
+                n == "" || lib.hasInfix "=" n
+              ) "moduleEnvironment: ${builtins.toJSON n} is no environment variable"
+              ++ lib.optional (lib.hasPrefix "$" v) "moduleEnvironment.${n} = ${builtins.toJSON v}: its values are literal; leave ${n} out, and the module reads it from the process's environment"
+            ) (tok.moduleEnvironment or { })
           )
           # CK_TOKEN_INFO's field sizes: a longer label or serial matches no token.
           ++ pkcs11.checkToken tok

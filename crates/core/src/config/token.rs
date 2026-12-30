@@ -30,6 +30,14 @@ pub struct TokenCfg {
     /// (`LD_LIBRARY_PATH`; on NixOS, nothing else). The lock records the file that was actually
     /// loaded and its hash, as provenance only.
     pub module: Option<String>,
+    /// Environment variables that the module reads to find this token, with their literal values:
+    /// `P11_KIT_SERVER_ADDRESS` (p11-kit's client), `SOFTHSM2_CONF`, `KRYOPTIC_CONF`,
+    /// `TPM2_PKCS11_STORE`. cakeys sets them only while it loads and initializes the module for
+    /// this token, so two tokens of one module can be at two locations, also in one run. They take
+    /// the place of the process's own variables, and a variable that is not named here is
+    /// inherited.
+    #[serde(default)]
+    pub module_environment: std::collections::BTreeMap<String, String>,
     /// The provider crate, or the module profile family, that handles the unusual behavior of
     /// this module. When it is unset, the run detects it from `C_GetInfo`. It names a family,
     /// never one profile ([`Self::module_profile`]).
@@ -169,6 +177,7 @@ impl TokenCfg {
             directory: None,
             host_plaintext: false,
             module: None,
+            module_environment: std::collections::BTreeMap::new(),
             provider: None,
             module_profile: None,
             profiles: Vec::new(),
@@ -226,6 +235,13 @@ impl TokenCfg {
     /// Returns `Unavailable` (16) when `module` names an unset variable.
     pub fn module_path(&self, token: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<Option<String>> {
         self.module.as_deref().map(|m| env_ref(m, &format!("token '{token}': module"), env)).transpose()
+    }
+
+    /// Returns the variable `name` as this token's module sees it: from `moduleEnvironment`, or
+    /// otherwise from `env`, the process's own environment. Code that looks for what the module
+    /// found (its store, its TCTI) reads it here, so that it finds the same.
+    pub fn module_var(&self, name: &str, env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+        self.module_environment.get(name).cloned().or_else(|| env(name))
     }
 
     /// Returns the file that holds the user PIN (`pinFile`), with its `$NAME` reference resolved

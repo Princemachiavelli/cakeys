@@ -322,6 +322,7 @@ dependencies = [
  "rsa",
  "sha1",
  "sha2",
+ "tempfile",
  "x509-cert",
  "zeroize",
 ]

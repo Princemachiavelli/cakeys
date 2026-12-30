@@ -324,6 +324,7 @@
   keys-toml = import ./nix/tests/keys-toml {
     inherit pkgs cakeys;
     softhsmPackage = softhsm-unwrap-value-len-tested;
+    kryopticPackage = kryoptic;
     inherit (self.lib) pkcs11;
     # The URI tests opt in; `defaultKeysToml` is the library as it comes, which refuses `uri`.
     inherit (self.lib.cakeys.withConfig { allowUncheckedUri = true; }) keysToml;

@@ -25,6 +25,8 @@
   defaultKeysToml,
   # The token the OpenSSL test signs on (checks.nix passes the patched SoftHSM).
   softhsmPackage ? pkgs.softhsm,
+  # The kryoptic of the keyring's kryoptic token (checks.nix passes the newer one).
+  kryopticPackage ? pkgs.kryoptic,
   # The random inputs' seed (properties.nix); `passthru.withSeed` runs the check with another.
   seed ? "keys-toml",
 }@args:
@@ -746,6 +748,104 @@ let
           A = "a b";
           B = "$c";
         } == "# shellcheck disable=SC2016\nexport A='a b'\n# shellcheck disable=SC2016\nexport B='$c'\n"
+    ))
+    (run "a token's moduleEnvironment is exported too, and wins over nix.environment" (
+      let
+        evaluated = keysToml.eval {
+          modules = [
+            softhsmKeys
+            {
+              tokens.hsm = {
+                moduleEnvironment.SOFTHSM2_CONF = "/srv/a.conf";
+                nix.environment = {
+                  SOFTHSM2_CONF = "/srv/b.conf";
+                  OTHER = "o";
+                };
+              };
+            }
+          ];
+          inherit pkgs;
+          cakeys = standIn;
+        };
+      in
+      evaluated.keyring.hsm.environment == {
+        SOFTHSM2_CONF = "/srv/a.conf";
+        OTHER = "o";
+      }
+      &&
+        (import ../../tools.nix { inherit lib; }).tokenEnvironment {
+          moduleEnvironment.A = "a";
+        } == {
+          A = "a";
+        }
+      && !lib.hasInfix "/srv/" ((evaluated.keyring.hsm.softhsm { }).shellSetup pkgs)
+    ))
+    (run "moduleEnvironment holds literal values, and no file token has one" (
+      let
+        withEnv = env: [
+          {
+            tokens.t = {
+              tokenLabel = "t";
+              moduleEnvironment = env;
+            };
+          }
+        ];
+      in
+      errorsOf (withEnv {
+        A = "/a";
+      }) == ""
+      && hasError "its values are literal" (withEnv {
+        A = "$HOME";
+      })
+      && hasError "is no environment variable" (withEnv {
+        "A=B" = "v";
+      })
+      && hasError "is no environment variable" (withEnv {
+        "" = "v";
+      })
+      && hasError "so moduleEnvironment does not apply" [
+        {
+          tokens.t = {
+            directory = "/d";
+            moduleEnvironment.A = "a";
+          };
+        }
+      ]
+    ))
+    (run "a kryoptic keyring is the SoftHSM one's counterpart, on kryoptic's module and database" (
+      let
+        inherit
+          (keysToml.eval {
+            modules = [
+              softhsmKeys
+              { tokens.hsm.nix.environment.REAL_DEVICE = "/dev/hsm"; }
+            ];
+            inherit pkgs;
+            cakeys = standIn;
+          })
+          keyring
+          ;
+        token = keyring.hsm.kryoptic {
+          kryoptic = "/kryoptic";
+          pin = "4321";
+          environment.TEST_TOKEN_LABEL = "hsm #1";
+        };
+        setup = token.tokenSetup "$PWD";
+      in
+      keysToml.types.keyring.check token
+      && keysToml.types.keyringObject.check token.objects.made
+      && lib.hasPrefix "/kryoptic/lib/libkryoptic_pkcs11." token.module
+      && token.tokenLabel == "hsm #1"
+      && token.environment == { TEST_TOKEN_LABEL = "hsm #1"; }
+      && token.requiredSystemFeatures == [ ]
+      && !(token ? tokenDir)
+      && lib.hasSuffix "/kryoptic.sql" token.tokenDatabase
+      && !lib.hasInfix "source " setup
+      && lib.hasInfix "KRYOPTIC_CONF=\"$PWD/kryoptic.conf\"" setup
+      && lib.hasInfix "CAKEYS_TEST_PIN=4321" setup
+      && lib.hasPrefix setup (token.shellSetup pkgs)
+      && !lib.hasInfix "REAL_DEVICE" (token.shellSetup pkgs)
+      && fails (keyring.hsm.kryoptic { sources.absent.text = "x"; }).config
     ))
     (run "the keyring option types take eval's keyring, its SoftHSM token and their objects" (
       let
@@ -2240,57 +2340,87 @@ let
         };
       };
     };
-  softhsmToken =
+  softwareTokenArgs = {
+    sources.note.hex = "68656c6c6f0a";
+    setup = ''
+      pkcs11-tool --module "$CAKEYS_TEST_MODULE" --token-label "$CAKEYS_TEST_TOKEN" --login \
+        --pin "$CAKEYS_TEST_PIN" --keypairgen --key-type EC:prime256v1 --label adopted >/dev/null
+    '';
+  };
+  softwareKeyring =
     (keysToml.eval {
       modules = [ softhsmKeys ];
       inherit pkgs cakeys;
-    }).keyring.hsm.softhsm
+    }).keyring.hsm;
+  softhsmToken = softwareKeyring.softhsm (softwareTokenArgs // { softhsm = softhsmPackage; });
+  kryopticToken = softwareKeyring.kryoptic (softwareTokenArgs // { kryoptic = kryopticPackage; });
+  # A second kryoptic token, with a PIN of its own.
+  secondKryopticToken =
+    (keysToml.eval {
+      modules = [
+        {
+          tokens.second.tokenLabel = "second";
+          objects.k = softhsmKeys.objects.made;
+          specs.k = {
+            object = "k";
+            attributes.CKA_SIGN = true;
+            tokens.second = {
+              locator.CKA_LABEL = "k";
+              origin = "create";
+            };
+          };
+        }
+      ];
+      inherit pkgs cakeys;
+    }).keyring.second.kryoptic
       {
-        softhsm = softhsmPackage;
-        sources.note.hex = "68656c6c6f0a";
-        setup = ''
-          pkcs11-tool --module "$CAKEYS_TEST_MODULE" --token-label "$CAKEYS_TEST_TOKEN" --login \
-            --pin "$CAKEYS_TEST_PIN" --keypairgen --key-type EC:prime256v1 --label adopted >/dev/null
-        '';
+        kryoptic = kryopticPackage;
+        pin = "87654321";
       };
+  # Two kryoptic tokens set up in one directory are both there, also when one is set up again.
+  kryopticTogether = pkgs.runCommand "cakeys-kryoptic-tokens-together" { } ''
+    ${kryopticToken.tokenSetup "$PWD"}
+    ${secondKryopticToken.tokenSetup "$PWD"}
+    ${kryopticToken.tokenSetup "$PWD"}
+    ${kryopticToken.specs.made.check} >/dev/null
+    ${secondKryopticToken.specs.k.check} >/dev/null
+    echo "keys-toml: two kryoptic tokens check in one directory" | tee $out
+  '';
   # A consumer of the built token: each spec's check, on a writable copy of it, requiring the
   # specs' features (none: the token is in the store).
-  softhsmChecked =
-    pkgs.runCommand "cakeys-softhsm-token-checked"
+  tokenChecked =
+    token:
+    pkgs.runCommand "cakeys-software-token-checked"
       {
         nativeBuildInputs = [ pkgs.opensc ];
-        requiredSystemFeatures = lib.concatMap (
-          s: softhsmToken.specs.${s}.requiredSystemFeatures
-        ) softhsmToken.specNames;
+        requiredSystemFeatures = lib.concatMap (s: token.specs.${s}.requiredSystemFeatures) token.specNames;
       }
       ''
-        ${softhsmToken.tokenSetup "$PWD"}
-        ${lib.concatMapStringsSep "\n" (
-          s: "${softhsmToken.specs.${s}.check} >/dev/null"
-        ) softhsmToken.specNames}
+        ${token.tokenSetup "$PWD"}
+        ${lib.concatMapStringsSep "\n" (s: "${token.specs.${s}.check} >/dev/null") token.specNames}
         # A hex source is the object's bytes.
-        test "$(pkcs11-tool --module ${softhsmToken.module} --token-label ${lib.escapeShellArg softhsmToken.tokenLabel} --read-object --type data --label note)" = hello
+        test "$(pkcs11-tool --module ${token.module} --token-label ${lib.escapeShellArg token.tokenLabel} --read-object --type data --label note)" = hello
         # The object's commands run the check of the package set they are given.
-        uri=$(${softhsmToken.objects.made.uri { inherit pkgs cakeys; }})
+        uri=$(${token.objects.made.uri { inherit pkgs cakeys; }})
         case $uri in
           pkcs11:*object=made*module-path=*pin-source=file:*) ;;
           *) echo "keys-toml: the object's uri command printed $uri"; exit 1 ;;
         esac
-        pem=$(${softhsmToken.objects.made.pem { inherit pkgs cakeys; }})
+        pem=$(${token.objects.made.pem { inherit pkgs cakeys; }})
         case $pem in
           *"BEGIN PKCS#11 PROVIDER URI"*) ;;
           *) echo "keys-toml: the object's pem command printed $pem"; exit 1 ;;
         esac
         # The data object's value command prints the source's hex, verified, on one line.
-        test "$(${softhsmToken.objects.note.value { inherit pkgs cakeys; }})" = 68656c6c6f0a
+        test "$(${token.objects.note.value { inherit pkgs cakeys; }})" = 68656c6c6f0a
         # A key has no value to print.
-        if ${softhsmToken.objects.made.value { inherit pkgs cakeys; }} >/dev/null 2>&1; then
+        if ${token.objects.made.value { inherit pkgs cakeys; }} >/dev/null 2>&1; then
           echo "keys-toml: the value command printed for a key"; exit 1
         fi
         # The test token's openssl.cnf loads its module with its PIN file.
-        grep -q 'pkcs11-module-token-pin = file:${softhsmToken.pinFile}' ${softhsmToken.opensslConf}
-        grep -q 'pkcs11-module-path = ${softhsmToken.module}' ${softhsmToken.opensslConf}
-        echo "keys-toml: the SoftHSM token's ${toString (builtins.length softhsmToken.specNames)} specs check" | tee $out
+        grep -q 'pkcs11-module-token-pin = file:${token.pinFile}' ${token.opensslConf}
+        grep -q 'pkcs11-module-path = ${token.module}' ${token.opensslConf}
+        echo "keys-toml: the token of ${token.module}: ${toString (builtins.length token.specNames)} specs check" | tee $out
       '';
   failed = builtins.filter (t: !t.ok) allTests;
   # The random configurations, for `cakeys validate`: one JSON file, made while Nix evaluates.
@@ -2454,6 +2584,6 @@ pkgs.runCommand "cakeys-keys-toml"
     grep -q 'pkcs11-module-path = ''${ENV::TOOLS_TEST_MODULE}' ${tools.eval.tools.tokens.t.opensslConf}
     grep -q 'pkcs11-module-token-pin = file:''${ENV::TOOLS_TEST_PIN}' ${tools.eval.tools.tokens.t.opensslConf}
     echo "keys-toml: the provisioning programs created k, and checked it at $uri"
-    cat ${softhsmChecked}
+    cat ${tokenChecked softhsmToken} ${tokenChecked kryopticToken} ${kryopticTogether}
     touch $out
   ''

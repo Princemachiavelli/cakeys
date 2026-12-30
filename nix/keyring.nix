@@ -1,7 +1,7 @@
 # What lib.cakeys.mkKeys and keysToml.eval return, from keys.toml's data: an object view per object, the
 # provisioning programs (`_tools`, nix/tools.nix) and a keyring per token (`_keyring`), with its
-# SoftHSM test token. mkKeys reads the files; keysToml.eval passes its rendered data and the file
-# `format` writes.
+# SoftHSM and kryoptic test tokens. mkKeys reads the files; keysToml.eval passes its rendered data
+# and the file `format` writes.
 { lib }:
 let
   inherit (lib) optionalString optionalAttrs escapeShellArg;
@@ -16,7 +16,7 @@ rec {
     `cfg` is keys.toml's data and `config` the file `check` passes; `lock` is keys.lock's data
     and `lockFile` the file passed as `--lock`, which this never reads (`null`: `--new-lock`).
     `cakeysOf pkgs` is the cakeys a command runs when it is given a package set and no cakeys.
-    `validate` returns keys.toml's data or throws: the SoftHSM token's config is validated after
+    `validate` returns keys.toml's data or throws: a software test token's config is validated after
     its `sources` are in it, so `cfg` itself may lack the `migrate.file` that a source gives.
     Pairs are read as cakeys expands them (nix/token-default.nix): keys.toml keeps a spec's
     `tokenDefault` and the tokens that place it as written.
@@ -41,7 +41,7 @@ rec {
       validate ? cfg: cfg,
     }:
     let
-      inherit (import ./tools.nix { inherit lib; }) exports;
+      inherit (import ./tools.nix { inherit lib; }) exports tokenEnvironment;
       specs = cfg.specs or { };
       tokens = cfg.tokens or { };
 
@@ -191,7 +191,7 @@ rec {
       specsOn = t: builtins.filter (s: specs.${s}.tokens ? ${t}) (builtins.attrNames specs);
       originOf = t: s: specs.${s}.tokens.${t}.origin or "adopt";
 
-      environmentOf = t: tokens.${t}.nix.environment or { };
+      environmentOf = t: tokenEnvironment tokens.${t};
 
       providerModuleOf =
         setupPkgs:
@@ -327,16 +327,87 @@ rec {
           }
         );
         softhsm = softhsmToken t;
+        kryoptic = kryopticToken t;
       };
 
       keyringOf' = c: t: (make (args // { cakeys = c; }))._keyring.${t};
 
-      # A SoftHSM token in the store holding token t's objects, made in one build, for tests:
-      # its keys are born in the build, so anything that can read the store has them.
       softhsmToken =
         t:
         {
           softhsm ? pkgs.softhsm,
+          ...
+        }@settings:
+        softwareToken {
+          name = "SoftHSM";
+          module = "${softhsm}/lib/softhsm/libsofthsm2.so";
+          tools = [ softhsm ];
+          create = label: pin: ''
+            softhsm_conf $out
+            softhsm_init ${escapeShellArg label} ${escapeShellArg pin}
+          '';
+          stored = built: { tokenDir = "${built}/softhsm-tokens"; };
+          place = built: dir: ''
+            mkdir -p "${dir}/softhsm-tokens"
+            cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
+            chmod -R u+rwX "${dir}/softhsm-tokens"
+            printf 'directories.tokendir = %s\nobjectstore.backend = file\nlog.level = ERROR\n' \
+              "${dir}/softhsm-tokens" > "${dir}/softhsm2.conf"
+            export SOFTHSM2_CONF="${dir}/softhsm2.conf"
+          '';
+        } t (removeAttrs settings [ "softhsm" ]);
+
+      # kryoptic keeps a token in one database, and its configuration lists one slot for each. So
+      # each token has a database of its own name, and a slot after those that are there: several
+      # tokens set up in one directory are all in the one KRYOPTIC_CONF, as SoftHSM's are in one
+      # token directory.
+      kryopticToken =
+        t:
+        {
+          kryoptic ? pkgs.kryoptic,
+          ...
+        }@settings:
+        softwareToken {
+          name = "kryoptic";
+          module = "${kryoptic}/lib/libkryoptic_pkcs11${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
+          tools = [ ];
+          create = label: pin: ''
+            kryoptic_conf $out
+            kryoptic_init "$CAKEYS_TEST_MODULE" ${escapeShellArg label} ${escapeShellArg pin}
+          '';
+          stored = built: { tokenDatabase = "${built}/kryoptic.sql"; };
+          place = built: dir: ''
+            mkdir -p "${dir}"
+            cp -f ${built}/kryoptic.sql "${dir}/kryoptic-${t}.sql"
+            chmod u+rw "${dir}/kryoptic-${t}.sql"
+            touch "${dir}/kryoptic.conf"
+            if ! grep -qF "/kryoptic-${t}.sql\"" "${dir}/kryoptic.conf"; then
+              printf '[[slots]]\nslot = %s\ndbtype = "sqlite"\ndbargs = "%s"\n' \
+                "$(($(grep -c '^slot = ' "${dir}/kryoptic.conf" || true) + 1))" \
+                "${dir}/kryoptic-${t}.sql" >> "${dir}/kryoptic.conf"
+            fi
+            export KRYOPTIC_CONF="${dir}/kryoptic.conf"
+          '';
+        } t (removeAttrs settings [ "kryoptic" ]);
+
+      # A software token in the store holding token t's objects, made in one build, for tests:
+      # its keys are born in the build, so anything that can read the store has them. The first
+      # argument is the module's part: its `name`, its `module` file, the `tools` of its build,
+      # `create label pin` (shell that makes an empty token in $out, with token-env.sh's
+      # functions), `stored built` (the attributes that name the built token's files) and
+      # `place built dir` (shell that copies the token to a writable DIR and exports the variable
+      # that leads the module to it).
+      softwareToken =
+        {
+          name,
+          module,
+          tools,
+          create,
+          stored,
+          place,
+        }:
+        t:
+        {
           setup ? "",
           # The user PIN: a consumer that has its own (a test's fixed PIN) needs the token on it.
           pin ? "1234",
@@ -348,11 +419,11 @@ rec {
           # `nix.environment`: the real token's environment names the device, so it goes.
           environment ? { },
         }:
-        assert pkgs != null || throw "cakeys: the SoftHSM token needs pkgs";
-        assert cakeys != null || throw "cakeys: the SoftHSM token needs cakeys";
+        assert pkgs != null || throw "cakeys: the ${name} token needs pkgs";
+        assert cakeys != null || throw "cakeys: the ${name} token needs cakeys";
         assert
           builtins.all (o: (cfg.objects or { }) ? ${o}) (builtins.attrNames sources)
-          || throw "cakeys: the SoftHSM token '${t}': sources name no object: ${
+          || throw "cakeys: the ${name} token '${t}': sources name no object: ${
             lib.concatStringsSep ", " (
               builtins.filter (o: !((cfg.objects or { }) ? ${o})) (builtins.attrNames sources)
             )
@@ -360,22 +431,22 @@ rec {
         let
           tok = tokens.${t};
           label = tok.tokenLabel or t;
-          module = "${softhsm}/lib/softhsm/libsofthsm2.so";
+          prefix = "cakeys-${lib.toLower name}-${t}";
           withOrigin = o: builtins.filter (s: originOf t s == o) (specsOn t);
           objectsOf = ss: lib.unique (map (s: specs.${s}.object) ss);
           imported = withOrigin "import";
           # The PIN as a file: a URI's pin-source names a file (pkcs11-provider reads no other),
           # and a test PIN is no secret.
-          pinFile = pkgs.writeText "cakeys-softhsm-${t}-pin" pin;
-          # keys.toml with token t on this SoftHSM, its PIN in pinFile. The token's
-          # other settings name the real device (its module, provider and profiles, its serial,
-          # its PIN and SO credential), so they go.
+          pinFile = pkgs.writeText "${prefix}-pin" pin;
+          # keys.toml with token t on this module, its PIN in pinFile. The token's
+          # other settings name the real device (its module and where that finds it, its provider and
+          # profiles, its serial, its PIN and SO credential), so they go.
           sourceFileOf =
             object: source:
             if builtins.isAttrs source && source ? text then
-              pkgs.writeText "cakeys-softhsm-${t}-${object}" source.text
+              pkgs.writeText "${prefix}-${object}" source.text
             else if builtins.isAttrs source && source ? hex then
-              pkgs.runCommand "cakeys-softhsm-${t}-${object}" { nativeBuildInputs = [ pkgs.xxd ]; } ''
+              pkgs.runCommand "${prefix}-${object}" { nativeBuildInputs = [ pkgs.xxd ]; } ''
                 printf %s ${escapeShellArg source.hex} | xxd -revert -plain > "$out"
               ''
             else
@@ -394,6 +465,7 @@ rec {
               ${t} =
                 removeAttrs tok [
                   "module"
+                  "moduleEnvironment"
                   "pinFile"
                   "pinEnv"
                   "soCredentialFile"
@@ -415,22 +487,19 @@ rec {
           };
           file = (pkgs.formats.toml { }).generate "keys.toml" (validate testCfg);
           built =
-            pkgs.runCommand "cakeys-softhsm-${t}"
+            pkgs.runCommand prefix
               {
-                nativeBuildInputs = [
-                  softhsm
-                  pkgs.opensc
-                ];
+                nativeBuildInputs = tools ++ [ pkgs.opensc ];
               }
               ''
                 source ${./token-env.sh}
-                softhsm_conf $out
-                softhsm_init ${escapeShellArg label} ${escapeShellArg pin}
+                mkdir -p $out
+                export CAKEYS_TEST_MODULE=${module} CAKEYS_TEST_TOKEN=${escapeShellArg label}
+                ${create label pin}
                 cp ${file} $out/keys.toml
                 # The lock is written inside the build.
                 export CAKEYS_CONFIG=$out/keys.toml CAKEYS_LOCK=$out/keys.lock \
-                  CAKEYS_ALLOW_NIX_STORE_KEYS=1 CAKEYS_TEST_PIN=${escapeShellArg pin} \
-                  CAKEYS_TEST_MODULE=${module} CAKEYS_TEST_TOKEN=${escapeShellArg label}
+                  CAKEYS_ALLOW_NIX_STORE_KEYS=1 CAKEYS_TEST_PIN=${escapeShellArg pin}
                 # A run that wrote the lock exits 22.
                 wrote() { "$@" --new-lock >/dev/null || [ $? = 22 ]; }
                 ${optionalString (withOrigin "create" != [ ]) ''
@@ -445,18 +514,16 @@ rec {
                 ''}
                 ${cakeys}/bin/cakeys check --token ${escapeShellArg t} --new-lock >/dev/null
               '';
-          # Shell that makes a writable copy of the token in DIR, and sets SOFTHSM2_CONF,
-          # the PIN and CAKEYS_ALLOW_NIX_STORE_KEYS for the keyring's checks. DIR is shell,
-          # put inside double quotes (`$PWD`). It sources nothing, so shellcheck reads it.
-          tokenSetup = dir: ''
-            mkdir -p "${dir}/softhsm-tokens"
-            cp -r ${built}/softhsm-tokens/. "${dir}/softhsm-tokens"
-            chmod -R u+rwX "${dir}/softhsm-tokens"
-            printf 'directories.tokendir = %s\nobjectstore.backend = file\nlog.level = ERROR\n' \
-              "${dir}/softhsm-tokens" > "${dir}/softhsm2.conf"
-            export SOFTHSM2_CONF="${dir}/softhsm2.conf"
-            export CAKEYS_TEST_PIN=${escapeShellArg pin} CAKEYS_ALLOW_NIX_STORE_KEYS=1
-          '';
+          # Shell that makes a writable copy of the token in DIR, and sets the module's variable
+          # (SOFTHSM2_CONF, KRYOPTIC_CONF), the PIN and CAKEYS_ALLOW_NIX_STORE_KEYS for the
+          # keyring's checks. DIR is shell, put inside double quotes (`$PWD`). It sources nothing,
+          # so shellcheck reads it.
+          tokenSetup =
+            dir:
+            place built dir
+            + ''
+              export CAKEYS_TEST_PIN=${escapeShellArg pin} CAKEYS_ALLOW_NIX_STORE_KEYS=1
+            '';
           # The token's keyring on the built config and lock, its checks run by `checker`: the
           # token is built once, and a consumer on another package set checks it with its own
           # cakeys, without reading the built lock while evaluating.
@@ -472,7 +539,11 @@ rec {
                   inherit pkgs featurePrefix;
                 })._keyring.${t};
             in
-            removeAttrs keyring [ "softhsm" ]
+            removeAttrs keyring [
+              "softhsm"
+              "kryoptic"
+            ]
+            // stored built
             // {
               # The token is in the store: a consumer needs no builder's system feature.
               specs = builtins.mapAttrs (_: v: v // { requiredSystemFeatures = [ ]; }) keyring.specs;
@@ -483,7 +554,6 @@ rec {
                   export CAKEYS_ALLOW_NIX_STORE_KEYS=1
                 '';
               };
-              tokenDir = "${built}/softhsm-tokens";
               config = "${built}/keys.toml";
               lock = "${built}/keys.lock";
               inherit pinFile module;
@@ -497,7 +567,7 @@ rec {
             };
         in
         if imported != [ ] then
-          throw "cakeys: the SoftHSM token '${t}': ${
+          throw "cakeys: the ${name} token '${t}': ${
             lib.concatMapStringsSep ", " (s: "'${s}'") imported
           } say origin = \"import\", material from another token, which one build cannot hold"
         else

@@ -53,7 +53,7 @@ pub(crate) mod fuzzing {
     }
 }
 
-use cakeys_core::config::{Options, parse_options};
+use cakeys_core::config::{Options, TokenCfg, parse_options};
 use cakeys_core::id::Scheme;
 use cakeys_core::{Check, KmError, Reason, Result};
 use cakeys_pkcs11::provider::{AttestCtx, Attested};
@@ -190,7 +190,8 @@ impl Tpm2Options {
 
 /// Returns the store directory for `token_name`, which both the attestation and the plaintext
 /// import use. The directory is `tokens.<t>.options.tpm2Store`, or otherwise the directory that
-/// tpm2-pkcs11 itself would open (db.c `db_for_path`): `$TPM2_PKCS11_STORE` without any further
+/// tpm2-pkcs11 itself would open in the token's environment (`moduleEnvironment`, over the
+/// process's; db.c `db_for_path`): `$TPM2_PKCS11_STORE` without any further
 /// check, and then the first of `/etc/tpm2_pkcs11`, `$XDG_DATA_HOME/tpm2-pkcs11` (or
 /// `~/.local/share/tpm2-pkcs11`), `~/.tpm2_pkcs11` and the working directory that holds a store
 /// file. Any other choice could read a different store from the store of the module that the
@@ -199,11 +200,11 @@ impl Tpm2Options {
 /// # Errors
 ///
 /// Returns `Unavailable` when no store is found.
-pub(crate) fn store_dir_of(token_name: &str, opts: &Tpm2Options) -> Result<PathBuf> {
+pub(crate) fn store_dir_of(token_name: &str, cfg: &TokenCfg, opts: &Tpm2Options) -> Result<PathBuf> {
     if let Some(dir) = &opts.tpm2_store {
         return Ok(PathBuf::from(expand_home(dir)));
     }
-    let env = |var: &str| std::env::var(var).ok().filter(|v| !v.is_empty());
+    let env = |var: &str| cfg.module_var(var, &|v| std::env::var(v).ok()).filter(|v| !v.is_empty());
     if let Some(dir) = env("TPM2_PKCS11_STORE") {
         return Ok(PathBuf::from(dir));
     }
@@ -281,7 +282,10 @@ fn tcti(cfg: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<tss_esapi::Tcti> {
     }
     let (source, value) = ["TPM2_PKCS11_TCTI", "TPM2TOOLS_TCTI", "TCTI"]
         .into_iter()
-        .find_map(|var| std::env::var(var).ok().filter(|v| !v.is_empty()).map(|v| (format!("${var}"), v)))
+        .find_map(|var| {
+            let value = cfg.cfg.module_var(var, &|v| std::env::var(v).ok()).filter(|v| !v.is_empty())?;
+            Some((format!("${var}"), value))
+        })
         .ok_or_else(|| {
             KmError::Unavailable(
                 format!(
@@ -397,7 +401,7 @@ fn certify_through_store(ctx: &AttestCtx<'_>, opts: &Tpm2Options) -> Result<(ver
     };
     let want = expected(ctx)?;
     let class = store::store_class(ctx.object.class)?;
-    let store = store::Store::open(&store_dir_of(ctx.token_name, opts)?, &ctx.cfg.token_label)?;
+    let store = store::Store::open(&store_dir_of(ctx.token_name, ctx.cfg, opts)?, &ctx.cfg.token_label)?;
     let tobj = store.find(&cka_id, label.as_deref(), class)?;
     let conf = tcti(ctx, opts)?;
     let mut esys_ctx = esys::context(&conf)?;
@@ -519,10 +523,15 @@ mod tests {
         let options = |text: &str| -> Options { toml::from_str(text).unwrap() };
         let opts =
             Tpm2Options::of("t", &options("tpm2Store = \"/var/lib/store\"\ntcti = \"device:/dev/tpmrm0\"")).unwrap();
-        assert_eq!(store_dir_of("t", &opts).unwrap(), std::path::Path::new("/var/lib/store"));
+        let mut cfg = TokenCfg::labelled("t".into());
+        cfg.module_environment.insert("TPM2_PKCS11_STORE".into(), "/var/lib/other".into());
+        assert_eq!(store_dir_of("t", &cfg, &opts).unwrap(), std::path::Path::new("/var/lib/store"));
+        // Without the option, it is the store that the module opens in the token's environment.
+        let unset = Tpm2Options::of("t", &options("")).unwrap();
+        assert_eq!(store_dir_of("t", &cfg, &unset).unwrap(), std::path::Path::new("/var/lib/other"));
         assert_eq!(opts.tcti(), Some("device:/dev/tpmrm0"));
         let home = Tpm2Options::of("t", &options("tpm2Store = \"~/store\"")).unwrap();
-        let dir = store_dir_of("t", &home).unwrap();
+        let dir = store_dir_of("t", &cfg, &home).unwrap();
         assert!(dir.ends_with("store") && !dir.starts_with("~"), "{}", dir.display());
         assert!(Tpm2Options::of("t", &options("akHandle = \"0x40000001\"")).is_err());
         assert!(Tpm2Options::of("t", &options("noSuchOption = 1")).is_err());

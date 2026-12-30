@@ -65,14 +65,15 @@ fi
 # trace would count those calls as the tool's. This case is the one list of them;
 # checks.source-lint (`cargo xtask tidy`, `untraced`) fails on one it does not name. The kryoptic
 # probe is the other: it calls C_EncapsulateKey, a Cryptoki 3.2 function the shim's 2.40 function
-# list does not forward, so traced it could not observe the row the profile has.
+# list does not forward, so traced it could not observe the row the profile has. So are the tests of
+# one module at several locations: each copy of the shim would load the same module file.
 test=unnamed prev=
 for a in "$@"; do
   [ "$prev" != --exact ] || test=$a
   prev=$a
 done
 case $suite/$test in
-fault/* | fault_matrix/* | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | kryoptic/wrap_rebind_unwraps_with_the_iv_that_the_module_made | tpm2_attest/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2_vendor/tpm2_vendor_attestation_fault_matrix | tpm2_vendor/tpm2_vendor_attestation_needs_each_part_of_the_module | tpm2/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
+fault/* | fault_matrix/* | library/one_*_module_serves_tokens_at_several_locations | p11kit/p11kit_each_token_has_its_own_socket | provider_contract/k5_a_destroy_the_module_did_not_do_keeps_the_lock | reference/kryoptic_committed_profile_is_what_the_probe_observes | kryoptic/wrap_rebind_unwraps_with_the_iv_that_the_module_made | tpm2_attest/tpm2_attestation_says_what_it_lacks | tpm2/tpm2_identity_failure_after_create_leaves_nothing | tpm2_vendor/tpm2_vendor_attestation_fault_matrix | tpm2_vendor/tpm2_vendor_attestation_needs_each_part_of_the_module | tpm2/a_failed_reopen_after_ptool_says_what_is_in_the_tpm) untraced=1 ;;
 *) untraced= ;;
 esac
 if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
