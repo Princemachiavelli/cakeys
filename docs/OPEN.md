@@ -336,8 +336,18 @@ MIGRATE.md, docs/PROVIDERS.md, WORKPLAN.md).
   Princemachiavelli/tpm2-pkcs11 (one commit each, stacked, not filed). A real TPM's endorsement
   authorization and EK are untested.
 - **A native TPM backend** beside tpm2-pkcs11, for keys bound to PCRs and policies.
-- **Vendor HSM attestation formats** (Luna PKC, Google Cloud HSM, nShield): each format needs a
-  scheme of its own, and none is researched.
+- **Vendor HSM attestation formats** (Luna PKC, nShield): each format needs a scheme of its own, and
+  none is researched.
+- **Google Cloud HSM attestation** is possible, but not through PKCS#11. Cloud KMS returns a signed
+  statement and its certificate chains for each key version (`KeyOperationAttestation`), and
+  libkmsp11 1.9 has no attribute or mechanism that gives them. A scheme would read them from files
+  that the user downloads, as `ekCertificate` does. It would verify the chains to pinned
+  manufacturer and Google roots, and it would compare the public key in the statement with the
+  object's. This needs a real statement as a fixture.
+- **AWS CloudHSM attestation** is not possible now (2026-12-29). Client SDK 5.18.1 documents no
+  attestation of a key, and its PKCS#11 library and CLI show none: the only related text in them is
+  an error message ("Attestation Check failed"). The old `key_mgmt_util` has `-attest`, but that
+  checks the firmware of the cluster and gives no signed statement about a key.
 - **Maybe, a challenge bank**: challenges that the host holds and uses once would narrow the
   replay of secret-key fingerprints after `lock`. A bank needs mutable state on the host, which
   the sandboxed `check` lacks.

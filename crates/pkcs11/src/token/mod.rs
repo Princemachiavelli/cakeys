@@ -261,7 +261,8 @@ impl Token {
     /// Opens the token named `name`. It loads the module, finds the slot whose token label
     /// matches, reads the token's capabilities, and logs in as the user when a PIN is configured.
     ///
-    /// Tokens of one module that are open at the same time share the module's library. The first
+    /// Tokens of one module and one `moduleEnvironment` that are open at the same time share the
+    /// module's library, and another environment has a library of its own. The first
     /// open initializes the library, and the drop of the last token (or a failed open, when it
     /// was the only one) finalizes it.
     ///
@@ -302,9 +303,9 @@ impl Token {
         })?;
         // From here on, every return releases the library, including the return of a failed
         // open. The library is finalized with its last token.
-        let module_guard = library(&module)?;
+        let module_guard = library(&module, &cfg.module_environment)?;
         let ctx = &module_guard.ctx;
-        let module = module_info(ctx, module_guard.key.clone())?;
+        let module = module_info(ctx, module_guard.path.clone())?;
         let provider = registry.select(cfg.named_provider(), &module)?;
         provider.check_options(name, &cfg.options)?;
         let FoundSlot { slot, token, pins, write_protected } =

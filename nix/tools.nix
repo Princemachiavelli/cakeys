@@ -5,7 +5,7 @@
 # names it beside a config of its own. A store path cannot hold the lock `create` and `lock`
 # write. `--lock`, `CAKEYS_LOCK` and every other flag are the tool's own, after the program's
 # arguments: `--lock` follows the verb, and `--module` comes before it here. A token's programs
-# also export its `nix.environment`.
+# also export its `moduleEnvironment` and `nix.environment`.
 { lib }:
 let
   inherit (lib) escapeShellArg escapeShellArgs;
@@ -44,11 +44,20 @@ rec {
     );
 
   /**
+    tokenEnvironment token -> { NAME = value; }
+
+    The variables a program that uses the token needs: those its module reads to find it
+    (`moduleEnvironment`), and `nix.environment`. The first wins, as it does in cakeys: a program
+    must use the token at the location that `check` verified.
+  */
+  tokenEnvironment = token: (token.nix.environment or { }) // (token.moduleEnvironment or { });
+
+  /**
     make { pkgs, cakeys, config, tokens, cfg ? { }, modules ? { } }
       -> { cakeys, camigrate, caprobe, validate, gc, tokens.<t> }
 
     `config` is the keys.toml file, `tokens` its token names, `cfg` its data (for each token's
-    `nix.environment` and `opensslConf`), `modules.<token>` a module path passed as `--module`.
+    `tokenEnvironment` and `opensslConf`), `modules.<token>` a module path passed as `--module`.
     Every attribute but `opensslConf` is a writeShellApplication, so `nix run` runs it:
 
       cakeys camigrate caprobe   the tool, any verb
@@ -69,7 +78,7 @@ rec {
                                  path made absolute: what a consumer of the token commits and
                                  passes as its keyring's lock
 
-    The programs of a token (`tokens.<t>`, but `opensslConf`) export its `nix.environment`.
+    The programs of a token (`tokens.<t>`, but `opensslConf`) export its `tokenEnvironment`.
     `cakeys` is the package: its `camigrate` and `caprobe` outputs are the other two tools.
   */
   make =
@@ -87,7 +96,7 @@ rec {
       lock = lockName config;
       base = lib.removeSuffix ".lock" lock;
       moduleArgs = lib.mapAttrsToList (t: p: "--module=${t}=${p}") modules;
-      environmentOf = t: cfg.tokens.${t}.nix.environment or { };
+      environmentOf = t: tokenEnvironment (cfg.tokens.${t} or { });
       specs = cfg.specs or { };
       objectsOn =
         t:

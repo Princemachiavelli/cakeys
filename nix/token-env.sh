@@ -3,7 +3,7 @@
 # their own, user PIN 1234, SO PIN 5678. Sourced by the check phase (nix/package-common.nix), the
 # per-test runner (nix/test-tokens.sh), scripts/local-tests.sh, scripts/regen-profiles.sh,
 # scripts/pkcs11-check.sh, nix/demo.sh, examples/lib.sh, checks.keys-toml's OpenSSL test and the
-# keyring's SoftHSM test token (nix/keyring.nix), so a SoftHSM or kryoptic setting changes in one
+# keyring's software test tokens (nix/keyring.nix), so a SoftHSM or kryoptic setting changes in one
 # place, and the tokens the profiles are probed on are the ones the check phase re-probes.
 # Not here: the NixOS tests' VMs (nix/test.nix, nix/module-test.nix, and nix/optee-profile.nix's
 # OP-TEE TA), scripts/xversion.sh's older SoftHSM releases, the upstream reports' self-contained
@@ -45,11 +45,12 @@ softhsm_init() {
   softhsm2-util --init-token --free --label "$1" --pin "${2:-1234}" --so-pin 5678 >/dev/null
 }
 
-# kryoptic_init MODULE LABEL: kryoptic's slot 1 initialised as LABEL, with its user PIN.
+# kryoptic_init MODULE LABEL [PIN]: kryoptic's slot 1 initialised as LABEL, its user PIN PIN (1234 by
+# default).
 kryoptic_init() {
   pkcs11-tool --module "$1" --init-token --slot 1 --so-pin 5678 --label "$2" >/dev/null
   pkcs11-tool --module "$1" --token-label "$2" --login --login-type so --so-pin 5678 \
-    --init-pin --pin 1234 >/dev/null
+    --init-pin --pin "${3:-1234}" >/dev/null
 }
 
 # test_env DIR SOFTHSM KRYOPTIC P11KIT_CLIENT P11KIT_ENV_SH TPM_ENV_SH PROVIDER_DIR [TPM TPM_VENDOR]:

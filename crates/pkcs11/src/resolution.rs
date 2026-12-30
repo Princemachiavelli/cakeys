@@ -576,6 +576,7 @@ mod tests {
             directory: None,
             host_plaintext: false,
             module: Some("/x.so".into()),
+            module_environment: std::collections::BTreeMap::new(),
             provider: provider.map(Into::into),
             profiles: profiles.iter().map(|s| (*s).to_owned()).collect(),
             token_label: "t".into(),

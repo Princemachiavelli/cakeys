@@ -420,9 +420,12 @@ $ nix run .#keys-create -- --dry-run --lock /srv/keys/keys.lock
 - **`writeLock LOCK`** runs `lockWritingLock` of every object on the token, with `CAKEYS_LOCK`
   the absolute path of `LOCK`: it records the token's objects in the lock that a consumer
   commits and passes to `eval` as `lock`, so that its checks verify them.
-- **`nix.environment`** of the token (`tokens.<t>.nix.environment`, strings) is exported by
-  every program of `tokens.<t>` but `opensslConf`, and is the keyring's `environment`. Use it
-  for what a build needs to reach the token, such as `P11_KIT_SERVER_ADDRESS`.
+- **`moduleEnvironment` and `nix.environment`** of the token (strings) are exported by every
+  program of `tokens.<t>` but `opensslConf`, and together they are the keyring's `environment`.
+  Use `moduleEnvironment` for what the module reads to find the token, such as
+  `P11_KIT_SERVER_ADDRESS` ([CONFIG.md](CONFIG.md#several-tokens-of-one-module)), and
+  `nix.environment` for the rest. If both name one variable, `moduleEnvironment` wins, so a program
+  uses the token at the location that `check` verified.
 - **The config** is the store's copy (`CAKEYS_CONFIG`): mkKeys' `config`, or the file that
   `format` writes as eval's `name` (default `keys.toml`).
 - **The lock** is `<config name>.lock`, cakeys' own name for it, in the directory the program
@@ -456,7 +459,8 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   `check` refuses their flags there. A consumer on another package set passes that set's `pkgs`.
   `cakeysOf` (an argument of `keysToml.eval`, by default `pkgs: pkgs.cakeys`) picks that set's
   cakeys, and is also where eval's own `cakeys` comes from when it is not given.
-- **`environment`**: the token's `nix.environment`, an attribute set of strings.
+- **`environment`**: the token's `nix.environment` and `moduleEnvironment`, one attribute set of
+  strings.
 - **`tokenLabel`, `module`, `pinFile`**: the token's own settings (null when unset), as keys.toml
   gives them, so a `$NAME` stays a reference. **`requiredSystemFeatures`**: the token's feature
   (`nix.systemFeature`, by default `<featurePrefix><token>`), for a consumer derivation.
@@ -481,14 +485,22 @@ as mkKeys does) are keys.toml from one token's side (`nix/keyring.nix`):
   `CAKEYS_ALLOW_NIX_STORE_KEYS`; it sources nothing, so shellcheck reads it) and `checkedBy
   cakeys` (the same keyring, checked by another cakeys, without rebuilding the token). Its
   `shellSetup pkgs` is `tokenSetup "$PWD"` and then the keyring's own. Its `environment` is the
-  argument, which takes the place of the real token's `nix.environment` (that names the device):
+  argument, which takes the place of the real token's `environment` (that names the device):
   its `shellSetup` and its `objects` commands export it, and the commands also export
   `CAKEYS_ALLOW_NIX_STORE_KEYS`. Only `check` reads the built
   lock: `id` is empty and `type` is keys.toml's.
+- **`kryoptic { kryoptic ? pkgs.kryoptic, setup ? "", pin ? "1234", sources ? { }, environment ? { } }`**: the same as
+  `softhsm`, on kryoptic, for objects that SoftHSM does not support. It has `tokenDatabase` (the
+  sqlite file) in place of `tokenDir`. `tokenSetup dir` copies the database to
+  `<dir>/kryoptic-<token>.sql`, adds a slot for it to `<dir>/kryoptic.conf`, and exports
+  `KRYOPTIC_CONF`.
+
+A consumer that needs several of these test tokens calls each `tokenSetup` with the same `dir`.
+The tokens of one module are then all in one configuration.
 
 A module that takes a keyring or one of its objects as an option value (a signer's keyring and
 key) uses `lib.cakeys.keysToml.types.keyring` and `lib.cakeys.keysToml.types.keyringObject`. They accept a
-`keyring.<token>`, its `softhsm { }` token, and their `objects.<object>`, and they take one
+`keyring.<token>`, its `softhsm { }` and `kryoptic { }` tokens, and their `objects.<object>`, and they take one
 definition only.
 
 ### Pseudo-FOD check

@@ -61,6 +61,12 @@ profileDirs = []
 # file name is searched for by the dynamic loader (LD_LIBRARY_PATH; on NixOS, nothing else). The
 # lock records the file that was actually loaded and its hash, as provenance only.
 module = "/run/current-system/sw/lib/softhsm/libsofthsm2.so"
+# Optional: the environment variables that the module reads to find this token. cakeys sets them
+# only while it loads the module for this token, so tokens of one module can be at several
+# locations, also in one run and with the same label ("Several tokens of one module", below).
+# The values are literal (a value that starts with `$` is refused with 17). A variable that is
+# not named here comes from the environment of the run.
+moduleEnvironment = { SOFTHSM2_CONF = "/var/lib/softhsm/softhsm2.conf" }
 # Which token of the module to use: cakeys compares this with the label from C_GetTokenInfo. It
 # is at most 32 bytes of UTF-8 (CK_TOKEN_INFO's field), and a serial at most 16.
 tokenLabel = "main"
@@ -124,10 +130,10 @@ provider = "tpm2-pkcs11"
 # default is lib.cakeys.mkKeys's `featurePrefix` (default "token-") followed by the token's name, which
 # is what the NixOS module advertises for its token of that name. Set it when the host names the
 # token differently.
-# nix.environment holds environment variables that a build needs to reach this token
-# (`P11_KIT_SERVER_ADDRESS`, a variable that names a PIN file). The Nix tools of the token and the
-# commands of its keyring export them. cakeys itself reads none of them.
-nix = { systemFeature = "token-tpm", environment = { P11_KIT_SERVER_ADDRESS = "unix:path=/run/p11-kit/server" } }
+# nix.environment holds more environment variables that a build needs to use this token (a variable
+# that names a PIN file). The Nix tools of the token and the commands of its keyring export them,
+# together with `moduleEnvironment`, which wins. cakeys itself reads none of `nix.environment`.
+nix = { systemFeature = "token-tpm", environment = { TPM_PIN_FILE = "/run/keys/tpm-pin" } }
 
 # The provider's own settings. Each provider checks its own settings, and a provider that takes
 # none refuses any setting (17). The settings of tpm2-pkcs11 (`tcti`, `tpm2Store`, `akHandle`,
@@ -336,6 +342,47 @@ attributes = { CKA_SIGN = true, CKA_EXTRACTABLE = false }
 # written).
 tokens.softhsm = { locator = { CKA_LABEL = "web-tls" }, origin = "file" }
 ```
+
+### Several tokens of one module
+
+A PKCS#11 module reads the location of its tokens from the environment. `moduleEnvironment`
+gives each token its own location. For example, each token can have its own p11-kit socket:
+
+```toml
+[tokens.release]
+module = "/run/current-system/sw/lib/pkcs11/p11-kit-client.so"
+moduleEnvironment = { P11_KIT_SERVER_ADDRESS = "unix:path=/run/p11-kit/release" }
+tokenLabel = "keys"
+pinFile = "/run/secrets/release-pin"
+provider = "softhsm"
+
+[tokens.staging]
+module = "/run/current-system/sw/lib/pkcs11/p11-kit-client.so"
+moduleEnvironment = { P11_KIT_SERVER_ADDRESS = "unix:path=/run/p11-kit/staging" }
+tokenLabel = "keys"
+pinFile = "/run/secrets/staging-pin"
+provider = "softhsm"
+```
+
+| Module | Variable |
+|---|---|
+| p11-kit's client | `P11_KIT_SERVER_ADDRESS` |
+| SoftHSM | `SOFTHSM2_CONF` |
+| kryoptic | `KRYOPTIC_CONF` |
+| tpm2-pkcs11 | `TPM2_PKCS11_STORE`, `TPM2_PKCS11_TCTI` |
+
+- One run can use all of these tokens, and a move can go from one to the other
+  (`p11kit_each_token_has_its_own_socket`,
+  `one_softhsm_module_serves_tokens_at_several_locations`,
+  `one_kryoptic_module_serves_tokens_at_several_locations`). A module keeps its location in global
+  state, so cakeys loads a private copy of the module file for each location after the first. It
+  makes the copy in `TMPDIR`, which must not be mounted `noexec`, and removes it immediately. The
+  lock records the module's own file and hash.
+- The URI that `check` prints does not hold the location. When two tokens have the same label and
+  serial number, their URIs can be equal. A program that uses the URI must have the same variable
+  in its environment. The Nix tools and keyrings export it.
+- The lock does not record `moduleEnvironment`, because the location can differ between hosts.
+- Do not put a secret in `moduleEnvironment`.
 
 ### A secret key that may only derive
 

@@ -215,3 +215,98 @@ fn p11kit_login_is_per_client() {
     assert_eq!(e.code(&["lock", "--spec", "k-pub", "--token", "fwd-anon"]), 22);
     drop(held);
 }
+
+/// A `p11-kit server` of this test's own, which stops when it is dropped.
+struct Server(std::process::Child);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Each token has its own socket (`moduleEnvironment.P11_KIT_SERVER_ADDRESS`). Two servers forward
+/// two `SoftHSM` directories that hold copies of one token, so the label and the serial are the
+/// same, and only the socket tells the tokens apart. One run makes a key on each, without the
+/// process's own `P11_KIT_SERVER_ADDRESS`, and one process holds both tokens open.
+#[test]
+fn p11kit_each_token_has_its_own_socket() {
+    let Some((e, direct)) = env("sockets") else { return };
+    let first = std::env::var("P11_KIT_SERVER_ADDRESS").unwrap();
+    // Beside the first socket, whose path is short enough for sun_path.
+    let dir = std::path::PathBuf::from(first.strip_prefix("unix:path=").unwrap()).with_file_name("second");
+    let conf = std::fs::read_to_string(std::env::var_os("SOFTHSM2_CONF").unwrap()).unwrap();
+    let tokens = conf.lines().find_map(|l| l.strip_prefix("directories.tokendir = ")).unwrap();
+    let (copy, second_conf, socket) = (dir.join("tokens"), dir.join("softhsm2.conf"), dir.join("p11.sock"));
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(
+        std::process::Command::new("cp").arg("-r").args([tokens.as_ref(), copy.as_path()]).status().unwrap().success()
+    );
+    std::fs::write(&second_conf, conf.replace(tokens, copy.to_str().unwrap())).unwrap();
+    let mut server = Server(
+        std::process::Command::new("p11-kit")
+            .args(["server", "-f", "-n"])
+            .arg(&socket)
+            .args(["--provider", &direct, "pkcs11:token=kmp11"])
+            .env("SOFTHSM2_CONF", &second_conf)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    for _ in 0..100 {
+        if socket.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(socket.exists() && server.0.try_wait().unwrap().is_none(), "the second p11-kit server did not come up");
+    let second = format!("unix:path={}", socket.display());
+
+    let token = |name: &str, address: &str| {
+        format!(
+            "[tokens.{name}]\nmodule = \"{}\"\ntokenLabel = \"kmp11\"\npinFile = \"{}\"\n\
+             moduleEnvironment = {{ P11_KIT_SERVER_ADDRESS = \"{address}\" }}\n\n",
+            e.module,
+            e.dir.join("pin").display()
+        )
+    };
+    let key = |name: &str, token: &str| {
+        format!(
+            "[objects.{name}]\nclass = \"CKO_PRIVATE_KEY\"\nkeyType = \"CKK_EC\"\ncurve = \"secp256r1\"\n\n\
+             [specs.{name}]\nobject = \"{name}\"\nattributes = {{ CKA_SIGN = true }}\n\
+             tokens.{token} = {{ locator = {{ CKA_LABEL = \"{name}\" }}, origin = \"create\" }}\n\n"
+        )
+    };
+    e.config(&(token("a", &first) + &token("b", &second) + &key("sock-a", "a") + &key("sock-b", "b")));
+    let run = |args: &[&str]| code(&e.command().env_remove("P11_KIT_SERVER_ADDRESS").output(args));
+    assert_eq!(run(&["create"]), 22);
+    for key in ["sock-a", "sock-b"] {
+        assert_eq!(run(&["check", key]), 0, "{key}");
+    }
+
+    // Each key is behind its own socket only. Both tokens are open in this process.
+    let cfg = cakeys_core::config::load_config(&e.dir.join("keys.toml")).unwrap();
+    cakeys_profile::Set::activate_embedded().unwrap();
+    let registry = cakeys_pkcs11::Registry::new();
+    let open = |name: &str| {
+        let access = cakeys_pkcs11::token::Access::Read;
+        cakeys_pkcs11::Token::open(
+            name,
+            &cfg.tokens()[name],
+            None,
+            &registry,
+            access,
+            cakeys_pkcs11::ChainTime::Unchecked,
+        )
+        .unwrap()
+    };
+    let (a, b) = (open("a"), open("b"));
+    let holds = |tok: &cakeys_pkcs11::Token, label: &str| {
+        !tok.raw().find_objects(&[Attribute::Label(label.into())]).unwrap().is_empty()
+    };
+    for _ in 0..2 {
+        assert_eq!((holds(&a, "sock-a"), holds(&a, "sock-b")), (true, false));
+        assert_eq!((holds(&b, "sock-a"), holds(&b, "sock-b")), (false, true));
+    }
+}

@@ -545,7 +545,7 @@ attestation into a content-addressed identity, one for each token type that can 
   [attested] provenance, not [crypto] proof of presence. Neither scheme can say anything about
   other tokens, so exclusivity stays [unobservable] (§8.2).
 - **Vendor HSM attestations** (Luna PKC, Google Cloud HSM, nShield) use out-of-band formats
-  that have not been researched. Each one is reserved for a future
+  that cakeys does not read ([OPEN.md](OPEN.md#tpm-and-attestation)). Each one is reserved for a future
   scheme, and cakeys never guesses a format.
 
 ### 3.8 One key's objects (`privateKey`, `publicKey`)

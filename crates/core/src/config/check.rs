@@ -53,6 +53,7 @@ pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
         }
         let pkcs11 = [
             ("module", t.module.is_some()),
+            ("moduleEnvironment", !t.module_environment.is_empty()),
             ("provider", t.provider.is_some()),
             ("moduleProfile", t.module_profile.is_some()),
             ("profiles", !t.profiles.is_empty()),
@@ -82,6 +83,19 @@ pub(super) fn check_token(t: &TokenCfg) -> std::result::Result<(), String> {
         return Err("tokenLabel is the label the token reports, and it is required (a file token has a \
                     directory instead)"
             .into());
+    }
+    for (name, value) in &t.module_environment {
+        // What no environment can hold: setting it would fail when the token is opened.
+        if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
+            return Err(format!("moduleEnvironment: {name:?} = {value:?} is no environment variable"));
+        }
+        // Another field's `$NAME` is a reference, and here the module would read it as written.
+        if value.starts_with('$') {
+            return Err(format!(
+                "moduleEnvironment.{name} = {value:?}: its values are literal; leave {name} out, and the module \
+                 reads it from the process's environment"
+            ));
+        }
     }
     // A token reports these blank-padded in fixed fields: a longer value matches no token.
     for (field, value, size) in
@@ -863,6 +877,33 @@ mod tests {
         assert!(matches!(&err, KmError::Unsupported(m) if m.contains("CKO_PRIVATE_KEY/CKK_DES3")), "{err}");
     }
 
+    /// `moduleEnvironment` holds literal values that an environment can hold (17 otherwise), and
+    /// the module's view of a variable is that value, or otherwise the process's.
+    #[test]
+    fn a_module_environment_is_literal_and_wins_over_the_process() {
+        let load = |env: &str| {
+            let text = format!("[tokens.t]\ntokenLabel = \"t\"\nmoduleEnvironment = {{ {env} }}\n");
+            parse_config_with(&text, Path::new("keys.toml"), &|_| None)
+        };
+        let cfg = load("SOFTHSM2_CONF = \"/a.conf\", EMPTY = \"\"").unwrap();
+        let process = |name: &str| (name != "UNSET").then(|| format!("process {name}"));
+        let var = |name: &str| cfg.tokens["t"].module_var(name, &process);
+        assert_eq!(var("SOFTHSM2_CONF").as_deref(), Some("/a.conf"));
+        assert_eq!(var("EMPTY").as_deref(), Some(""));
+        assert_eq!(var("OTHER").as_deref(), Some("process OTHER"));
+        assert_eq!(var("UNSET"), None);
+        for (env, why) in [
+            ("\"\" = \"v\"", "is no environment variable"),
+            ("\"A=B\" = \"v\"", "is no environment variable"),
+            ("\"A\\u0000\" = \"v\"", "is no environment variable"),
+            ("A = \"v\\u0000\"", "is no environment variable"),
+            ("A = \"$HOME\"", "its values are literal"),
+        ] {
+            let e = load(env).unwrap_err();
+            assert!(matches!(e, KmError::Validation(_)) && e.to_string().contains(why), "{env}: {e}");
+        }
+    }
+
     /// A file token (docs/FILE.md "File tokens") is a directory, and its pairs are files under
     /// it, adopted: the load refuses (17) a PKCS#11 setting on it, a pair that names no file or a
     /// file outside the directory, an origin other than `adopt`, what only a PKCS#11 token shows,
@@ -924,6 +965,7 @@ mod tests {
             "has no directory",
         );
         refused(load(files, cert, "locator = { fromFile = \"a\", CKA_LABEL = \"b\" }"), "never both");
+        refused(load(&format!("{files}\nmoduleEnvironment = {{ A = \"b\" }}"), cert, at), "so moduleEnvironment does");
         // Either form of a probe marks a PKCS#11 token.
         for probe in ["probe = { scratch = true }", "probe = { scratchId = \"17\" }"] {
             refused(load(&format!("{files}\n{probe}"), cert, at), "so probe does");
