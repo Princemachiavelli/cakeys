@@ -1,6 +1,9 @@
 # p11-kit's client module (p11-kit-client.so), forwarding any module served by `p11-kit
-# server` over a socket. Observed with 0.26.5 [run]. C_GetInfo describes p11-kit, not the
-# module behind it: name that module's profile too (its provider's provider = "...").
+# server` over a socket, before release 0.26.6 (p11-kit-0.26.6.toml). Observed with 0.26.5 [run].
+# C_GetInfo describes p11-kit, not the module behind it: name that module's profile too (its
+# provider's provider = "..."). It gives version 1.1 in every release, so there is no version to
+# match here: the token's mechanism list tells the releases apart (docs/CAPROBE.md). The client
+# filters the list, so the list shows the client's release, not the server's [run].
 # Hand-maintained, never generated: tests/p11kit.rs probes SoftHSM through it and checks that
 # exactly these mechanisms vanish from C_GetMechanismList (the client filters the list).
 profile = "p11-kit/0.26"
@@ -9,7 +12,6 @@ requires-provider = "p11-kit is a passthrough with limits of its own (the mechan
 
 [match]
 manufacturer = "PKCS#11 Kit"
-module-version = "0.26"
 
 [subtract]
 mechanisms = [

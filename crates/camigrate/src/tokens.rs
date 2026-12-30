@@ -59,7 +59,10 @@ fn side_from_lock(token: &str, observed: &Observation, registry: &Registry, note
     // layer), as opening the token would.
     let (module, token_info) = (observed.module.as_ref()?, observed.token.as_ref()?);
     let cfg = TokenCfg { provider: Some(provider.clone()), ..lockless_token_cfg() };
-    let mut resolved = match resolved(token, resolution::resolve(&cfg, module, Some(token_info), &provider)) {
+    let mut resolved = match resolved(
+        token,
+        resolution::resolve(&cfg, module, Some(token_info), &provider, Some(&observed.mechanisms)),
+    ) {
         Ok(r) => r,
         Err(e) => return Some(Err(e)),
     };
@@ -99,11 +102,13 @@ fn warn_hidden(token: &str, resolved: &Resolved, notes: &mut Notes) {
 /// link.
 #[must_use]
 fn side_from_transport(t: &Transport, registry: &Registry) -> Option<Result<Side>> {
-    let resolved =
-        match resolved(&t.token, resolution::resolve(&lockless_token_cfg(), &moduleless_info(), None, &t.provider)) {
-            Ok(r) => r,
-            Err(e) => return Some(Err(e)),
-        };
+    let resolved = match resolved(
+        &t.token,
+        resolution::resolve(&lockless_token_cfg(), &moduleless_info(), None, &t.provider, Some(&t.mechanisms)),
+    ) {
+        Ok(r) => r,
+        Err(e) => return Some(Err(e)),
+    };
     match resolved.module {
         Some(ref p) => Some(side_of(p, &resolved, &t.token, &t.provider, &t.mechanisms)),
         None => registry

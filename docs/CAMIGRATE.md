@@ -202,7 +202,7 @@ that is needed.
 |---|---|---|
 | `public` | certificates, public keys, data | The bytes are copied, and the target creates the object with `C_CreateObject`. |
 | `rsa-oaep-{sha1,sha256,sha384,sha512}+aes-kwp` | private and secret keys | The source makes a fresh AES-256 KEK and wraps it to the transport key with RSA-OAEP. It wraps the key under the KEK with RFC 5649 (`AES_KEY_WRAP_PAD` or `_KWP`, whichever name each side uses). For `enforced`, and on a side that has no AES key wrap of its own (AWS CloudHSM's profile subtracts both), `CKM_RSA_AES_KEY_WRAP` does both steps and produces the same bytes: the KEK blob, then the key blob [run]. |
-| `rsa-oaep-{sha1,sha256,sha384,sha512}` | small secret keys | The key is wrapped to the transport key directly. This is the path through p11-kit, whose RPC protocol drops AES key wrap. |
+| `rsa-oaep-{sha1,sha256,sha384,sha512}` | small secret keys | The key is wrapped to the transport key directly. This is the path through p11-kit, whose RPC protocol drops AES key wrap before release 0.26.6. |
 | `host-pkcs8`, `host-raw` | private, secret keys | The source wraps the key under a session KEK that camigrate made, camigrate unwraps it in memory on the host, and the target creates it with `C_CreateObject`. The exposure is `host`. |
 | `tpm2-ptool` | EC (not P-521), RSA, HMAC | The host path, followed by `tpm2_ptool import`. |
 | `piv-import` | RSA, EC P-256/384, Ed25519 | The host path, followed by ykcs11's `C_CreateObject` as the SO, into the slot that the locator names. |

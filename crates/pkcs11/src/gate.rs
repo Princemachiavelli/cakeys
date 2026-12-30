@@ -66,7 +66,7 @@ impl Lookup {
 pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<Lookup> {
     let set = Set::active().map_err(|e| KmError::Validation(e.into()))?;
     for p in &cfg.profiles {
-        set.find(p).map_err(|e| KmError::Validation(format!("token '{name}': {e}").into()))?;
+        resolution::layer(set, p, None).map_err(|e| KmError::Validation(format!("token '{name}': {e}").into()))?;
     }
     let observed = match lock.token_observation(name) {
         TokenObservation::One(o) => Some(o),
@@ -92,7 +92,9 @@ pub fn stack(name: &str, cfg: &TokenCfg, lock: &Lock) -> Result<Lookup> {
     };
     // An error from resolution (for example, a profile set that does not parse) is not a
     // configuration error here, because the open decides it.
-    Ok(match resolution::resolve(cfg, &module, token.as_ref(), &provider) {
+    // The mechanisms of a recorded token tell the release of a forwarder, as the open does.
+    let listed = observed.filter(|_| recorded.is_some()).map(|o| o.mechanisms.as_slice());
+    Ok(match resolution::resolve(cfg, &module, token.as_ref(), &provider, listed) {
         Ok(mut resolved) => {
             if recorded.is_none() {
                 // Resolution's version notes compare against a module that nobody has seen yet,

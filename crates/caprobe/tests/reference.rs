@@ -59,9 +59,9 @@ fn kryoptic_committed_profile_is_what_the_probe_observes() {
 }
 
 /// Returns a work directory with the p11-kit suite's tokens, when the suite's variables are
-/// set.
-fn p11kit(test: &str) -> Option<Workdir> {
-    let client = suite_var("CAKEYS_P11KIT_CLIENT", "CAKEYS_P11KIT_REQUIRE", test)?;
+/// set. `client` is the variable that names p11-kit's client module.
+fn p11kit(test: &str, client: &str) -> Option<Workdir> {
+    let client = suite_var(client, "CAKEYS_P11KIT_REQUIRE", test)?;
     let direct = std::env::var("CAKEYS_TEST_MODULE").expect("CAKEYS_TEST_MODULE (SoftHSM) for the direct path");
     let w = Workdir::new(&format!("p11kit-{test}"));
     w.write_config(&p11kit_tokens(&client, &direct, &w.dir));
@@ -78,7 +78,7 @@ const FORWARDING_DROPS: [&str; 4] =
 /// Through p11-kit, `caps` shows the forwarder's provider and a filtered mechanism list.
 #[test]
 fn p11kit_forwards_a_filtered_view() {
-    let Some(w) = p11kit("view") else { return };
+    let Some(w) = p11kit("view", "CAKEYS_P11KIT_CLIENT") else { return };
     let fwd = caps(&w, "fwd");
     assert_eq!(fwd["provider"], "p11-kit", "detected from the proxy's C_GetInfo");
     let has = |c: &serde_json::Value, m: &str| c["mechanisms"].as_array().unwrap().iter().any(|x| x == m);
@@ -104,10 +104,21 @@ fn p11kit_forwards_a_filtered_view() {
 /// Checks the p11-kit layer profile against the forwarder itself (docs/CAPROBE.md). When it is
 /// probed through p11-kit, `SoftHSM` advertises exactly what its committed profile advertises,
 /// minus what profiles/layers/p11-kit.toml subtracts, because the client filters
-/// `C_GetMechanismList`. The probe sees p11-kit's identity, not the module's.
+/// `C_GetMechanismList`. The probe sees p11-kit's identity, not the module's, and cakeys selects
+/// the layer of the client's release.
 #[test]
 fn the_forwarder_subtracts_exactly_its_layer() {
-    let Some(w) = p11kit("probe_forwarded") else { return };
+    forwarder_subtracts_its_layer("CAKEYS_P11KIT_CLIENT", "p11-kit/0.26", "layers/p11-kit.toml");
+}
+
+/// The same for p11-kit 0.26.6, which reports the same `C_GetInfo` as the release before it.
+#[test]
+fn the_forwarder_0_26_6_subtracts_exactly_its_layer() {
+    forwarder_subtracts_its_layer("CAKEYS_P11KIT_0_26_6_CLIENT", "p11-kit/0.26.6", "layers/p11-kit-0.26.6.toml");
+}
+
+fn forwarder_subtracts_its_layer(client: &str, name: &str, path: &str) {
+    let Some(w) = p11kit(&format!("probe-{}", client.to_lowercase()), client) else { return };
     if !hmac_types_fixed("CAKEYS_P11KIT_REQUIRE") {
         return;
     }
@@ -118,8 +129,10 @@ fn the_forwarder_subtracts_exactly_its_layer() {
         v.as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_owned()).collect()
     };
     let module = names(&read("modules/softhsm/2.7.toml")["advertise"]);
-    let layer = names(&read("layers/p11-kit.toml")["subtract"]["mechanisms"]);
+    let layer = names(&read(path)["subtract"]["mechanisms"]);
     assert!(layer.is_subset(&module), "the layer subtracts what SoftHSM never advertises");
+    let layers = &caps(&w, "fwd")["profiles"]["layers"];
+    assert!(layers.as_array().unwrap().iter().any(|l| l == name), "{name} is selected: {layers}");
     let out = w.run(&["probe", "--token", "fwd"]);
     assert_eq!(code(&out), 0, "{}", stderr(&out));
     let probed: toml::Value = toml::from_str(&String::from_utf8_lossy(&out.stdout)).unwrap();

@@ -1,0 +1,16 @@
+# p11-kit's client module from release 0.26.6, the first whose RPC carries AES key wrap, EdDSA and
+# the derivations that p11-kit.toml subtracts. Observed with a client and a server of 0.26.6 [run].
+# p11-kit.toml says how cakeys tells the two releases apart. With a 0.26.5 server, the list is the
+# same, and AES key wrap and CKM_EDDSA work, but an Edwards generation fails with CKR_DEVICE_ERROR
+# and makes nothing [run]: the two releases encode that mechanism differently. Hand-maintained, and
+# checked in the same way as p11-kit.toml.
+profile = "p11-kit/0.26.6"
+mode = "delta"
+requires-provider = "p11-kit is a passthrough with limits of its own (the mechanisms its RPC drops); the module behind it is hidden, so none of that module's quirks apply until keys.toml names its `provider`"
+
+[match]
+manufacturer = "PKCS#11 Kit"
+
+[subtract]
+mechanisms = ["CKM_RSA_AES_KEY_WRAP"]
+note = "the RPC does not marshal this mechanism [run]"

@@ -53,7 +53,7 @@ kryoptic_init() {
     --init-pin --pin "${3:-1234}" >/dev/null
 }
 
-# test_env DIR SOFTHSM KRYOPTIC P11KIT_CLIENT P11KIT_ENV_SH TPM_ENV_SH PROVIDER_DIR [TPM TPM_VENDOR]:
+# test_env DIR SOFTHSM KRYOPTIC P11KIT_CLIENT P11KIT_0_26_6_CLIENT P11KIT_0_26_6_SERVER P11KIT_ENV_SH TPM_ENV_SH PROVIDER_DIR [TPM TPM_VENDOR]:
 # the two software tokens set up in DIR, their templates for nix/test-tokens.sh, and every
 # variable the suites read, each module named by its path. The check phase and
 # scripts/local-tests.sh both call it, so a new suite variable is added once; the TPM modules only
@@ -82,11 +82,12 @@ test_env() {
   # p11-kit forwarding and the software TPM: test-tokens.sh starts a server and a swtpm per test
   # for the suites that use them, and there is no shared one to fall back on.
   export CAKEYS_P11KIT_CLIENT=$4 CAKEYS_P11KIT_REQUIRE=1
-  export CAKEYS_P11KIT_ENV_SH=$5 CAKEYS_TPM_ENV_SH=$6
+  export CAKEYS_P11KIT_0_26_6_CLIENT=$5 CAKEYS_P11KIT_0_26_6_SERVER=$6
+  export CAKEYS_P11KIT_ENV_SH=$7 CAKEYS_TPM_ENV_SH=$8
   # OpenSSL through pkcs11-provider reads what `check --format pkcs11-provider-pem` writes.
-  export CAKEYS_PKCS11_PROVIDER_DIR=$7
-  if [ -n "${8:-}" ]; then
-    export CAKEYS_TPM_MODULE=$8 CAKEYS_TPM_REQUIRE=1
-    export CAKEYS_TPM_VENDOR_MODULE=$9 CAKEYS_TPM_VENDOR_REQUIRE=1
+  export CAKEYS_PKCS11_PROVIDER_DIR=$9
+  if [ -n "${10:-}" ]; then
+    export CAKEYS_TPM_MODULE=${10} CAKEYS_TPM_REQUIRE=1
+    export CAKEYS_TPM_VENDOR_MODULE=${11} CAKEYS_TPM_VENDOR_REQUIRE=1
   fi
 }

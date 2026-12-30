@@ -19,7 +19,12 @@ use std::process::Output;
 /// the `SoftHSM` module of the direct path, or `None` when the test is skipped. Both variables go
 /// through the same skip check, `suite_var`.
 fn env(name: &str) -> Option<(Suite, String)> {
-    let client = suite_var("CAKEYS_P11KIT_CLIENT", "CAKEYS_P11KIT_REQUIRE", name)?;
+    env_with(name, "CAKEYS_P11KIT_CLIENT")
+}
+
+/// [`env`] with the p11-kit client that the variable `client` names.
+fn env_with(name: &str, client: &str) -> Option<(Suite, String)> {
+    let client = suite_var(client, "CAKEYS_P11KIT_REQUIRE", name)?;
     let direct = suite_var("CAKEYS_TEST_MODULE", "CAKEYS_P11KIT_REQUIRE", name)?;
     let suite = Suite::new(&format!("p11kit-{name}"), client, |client, dir| p11kit_tokens(client, &direct, dir));
     Some((suite, direct))
@@ -185,14 +190,52 @@ tokens.fwd = { locator = { CKA_LABEL = "fwd-refused-kek" }, origin = "create" }
     }
     assert_said!(said, @"
     ed: note: create: 'ed' (spec 'ed') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
-    error: unsupported: token 'fwd' lacks CKM_EC_EDWARDS_KEY_PAIR_GEN needed for mode 'direct' of 'ed' (spec 'ed') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
+    error: unsupported: token 'fwd' lacks CKM_EC_EDWARDS_KEY_PAIR_GEN needed for mode 'direct' of 'ed' (spec 'ed') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC drops some mechanisms (before release 0.26.6, also AES key wrap and EdDSA/Edwards); the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
     aes-kek: note: create: 'aes-kek' (spec 'aes-kek') on token 'fwd': token 'fwd': no provider named and nothing recorded in the lock, so its profile is known only when it opens (deferred: placement, own-generation, templates, capability)
-    error: unsupported: token 'fwd' lacks CKM_AES_KEY_WRAP needed for mode 'commitment' of 'aes-kek' (spec 'aes-kek') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
+    error: unsupported: token 'fwd' lacks CKM_AES_KEY_WRAP needed for mode 'commitment' of 'aes-kek' (spec 'aes-kek') on token 'fwd' (hint for p11-kit: the token is forwarded by p11-kit, whose RPC drops some mechanisms (before release 0.26.6, also AES key wrap and EdDSA/Edwards); the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups)
     ");
     // AES key wrap does not cross p11-kit, but wrap-rebind falls back to AES-GCM and AES-CBC with
     // padding (`REBIND_WRAPS`), which do: the key is made, and its first use is reported (18).
     let o = e.run(&["create", "--spec", "aes-x", "--token", "fwd", "--no-update-lock"]);
     assert_eq!(code(&o), 18, "{}", stderr(&o));
+}
+
+/// Through p11-kit 0.26.6, whose RPC carries AES key wrap and `EdDSA`, cakeys makes the keys that it
+/// refuses through the release before it ([`p11kit_refuses_what_it_cannot_forward_before_creating`]).
+/// Afterwards, `validate` knows the release from the mechanisms that the lock recorded.
+#[test]
+fn p11kit_0_26_6_forwards_key_wrap_and_eddsa() {
+    let Some((e, _)) = env_with("newer", "CAKEYS_P11KIT_0_26_6_CLIENT") else { return };
+    e.config(
+        r#"
+[objects.ed]
+class = "CKO_PRIVATE_KEY"
+keyType = "CKK_EC_EDWARDS"
+curve = "edwards25519"
+
+[specs.ed]
+object = "ed"
+attributes = { CKA_SIGN = true }
+tokens.fwd-softhsm = { locator = { CKA_LABEL = "fwd-new-ed" }, origin = "create" }
+
+[objects.aes-kek]
+class = "CKO_SECRET_KEY"
+keyType = "CKK_AES"
+valueLen = 32
+
+[specs.aes-kek]
+object = "aes-kek"
+attributes = { CKA_WRAP = true, CKA_EXTRACTABLE = false }
+tokens.fwd-softhsm = { locator = { CKA_LABEL = "fwd-new-kek" }, origin = "create" }
+"#,
+    );
+    for (spec, scheme) in [("ed", "rfc7093m4"), ("aes-kek", "kw")] {
+        let o = e.run(&["create", "--spec", spec, "--token", "fwd-softhsm"]);
+        assert_eq!(code(&o), 22, "{spec}: {}", stderr(&o));
+        assert!(e.locked_id(spec, scheme).starts_with("sha"), "{spec}");
+    }
+    let o = e.run(&["validate"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
 }
 
 #[test]

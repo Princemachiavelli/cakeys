@@ -4,7 +4,7 @@
 #   p11kit-test-env.sh up <dir>     init the token (in $SOFTHSM2_CONF), start the server, write <dir>/env
 #   p11kit-test-env.sh down <dir>   stop the server, and wait until it is gone
 #
-# Needs softhsm2-util and p11-kit on PATH, and the SoftHSM module path in $SOFTHSM_MODULE. <dir>
+# Needs softhsm2-util and p11-kit on PATH ($CAKEYS_P11KIT_SERVER names another p11-kit), and the SoftHSM module path in $SOFTHSM_MODULE. <dir>
 # must be short: the socket path has to fit in sun_path (about 107 bytes).
 set -euo pipefail
 
@@ -21,7 +21,7 @@ case $cmd in
 up)
   mkdir -p "$D"
   softhsm2-util --init-token --free --label kmp11 --pin 1234 --so-pin 5678 >/dev/null
-  p11-kit server -f -n "$D/p11.sock" --provider "$SOFTHSM_MODULE" 'pkcs11:token=kmp11' \
+  "${CAKEYS_P11KIT_SERVER:-p11-kit}" server -f -n "$D/p11.sock" --provider "$SOFTHSM_MODULE" 'pkcs11:token=kmp11' \
     </dev/null >"$D/server.log" 2>&1 &
   pid=$!
   echo "$pid" >"$D/server.pid"

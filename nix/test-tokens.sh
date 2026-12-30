@@ -85,7 +85,7 @@ if [ -n "${CAKEYS_TRACE_DIR:-}" ] && [ -z "$untraced" ]; then
   }
   mkdir -p "$CAKEYS_TRACE_DIR/$suite" "$CAKEYS_TRACE_DIR/shims"
   for pair in softhsm:CAKEYS_TEST_MODULE kryoptic:CAKEYS_KRYOPTIC_MODULE tpm:CAKEYS_TPM_MODULE \
-    p11kit:CAKEYS_P11KIT_CLIENT; do
+    p11kit:CAKEYS_P11KIT_CLIENT p11kit_0_26_6:CAKEYS_P11KIT_0_26_6_CLIENT; do
     tag=${pair%%:*} var=${pair#*:}
     [ -n "${!var:-}" ] || continue
     copy=$CAKEYS_TRACE_DIR/shims/libp11_fault-$tag.so
@@ -106,6 +106,8 @@ esac
 # path, so the pattern tests whether it is set, not its text.)
 case ${tokens:+tokens}/$suite/$test in
 tokens/p11kit/* | tokens/reference/* | tokens/references/* | tokens/moves/*)
+  # The tests of the other p11-kit release have it on both sides.
+  case $test in *0_26_6*) export CAKEYS_P11KIT_SERVER=$CAKEYS_P11KIT_0_26_6_SERVER ;; esac
   SOFTHSM_MODULE=$CAKEYS_TEST_MODULE bash "$CAKEYS_P11KIT_ENV_SH" up "$D/p11"
   # shellcheck source=/dev/null
   . "$D/p11/env"

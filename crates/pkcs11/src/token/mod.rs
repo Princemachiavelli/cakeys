@@ -312,11 +312,12 @@ impl Token {
             find_slot(ctx, &cfg.token_label, cfg.token_serial.as_deref(), &module.path)?;
         // Resolve the capability profiles (docs/CAPROBE.md). The module profile follows the
         // provider (D9). The binding layer is always in the stack, together with a forwarder that
-        // the module names and the extra profiles of the configuration. The mechanisms that the
-        // stack subtracts are removed from the advertised list.
-        let profiles = crate::resolution::resolve(cfg, &module, Some(&token), provider.name())
-            .map_err(|e| KmError::Validation(e.into()))?;
+        // the module names (the advertised list tells its release) and the extra profiles of the
+        // configuration. The mechanisms that the stack subtracts are removed from the list.
         let advertised = ctx.get_mechanism_list(slot).map_err(ck("C_GetMechanismList"))?;
+        let listed = sorted_names(&advertised);
+        let profiles = crate::resolution::resolve(cfg, &module, Some(&token), provider.name(), Some(&listed))
+            .map_err(|e| KmError::Validation(e.into()))?;
         let rsa_bits = advertised
             .contains(&MechanismType::RSA_PKCS_KEY_PAIR_GEN)
             .then(|| ctx.get_mechanism_info(slot, MechanismType::RSA_PKCS_KEY_PAIR_GEN).ok())
