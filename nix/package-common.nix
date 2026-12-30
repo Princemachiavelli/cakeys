@@ -40,6 +40,8 @@ let
   # through pkcs11-provider, which reads `check --format pkcs11-provider-pem`'s key file,
   # deadlocks in C_Login.
   softhsmForTests = callPackage ./softhsm-unwrap-value-len.nix { inherit softhsm; };
+  # The next p11-kit release, which has another layer profile than nixpkgs' (0.26.5).
+  p11-kit-0_26_6 = callPackage ./p11-kit-0.26.6.nix { inherit p11-kit; };
   # nixpkgs' tpm2-pkcs11 with upstream/tpm2-pkcs11/'s vendor-mechanism patches, the module the
   # provider's vendor path is tested with; nixpkgs' own tests the store path.
   tpm2VendorModule = callPackage ./tpm2-pkcs11-vendor.nix { inherit tpm2-pkcs11; };
@@ -237,6 +239,7 @@ in
         ${softhsmForTests}/lib/softhsm/libsofthsm2.so \
         ${kryoptic}/lib/libkryoptic_pkcs11${sharedLibrary} \
         ${lib.getLib p11-kit}/lib/pkcs11/p11-kit-client.so \
+        ${lib.getLib p11-kit-0_26_6}/lib/pkcs11/p11-kit-client.so ${lib.getExe' p11-kit-0_26_6 "p11-kit"} \
         ${./p11kit-test-env.sh} ${./tpm2-test-env.sh} \
         ${pkcs11-provider}/lib/ossl-modules ${lib.optionalString tpm2 "${lib.getLib tpm2-pkcs11}/lib/libtpm2_pkcs11.so ${lib.getLib tpm2VendorModule}/lib/libtpm2_pkcs11.so"}
 

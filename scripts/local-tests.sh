@@ -35,7 +35,7 @@ mkdir -p "$work"
 # The modules and tools the check phase uses: the flake's own packages and nixpkgs.
 mapfile -t paths < <(nix build --no-link --print-out-paths --inputs-from . .#softhsm-unwrap-value-len .#tpm2-pkcs11-vendor.out \
   .#kryoptic nixpkgs#p11-kit.out nixpkgs#p11-kit.bin nixpkgs#tpm2-pkcs11.out nixpkgs#cargo-nextest nixpkgs#rsync nixpkgs#gnupatch nixpkgs#jq \
-  nixpkgs#openssl.bin nixpkgs#pkcs11-provider)
+  nixpkgs#openssl.bin nixpkgs#pkcs11-provider .#p11-kit-0_26_6.out .#p11-kit-0_26_6.bin)
 path_of() {
   local p
   for p in "${paths[@]}"; do
@@ -47,6 +47,8 @@ path_of() {
 softhsm=$(path_of softhsm-unwrap-value-len)
 kryoptic=$(path_of kryoptic)
 p11kit=$(path_of p11-kit)
+p11kit_0_26_6=$(path_of p11-kit-0.26.6)
+p11kit_0_26_6_bin=$(path_of p11-kit-0.26.6-bin)
 # p11-kit's command (nix/p11kit-test-env.sh runs `p11-kit server`) is in its `bin` output, which
 # the check phase has from nativeCheckInputs; the host need not have it.
 p11kit_bin=$(path_of "${p11kit#/nix/store/*-}-bin")
@@ -125,7 +127,8 @@ export CAKEYS_TOKEN_ENV_SH=$tree/nix/token-env.sh
 # shellcheck source=nix/token-env.sh
 . "$CAKEYS_TOKEN_ENV_SH"
 test_env "$T" "$softhsm/lib/softhsm/libsofthsm2.so" "$kryoptic/lib/libkryoptic_pkcs11.so" \
-  "$p11kit/lib/pkcs11/p11-kit-client.so" "$tree/nix/p11kit-test-env.sh" "$tree/nix/tpm2-test-env.sh" \
+  "$p11kit/lib/pkcs11/p11-kit-client.so" "$p11kit_0_26_6/lib/pkcs11/p11-kit-client.so" \
+  "$p11kit_0_26_6_bin/bin/p11-kit" "$tree/nix/p11kit-test-env.sh" "$tree/nix/tpm2-test-env.sh" \
   "$provider/lib/ossl-modules" "$tpm2/lib/libtpm2_pkcs11.so" "$tpm2_vendor/lib/libtpm2_pkcs11.so"
 # A swtpm port range of this run's own, above the check phase's 24000 and below the kernel's
 # ephemeral ports (32768 on), which a client's own connections take: two local runs at once (two

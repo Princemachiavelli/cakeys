@@ -11,7 +11,10 @@ pub(crate) const BASELINE_FILE: (&str, &str) =
 pub const PROFILE_FILES: &[(&str, &str)] = &[
     ("profiles/hardware/swtpm.toml", include_str!("../../../profiles/hardware/swtpm.toml")),
     ("profiles/layers/cryptoki.toml", include_str!("../../../profiles/layers/cryptoki.toml")),
+    // Two releases of one forwarder, which reports the same C_GetInfo in both: the token's
+    // mechanism list tells them apart (resolution.rs, release).
     ("profiles/layers/p11-kit.toml", include_str!("../../../profiles/layers/p11-kit.toml")),
+    ("profiles/layers/p11-kit-0.26.6.toml", include_str!("../../../profiles/layers/p11-kit-0.26.6.toml")),
     (
         "profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml",
         include_str!("../../../profiles/modules/aws-cloudhsm/5.18+hsm2m-fips.toml"),

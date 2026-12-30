@@ -175,6 +175,7 @@
           # The newer modules (pkgs.nix), for what reaches them outside the flake's own builds
           # (scripts/local-tests.sh).
           inherit (local) kryoptic swtpm libtpms;
+          inherit (local) p11-kit-0_26_6;
           # What the tests reach, and what they would not notice changing (nix/crane-reports.nix,
           # nix/crane-mutants.nix): reports, not checks.
           inherit (local.cakeys-crane) coverage mutants spec-coverage;

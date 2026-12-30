@@ -49,7 +49,7 @@ impl Provider for P11Kit {
         // The advice covers the mechanisms that the RPC drops: a wrap, or the generation or the
         // signature of an Edwards key.
         matches!(about, Topic::Mechanism | Topic::Generate).then_some(
-            "the token is forwarded by p11-kit, whose RPC does not carry AES key wrap or EdDSA/Edwards mechanisms; the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups",
+            "the token is forwarded by p11-kit, whose RPC drops some mechanisms (before release 0.26.6, also AES key wrap and EdDSA/Edwards); the module behind it is hidden, so set `provider` to its provider for module-specific fix-ups",
         )
     }
 }

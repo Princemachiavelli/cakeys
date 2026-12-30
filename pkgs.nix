@@ -58,6 +58,8 @@ rec {
   # nixpkgs' tpm2-pkcs11 with the vendor-mechanism patches of upstream/tpm2-pkcs11/ (the module
   # the tpm2 provider's vendor path is tested with; nix/package-common.nix).
   tpm2-pkcs11-vendor = pkgs.callPackage ./nix/tpm2-pkcs11-vendor.nix { };
+  # The next p11-kit release, which has a layer profile of its own (nix/package-common.nix).
+  p11-kit-0_26_6 = pkgs.callPackage ./nix/p11-kit-0.26.6.nix { };
   mezura = pkgs.callPackage ./nix/mezura.nix { };
   # A second opinion on the reference modules beside caprobe's profiles (docs/PLAN.md A6).
   pkcs11-check = pkgs.callPackage ./nix/pkcs11-check.nix { };

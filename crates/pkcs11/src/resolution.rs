@@ -134,7 +134,9 @@ pub fn moduleless_info() -> ModuleInfo {
 /// Resolves a token's profiles. `provider` is the name of the selected provider (or of the
 /// explicitly configured one, which is a family and never a profile, docs/CONFIG.md). `token` is
 /// what `C_GetTokenInfo` returned, when there is a token (its firmware matches a module that hides
-/// its version).
+/// its version). `listed` is the mechanisms that the token is known to offer, by name: the module's
+/// own list at the open, or the ones that the lock recorded. They tell the releases of a forwarder
+/// apart (`release`).
 ///
 /// # Errors
 ///
@@ -146,13 +148,14 @@ pub fn resolve(
     module: &ModuleInfo,
     token: Option<&TokenInfo>,
     provider: &str,
+    listed: Option<&[String]>,
 ) -> Result<Resolved, String> {
     let set = Set::active()?;
     let mut out = Resolved::default();
     // The binding layer is always present, because it sits between cakeys and every module.
     out.layers.push(binding::layer()?);
-    out.add_forwarders(set, module);
-    out.add_configured(set, cfg)?;
+    out.add_forwarders(set, cfg, module, listed);
+    out.add_configured(set, cfg, listed)?;
     out.hidden = hidden_module(cfg, &out.layers);
     out.module = out.module_profile(set, cfg, module, token, provider)?;
     Ok(out)
@@ -160,33 +163,54 @@ pub fn resolve(
 
 impl Resolved {
     /// Adds a forwarder that the module itself names (p11-kit's client, which `C_GetInfo`
-    /// describes).
-    fn add_forwarders(&mut self, set: &Set, module: &ModuleInfo) {
-        for p in set.all() {
-            if p.mode == Mode::Delta
-                && p.profile != binding::NAME
-                && p.r#match.manufacturer.as_deref() == Some(module.manufacturer.as_str())
-                && !self.layers.iter().any(|l| l.profile == p.profile)
-            {
-                self.notes.push(format!(
-                    "{} is in the path: {} (detected from C_GetInfo)",
-                    p.profile,
-                    p.r#match.manufacturer.as_deref().unwrap_or_default()
-                ));
-                self.layers.push(p.clone());
+    /// describes): one release of each family that has the module's manufacturer. A release that
+    /// keys.toml names exactly is used as it is. Otherwise, [`release`] chooses it.
+    fn add_forwarders(&mut self, set: &Set, cfg: &TokenCfg, module: &ModuleInfo, listed: Option<&[String]>) {
+        let named: Vec<&Profile> = set
+            .all()
+            .iter()
+            .filter(|p| {
+                p.mode == Mode::Delta
+                    && p.profile != binding::NAME
+                    && p.r#match.manufacturer.as_deref() == Some(module.manufacturer.as_str())
+            })
+            .collect();
+        for first in &named {
+            if self.layers.iter().any(|l| l.family() == first.family()) {
+                continue;
             }
+            let releases: Vec<&Profile> = named.iter().filter(|p| p.family() == first.family()).copied().collect();
+            let pinned = releases.iter().find(|p| cfg.profiles.contains(&p.profile)).copied();
+            let p = pinned.or_else(|| release(&releases, listed)).unwrap_or(first);
+            let how = match (pinned, releases.len(), listed) {
+                (None, 2.., Some(_)) => ", its release from the mechanism list",
+                (None, 2.., None) => ", its release not known here",
+                _ => "",
+            };
+            self.notes
+                .push(format!("{} is in the path: {} (detected from C_GetInfo{how})", p.profile, module.manufacturer));
+            let forwarded = contradicted(p, listed.unwrap_or_default());
+            if !forwarded.is_empty() {
+                self.notes.push(format!(
+                    "the token lists {}, which {} says are dropped: this can be a newer release than the \
+                     profiles know, and cakeys does not use these mechanisms",
+                    forwarded.join(", "),
+                    p.profile
+                ));
+            }
+            self.layers.push(p.clone());
         }
     }
 
     /// Adds the extra layers of the configuration, by name or family (the hardware under the
     /// module, or a forwarder that the module does not name). A layer that is named explicitly is
     /// applied, even when nothing detected it.
-    fn add_configured(&mut self, set: &Set, cfg: &TokenCfg) -> Result<(), String> {
+    fn add_configured(&mut self, set: &Set, cfg: &TokenCfg, listed: Option<&[String]>) -> Result<(), String> {
         for name in &cfg.profiles {
             if self.layers.iter().any(|l| l.profile == name.as_str() || l.family() == name.as_str()) {
                 continue;
             }
-            self.layers.push(set.find(name)?.clone());
+            self.layers.push(layer(set, name, listed)?.clone());
         }
         Ok(())
     }
@@ -353,11 +377,52 @@ impl Resolved {
     }
 }
 
+/// Returns the layer that keys.toml names, by its exact name or by its family. When a family has
+/// several releases, [`release`] chooses one.
+///
+/// # Errors
+///
+/// The message of [`Set::find`] for a name that no layer has.
+pub(crate) fn layer<'a>(set: &'a Set, name: &str, listed: Option<&[String]>) -> Result<&'a Profile, String> {
+    set.find(name).or_else(|e| {
+        let releases: Vec<&Profile> =
+            set.all().iter().filter(|p| p.mode == Mode::Delta && p.family() == name).collect();
+        release(&releases, listed).ok_or(e)
+    })
+}
+
+/// Chooses among the releases of one forwarder. A forwarder can report the same `C_GetInfo` in
+/// every release (p11-kit's version is always 1.1 \[run\]), but it removes the mechanisms that it
+/// cannot carry from the token's list. So a release is wrong when the token lists a mechanism that
+/// the release drops. Of the releases that fit, the one that drops the most is chosen, because it
+/// also explains why the others' mechanisms are not in the list. When a token has none of these
+/// mechanisms, the choice changes no answer. When no release fits, the one with the fewest
+/// contradictions is chosen.
+///
+/// With no list, nothing tells the releases apart, and the one that drops the least is chosen. A
+/// layer's *no* refuses before the token opens, so an unknown release must not cause one. The open
+/// token decides.
+fn release<'a>(releases: &[&'a Profile], listed: Option<&[String]>) -> Option<&'a Profile> {
+    let drops = |p: &Profile| p.subtract.mechanisms.len();
+    match listed {
+        Some(listed) => {
+            releases.iter().min_by_key(|p| (contradicted(p, listed).len(), std::cmp::Reverse(drops(p)))).copied()
+        }
+        None => releases.iter().min_by_key(|p| drops(p)).copied(),
+    }
+}
+
+/// Returns the mechanisms in `listed` that `layer` subtracts.
+fn contradicted<'a>(layer: &'a Profile, listed: &[String]) -> Vec<&'a str> {
+    layer.subtract.mechanisms.iter().filter(|m| listed.contains(m)).map(String::as_str).collect()
+}
+
 /// Returns the name of a passthrough layer and the reason why it hides the module behind it, for
 /// a plan to warn with. Only a provider name other than the passthrough's own family (which is
 /// the provider that an observation records) says what that module is.
 fn hidden_module(cfg: &TokenCfg, layers: &[Profile]) -> Option<String> {
-    let named = |l: &Profile| cfg.named_provider().is_some_and(|p| p != l.family() && p != l.profile);
+    let family = |name: &str| name.split('/').next().map(str::to_owned);
+    let named = |l: &Profile| cfg.named_provider().is_some_and(|p| family(p).as_deref() != Some(l.family()));
     layers
         .iter()
         .filter(|l| !named(l))
@@ -559,6 +624,60 @@ impl Fit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`super::resolve`] when the token's mechanisms are not known.
+    fn resolve(
+        cfg: &TokenCfg,
+        module: &ModuleInfo,
+        token: Option<&TokenInfo>,
+        provider: &str,
+    ) -> Result<Resolved, String> {
+        super::resolve(cfg, module, token, provider, None)
+    }
+
+    /// The layers behind p11-kit, for a token that lists `mechanisms`.
+    fn behind_p11_kit(profiles: &[&str], mechanisms: Option<&[&str]>) -> Resolved {
+        cakeys_profile::Set::activate_embedded().unwrap();
+        let listed: Option<Vec<String>> = mechanisms.map(|m| m.iter().map(|m| (*m).to_owned()).collect());
+        let p11 = module("PKCS#11 Kit", "1.1");
+        super::resolve(&cfg(Some("softhsm"), profiles), &p11, None, "p11-kit", listed.as_deref()).unwrap()
+    }
+
+    /// p11-kit reports version 1.1 in every release, so the mechanism list tells the releases
+    /// apart. Without a list, the release that refuses the least is used.
+    #[test]
+    fn the_mechanism_list_tells_a_forwarders_release() {
+        let layer = |profiles: &[&str], mechanisms: Option<&[&str]>| {
+            let r = behind_p11_kit(profiles, mechanisms);
+            assert_eq!(r.layers.len(), 2, "one release only: {:?}", r.layer_names());
+            assert!(r.notes[0].contains("is in the path: PKCS#11 Kit"), "{:?}", r.notes);
+            (r.layers[1].profile.clone(), r.notes.iter().any(|n| n.contains("newer release")))
+        };
+        let (old, new) = (("p11-kit/0.26".to_owned(), false), ("p11-kit/0.26.6".to_owned(), false));
+        assert_eq!(layer(&[], Some(&["CKM_AES_CMAC"])), old);
+        // Each mechanism that only the newer release carries is sufficient.
+        assert_eq!(layer(&[], Some(&["CKM_AES_CMAC", "CKM_EDDSA"])), new);
+        assert_eq!(layer(&[], Some(&["CKM_AES_KEY_WRAP"])), new);
+        assert_eq!(layer(&[], None), new);
+        // keys.toml names a family, which changes nothing, or a release, which decides.
+        assert_eq!(layer(&["p11-kit"], Some(&[])), old);
+        assert_eq!(layer(&["p11-kit/0.26.6"], Some(&[])), new);
+        // A list that no release explains, and a pin that the list contradicts, are said.
+        assert_eq!(layer(&[], Some(&["CKM_EDDSA", "CKM_RSA_AES_KEY_WRAP"])), (new.0.clone(), true));
+        assert_eq!(layer(&["p11-kit/0.26"], Some(&["CKM_EDDSA"])), (old.0.clone(), true));
+    }
+
+    /// A family that keys.toml names, for a module that does not name the forwarder itself.
+    #[test]
+    fn a_configured_family_with_several_releases_resolves() {
+        cakeys_profile::Set::activate_embedded().unwrap();
+        let layers = |listed: Option<&[String]>| {
+            let r = super::resolve(&cfg(None, &["p11-kit"]), &module("SoftHSM", "2.7"), None, "softhsm", listed);
+            r.unwrap().layer_names().join(" ")
+        };
+        assert_eq!(layers(None), "cryptoki/0.12 p11-kit/0.26.6");
+        assert_eq!(layers(Some(&[])), "cryptoki/0.12 p11-kit/0.26");
+    }
 
     fn module(manufacturer: &str, version: &str) -> ModuleInfo {
         ModuleInfo {
@@ -838,7 +957,7 @@ mod tests {
         cakeys_profile::Set::activate_embedded().unwrap();
         // Behind p11-kit, the module reports p11-kit, and the named provider still selects the
         // module profile.
-        let r = resolve(&cfg(Some("softhsm"), &[]), &module("PKCS#11 Kit", "0.26"), None, "p11-kit").unwrap();
+        let r = behind_p11_kit(&[], Some(&[]));
         assert_eq!(r.module_name(), Some("softhsm/2.7"));
         assert_eq!(r.layer_names(), ["cryptoki/0.12", "p11-kit/0.26"]);
         assert!(r.subtracted_mechanisms().contains("CKM_AES_KEY_WRAP"));
@@ -911,10 +1030,14 @@ mod tests {
         cakeys_profile::Set::activate_embedded().unwrap();
         // With no provider, or with the passthrough itself as the provider (which is what an
         // observation records), the module is hidden.
-        let p11 = module("PKCS#11 Kit", "0.26");
+        let p11 = module("PKCS#11 Kit", "1.1");
         for named in [None, Some("p11-kit"), Some("p11-kit/0.26")] {
             let r = resolve(&cfg(named, &[]), &p11, None, "p11-kit").unwrap();
-            assert!(r.hidden.as_deref().is_some_and(|h| h.starts_with("p11-kit/0.26: ")), "{named:?}: {:?}", r.hidden);
+            assert!(
+                r.hidden.as_deref().is_some_and(|h| h.starts_with("p11-kit/0.26.6: ")),
+                "{named:?}: {:?}",
+                r.hidden
+            );
         }
         let r = resolve(&cfg(Some("kryoptic"), &[]), &p11, None, "p11-kit").unwrap();
         assert_eq!(r.hidden, None);

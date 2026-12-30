@@ -66,6 +66,15 @@ expression: "answers(&Set::embedded().unwrap())"
   migration exports None unwraps None secret-unwraps None trusted-wrap None plaintext None
   migration accepts [] [] []
 
+# p11-kit/0.26.6
+  wrap.oaep None
+  decrypt.oaep None
+  unwrap.refuse None
+  derive.sealed None
+  derive.read-only None
+  migration exports None unwraps None secret-unwraps None trusted-wrap None plaintext None
+  migration accepts [] [] []
+
 # aws-cloudhsm/5.18+hsm2m-fips
   wrap.oaep Some("[\"SHA-1\", \"SHA-256\"]")
   decrypt.oaep Some("[\"SHA-1\", \"SHA-256\", \"SHA-512\"]")

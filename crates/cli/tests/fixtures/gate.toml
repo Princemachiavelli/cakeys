@@ -13,7 +13,9 @@ moduleProfile = "kryoptic/1.5.5"
 module = "/nonexistent/p11-kit-client.so"
 tokenLabel = "x"
 provider = "softhsm"
-profiles = ["p11-kit"]
+# p11-kit has two profiles that only the token's mechanism list tells apart, and they differ on AES
+# key wrap, which this fixture refuses by.
+profiles = ["p11-kit/0.26"]
 
 [tokens.unknown]
 module = "/nonexistent/x.so"

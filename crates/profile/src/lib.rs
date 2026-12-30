@@ -385,6 +385,7 @@ mod tests {
                 "swtpm",
                 "cryptoki/0.12",
                 "p11-kit/0.26",
+                "p11-kit/0.26.6",
                 "aws-cloudhsm/5.18+hsm2m-fips",
                 "aws-cloudhsm/5.18+hsm2m-non-fips",
                 "kmsp11/1.9+hsm-fips",
